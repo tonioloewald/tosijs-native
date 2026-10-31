@@ -12,6 +12,9 @@ export default defineSiteConfig({
   name: 'tosijs-native',
   description:
     'One API, one config and one contract suite for shipping a tosijs web build to the App Store, Steam and direct download.',
+  // static/favicon.svg is the one source of the project icon: the site's favicon and
+  // logo here, and every app icon via `bun run icons`.
+  logo: 'favicon.svg',
   projectLinks: {
     tosijs: 'https://tosijs.net',
   },

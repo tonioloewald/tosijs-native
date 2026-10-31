@@ -41,6 +41,7 @@ bun run contract:tauri         # the contract suite inside the Tauri shell's own
 bun run contract:swift         # ... inside the Swift WKWebView shell's
 bun run app:swift              # release .app of the Swift shell (ad hoc signed)
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)
+bun run icons                  # regenerate every app icon from static/favicon.svg
 bun run linux deb              # arm64 .deb into shells/linux/out/ (needs `container system start`)
 ```
 
