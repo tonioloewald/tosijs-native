@@ -1,6 +1,6 @@
 # tosijs-native — plan
 
-**Status:** plan. Nothing built yet.
+**Status:** the contract and web fallback exist; hello world runs natively on macOS in Tauri and in Swift, both passing the contract in their own web view (see `SHELLS.md`).
 
 Adopt one package, get a working native project for each store you target — App Store,
 Mac App Store, Steam, direct download — whether the shell underneath is Tauri, Electron,

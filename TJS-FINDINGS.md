@@ -75,6 +75,11 @@ typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`
     and `test`. Expected once you know, but a `:` return example that fails is invisible
     to `bun test`.
 
+16. **A parameter defaulting to `null` accepts only `null`.** [#3609] `function f(doc = null)`
+    refuses `f({})` with `Expected null for '…f.doc', got object`, while a `null` member of a
+    dictionary default accepts anything (see 4 and 9). The same spelling means opposite
+    things. A bare parameter (`doc`) is untyped and optional, which `bridgeEvents` uses.
+
 ## Not tjs-lang (tosijs-ui)
 
 14. **`buildSite` needs `happy-dom`, which tosijs-ui declares as an *optional* peer.** [#3600] The

@@ -1,0 +1,42 @@
+/*#
+# The Swift bridge
+
+`swiftBridge()` is the JS half of the Swift WKWebView shell (`shells/swift`). The shell
+registers one script message handler, `tosijsNative`, with a reply, so every call is
+`webkit.messageHandlers.tosijsNative.postMessage({ method, args })`, whose promise resolves
+with the result or rejects with the shell's error message. Games don't call it directly:
+`nativeBridge()` (`src/shells.tjs`) picks it inside a Swift shell.
+
+Pause and resume come from `visibilitychange`; `owned` comes from the shell as a
+`tosijs-native:owned` `CustomEvent` on `window`, with the payload as its `detail`.
+*/
+
+import { bridgeEvents } from './bridge.tjs'
+
+export function isSwift():! true {
+  return globalThis.webkit?.messageHandlers?.tosijsNative != null
+}
+
+export function swiftBridge(options = { document: null }):! {} {
+  const handler = globalThis.webkit?.messageHandlers?.tosijsNative
+  if (handler == null) {
+    throw new Error(
+      'tosijs-native: swiftBridge() needs the tosijsNative message handler (shells/swift)'
+    )
+  }
+  const doc = options.document ?? globalThis.document
+  const { emit, on } = bridgeEvents('swiftBridge', doc)
+  globalThis.addEventListener?.('tosijs-native:owned', (e) => emit('owned', e.detail))
+
+  return {
+    call: async (method, args) => {
+      try {
+        return await handler.postMessage({ method, args: args ?? {} })
+      } catch (e) {
+        // WebKit rejects with the shell's message, but not always as an Error.
+        throw e instanceof Error ? e : new Error(String(e))
+      }
+    },
+    on,
+  }
+}

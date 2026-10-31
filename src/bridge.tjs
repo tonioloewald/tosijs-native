@@ -77,3 +77,27 @@ export Type Bridge {
     return x != null && typeof x.call == 'function' && typeof x.on == 'function'
   }
 }
+
+// The event half every JS bridge shares: one listener set per BRIDGE_EVENTS entry, and
+// pause / resume from the web view's own `visibilitychange`. Not exported from the package.
+export function bridgeEvents(name: 'webBridge', doc):! {} {
+  const listeners = new Map()
+  for (const event of BRIDGE_EVENTS) listeners.set(event, new Set())
+  const emit = (event, payload) => {
+    for (const listener of [...listeners.get(event)]) listener(payload)
+  }
+  if (doc && typeof doc.addEventListener == 'function') {
+    doc.addEventListener('visibilitychange', () => {
+      emit(doc.visibilityState == 'hidden' ? 'pause' : 'resume', {})
+    })
+  }
+  const on = (event, listener) => {
+    const set = listeners.get(event)
+    if (!set) throw new Error(`${name}: unknown event "${event}"`)
+    set.add(listener)
+    return () => {
+      set.delete(listener)
+    }
+  }
+  return { emit, on }
+}

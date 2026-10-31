@@ -131,7 +131,13 @@ export declare function isTauri(): boolean
 export declare function tauriBridge(options?: {
   document?: Document | null
 }): Bridge
-/** The Tauri bridge inside a Tauri shell, the web fallback everywhere else. */
+/** True inside the Swift WKWebView shell (the `tosijsNative` message handler is present). */
+export declare function isSwift(): boolean
+/** The JS half of the Swift WKWebView shell; throws outside one. */
+export declare function swiftBridge(options?: {
+  document?: Document | null
+}): Bridge
+/** The bridge of the shell the page runs in (Swift, Tauri), the web fallback elsewhere. */
 export declare function nativeBridge(options?: WebBridgeOptions): Bridge
 
 export interface ContractHarness {

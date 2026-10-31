@@ -26,6 +26,8 @@
     "typecheck": "bun bin/build.ts && tsc -p types",
     "hello": "bun bin/hello.ts",
     "contract:tauri": "bun bin/contract-tauri.ts",
+    "contract:swift": "bun bin/contract-swift.ts",
+    "app:swift": "bun bin/swift-app.ts",
     "tauri": "tauri"
   },
   "prettier": {

@@ -27,7 +27,7 @@ Storage keys are namespaced (`namespace` defaults to `tosijs-native`), and the b
 records are kept apart from game saves, so `store.keys` lists only what the game wrote.
 */
 
-import { BRIDGE_EVENTS } from './bridge.tjs'
+import { bridgeEvents } from './bridge.tjs'
 
 /*#
 ## memoryStorage
@@ -108,17 +108,7 @@ export function webBridge(
     return list
   }
 
-  const listeners = new Map()
-  for (const event of BRIDGE_EVENTS) listeners.set(event, new Set())
-  const emit = (event, payload) => {
-    for (const listener of [...listeners.get(event)]) listener(payload)
-  }
-
-  if (doc && typeof doc.addEventListener == 'function') {
-    doc.addEventListener('visibilitychange', () => {
-      emit(doc.visibilityState == 'hidden' ? 'pause' : 'resume', {})
-    })
-  }
+  const { emit, on } = bridgeEvents('webBridge', doc)
 
   const methods = {
     info: () => ({ target: 'web', shell: 'web', durability }),
@@ -167,13 +157,6 @@ export function webBridge(
       if (!handler) throw new Error(`webBridge: unknown method "${method}"`)
       return handler(args ?? {})
     },
-    on: (event, listener) => {
-      const set = listeners.get(event)
-      if (!set) throw new Error(`webBridge: unknown event "${event}"`)
-      set.add(listener)
-      return () => {
-        set.delete(listener)
-      }
-    },
+    on,
   }
 }

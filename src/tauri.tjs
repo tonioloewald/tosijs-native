@@ -2,20 +2,15 @@
 # The Tauri bridge
 
 `tauriBridge()` is the JS half of the Tauri shell (`shells/tauri`). Every call goes to one
-Rust command, `bridge`, which implements the protocol natively. `nativeBridge()` picks the
-Tauri bridge inside a Tauri shell and the web fallback everywhere else, so a game writes:
-
-```typescript
-const native = await createNative(config, nativeBridge())
-```
+Rust command, `bridge`, which implements the protocol natively. Games don't call it
+directly: `nativeBridge()` (`src/shells.tjs`) picks it inside a Tauri shell.
 
 Pause and resume come from the web view's own `visibilitychange`, which the system web views
 fire on hide and minimise; `owned` comes from the shell as the Tauri event
 `tosijs-native:owned`.
 */
 
-import { BRIDGE_EVENTS } from './bridge.tjs'
-import { webBridge } from './web.tjs'
+import { bridgeEvents } from './bridge.tjs'
 
 export function isTauri():! true {
   return globalThis.__TAURI__ != null && globalThis.__TAURI__.core != null
@@ -30,32 +25,11 @@ export function tauriBridge(options = { document: null }):! {} {
   }
   const doc = options.document ?? globalThis.document
 
-  const listeners = new Map()
-  for (const event of BRIDGE_EVENTS) listeners.set(event, new Set())
-  const emit = (event, payload) => {
-    for (const listener of [...listeners.get(event)]) listener(payload)
-  }
-
-  if (doc && typeof doc.addEventListener == 'function') {
-    doc.addEventListener('visibilitychange', () => {
-      emit(doc.visibilityState == 'hidden' ? 'pause' : 'resume', {})
-    })
-  }
+  const { emit, on } = bridgeEvents('tauriBridge', doc)
   tauri.event?.listen?.('tosijs-native:owned', (e) => emit('owned', e.payload))
 
   return {
     call: (method, args) => tauri.core.invoke('bridge', { method, args: args ?? {} }),
-    on: (event, listener) => {
-      const set = listeners.get(event)
-      if (!set) throw new Error(`tauriBridge: unknown event "${event}"`)
-      set.add(listener)
-      return () => {
-        set.delete(listener)
-      }
-    },
+    on,
   }
-}
-
-export function nativeBridge(options = { purchases: 'fail' }):! {} {
-  return isTauri() ? tauriBridge() : webBridge(options)
 }

@@ -6,6 +6,8 @@ import {
   defineConfig,
   webBridge,
   memoryStorage,
+  nativeBridge,
+  isSwift,
   runContract,
   type Native,
   type PurchaseStatus,
@@ -45,3 +47,8 @@ void (async (n: Native) => n.saves.set('slot-1', { planet: 'kepler' }))
 void ((n: Native) => n.on('owned', () => undefined))
 // @ts-expect-error not a target
 defineConfig({ ...config, targets: ['xbox'] })
+
+// nativeBridge() takes the web fallback's options and returns a bridge createNative accepts
+void createNative(config, nativeBridge({ purchases: 'cancel' }))
+const inSwift: boolean = isSwift()
+void inSwift

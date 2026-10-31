@@ -1,0 +1,22 @@
+/*#
+# Picking a bridge
+
+`nativeBridge()` returns the bridge of whichever shell the page is running in (Swift, then
+Tauri) and the web fallback everywhere else, so a game writes one line for every target:
+
+```typescript
+const native = await createNative(config, nativeBridge())
+```
+
+The options are the web fallback's, and apply only when no shell is found.
+*/
+
+import { isSwift, swiftBridge } from './swift.tjs'
+import { isTauri, tauriBridge } from './tauri.tjs'
+import { webBridge } from './web.tjs'
+
+export function nativeBridge(options = { purchases: 'fail' }):! {} {
+  if (isSwift()) return swiftBridge()
+  if (isTauri()) return tauriBridge()
+  return webBridge(options)
+}

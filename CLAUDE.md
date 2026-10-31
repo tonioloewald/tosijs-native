@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 tosijs-native: one contract (JS API + config + contract tests) for shipping tosijs-ecosystem
 web builds to the App Store, Steam and direct download, with per-target shells generated
-behind it. **Read `PLAN.md` first.** Step 1 (the contract and its web fallback) exists; no
-native shell does yet.
+behind it. **Read `PLAN.md` first.** The contract and its web fallback exist, and hello
+world runs natively on macOS in two shells, Tauri and Swift (compared in `SHELLS.md`).
 
 This project follows the shared practices in
 [tosijs-coding-practices](../tosijs-coding-practices/README.md). Read its README first and
@@ -37,6 +37,9 @@ bun run typecheck              # build dist/, then tsc a TS consumer (types/cons
 bun run make                   # site build (tosijs-ui buildSite) + dist/index.js bundle
 bun run start                  # dev server, port 8046
 bun run format                 # prettier on .ts only (prettier can't parse .tjs; never .md)
+bun run contract:tauri         # the contract suite inside the Tauri shell's own web view
+bun run contract:swift         # ... inside the Swift WKWebView shell's
+bun run app:swift              # release .app of the Swift shell (ad hoc signed)
 ```
 
 `check`, `test` and `typecheck` must all pass: they cover different things.
@@ -55,6 +58,11 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
   entitlement cache live here once, so no shell re-implements them.
 - **`src/web.tjs`**: the web fallback bridge. A first-class implementation that must pass
   the same suite as every native shell.
+- **Shells** (`shells/tauri` in Rust, `shells/swift` in Swift) implement the protocol method
+  for method, with the same save file, and both load `shells/hello`. Each has a JS half
+  (`src/tauri.tjs`, `src/swift.tjs`). `nativeBridge()` (`src/shells.tjs`) picks the one the
+  page runs in. `debug.*` methods exist only in debug builds; `bin/contract-shell.ts`
+  launches a debug shell and reads the report the page hands back via `debug.report`.
 - **`src/contract.tjs`**: the contract suite, with **no test-runner dependency**, so it can
   run inside a shell's web view. Cases return `SKIP` when the harness can't support them,
   and are never counted as passed. `contract.test.ts` runs it on the web harness;
