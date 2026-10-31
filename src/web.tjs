@@ -1,0 +1,179 @@
+/*#
+# The web fallback
+
+`webBridge()` is the bridge for a plain browser build, and it passes the same contract suite
+as every native shell. That is what keeps the web build working: the game calls one API
+everywhere, and on the web it gets this.
+
+```typescript
+import { createNative, webBridge } from 'tosijs-native'
+import config from './tosijs-native.config'
+
+const native = await createNative(config, webBridge())
+```
+
+- **Saves** go to `localStorage`, or to memory where `localStorage` is missing or refuses
+  writes (private mode, a locked-down web view). `info().durability` says which.
+- **Achievements** are recorded in the same storage.
+- **Purchases** are refused by default (`failed`), because the web build has no store.
+  `purchases: 'approve'` makes every purchase succeed (for development and for the contract
+  suite), and `purchases: 'cancel'` makes every one cancel.
+- **Lifecycle** follows `document.visibilityState`.
+
+`storage` and `document` default to the globals; pass `memoryStorage()` for a bridge that
+forgets everything when the page closes.
+
+Storage keys are namespaced (`namespace` defaults to `tosijs-native`), and the bridge's own
+records are kept apart from game saves, so `store.keys` lists only what the game wrote.
+*/
+
+import { BRIDGE_EVENTS } from './bridge.tjs'
+
+/*#
+## memoryStorage
+
+The slice of `localStorage` the bridge uses, backed by a `Map`. Also what the bridge falls
+back to.
+*/
+export function memoryStorage():! { getItem: undefined } {
+  const map = new Map()
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => {
+      map.set(key, String(value))
+    },
+    removeItem: (key) => {
+      map.delete(key)
+    },
+    key: (index) => [...map.keys()][index] ?? null,
+    get length() {
+      return map.size
+    },
+  }
+}
+
+function usableStorage(storage) {
+  if (storage == null) return null
+  try {
+    const probe = '__tosijs_native_probe__'
+    storage.setItem(probe, '1')
+    storage.removeItem(probe)
+    return storage
+  } catch (e) {
+    return null
+  }
+}
+
+function defaultStorage() {
+  try {
+    return globalThis.localStorage ?? null
+  } catch (e) {
+    return null
+  }
+}
+
+export function webBridge(
+  options = {
+    namespace: 'tosijs-native',
+    purchases: 'fail',
+    storage: null,
+    document: null,
+  }
+):! { call: undefined, on: undefined } {
+  const { namespace, purchases } = options
+  const persistent = usableStorage(
+    options.storage ?? defaultStorage()
+  )
+  const storage = persistent ?? memoryStorage()
+  const durability = persistent ? 'device' : 'session'
+  const doc = options.document ?? globalThis.document
+
+  const saveKey = (key) => `${namespace}:${key}`
+  const recordKey = (name) => `${namespace}/${name}`
+
+  const readList = (name) => {
+    const raw = storage.getItem(recordKey(name))
+    if (raw == null) return []
+    try {
+      const list = JSON.parse(raw)
+      return Array.isArray(list) ? list : []
+    } catch (e) {
+      return []
+    }
+  }
+  const addToList = (name, id) => {
+    const list = readList(name)
+    if (!list.includes(id)) list.push(id)
+    storage.setItem(recordKey(name), JSON.stringify(list))
+    return list
+  }
+
+  const listeners = new Map()
+  for (const event of BRIDGE_EVENTS) listeners.set(event, new Set())
+  const emit = (event, payload) => {
+    for (const listener of [...listeners.get(event)]) listener(payload)
+  }
+
+  if (doc && typeof doc.addEventListener == 'function') {
+    doc.addEventListener('visibilitychange', () => {
+      emit(doc.visibilityState == 'hidden' ? 'pause' : 'resume', {})
+    })
+  }
+
+  const methods = {
+    info: () => ({ target: 'web', shell: 'web', durability }),
+    'products.owned': () => ({ owned: readList('owned') }),
+    'products.purchase': ({ productId }) => {
+      if (purchases == 'approve') {
+        const owned = addToList('owned', productId)
+        emit('owned', { owned })
+        return { status: 'purchased', owned }
+      }
+      const status = purchases == 'cancel' ? 'cancelled' : 'failed'
+      return { status, owned: readList('owned') }
+    },
+    'products.restore': () => ({ owned: readList('owned') }),
+    'achievements.unlocked': () => ({ unlocked: readList('achievements') }),
+    'achievements.unlock': ({ achievementId }) => ({
+      unlocked: addToList('achievements', achievementId),
+    }),
+    'store.get': ({ key }) => ({ value: storage.getItem(saveKey(key)) }),
+    'store.set': ({ key, value }) => {
+      storage.setItem(saveKey(key), value)
+      return {}
+    },
+    'store.remove': ({ key }) => {
+      storage.removeItem(saveKey(key))
+      return {}
+    },
+    'store.keys': () => {
+      const prefix = saveKey('')
+      const keys = []
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i)
+        if (key != null && key.startsWith(prefix)) keys.push(key.slice(prefix.length))
+      }
+      return { keys: keys.sort() }
+    },
+    'splash.hide': () => {
+      doc?.getElementById?.('tosijs-native-splash')?.remove()
+      return {}
+    },
+  }
+
+  return {
+    call: async (method, args) => {
+      const handler = methods[method]
+      if (!handler) throw new Error(`webBridge: unknown method "${method}"`)
+      return handler(args ?? {})
+    },
+    on: (event, listener) => {
+      const set = listeners.get(event)
+      if (!set) throw new Error(`webBridge: unknown event "${event}"`)
+      set.add(listener)
+      return () => {
+        set.delete(listener)
+      }
+    },
+  }
+}

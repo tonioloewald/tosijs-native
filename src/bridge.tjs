@@ -1,0 +1,79 @@
+/*#
+# The bridge
+
+The **bridge** is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
+shell, and the web fallback in JS. It is deliberately small and dumb. It moves product ids,
+achievement ids and strings, and it knows nothing about entitlements, the config or the
+game; the JS API (`createNative`) does all of that once, on top of it.
+
+A bridge is two functions:
+
+- `call(method, args)` returns a promise of the method's result;
+- `on(event, listener)` subscribes to an event pushed from the shell and returns an
+  unsubscribe function.
+
+`BRIDGE_METHODS` and `BRIDGE_EVENTS` are the whole protocol, as data. The contract suite
+checks every bridge against them, and shell code is generated from them, so the list here
+is the only place the protocol is written down.
+
+## Methods
+
+| method | args | result |
+| --- | --- | --- |
+| `info` | `{}` | `{ target, shell, durability }` |
+| `products.owned` | `{}` | `{ owned: [productId] }` |
+| `products.purchase` | `{ productId }` | `{ status, owned: [productId] }` |
+| `products.restore` | `{}` | `{ owned: [productId] }` |
+| `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
+| `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
+| `store.get` | `{ key }` | `{ value }`, where `value` is a string or `null` |
+| `store.set` | `{ key, value }` | `{}` |
+| `store.remove` | `{ key }` | `{}` |
+| `store.keys` | `{}` | `{ keys: [key] }` |
+| `splash.hide` | `{}` | `{}` |
+
+`status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
+
+`durability` says what survives: `reinstall` (iCloud, Steam Cloud), `device` (survives a
+restart but not a reinstall) or `session` (memory only, e.g. a locked-down web view).
+
+## Events
+
+| event | payload |
+| --- | --- |
+| `pause` | `{}` (the app was backgrounded) |
+| `resume` | `{}` |
+| `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
+
+## Errors
+
+A method that fails rejects its promise with an `Error` whose `message` says why. A purchase
+the player cancels is **not** an error, it is `{ status: 'cancelled' }`.
+*/
+
+export const BRIDGE_METHODS = [
+  'info',
+  'products.owned',
+  'products.purchase',
+  'products.restore',
+  'achievements.unlocked',
+  'achievements.unlock',
+  'store.get',
+  'store.set',
+  'store.remove',
+  'store.keys',
+  'splash.hide',
+]
+
+export const BRIDGE_EVENTS = ['pause', 'resume', 'owned']
+
+export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
+
+export const DURABILITIES = ['reinstall', 'device', 'session']
+
+export Type Bridge {
+  description: 'a shell: call(method, args) and on(event, listener)'
+  predicate(x) {
+    return x != null && typeof x.call == 'function' && typeof x.on == 'function'
+  }
+}

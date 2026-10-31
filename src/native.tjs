@@ -1,0 +1,136 @@
+/*#
+# The API
+
+`createNative(config, bridge)` is the one JS API a game uses on every target. It is the same
+code over every bridge; only the bridge changes.
+
+```typescript
+const native = await createNative(config, webBridge())
+
+if (native.entitlements.has('full_game')) unlockEverything()
+
+const { status } = await native.purchase('full_game')
+await native.achievements.unlock('first_flight')
+await native.saves.set('slot-1', JSON.stringify(save))
+native.on('pause', () => game.pause())
+native.ready() // first frame is up: hide the splash
+```
+
+## Entitlements are synchronous
+
+`entitlements.has()` answers immediately from a cache that `createNative` fills before it
+resolves and keeps current from purchase, restore and the bridge's `owned` event. A game
+asks this in render and content-selection code, which cannot await.
+
+## Ids are checked
+
+A product or achievement id that is not in the config is refused at the call, with a message
+naming the id: a typo should fail loudly in development, not silently never unlock on a
+player's device.
+*/
+
+import { NativeConfig, entitlementsFor } from './config.tjs'
+import { Bridge, PURCHASE_STATUSES } from './bridge.tjs'
+
+export async function createNative(config: NativeConfig, bridge: Bridge):! {} {
+  const productIds = config.products.map((p) => p.id)
+  const achievementIds = config.achievements.map((a) => a.id)
+
+  const info = await bridge.call('info', {})
+  let owned = (await bridge.call('products.owned', {})).owned
+  let entitlements = entitlementsFor(config, owned)
+  const entitlementListeners = new Set()
+
+  const setOwned = (next) => {
+    const before = entitlements
+    owned = [...next]
+    entitlements = entitlementsFor(config, owned)
+    if (before.join('\n') != entitlements.join('\n')) {
+      for (const listener of [...entitlementListeners]) listener(entitlements)
+    }
+  }
+  bridge.on('owned', (payload) => setOwned(payload.owned))
+
+  const knownProduct = (productId) => {
+    if (!productIds.includes(productId)) {
+      throw new Error(
+        `tosijs-native: unknown product "${productId}" (config has: ${productIds.join(', ')})`
+      )
+    }
+  }
+  const knownAchievement = (achievementId) => {
+    if (!achievementIds.includes(achievementId)) {
+      throw new Error(
+        `tosijs-native: unknown achievement "${achievementId}" (config has: ${achievementIds.join(', ')})`
+      )
+    }
+  }
+
+  return {
+    target: info.target,
+    shell: info.shell,
+    durability: info.durability,
+
+    entitlements: {
+      has: (entitlement) => entitlements.includes(entitlement),
+      list: () => [...entitlements],
+      onChange: (listener) => {
+        entitlementListeners.add(listener)
+        return () => {
+          entitlementListeners.delete(listener)
+        }
+      },
+    },
+
+    purchase: async (productId) => {
+      knownProduct(productId)
+      const result = await bridge.call('products.purchase', { productId })
+      if (!PURCHASE_STATUSES.includes(result.status)) {
+        throw new Error(`tosijs-native: bridge returned purchase status "${result.status}"`)
+      }
+      setOwned(result.owned)
+      return { status: result.status, entitlements: [...entitlements] }
+    },
+
+    restore: async () => {
+      const result = await bridge.call('products.restore', {})
+      setOwned(result.owned)
+      return { entitlements: [...entitlements] }
+    },
+
+    achievements: {
+      unlock: async (achievementId) => {
+        knownAchievement(achievementId)
+        await bridge.call('achievements.unlock', { achievementId })
+      },
+      unlocked: async () => (await bridge.call('achievements.unlocked', {})).unlocked,
+    },
+
+    saves: {
+      get: async (key) => (await bridge.call('store.get', { key })).value,
+      set: async (key, value) => {
+        if (typeof value != 'string') {
+          throw new Error(
+            `tosijs-native: saves.set("${key}") takes a string (got ${typeof value}); JSON.stringify it`
+          )
+        }
+        await bridge.call('store.set', { key, value })
+      },
+      remove: async (key) => {
+        await bridge.call('store.remove', { key })
+      },
+      keys: async () => (await bridge.call('store.keys', {})).keys,
+    },
+
+    on: (event, listener) => {
+      if (event != 'pause' && event != 'resume') {
+        throw new Error(`tosijs-native: on("${event}"): events are "pause" and "resume"`)
+      }
+      return bridge.on(event, listener)
+    },
+
+    ready: async () => {
+      await bridge.call('splash.hide', {})
+    },
+  }
+}

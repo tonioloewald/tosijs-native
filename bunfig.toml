@@ -1,0 +1,4 @@
+preload = ["tjs-lang/bun-plugin"]
+
+[test]
+preload = ["tjs-lang/bun-plugin"]

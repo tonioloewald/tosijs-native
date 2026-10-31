@@ -1,0 +1,55 @@
+{
+  "name": "tosijs-native",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "happy-dom": "^21.0.4",
+    "marked": "^18.1.2",
+    "prettier": "2.8.8",
+    "tjs-lang": "0.14.0-rc.9",
+    "tosijs": "^1.10.10",
+    "tosijs-ui": "^1.16.41",
+    "typescript": "^5.9.3"
+  },
+  "description": "One API, one config and one contract suite for shipping a tosijs web build to the App Store, Steam and direct download.",
+  "main": "./dist/index.js",
+  "scripts": {
+    "start": "bun bin/site.ts",
+    "make": "bun bin/site.ts --build",
+    "test": "bun test",
+    "check": "tjs check src --max-warnings 0",
+    "format": "prettier --write \"**/*.ts\"",
+    "format:check": "prettier --check \"**/*.ts\"",
+    "typecheck": "bun bin/build.ts && tsc -p types"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "trailingComma": "es5",
+    "overrides": [
+      {
+        "files": [
+          "*.md",
+          "*.markdown",
+          "*.mdx"
+        ],
+        "options": {
+          "requirePragma": true
+        }
+      }
+    ]
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts"
+  ]
+}

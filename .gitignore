@@ -1,0 +1,5 @@
+node_modules/
+dist/
+docs/
+demo/docs.json
+llms.txt

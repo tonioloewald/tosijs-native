@@ -1,0 +1,129 @@
+/*#
+# Config
+
+One file, `tosijs-native.config.ts`, describes the app to every target. Shells are generated
+from it, and the JS API checks ids against it, so a typo in a product or achievement id fails
+at the call instead of silently never unlocking.
+
+```typescript
+import { defineConfig } from 'tosijs-native'
+
+export default defineConfig({
+  appId: 'net.tosijs.manta',
+  name: 'Manta',
+  products: [{ id: 'full_game', grants: ['full_game'] }],
+  achievements: [{ id: 'first_flight', name: 'First flight' }],
+  targets: ['web', 'ios', 'mac', 'steam'],
+})
+```
+
+## Products grant entitlements
+
+A **product** is what a store sells; an **entitlement** is what the game asks about. They are
+separate because the store's ids are not the game's business: a launch-sale SKU and the
+regular SKU can both grant `full_game`, and the game still asks one question.
+`native.entitlements.has('full_game')` is manta's `hasFullGame()`, generalised.
+
+Native shells only ever report **product ids**. The mapping to entitlements happens here, in
+JS, once, so no shell re-implements it.
+*/
+
+export Type Product {
+  description: 'a store product, and the entitlements owning it grants'
+  example: {
+    id: 'full_game',
+    grants: ['full_game'],
+  }
+}
+
+export Type Achievement {
+  description: 'an achievement the game can unlock'
+  example: {
+    id: 'first_flight',
+    name: 'First flight',
+  }
+}
+
+export Type Target {
+  description: 'a store or distribution channel'
+  example: 'web'
+  predicate(x) {
+    return TARGETS.includes(x)
+  }
+}
+
+export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'steam', 'android']
+
+export Type NativeConfig {
+  description: 'the whole tosijs-native config'
+  example: {
+    appId: 'net.tosijs.example',
+    name: 'Example',
+    products: [Product],
+    achievements: [Achievement],
+    targets: [Target],
+  }
+}
+
+/*#
+## defineConfig
+
+Validates the config and returns it. Beyond the shape, it refuses what the shape cannot say:
+duplicate ids, a product that grants nothing, and an app id that a store would reject.
+*/
+export function defineConfig(config: NativeConfig):! NativeConfig {
+  const problems = configProblems(config)
+  if (problems.length > 0) {
+    throw new Error(`tosijs-native config: ${problems.join('; ')}`)
+  }
+  return config
+}
+
+export function configProblems(config: NativeConfig):! [''] {
+  const problems = []
+  if (!/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/i.test(config.appId)) {
+    problems.push(`appId "${config.appId}" is not reverse-DNS (e.g. net.example.game)`)
+  }
+  for (const id of duplicates(config.products.map((p) => p.id))) {
+    problems.push(`product "${id}" is declared twice`)
+  }
+  for (const id of duplicates(config.achievements.map((a) => a.id))) {
+    problems.push(`achievement "${id}" is declared twice`)
+  }
+  for (const product of config.products) {
+    if (product.grants.length == 0) {
+      problems.push(`product "${product.id}" grants no entitlements`)
+    }
+  }
+  if (config.targets.length == 0) {
+    problems.push('no targets')
+  }
+  return problems
+}
+
+/*#
+## Entitlements from products
+
+The one place products become entitlements. Unknown product ids are ignored rather than
+refused: a store can report a product this build no longer sells, and owning it must not
+break the game.
+*/
+export function entitlementsFor(config: NativeConfig, owned: ['']):! [''] {
+  const granted = new Set()
+  for (const product of config.products) {
+    if (owned.includes(product.id)) {
+      for (const entitlement of product.grants) granted.add(entitlement)
+    }
+  }
+  return [...granted].sort()
+}
+
+function duplicates(ids: ['']):! [''] {
+  const seen = new Set()
+  const twice = new Set()
+  for (const id of ids) {
+    if (seen.has(id)) twice.add(id)
+    seen.add(id)
+  }
+  return [...twice]
+}

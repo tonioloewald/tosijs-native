@@ -1,0 +1,271 @@
+/*#
+# The contract suite
+
+Every bridge passes this suite: the web fallback, and each native shell. It is the evidence
+behind "swapping a shell is a config change".
+
+It has **no test-runner dependency**. Each case is a name and an async function that throws
+on failure, so the same cases run under `bun test` against the web fallback and inside a
+Swift or Tauri shell's own web view, where there is no `bun:test`. `runContract()` runs them
+all and returns a report; `src/contract.test.ts` adapts them to `bun test` one case per test.
+
+## The harness
+
+A shell under test supplies a **harness**:
+
+- `make()` returns a fresh bridge with no saves, purchases or achievements, built for
+  `CONTRACT_CONFIG`;
+- `purchases` is `'approve'` when a purchase completes without a person (the web fallback,
+  a StoreKit test configuration), or `'manual'` when it cannot, which skips the cases that
+  buy;
+- `reopen(bridge)`, optionally, returns a new bridge over the same persisted state, as
+  if the app had been quit and relaunched;
+- `simulate`, optionally, has `pause()` and `resume()` functions that make the shell emit
+  those events, for the shells that can.
+
+A case that needs something the harness lacks is **skipped and reported as skipped**, never
+passed.
+*/
+
+import { BRIDGE_METHODS, BRIDGE_EVENTS, PURCHASE_STATUSES, DURABILITIES } from './bridge.tjs'
+import { createNative } from './native.tjs'
+import { defineConfig } from './config.tjs'
+
+export const CONTRACT_CONFIG = defineConfig({
+  appId: 'net.tosijs.native-contract',
+  name: 'tosijs-native contract',
+  products: [
+    { id: 'contract_unlock', grants: ['full_game'] },
+    { id: 'contract_sale', grants: ['full_game', 'soundtrack'] },
+  ],
+  achievements: [
+    { id: 'contract_first', name: 'First' },
+    { id: 'contract_second', name: 'Second' },
+  ],
+  targets: ['web'],
+})
+
+export const SKIP = Symbol.for('tosijs-native.contract.skip')
+
+function check(condition, message) {
+  if (!condition) throw new Error(message)
+}
+
+function same(actual, expected, message) {
+  if (actual IsNot expected) {
+    throw new Error(`${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
+  }
+}
+
+async function rejects(promise, pattern, message) {
+  let threw = false
+  try {
+    await promise
+  } catch (e) {
+    threw = true
+    check(pattern.test(e.message), `${message}: wrong error "${e.message}"`)
+  }
+  check(threw, `${message}: did not throw`)
+}
+
+const native = async (harness) => createNative(CONTRACT_CONFIG, await harness.make())
+
+export const contractCases = [
+  {
+    name: 'the bridge answers every protocol method',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const args = {
+        'products.purchase': { productId: 'contract_unlock' },
+        'achievements.unlock': { achievementId: 'contract_first' },
+        'store.get': { key: 'k' },
+        'store.set': { key: 'k', value: 'v' },
+        'store.remove': { key: 'k' },
+      }
+      for (const method of BRIDGE_METHODS) {
+        if (method == 'products.purchase' && harness.purchases != 'approve') continue
+        const result = await bridge.call(method, args[method] ?? {})
+        check(result != null && typeof result == 'object', `${method} returned ${JSON.stringify(result)}`)
+      }
+    },
+  },
+  {
+    name: 'the bridge accepts every protocol event and unsubscribes',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      for (const event of BRIDGE_EVENTS) {
+        const off = bridge.on(event, () => undefined)
+        check(typeof off == 'function', `on("${event}") did not return an unsubscribe`)
+        off()
+      }
+    },
+  },
+  {
+    name: 'info reports a target, a shell and a known durability',
+    run: async (harness) => {
+      const n = await native(harness)
+      check(typeof n.target == 'string' && n.target.length > 0, 'no target')
+      check(typeof n.shell == 'string' && n.shell.length > 0, 'no shell')
+      check(DURABILITIES.includes(n.durability), `unknown durability "${n.durability}"`)
+    },
+  },
+  {
+    name: 'a fresh install owns nothing',
+    run: async (harness) => {
+      const n = await native(harness)
+      same(n.entitlements.list(), [], 'entitlements')
+      check(!n.entitlements.has('full_game'), 'has full_game before buying it')
+    },
+  },
+  {
+    name: 'a purchase grants its entitlements, synchronously afterwards',
+    run: async (harness) => {
+      if (harness.purchases != 'approve') return SKIP
+      const n = await native(harness)
+      const changes = []
+      n.entitlements.onChange((list) => changes.push(list))
+      const result = await n.purchase('contract_sale')
+      same(result.status, 'purchased', 'status')
+      same(result.entitlements, ['full_game', 'soundtrack'], 'result entitlements')
+      check(n.entitlements.has('full_game'), 'has() is false after purchase')
+      check(n.entitlements.has('soundtrack'), 'second grant missing')
+      same(changes, [['full_game', 'soundtrack']], 'onChange calls')
+    },
+  },
+  {
+    name: 'a purchase survives a new session',
+    run: async (harness) => {
+      if (harness.purchases != 'approve' || !harness.reopen) return SKIP
+      const bridge = await harness.make()
+      await createNative(CONTRACT_CONFIG, bridge).then((n) => n.purchase('contract_unlock'))
+      const again = await createNative(CONTRACT_CONFIG, await harness.reopen(bridge))
+      check(again.entitlements.has('full_game'), 'entitlement lost on reopen')
+    },
+  },
+  {
+    name: 'restore returns what was bought',
+    run: async (harness) => {
+      if (harness.purchases != 'approve') return SKIP
+      const n = await native(harness)
+      await n.purchase('contract_unlock')
+      same((await n.restore()).entitlements, ['full_game'], 'restored entitlements')
+    },
+  },
+  {
+    name: 'purchase status is one of the known statuses',
+    run: async (harness) => {
+      if (harness.purchases != 'approve') return SKIP
+      const n = await native(harness)
+      const { status } = await n.purchase('contract_unlock')
+      check(PURCHASE_STATUSES.includes(status), `unknown status "${status}"`)
+    },
+  },
+  {
+    name: 'an unknown product is refused, naming it',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.purchase('contract_typo'), /contract_typo/, 'purchase')
+    },
+  },
+  {
+    name: 'achievements unlock once and are listed',
+    run: async (harness) => {
+      const n = await native(harness)
+      same(await n.achievements.unlocked(), [], 'before')
+      await n.achievements.unlock('contract_first')
+      await n.achievements.unlock('contract_first')
+      same(await n.achievements.unlocked(), ['contract_first'], 'after')
+    },
+  },
+  {
+    name: 'an unknown achievement is refused, naming it',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.achievements.unlock('contract_typo'), /contract_typo/, 'unlock')
+    },
+  },
+  {
+    name: 'saves round-trip strings, list keys and remove',
+    run: async (harness) => {
+      const n = await native(harness)
+      same(await n.saves.get('slot-1'), null, 'missing key')
+      const save = JSON.stringify({ planet: 'kepler', outcomes: [1, 2, 3], note: 'ünïcødé ✓' })
+      await n.saves.set('slot-1', save)
+      await n.saves.set('settings', '{}')
+      same(await n.saves.get('slot-1'), save, 'round trip')
+      same(await n.saves.keys(), ['settings', 'slot-1'], 'keys')
+      await n.saves.remove('slot-1')
+      same(await n.saves.get('slot-1'), null, 'after remove')
+      same(await n.saves.keys(), ['settings'], 'keys after remove')
+    },
+  },
+  {
+    name: 'saves refuse non-strings',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.saves.set('slot-1', { planet: 'kepler' }), /string/, 'object save')
+    },
+  },
+  {
+    name: 'game saves and bridge records do not collide',
+    run: async (harness) => {
+      const n = await native(harness)
+      await n.achievements.unlock('contract_first')
+      same(await n.saves.keys(), [], 'achievement leaked into save keys')
+    },
+  },
+  {
+    name: 'pause and resume reach listeners until unsubscribed',
+    run: async (harness) => {
+      if (!harness.simulate) return SKIP
+      const n = await native(harness)
+      const seen = []
+      const offPause = n.on('pause', () => seen.push('pause'))
+      n.on('resume', () => seen.push('resume'))
+      await harness.simulate.pause()
+      await harness.simulate.resume()
+      offPause()
+      await harness.simulate.pause()
+      same(seen, ['pause', 'resume'], 'events')
+    },
+  },
+  {
+    name: 'only lifecycle events can be subscribed from the API',
+    run: async (harness) => {
+      const n = await native(harness)
+      let threw = false
+      try {
+        n.on('owned', () => undefined)
+      } catch (e) {
+        threw = true
+      }
+      check(threw, 'on("owned") was accepted; ownership is entitlements.onChange')
+    },
+  },
+  {
+    name: 'ready() hides the splash without failing',
+    run: async (harness) => {
+      const n = await native(harness)
+      await n.ready()
+    },
+  },
+]
+
+/*#
+## runContract
+
+Runs every case and reports each as `passed`, `failed` or `skipped`. For a shell's web view,
+where a report is all there is to send back.
+*/
+export async function runContract(harness):! [{ name: '', outcome: '' }] {
+  const report = []
+  for (const c of contractCases) {
+    try {
+      const result = await c.run(harness)
+      report.push({ name: c.name, outcome: result === SKIP ? 'skipped' : 'passed' })
+    } catch (e) {
+      report.push({ name: c.name, outcome: 'failed', error: e.message })
+    }
+  }
+  return report
+}
