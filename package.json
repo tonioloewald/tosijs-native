@@ -28,6 +28,7 @@
     "contract:tauri": "bun bin/contract-tauri.ts",
     "contract:swift": "bun bin/contract-swift.ts",
     "app:swift": "bun bin/swift-app.ts",
+    "linux": "bun bin/linux.ts",
     "tauri": "tauri"
   },
   "prettier": {

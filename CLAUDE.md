@@ -40,6 +40,8 @@ bun run format                 # prettier on .ts only (prettier can't parse .tjs
 bun run contract:tauri         # the contract suite inside the Tauri shell's own web view
 bun run contract:swift         # ... inside the Swift WKWebView shell's
 bun run app:swift              # release .app of the Swift shell (ad hoc signed)
+bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)
+bun run linux deb              # arm64 .deb into shells/linux/out/ (needs `container system start`)
 ```
 
 `check`, `test` and `typecheck` must all pass: they cover different things.

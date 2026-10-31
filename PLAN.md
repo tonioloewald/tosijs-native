@@ -76,10 +76,12 @@ the sharpest case.
   Raspberry Pi OS and the Debian/Ubuntu family. Add Steam for x86_64 players. Add a second
   direct format (Flatpak or AppImage) only when a real machine off the Debian family needs
   it. Which distro the gaming PC runs decides that.
-- **Linux is built on Linux.** Tauri doesn't usefully cross-compile from macOS to
-  WebKitGTK, so each architecture builds natively. Use the Pi itself or an arm64 CI runner,
-  and the PC or an x86_64 runner. `bun run contract:tauri` then runs the contract in
-  WebKitGTK unchanged.
+- **Linux is built on Linux, in a container on the Mac** (`bun run linux contract|deb`).
+  Tauri doesn't usefully cross-compile from macOS to WebKitGTK. A Debian trixie container
+  (Apple's `container`) runs arm64 at native speed. There the contract passes in WebKitGTK
+  under Xvfb, and the arm64 `.deb` is 2.1 MB, built in about a minute. x86_64 needs Rosetta
+  for Linux (not installed yet), or an x86_64 CI runner. The Pi and the PC are for
+  install and performance checks, not builds.
 - **For manta, WebKitGTK on the Pi 5's GPU is a spike question** (WebGL frame rate). It
   joins spike 1.
 

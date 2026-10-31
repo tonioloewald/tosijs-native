@@ -4,6 +4,7 @@
   (`debug.report`, printed by the shell). Exits non-zero on any failed case, on a missing
   report, or on a timeout, so a shell that never reports can't pass.
 */
+import { resolve } from 'node:path'
 import { buildHello } from './hello'
 
 export async function runShellContract(shell: {
@@ -22,7 +23,7 @@ export async function runShellContract(shell: {
   })
   if (build.exitCode !== 0) process.exit(build.exitCode ?? 1)
 
-  const app = Bun.spawn([`${shell.cwd}/${shell.binary}`], {
+  const app = Bun.spawn([resolve(shell.cwd, shell.binary)], {
     env: { ...process.env, ...shell.env, TOSIJS_NATIVE_CONTRACT: '1' },
     stdout: 'pipe',
     stderr: 'inherit',

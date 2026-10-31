@@ -5,5 +5,8 @@ await runShellContract({
   name: 'tauri',
   cwd: 'shells/tauri',
   build: ['cargo', 'build'],
-  binary: 'target/debug/tosijs-native-shell',
+  // CARGO_TARGET_DIR keeps a Linux container's build apart from the Mac's (bin/linux.ts)
+  binary: `${
+    process.env.CARGO_TARGET_DIR ?? 'target'
+  }/debug/tosijs-native-shell`,
 })

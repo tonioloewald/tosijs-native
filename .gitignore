@@ -4,3 +4,4 @@ docs/
 demo/docs.json
 llms.txt
 shells/hello/dist/
+shells/linux/out/
