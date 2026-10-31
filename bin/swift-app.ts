@@ -5,6 +5,7 @@
 */
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { buildHello } from './hello'
+import { ICON_NAME, verifyAppIcon } from './icons'
 
 const dir = 'shells/swift'
 const app = `${dir}/build/tosijs-native hello.app`
@@ -30,6 +31,10 @@ await cp('shells/hello/dist', `${app}/Contents/Resources/web`, {
   recursive: true,
 })
 await cp('shells/tauri/icons/icon.icns', `${app}/Contents/Resources/icon.icns`)
+await cp(
+  'shells/tauri/icons/Assets.car',
+  `${app}/Contents/Resources/Assets.car`
+)
 await writeFile(
   `${app}/Contents/Info.plist`,
   `<?xml version="1.0" encoding="UTF-8"?>
@@ -40,6 +45,7 @@ await writeFile(
   <key>CFBundleIdentifier</key><string>net.tosijs.native-hello</string>
   <key>CFBundleName</key><string>tosijs-native hello</string>
   <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundleIconName</key><string>${ICON_NAME}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.0.0</string>
   <key>CFBundleVersion</key><string>0.0.0</string>
@@ -50,4 +56,5 @@ await writeFile(
 `
 )
 run(['codesign', '--force', '--sign', '-', app])
+verifyAppIcon(app)
 console.log(`built ${app}`)

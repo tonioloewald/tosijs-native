@@ -1,0 +1,10 @@
+{
+  "groups" : [
+    { "layers" : [ { "image-name" : "owl.svg", "name" : "owl" } ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 } },
+    { "layers" : [ { "image-name" : "chip.svg", "name" : "chip" } ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.3 } },
+    { "layers" : [ { "image-name" : "background.svg", "name" : "background" } ] }
+  ],
+  "supported-platforms" : { "squares" : "shared" }
+}

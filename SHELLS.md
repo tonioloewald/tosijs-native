@@ -9,7 +9,7 @@ Rust 1.93, Tauri 2.12).
 |---|---|---|
 | contract in its web view | 12 passed, 5 skipped, 0 failed | 12 passed, 5 skipped, 0 failed |
 | contract has teeth | breaking `store.keys` fails that case | the same |
-| release `.app` | 5.4 MB | **336 KB** (152 KB binary) |
+| release `.app` | 5.4 MB (8.0 MB with the icons) | **336 KB** (2.9 MB with the icons) |
 | first build, from clean | ~34 s (debug), longer for release | **3.6 s** (release) |
 | no-op rebuild | 0.55 s | 0.61 s |
 | launch to contract report | 0.35 s | 0.33 s |
@@ -34,6 +34,9 @@ Commands: `bun run contract:tauri`, `bun run contract:swift`, `bun run app:swift
 - **Both shells share one save file**, the same JSON at the same path under
   `~/Library/Application Support/net.tosijs.native-hello/`. Swapping shells keeps a
   player's saves, which is what "a shell is a config change" should mean.
+- **The layered macOS 26 icon costs 2.2 MB** (`Assets.car`, mostly pre-rendered fallback
+  images `actool` always includes), plus 0.4 MB of legacy `.icns`, in either shell. For
+  the Swift shell that is most of the app.
 - **Size is the big difference.** Tauri's 5.4 MB is mostly the Rust runtime and Tauri
   itself. Neither shell bundles a browser.
 
