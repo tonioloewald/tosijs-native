@@ -29,7 +29,7 @@
     "contract:swift": "bun bin/contract-swift.ts",
     "app:swift": "bun bin/swift-app.ts",
     "linux": "bun bin/linux.ts",
-    "icons": "cd shells/tauri && tauri icon ../../static/favicon.svg -o icons",
+    "icons": "cd shells/tauri && tauri icon ../icon/app-icon.svg -o icons",
     "tauri": "tauri"
   },
   "prettier": {
