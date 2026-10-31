@@ -66,8 +66,22 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
 
 **Fewest viable targets.** Each OS gets the smallest set of distribution formats that
 reaches its players, chosen deliberately rather than by what a bundler can emit. Linux is
-the sharpest case: Steam (the Steam Linux Runtime, which is also the Steam Deck) may be the
-only Linux target worth having, before any of AppImage, Flatpak, Snap, deb or rpm.
+the sharpest case.
+
+- **Linux must install on two of the owner's machines** (2026-10-31): a Raspberry Pi 5
+  (arm64, Raspberry Pi OS, i.e. Debian) and a gaming PC's Linux partition (x86_64). So Steam
+  alone is not enough: Steam has no native arm64 Linux client, and the Pi is the second
+  architecture.
+- **Starting recommendation (#3607):** one `.deb` per architecture (arm64, x86_64). It covers
+  Raspberry Pi OS and the Debian/Ubuntu family. Add Steam for x86_64 players. Add a second
+  direct format (Flatpak or AppImage) only when a real machine off the Debian family needs
+  it. Which distro the gaming PC runs decides that.
+- **Linux is built on Linux.** Tauri doesn't usefully cross-compile from macOS to
+  WebKitGTK, so each architecture builds natively. Use the Pi itself or an arm64 CI runner,
+  and the PC or an x86_64 runner. `bun run contract:tauri` then runs the contract in
+  WebKitGTK unchanged.
+- **For manta, WebKitGTK on the Pi 5's GPU is a spike question** (WebGL frame rate). It
+  joins spike 1.
 
 ## Scope
 
