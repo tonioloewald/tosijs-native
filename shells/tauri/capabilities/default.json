@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The shell's one window: the core defaults (events) and nothing else. The bridge command is the app's own.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

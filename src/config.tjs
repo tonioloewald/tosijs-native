@@ -52,7 +52,7 @@ export Type Target {
   }
 }
 
-export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'steam', 'android']
+export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
 export Type NativeConfig {
   description: 'the whole tosijs-native config'

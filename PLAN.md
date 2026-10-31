@@ -53,9 +53,21 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
 ## Sequence
 
 1. Contract: API, config schema and contract tests, plus a web fallback that passes them.
-2. Spikes 1–4.
-3. Shells, one target at a time, in manta's order: iOS → Mac → Steam/Windows → Android.
-   A shell lands when it passes the contract and manta's build runs in it.
+   **Done** (#3578).
+2. **Hello world, native, on macOS** (owner, 2026-10-31): a `.app` that loads the hello page
+   (`shells/hello`), answers the bridge natively, and passes the contract suite *inside its
+   own web view* (`bun run contract:tauri`). In Tauri first, then a Swift WKWebView shell
+   built to compare with it and offered as an option. Swift is the one that could reach
+   visionOS, and Apple TV in some form (tvOS has no WKWebView, so it would not be this web
+   build).
+3. Then the same hello world on iOS → Android → Windows → Linux, in that order.
+4. Spikes 1–4, then shells that run manta's build. A shell lands when it passes the contract
+   and manta's build runs in it.
+
+**Fewest viable targets.** Each OS gets the smallest set of distribution formats that
+reaches its players, chosen deliberately rather than by what a bundler can emit. Linux is
+the sharpest case: Steam (the Steam Linux Runtime, which is also the Steam Deck) may be the
+only Linux target worth having, before any of AppImage, Flatpak, Snap, deb or rpm.
 
 ## Scope
 

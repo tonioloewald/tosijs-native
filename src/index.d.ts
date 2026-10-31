@@ -12,6 +12,7 @@ export type Target =
   | 'mac'
   | 'mac-direct'
   | 'windows'
+  | 'linux'
   | 'steam'
   | 'android'
 
@@ -123,6 +124,15 @@ export interface WebBridgeOptions {
 
 export declare function webBridge(options?: WebBridgeOptions): Bridge
 export declare function memoryStorage(): StorageLike
+
+/** True inside a Tauri shell (`window.__TAURI__` is present). */
+export declare function isTauri(): boolean
+/** The JS half of the Tauri shell; throws outside one. */
+export declare function tauriBridge(options?: {
+  document?: Document | null
+}): Bridge
+/** The Tauri bridge inside a Tauri shell, the web fallback everywhere else. */
+export declare function nativeBridge(options?: WebBridgeOptions): Bridge
 
 export interface ContractHarness {
   make(): Promise<Bridge>

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
+    "@tauri-apps/cli": "^2",
     "@types/bun": "^1.4.4",
     "happy-dom": "^21.0.4",
     "marked": "^18.1.2",
@@ -22,7 +23,10 @@
     "check": "tjs check src --max-warnings 0",
     "format": "prettier --write \"**/*.ts\"",
     "format:check": "prettier --check \"**/*.ts\"",
-    "typecheck": "bun bin/build.ts && tsc -p types"
+    "typecheck": "bun bin/build.ts && tsc -p types",
+    "hello": "bun bin/hello.ts",
+    "contract:tauri": "bun bin/contract-tauri.ts",
+    "tauri": "tauri"
   },
   "prettier": {
     "semi": false,

@@ -9,4 +9,5 @@ export { defineConfig, configProblems, entitlementsFor, TARGETS } from './config
 export { BRIDGE_METHODS, BRIDGE_EVENTS, PURCHASE_STATUSES, DURABILITIES } from './bridge.tjs'
 export { createNative } from './native.tjs'
 export { webBridge, memoryStorage } from './web.tjs'
+export { tauriBridge, nativeBridge, isTauri } from './tauri.tjs'
 export { contractCases, runContract, CONTRACT_CONFIG, SKIP } from './contract.tjs'
