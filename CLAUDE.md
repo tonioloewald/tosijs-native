@@ -39,6 +39,9 @@ bun run start                  # dev server, port 8046
 bun run format                 # prettier on .ts only (prettier can't parse .tjs; never .md)
 bun run contract:tauri         # the contract suite inside the Tauri shell's own web view
 bun run contract:swift         # ... inside the Swift WKWebView shell's
+bun run contract:ios           # ... inside the Swift shell on the iOS Simulator
+                               #   (SIMULATOR=iPad for an iPad)
+bun run ios                    # build, install and open the iOS app in the Simulator
 bun run app:swift              # release .app of the Swift shell (ad hoc signed)
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)
 bun run icons                  # app icons: layered macOS 26 Assets.car from shells/icon/AppIcon.icon
@@ -63,7 +66,9 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
 - **`src/web.tjs`**: the web fallback bridge. A first-class implementation that must pass
   the same suite as every native shell.
 - **Shells** (`shells/tauri` in Rust, `shells/swift` in Swift) implement the protocol method
-  for method, with the same save file, and both load `shells/hello`. Each has a JS half
+  for method, with the same save file, and both load `shells/hello`. The Swift bridge lives
+  in `TosijsNativeCore`, shared by the macOS app and the iOS app (`shells/swift/ios`, built
+  by `bin/ios.ts` with swiftc, since SwiftPM can't make an iOS .app). Each has a JS half
   (`src/tauri.tjs`, `src/swift.tjs`). `nativeBridge()` (`src/shells.tjs`) picks the one the
   page runs in. `debug.*` methods exist only in debug builds; `bin/contract-shell.ts`
   launches a debug shell and reads the report the page hands back via `debug.report`.

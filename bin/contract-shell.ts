@@ -4,27 +4,31 @@
   (`debug.report`, printed by the shell). Exits non-zero on any failed case, on a missing
   report, or on a timeout, so a shell that never reports can't pass.
 */
-import { resolve } from 'node:path'
 import { buildHello } from './hello'
 
-export async function runShellContract(shell: {
-  name: string
-  cwd: string
-  build: string[]
-  binary: string
-  env?: Record<string, string>
-}) {
-  await buildHello()
-
-  const build = Bun.spawnSync(shell.build, {
-    cwd: shell.cwd,
+// A shell's build command, run in its directory; exits on failure.
+export function build(cmd: string[], cwd: string) {
+  const result = Bun.spawnSync(cmd, {
+    cwd,
     stdout: 'inherit',
     stderr: 'inherit',
   })
-  if (build.exitCode !== 0) process.exit(build.exitCode ?? 1)
+  if (result.exitCode !== 0) process.exit(result.exitCode ?? 1)
+}
 
-  const app = Bun.spawn([resolve(shell.cwd, shell.binary)], {
-    env: { ...process.env, ...shell.env, TOSIJS_NATIVE_CONTRACT: '1' },
+export async function runShellContract(shell: {
+  name: string
+  // builds the debug shell (the hello page is built first)
+  build: () => void | Promise<void>
+  // the command that launches it and ends when it exits, its stdout being the app's
+  launch: string[]
+  env?: Record<string, string>
+}) {
+  await buildHello()
+  await shell.build()
+
+  const app = Bun.spawn(shell.launch, {
+    env: { ...process.env, TOSIJS_NATIVE_CONTRACT: '1', ...shell.env },
     stdout: 'pipe',
     stderr: 'inherit',
   })
@@ -35,6 +39,7 @@ export async function runShellContract(shell: {
 
   const line = out
     .split('\n')
+    .map((l) => l.trim())
     .find((l) => l.startsWith('TOSIJS_NATIVE_CONTRACT_REPORT '))
   if (!line) {
     console.error(`🛑 the ${shell.name} shell exited without a contract report`)

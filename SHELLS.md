@@ -40,6 +40,15 @@ Commands: `bun run contract:tauri`, `bun run contract:swift`, `bun run app:swift
 - **Size is the big difference.** Tauri's 5.4 MB is mostly the Rust runtime and Tauri
   itself. Neither shell bundles a browser.
 
+## iOS and iPadOS
+
+The Swift shell runs on iOS with the same core (`TosijsNativeCore`): its own code is a
+33-line scene delegate (`shells/swift/ios/main.swift`). One universal build passes the
+contract on the iPhone 17 and iPad (A16) Simulators, 12 passed, 5 skipped, 0 failed, and
+the layered icon shows on the home screen. Tauri's iOS target hasn't been tried; spike 3
+compares the two on a StoreKit purchase. A device build waits on the Apple Developer
+account (signing and a provisioning profile).
+
 ## Recommendation
 
 The contract suite makes this a per-target choice rather than a project-wide one.

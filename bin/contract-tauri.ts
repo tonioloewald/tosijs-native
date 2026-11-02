@@ -1,12 +1,12 @@
 // The contract suite inside the Tauri shell (see bin/contract-shell.ts).
-import { runShellContract } from './contract-shell'
+import { resolve } from 'node:path'
+import { build, runShellContract } from './contract-shell'
+
+// CARGO_TARGET_DIR keeps a Linux container's build apart from the Mac's (bin/linux.ts)
+const target = process.env.CARGO_TARGET_DIR ?? 'shells/tauri/target'
 
 await runShellContract({
   name: 'tauri',
-  cwd: 'shells/tauri',
-  build: ['cargo', 'build'],
-  // CARGO_TARGET_DIR keeps a Linux container's build apart from the Mac's (bin/linux.ts)
-  binary: `${
-    process.env.CARGO_TARGET_DIR ?? 'target'
-  }/debug/tosijs-native-shell`,
+  build: () => build(['cargo', 'build'], 'shells/tauri'),
+  launch: [resolve(target, 'debug/tosijs-native-shell')],
 })

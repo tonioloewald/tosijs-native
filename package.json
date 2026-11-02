@@ -27,6 +27,8 @@
     "hello": "bun bin/hello.ts",
     "contract:tauri": "bun bin/contract-tauri.ts",
     "contract:swift": "bun bin/contract-swift.ts",
+    "contract:ios": "bun bin/contract-ios.ts",
+    "ios": "bun bin/ios.ts",
     "app:swift": "bun bin/swift-app.ts",
     "linux": "bun bin/linux.ts",
     "icons": "bun bin/icons.ts",
