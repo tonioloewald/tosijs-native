@@ -43,6 +43,8 @@ bun run contract:ios           # ... inside the Swift shell on the iOS Simulator
                                #   (SIMULATOR=iPad for an iPad)
 bun run ios                    # build, install and open the iOS app in the Simulator
 bun run app:swift              # release .app of the Swift shell (ad hoc signed)
+bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
+                               #   every shell's contract first. Builds only, never publishes
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)
 bun run icons                  # app icons: layered macOS 26 Assets.car from shells/icon/AppIcon.icon
                                #   (Icon Composer), the rest from the square app-icon.svg

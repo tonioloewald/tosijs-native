@@ -18,7 +18,7 @@ export default defineSiteConfig({
   projectLinks: {
     tosijs: 'https://tosijs.net',
   },
-  docPaths: ['README.md', 'PLAN.md', 'SHELLS.md', 'TJS-FINDINGS.md', 'src'],
+  docPaths: ['README.md', 'PLAN.md', 'SHELLS.md', 'DOWNLOADS.md', 'TJS-FINDINGS.md', 'src'],
   libraryBuild: async ({ dist }) => {
     await buildLibrary(dist)
   },

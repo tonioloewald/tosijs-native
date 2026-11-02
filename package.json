@@ -29,6 +29,7 @@
     "contract:swift": "bun bin/contract-swift.ts",
     "contract:ios": "bun bin/contract-ios.ts",
     "ios": "bun bin/ios.ts",
+    "release": "bun bin/release.ts",
     "app:swift": "bun bin/swift-app.ts",
     "linux": "bun bin/linux.ts",
     "icons": "bun bin/icons.ts",
