@@ -15,6 +15,7 @@
     "typescript": "^5.9.3"
   },
   "description": "One API, one config and one contract suite for shipping a tosijs web build to the App Store, Steam and direct download.",
+  "license": "Apache-2.0",
   "main": "./dist/index.js",
   "scripts": {
     "start": "bun bin/site.ts",

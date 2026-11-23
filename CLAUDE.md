@@ -53,6 +53,11 @@ bun run linux deb              # arm64 .deb into shells/linux/out/ (needs `conta
 
 `check`, `test` and `typecheck` must all pass: they cover different things.
 
+**What only a person can check** (feel on a real device, the app on the Pi, how an icon
+reads): don't ask in chat and don't call it verified. Post a test checklist on the dev site
+(`tosijs-checklist post checks.json`, then `tosijs-checklist wait --timeout=3600`; see
+tosijs-ui's test-checklists docs) and wait on it like CI.
+
 **`src/index.d.ts` is hand-written** (tjs emit can't generate it yet, see TJS-FINDINGS.md).
 Change it with the API: `exports.test.ts` fails on a missing or extra export, and
 `typecheck` fails when a consumer would notice the drift.
