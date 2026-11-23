@@ -1,7 +1,7 @@
 # TJS findings
 
 tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang
-0.14.0-rc.9, tosijs-ui 1.16.41, Bun 1.4.2). The owner's question is whether that is viable,
+0.14.0-rc.9, tosijs-ui 1.19.2, Bun 1.4.2). The owner's question is whether that is viable,
 or whether to switch to Bun + TypeScript and file the issues. This file is the evidence.
 Each finding was reproduced in isolation and is filed on the virta board (task numbers in
 brackets). Dogfooding tjs-lang as it approaches 1.0 is worth doing for its own sake, so the
@@ -79,6 +79,13 @@ typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`
     refuses `f({})` with `Expected null for '…f.doc', got object`, while a `null` member of a
     dictionary default accepts anything (see 4 and 9). The same spelling means opposite
     things. A bare parameter (`doc`) is untyped and optional, which `bridgeEvents` uses.
+17. **0.14.0's linter reports exported declarations as unused, and lints `Type` desugaring.**
+    [#4233] Upgrading rc.9 → 0.14.0 takes `check` from 0 to 38 warnings with no source
+    change. `export const NAMES = […]` alone gets `'NAMES' is declared but never used`, and
+    a `Type` block gets `Unnecessary 'new' keyword … RangeError(...)` and `'let __sc' has no
+    initializer`, neither of which is in the source. We stay on rc.9 until it's fixed. The
+    new `no-explicit-new` rule is real and will want `Error(…)` for `new Error(…)` when we
+    move.
 
 ## Not tjs-lang (tosijs-ui)
 
@@ -87,6 +94,9 @@ typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`
 15. **tosijs-ui scrapes `/*# … */` doc blocks, not TJS's own `/# … #/`.** [#3601] A `.tjs` file
     documented the TJS way gets no doc page. We use `/*#`, which TJS reads as an ordinary
     comment.
+18. ~~**A relative `logo` path breaks the header on every nested page.**~~ [#3926] Fixed in
+    tosijs-ui 1.19 (the path is made root-absolute at build time); the inline-SVG
+    workaround is gone.
 
 ## What would retire the workarounds
 

@@ -5,13 +5,13 @@
   "type": "module",
   "devDependencies": {
     "@tauri-apps/cli": "^2",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "happy-dom": "^21.0.4",
-    "marked": "^18.1.2",
+    "marked": "^18.2.1",
     "prettier": "2.8.8",
     "tjs-lang": "0.14.0-rc.9",
-    "tosijs": "^1.10.10",
-    "tosijs-ui": "^1.16.41",
+    "tosijs": "^1.10.12",
+    "tosijs-ui": "^1.19.2",
     "typescript": "^5.9.3"
   },
   "description": "One API, one config and one contract suite for shipping a tosijs web build to the App Store, Steam and direct download.",
