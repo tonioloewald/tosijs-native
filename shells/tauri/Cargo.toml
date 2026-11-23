@@ -4,6 +4,11 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
+# The shell is a library: the desktop binary (src/main.rs) and the Android/iOS app both run it.
+[lib]
+name = "tosijs_native_shell_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

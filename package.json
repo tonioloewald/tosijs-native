@@ -30,6 +30,8 @@
     "contract:swift": "bun bin/contract-swift.ts",
     "contract:ios": "bun bin/contract-ios.ts",
     "ios": "bun bin/ios.ts",
+    "android": "bun bin/android.ts",
+    "contract:android": "bun bin/contract-android.ts",
     "release": "bun bin/release.ts",
     "app:swift": "bun bin/swift-app.ts",
     "linux": "bun bin/linux.ts",

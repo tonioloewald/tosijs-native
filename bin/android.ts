@@ -1,0 +1,198 @@
+/*
+  The Tauri shell on Android, in the emulator (or a connected device).
+
+    bun run android            # build, install and open the hello app
+    bun run contract:android   # the same, running the contract inside it (exits with the result)
+
+  `tauri android build` drives Gradle, which calls back into the CLI through `bun tauri`
+  (the `tauri` package script), so run it from this repo. The SDK, NDK and JDK are found
+  here rather than in the shell profile: ANDROID_HOME (default ~/Library/Android/sdk), its
+  newest NDK, and a JDK of 17 or later. Only arm64 is built: the emulator on Apple silicon
+  and every current phone.
+
+  An Android app inherits no environment and has no stdout, so contract mode is a
+  `contract` marker file in the app's data directory (written with `adb shell run-as`,
+  which works for debug builds), and the report comes back through logcat.
+*/
+import { cpSync, existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { buildHello } from './hello'
+
+// Tauri turns the identifier's '-' into '_' for the Android package.
+export const PACKAGE = 'net.tosijs.native_hello'
+export const AVD = 'tosijs-android'
+const SHELL = resolve('shells/tauri')
+export const APK = join(
+  SHELL,
+  'gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk'
+)
+
+const sdk = process.env.ANDROID_HOME ?? join(homedir(), 'Library/Android/sdk')
+const newest = (dir: string) =>
+  readdirSync(dir)
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .at(-1)!
+
+export function androidEnv() {
+  const ndk = process.env.NDK_HOME ?? join(sdk, 'ndk', newest(join(sdk, 'ndk')))
+  const java =
+    process.env.JAVA_HOME ??
+    Bun.spawnSync(['/usr/libexec/java_home', '-v', '17+'])
+      .stdout.toString()
+      .trim()
+  return {
+    ...process.env,
+    ANDROID_HOME: sdk,
+    NDK_HOME: ndk,
+    JAVA_HOME: java,
+  } as Record<string, string>
+}
+
+const adbPath = join(sdk, 'platform-tools/adb')
+export const adb = (...args: string[]) => {
+  const r = Bun.spawnSync([adbPath, ...args], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  if (r.exitCode !== 0)
+    throw new Error(`adb ${args.join(' ')}\n${r.stdout}${r.stderr}`)
+  return r.stdout.toString()
+}
+
+export function buildAndroidApk() {
+  // gen/ is generated from tauri.conf.json and git-ignored, like every shell here.
+  if (!existsSync(join(SHELL, 'gen/android'))) {
+    const init = Bun.spawnSync(['bun', 'run', 'tauri', 'android', 'init', '--ci'], {
+      cwd: SHELL,
+      env: androidEnv(),
+      stdout: 'inherit',
+      stderr: 'inherit',
+    })
+    if (init.exitCode !== 0) throw new Error('tauri android init failed')
+  }
+  // The launcher icons `bun run icons` made (tauri icon writes them to icons/android); copied
+  // on every build so a regenerated gen/android keeps them.
+  cpSync(
+    join(SHELL, 'icons/android'),
+    join(SHELL, 'gen/android/app/src/main/res'),
+    {
+      recursive: true,
+    }
+  )
+  const r = Bun.spawnSync(
+    [
+      'bun',
+      'run',
+      'tauri',
+      'android',
+      'build',
+      '--debug',
+      '--target',
+      'aarch64',
+      '--apk',
+    ],
+    { cwd: SHELL, env: androidEnv(), stdout: 'inherit', stderr: 'inherit' }
+  )
+  if (r.exitCode !== 0 || !existsSync(APK))
+    throw new Error('tauri android build failed')
+}
+
+// A booted device's serial: a connected one, else the AVD booted in the background.
+export async function device(): Promise<string> {
+  const listed = () =>
+    adb('devices')
+      .split('\n')
+      .slice(1)
+      .map((l) => l.split('\t'))
+      .filter(([, state]) => state === 'device')
+      .map(([serial]) => serial)
+  if (listed().length === 0) {
+    Bun.spawn(
+      [
+        join(sdk, 'emulator/emulator'),
+        '-avd',
+        AVD,
+        '-no-snapshot-save',
+        '-no-boot-anim',
+      ],
+      {
+        stdout: 'ignore',
+        stderr: 'ignore',
+      }
+    ).unref()
+  }
+  for (let i = 0; i < 180; i++) {
+    const [serial] = listed()
+    if (serial) {
+      const booted = Bun.spawnSync([
+        adbPath,
+        '-s',
+        serial,
+        'shell',
+        'getprop',
+        'sys.boot_completed',
+      ])
+      if (booted.stdout.toString().trim() === '1') return serial
+    }
+    await Bun.sleep(1000)
+  }
+  throw new Error(`no Android device: connect one, or create the "${AVD}" AVD`)
+}
+
+export const launch = (serial: string) =>
+  adb(
+    '-s',
+    serial,
+    'shell',
+    'am',
+    'start',
+    '-W',
+    '-n',
+    `${PACKAGE}/.MainActivity`
+  )
+
+// The launch step of contract:android: start the app in contract mode and print the
+// report line from logcat, then stop the app. It exits when the report arrives; the
+// runner's timeout covers an app that never sends one.
+export async function reportFromLogcat(serial: string) {
+  const s = ['-s', serial]
+  adb(...s, 'shell', 'am', 'force-stop', PACKAGE)
+  adb(...s, 'logcat', '-c')
+  adb(...s, 'shell', 'run-as', PACKAGE, 'touch', 'contract')
+  const logcat = Bun.spawn(
+    [adbPath, ...s, 'logcat', '-v', 'raw', '-s', 'tosijs-native:I'],
+    {
+      stdout: 'pipe',
+    }
+  )
+  launch(serial)
+  const decoder = new TextDecoder()
+  let buffered = ''
+  for await (const chunk of logcat.stdout) {
+    buffered += decoder.decode(chunk)
+    const line = buffered
+      .split('\n')
+      .find((l) => l.startsWith('TOSIJS_NATIVE_CONTRACT_REPORT '))
+    if (line) {
+      console.log(line.trim())
+      break
+    }
+  }
+  logcat.kill()
+  adb(...s, 'shell', 'run-as', PACKAGE, 'rm', '-f', 'contract')
+  adb(...s, 'shell', 'am', 'force-stop', PACKAGE)
+}
+
+if (import.meta.main) {
+  if (process.argv[2] === 'report') {
+    await reportFromLogcat(process.argv[3])
+  } else {
+    await buildHello()
+    buildAndroidApk()
+    const serial = await device()
+    adb('-s', serial, 'install', '-r', APK)
+    launch(serial)
+    console.log(`launched ${PACKAGE} on ${serial}`)
+  }
+}

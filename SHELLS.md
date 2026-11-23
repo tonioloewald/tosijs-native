@@ -49,6 +49,30 @@ the layered icon shows on the home screen. Tauri's iOS target hasn't been tried;
 compares the two on a StoreKit purchase. A device build waits on the Apple Developer
 account (signing and a provisioning profile).
 
+## Android
+
+The Tauri shell runs on Android from the same Rust (`src/lib.rs`, shared with the desktop
+binary). The arm64 debug build passes the contract on an Android 16 emulator, 14 passed,
+5 skipped, 0 failed (`bun run contract:android`). Notes from getting there:
+
+- **The app gets no environment and no stdout.** Contract mode is a marker file in the
+  app's data directory, written with `adb shell run-as` (debug builds only), and the
+  report goes to logcat through `__android_log_write`.
+- **Gradle calls back into the Tauri CLI** with whatever command first ran `tauri android
+  init`. Run by its bin path, that became `node tauri`, which fails; run as `bun run
+  tauri`, it's `bun tauri`, which works. Hence the `tauri` package script.
+- **The adaptive icon is built from the layers**, not the full-bleed square: the launcher
+  masks off the outer third, so the chip and owl are scaled into the safe zone over the
+  background layer (`bin/icons.ts`).
+- **Android 15+ draws edge to edge**, so the page pads by `env(safe-area-inset-*)`
+  (`viewport-fit=cover`), or its title sits under the status bar.
+- **macOS-only resources live in `tauri.macos.conf.json`.** In `tauri.conf.json`, the
+  2.3 MB `Assets.car` shipped inside the APK too. Tauri copies resources into
+  `gen/android/app/src/main/assets` and never removes a stale one, so after moving one,
+  delete `gen/android` and let the build regenerate it.
+- The debug APK's native library is 112 MB of unstripped debug symbols; a release build
+  will be a fraction of that. Signing for Play is part of the billing spike.
+
 ## Recommendation
 
 The contract suite makes this a per-target choice rather than a project-wide one.
