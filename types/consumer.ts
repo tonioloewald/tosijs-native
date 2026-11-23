@@ -31,6 +31,11 @@ export async function boot(): Promise<boolean> {
   )
   await native.saves.set('slot-1', JSON.stringify({ planet: 'kepler' }))
   const save: string | null = await native.saves.get('slot-1')
+  // manta's save store is synchronous and localStorage-shaped; storage() drops in for it.
+  const store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> =
+    native.saves.storage()
+  store.setItem('settings', '{}')
+  await native.saves.flush()
   const off: () => void = native.on('pause', () => undefined)
   off()
   await native.ready()

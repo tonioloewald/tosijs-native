@@ -22,6 +22,8 @@ function broken(
           patch(method, args, real) ?? real.call(method, args),
       }
     },
+    // The same bridge over the same memory storage, as hello.ts does in a shell.
+    reopen: async (bridge: Bridge) => bridge,
   }
 }
 
@@ -65,6 +67,24 @@ test('a missing protocol method fails the contract', async () => {
   )
   expect(await failures(harness)).toContain(
     'the bridge answers every protocol method'
+  )
+})
+
+test('a store that drops writes fails the synchronous saves case', async () => {
+  const harness = broken((method) =>
+    method === 'store.set' ? Promise.resolve({}) : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'saves.storage() reads and writes synchronously, in step with saves'
+  )
+})
+
+test('a store that lists no keys leaves saves.storage() empty, and fails', async () => {
+  const harness = broken((method) =>
+    method === 'store.keys' ? Promise.resolve({ keys: [] }) : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'saves.storage() is filled before createNative resolves'
   )
 })
 

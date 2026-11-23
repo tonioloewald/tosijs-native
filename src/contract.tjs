@@ -200,10 +200,47 @@ export const contractCases = [
     },
   },
   {
+    name: 'saves.storage() reads and writes synchronously, in step with saves',
+    run: async (harness) => {
+      const n = await native(harness)
+      const store = n.saves.storage()
+      same(store.getItem('slot-1'), null, 'missing key')
+      await n.saves.set('settings', '{}')
+      same(store.getItem('settings'), '{}', 'async write seen synchronously')
+      store.setItem('slot-1', 'ünïcødé ✓')
+      same(store.getItem('slot-1'), 'ünïcødé ✓', 'sync write read back at once')
+      same([store.length, store.key(0), store.key(1)], [2, 'settings', 'slot-1'], 'length, key()')
+      await n.saves.flush()
+      same(await n.saves.get('slot-1'), 'ünïcødé ✓', 'sync write reached the bridge')
+      store.removeItem('settings')
+      same(await n.saves.keys(), ['slot-1'], 'sync remove reached the bridge')
+      check(n.saves.storage() === store, 'storage() returns the same store each time')
+    },
+  },
+  {
+    name: 'saves.storage() is filled before createNative resolves',
+    run: async (harness) => {
+      if (!harness.reopen) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge)
+      n.saves.storage().setItem('slot-1', 'kepler')
+      await n.saves.flush()
+      const again = await createNative(CONTRACT_CONFIG, await harness.reopen(bridge))
+      same(again.saves.storage().getItem('slot-1'), 'kepler', 'saved value after reopen')
+    },
+  },
+  {
     name: 'saves refuse non-strings',
     run: async (harness) => {
       const n = await native(harness)
       await rejects(n.saves.set('slot-1', { planet: 'kepler' }), /string/, 'object save')
+      let threw = false
+      try {
+        n.saves.storage().setItem('slot-1', 42)
+      } catch (e) {
+        threw = /string/.test(e.message)
+      }
+      check(threw, 'storage().setItem accepted a number')
     },
   },
   {

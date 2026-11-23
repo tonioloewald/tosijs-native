@@ -22,6 +22,15 @@ native.ready() // first frame is up: hide the splash
 resolves and keeps current from purchase, restore and the bridge's `owned` event. A game
 asks this in render and content-selection code, which cannot await.
 
+## Saves have a synchronous face too
+
+`saves.storage()` is a localStorage-shaped store (`getItem`, `setItem`, `removeItem`,
+`clear`, `key`, `length`) for games whose save code is synchronous: pass it where the game
+passes `localStorage` now. It reads from a cache that `createNative` fills before it
+resolves, and writes through to the bridge in order. `await native.saves.flush()` waits for
+those writes, e.g. before quitting. The async `saves` methods share the same cache and
+order, so the two faces never disagree.
+
 ## Ids are checked
 
 A product or achievement id that is not in the config is refused at the call, with a message
@@ -50,6 +59,67 @@ export async function createNative(config: NativeConfig, bridge: Bridge):! {} {
     }
   }
   bridge.on('owned', (payload) => setOwned(payload.owned))
+
+  // Saves: a cache filled here, so saves.storage() can answer synchronously. Every write
+  // updates it at once and queues the bridge call behind earlier ones; a failed write is
+  // reported by the next flush().
+  const saved = new Map()
+  for (const key of (await bridge.call('store.keys', {})).keys) {
+    saved.set(key, (await bridge.call('store.get', { key })).value)
+  }
+  let writes = Promise.resolve()
+  let writeError = null
+  const write = (method, args) => {
+    writes = writes.then(() =>
+      bridge.call(method, args).then(
+        () => undefined,
+        (e) => {
+          writeError = writeError ?? e
+        }
+      )
+    )
+    return writes
+  }
+  const flush = async () => {
+    await writes
+    if (writeError) {
+      const e = writeError
+      writeError = null
+      throw e
+    }
+  }
+  const saveString = (key, value) => {
+    if (typeof value != 'string') {
+      throw new Error(
+        `tosijs-native: saves.set("${key}") takes a string (got ${typeof value}); JSON.stringify it`
+      )
+    }
+  }
+  const setSave = (key, value) => {
+    saveString(key, value)
+    saved.set(key, value)
+    return write('store.set', { key, value })
+  }
+  const removeSave = (key) => {
+    saved.delete(key)
+    return write('store.remove', { key })
+  }
+  const storage = {
+    getItem: (key) => (saved.has(key) ? saved.get(key) : null),
+    setItem: (key, value) => {
+      setSave(key, value)
+    },
+    removeItem: (key) => {
+      removeSave(key)
+    },
+    clear: () => {
+      for (const key of [...saved.keys()]) removeSave(key)
+    },
+    key: (index) => [...saved.keys()].sort()[index] ?? null,
+    get length() {
+      return saved.size
+    },
+  }
 
   const knownProduct = (productId) => {
     if (!productIds.includes(productId)) {
@@ -107,19 +177,24 @@ export async function createNative(config: NativeConfig, bridge: Bridge):! {} {
     },
 
     saves: {
-      get: async (key) => (await bridge.call('store.get', { key })).value,
+      get: async (key) => {
+        await flush()
+        return (await bridge.call('store.get', { key })).value
+      },
       set: async (key, value) => {
-        if (typeof value != 'string') {
-          throw new Error(
-            `tosijs-native: saves.set("${key}") takes a string (got ${typeof value}); JSON.stringify it`
-          )
-        }
-        await bridge.call('store.set', { key, value })
+        await setSave(key, value)
+        await flush()
       },
       remove: async (key) => {
-        await bridge.call('store.remove', { key })
+        await removeSave(key)
+        await flush()
       },
-      keys: async () => (await bridge.call('store.keys', {})).keys,
+      keys: async () => {
+        await flush()
+        return (await bridge.call('store.keys', {})).keys
+      },
+      storage: () => storage,
+      flush,
     },
 
     on: (event, listener) => {

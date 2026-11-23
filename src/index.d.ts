@@ -92,10 +92,23 @@ export interface Native {
     set(key: string, value: string): Promise<void>
     remove(key: string): Promise<void>
     keys(): Promise<string[]>
+    /** A synchronous, localStorage-shaped store over the same saves (write-through). */
+    storage(): SaveStorage
+    /** Waits for storage() writes to reach the bridge; rejects with a failed write. */
+    flush(): Promise<void>
   }
   on(event: 'pause' | 'resume', listener: () => void): () => void
   /** The first frame is up: hide the splash. */
   ready(): Promise<void>
+}
+
+export interface SaveStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+  clear(): void
+  key(index: number): string | null
+  readonly length: number
 }
 
 export declare function createNative(
