@@ -95,6 +95,81 @@ const report = await runContract({
 // Leave the shell as it started: the app's own config, no contract leftovers.
 if (inShell) await bridge.call('debug.reset', {})
 
+// What the contract cannot see, because it is the shell's window and not its bridge: the
+// page is closed in. Each check is reported like a contract case.
+if (inShell) {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+  const shellChecks: Array<[string, () => Promise<void>]> = [
+    [
+      'shell: a frame inside the page cannot reach the bridge',
+      async () => {
+        const answer = new Promise<string>((resolve) => {
+          addEventListener('message', (e) => {
+            if (typeof e.data === 'string' && e.data.startsWith('frame:'))
+              resolve(e.data)
+          })
+          setTimeout(() => resolve('frame:silent'), 3000)
+        })
+        const frame = document.createElement('iframe')
+        frame.style.display = 'none'
+        // The frame's own script is a file of the app (the page's policy allows no inline
+        // script), so the frame is same-origin: the hardest case for the shell to refuse.
+        frame.src = './frame.html'
+        document.body.append(frame)
+        const said = await answer
+        frame.remove()
+        if (said !== 'frame:refused' && said !== 'frame:no-bridge')
+          throw new Error(`the frame got "${said}"`)
+      },
+    ],
+    [
+      'shell: the page cannot fetch from the network (nothing is declared)',
+      async () => {
+        let blocked = false
+        const seen = () => {
+          blocked = true
+        }
+        document.addEventListener('securitypolicyviolation', seen)
+        const outcome = await fetch('https://example.com/').then(
+          () => 'fetched',
+          () => 'failed'
+        )
+        await wait(50)
+        document.removeEventListener('securitypolicyviolation', seen)
+        if (outcome === 'fetched') throw new Error('the fetch went through')
+        if (!blocked)
+          throw new Error(
+            'the fetch failed, but not because a policy refused it'
+          )
+      },
+    ],
+    [
+      'shell: the window cannot be sent to another site, nor open one',
+      async () => {
+        const opened = window.open('https://example.com/')
+        if (opened != null) throw new Error('window.open returned a window')
+        const link = document.createElement('a')
+        link.href = 'https://example.com/'
+        document.body.append(link)
+        link.click()
+        link.remove()
+        // Still here to say so is the pass: a shell that let go never reports.
+        await wait(400)
+        if (location.hostname === 'example.com')
+          throw new Error('navigated away')
+      },
+    ],
+  ]
+  for (const [name, check] of shellChecks) {
+    try {
+      await check()
+      report.push({ name, outcome: 'passed' })
+    } catch (e) {
+      report.push({ name, outcome: 'failed', error: (e as Error).message })
+    }
+  }
+}
+
 for (const { name, outcome, error } of report) {
   const li = document.createElement('li')
   li.className = outcome

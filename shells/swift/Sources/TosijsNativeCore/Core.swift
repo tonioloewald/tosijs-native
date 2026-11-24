@@ -449,6 +449,31 @@ final class Shell {
     }
 }
 
+@MainActor
+func isAppFrame(_ frame: WKFrameInfo) -> Bool {
+    let origin = frame.securityOrigin
+    return frame.isMainFrame && origin.protocol == appOrigin.scheme && origin.host == appOrigin.host
+        && origin.port == 0
+}
+
+// What the page may load, as a Content-Security-Policy on every page the shell serves. The
+// app's own files, and nothing from the network: closed by default. Scripts are never
+// remote, whatever else is allowed, because a remote script would run with the bridge.
+let contentSecurityPolicy = [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "worker-src 'self' blob:",
+    "connect-src 'self'",
+    "frame-src 'self' blob: data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+].joined(separator: "; ")
+
 // The web view shows the app and nothing else. A link, a script or a redirect cannot take it
 // to another site (which would then be talking to the bridge), nothing opens a second
 // window, and if the system kills the page's process the page is loaded again rather than
@@ -476,6 +501,25 @@ final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
     ) -> WKWebView? {
         nil
     }
+
+    // The camera, the microphone and (on iOS) motion: refused, with no prompt, until the
+    // config can declare a device permission. The build writes no usage string for them
+    // either, so the page has no capture API to call in the first place.
+    func webView(
+        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType
+    ) async -> WKPermissionDecision {
+        .deny
+    }
+
+    #if os(iOS)
+    func webView(
+        _ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo
+    ) async -> WKPermissionDecision {
+        .deny
+    }
+    #endif
 }
 
 @MainActor
@@ -539,10 +583,10 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         _ controller: WKUserContentController, didReceive message: WKScriptMessage,
         replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
     ) {
-        // Only the app's own page, in the main frame. A frame from anywhere else gets nothing.
-        let origin = message.frameInfo.securityOrigin
-        guard message.frameInfo.isMainFrame, origin.protocol == appOrigin.scheme, origin.host == appOrigin.host
-        else {
+        // Only the app's own page, in the main frame of this web view. Any frame inside it
+        // (another origin, srcdoc, sandboxed) gets nothing, and so does the main frame if it
+        // ever shows anything else.
+        guard message.webView === webView, isAppFrame(message.frameInfo) else {
             replyHandler(nil, "the bridge only answers the app's own page")
             return
         }
@@ -583,9 +627,10 @@ final class Files: NSObject, WKURLSchemeHandler {
         let types = ["html": "text/html", "js": "text/javascript", "css": "text/css",
                      "json": "application/json", "svg": "image/svg+xml", "png": "image/png",
                      "wasm": "application/wasm"]
+        var headers = ["Content-Type": types[file.pathExtension] ?? "application/octet-stream"]
+        if file.pathExtension == "html" { headers["Content-Security-Policy"] = contentSecurityPolicy }
         let response = HTTPURLResponse(
-            url: task.request.url!, statusCode: 200, httpVersion: nil,
-            headerFields: ["Content-Type": types[file.pathExtension] ?? "application/octet-stream"])!
+            url: task.request.url!, statusCode: 200, httpVersion: nil, headerFields: headers)!
         task.didReceive(response)
         task.didReceive(body)
         task.didFinish()
@@ -621,6 +666,8 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
     #endif
     webView.navigationDelegate = bridge.guardian
     webView.uiDelegate = bridge.guardian
+    // A long press on a link would otherwise load it in a preview.
+    webView.allowsLinkPreview = false
     bridge.webView = webView
     webView.load(URLRequest(url: startURL))
     return webView

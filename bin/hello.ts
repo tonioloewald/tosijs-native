@@ -22,6 +22,9 @@ export async function buildHello() {
     throw new Error('tosijs-native: hello build failed')
   }
   await copyFile('shells/hello/index.html', 'shells/hello/dist/index.html')
+  // A frame the page loads to check the shell refuses it the bridge.
+  for (const file of ['frame.html', 'frame.js'])
+    await copyFile(`shells/hello/${file}`, `shells/hello/dist/${file}`)
   // The hello app is the contract's app, so it is built with the contract's config.
   const { shellConfig, CONTRACT_CONFIG } = await import('../src/index.tjs')
   await writeFile(
