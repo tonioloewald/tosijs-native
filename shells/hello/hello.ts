@@ -20,7 +20,13 @@ const where = await bridge.call('info', {})
 $('shell').textContent = `${where.shell} (${where.target})`
 
 const inShell = where.shell !== 'web'
-const mode = inShell ? await bridge.call('debug.mode', {}) : {}
+// A release build has no debug.* methods. The contract needs them (a fresh state for every
+// case), so in a release build it is not run: the page says so, and still checks the window.
+const debug = inShell
+  ? await bridge.call('debug.mode', {}).catch(() => null)
+  : {}
+const release = debug === null
+const mode = debug ?? {}
 const unattended = mode.contract === true
 // A shell with a local test store (the Swift shell in the Simulator) completes a purchase,
 // and can refund one, with nobody there. Any other shell needs a person at its payment sheet.
@@ -74,64 +80,71 @@ const freshView = () => {
   }
 }
 
-const report = await runContract({
-  purchases: !inShell || testStore ? 'approve' : 'manual',
-  expects: EXPECTS[`${where.shell}/${where.target}`] ?? [],
-  // Unattended, a shell checks a link or a share and answers without showing anything.
-  // With a person watching, or in a browser, the real thing would open: skip those.
-  // Asked for a permission, it answers what is already so (in the Swift shells, quiet
-  // notifications are allowed without asking).
-  completes: unattended ? ['links', 'share', 'prompts'] : [],
-  make: async (capabilities?: unknown) => {
-    if (inShell) {
-      await bridge.call(
-        'debug.reset',
-        capabilities === undefined ? {} : { capabilities }
-      )
-      return freshView()
-    }
-    const { webBridge, memoryStorage } = await import('../../src/index.tjs')
-    return webBridge({
-      purchases: 'approve',
-      storage: memoryStorage(),
-      capabilities: capabilities ?? CONTRACT_CONFIG.capabilities,
+const report = release
+  ? []
+  : await runContract({
+      purchases: !inShell || testStore ? 'approve' : 'manual',
+      expects: EXPECTS[`${where.shell}/${where.target}`] ?? [],
+      // Unattended, a shell checks a link or a share and answers without showing anything.
+      // With a person watching, or in a browser, the real thing would open: skip those.
+      // Asked for a permission, it answers what is already so (in the Swift shells, quiet
+      // notifications are allowed without asking).
+      completes: unattended ? ['links', 'share', 'prompts'] : [],
+      make: async (capabilities?: unknown) => {
+        if (inShell) {
+          await bridge.call(
+            'debug.reset',
+            capabilities === undefined ? {} : { capabilities }
+          )
+          return freshView()
+        }
+        const { webBridge, memoryStorage } = await import('../../src/index.tjs')
+        return webBridge({
+          purchases: 'approve',
+          storage: memoryStorage(),
+          capabilities: capabilities ?? CONTRACT_CONFIG.capabilities,
+        })
+      },
+      // The Swift shells hold the app awake while the page pauses, and can say so.
+      ...(where.shell === 'swift'
+        ? {
+            holding: async () =>
+              (await bridge.call('debug.holding', {})).holding === true,
+          }
+        : {}),
+      ...(inShell
+        ? {
+            reopen: async (b: unknown) => b,
+            simulate: {
+              pause: () => shellSends('pause'),
+              resume: () => shellSends('resume'),
+              // The shell takes the save as its cloud store would deliver it.
+              saved: (_: unknown, key: string, value: string | null) =>
+                bridge.call('debug.external', { key, value }),
+              // Something other than the app puts a file in its folder.
+              filed: (_: unknown, name: string, base64: string) =>
+                bridge.call('debug.file', { name, base64 }),
+              // The player opens the app through a notification.
+              opened: (_: unknown, id: string) =>
+                bridge.call('debug.notification', { id }),
+              // The store refunds a purchase, and the shell hears of it as it would in the wild.
+              ...(testStore
+                ? {
+                    refunded: (_: unknown, productId: string) =>
+                      bridge.call('debug.store.refund', { productId }),
+                  }
+                : {}),
+            },
+          }
+        : {}),
     })
-  },
-  // The Swift shells hold the app awake while the page pauses, and can say so.
-  ...(where.shell === 'swift'
-    ? {
-        holding: async () =>
-          (await bridge.call('debug.holding', {})).holding === true,
-      }
-    : {}),
-  ...(inShell
-    ? {
-        reopen: async (b: unknown) => b,
-        simulate: {
-          pause: () => shellSends('pause'),
-          resume: () => shellSends('resume'),
-          // The shell takes the save as its cloud store would deliver it.
-          saved: (_: unknown, key: string, value: string | null) =>
-            bridge.call('debug.external', { key, value }),
-          // Something other than the app puts a file in its folder.
-          filed: (_: unknown, name: string, base64: string) =>
-            bridge.call('debug.file', { name, base64 }),
-          // The player opens the app through a notification.
-          opened: (_: unknown, id: string) =>
-            bridge.call('debug.notification', { id }),
-          // The store refunds a purchase, and the shell hears of it as it would in the wild.
-          ...(testStore
-            ? {
-                refunded: (_: unknown, productId: string) =>
-                  bridge.call('debug.store.refund', { productId }),
-              }
-            : {}),
-        },
-      }
-    : {}),
-})
 // Leave the shell as it started: the app's own config, no contract leftovers.
-if (inShell) await bridge.call('debug.reset', {})
+if (inShell && !release) await bridge.call('debug.reset', {})
+if (release) {
+  $('report').before(
+    'A release build: the contract suite runs in debug builds, where it may reset the app.'
+  )
+}
 
 // What the contract cannot see, because it is the shell's window and not its bridge: the
 // page is closed in. Each check is reported like a contract case.

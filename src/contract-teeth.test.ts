@@ -1,7 +1,7 @@
 // The contract must be able to fail. Each broken bridge here is a real shell bug, and the
 // suite has to name the case it breaks; a suite that passes these is not a gate.
 import { expect, test } from 'bun:test'
-import { runContract, CONTRACT_CONFIG } from './contract.tjs'
+import { contractCases, runContract, CONTRACT_CONFIG } from './contract.tjs'
 import { webBridge, memoryStorage } from './web.tjs'
 import { memoryFiles } from './web-files.tjs'
 import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
@@ -87,11 +87,20 @@ function broken(
   }
 }
 
-async function failures(harness: any) {
-  const report = await runContract(harness)
-  return report
-    .filter((r: any) => r.outcome === 'failed')
-    .map((r: any) => r.name)
+// The names of the cases this harness fails. Given `only`, just that case is run: a broken
+// bridge is expected to fail one named case, and running the other fifty to find that out
+// made this file take half a minute.
+async function failures(harness: any, only?: string) {
+  const failed: string[] = []
+  for (const c of contractCases) {
+    if (only !== undefined && c.name !== only) continue
+    try {
+      await c.run(harness)
+    } catch (e) {
+      failed.push(c.name)
+    }
+  }
+  return failed
 }
 
 test('a purchase that does not report ownership fails the contract', async () => {
@@ -100,9 +109,12 @@ test('a purchase that does not report ownership fails the contract', async () =>
       ? real.call(method, args).then((r) => ({ ...r, owned: [] }))
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'a purchase grants its entitlements, synchronously afterwards'
-  )
+  expect(
+    await failures(
+      harness,
+      'a purchase grants its entitlements, synchronously afterwards'
+    )
+  ).toContain('a purchase grants its entitlements, synchronously afterwards')
 })
 
 test('a bridge that never says a purchase was refunded fails', async () => {
@@ -111,9 +123,12 @@ test('a bridge that never says a purchase was refunded fails', async () => {
     (real) => (event: string, listener: (payload: unknown) => void) =>
       event === 'owned' ? () => undefined : real.on(event, listener)
   )
-  expect(await failures(harness)).toContain(
-    'a refund takes the entitlement away, and the game is told'
-  )
+  expect(
+    await failures(
+      harness,
+      'a refund takes the entitlement away, and the game is told'
+    )
+  ).toContain('a refund takes the entitlement away, and the game is told')
   // The case waits five seconds for a store before it gives up.
 }, 20_000)
 
@@ -126,9 +141,12 @@ test('a bridge whose restore brings back a refunded purchase fails', async () =>
       ? Promise.resolve({ owned: bought.get(real) ?? [] })
       : undefined
   })
-  expect(await failures(harness)).toContain(
-    'a refund takes the entitlement away, and the game is told'
-  )
+  expect(
+    await failures(
+      harness,
+      'a refund takes the entitlement away, and the game is told'
+    )
+  ).toContain('a refund takes the entitlement away, and the game is told')
 })
 
 test('a store that drops non-ASCII fails the contract', async () => {
@@ -140,9 +158,9 @@ test('a store that drops non-ASCII fails the contract', async () => {
         })
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'saves round-trip strings, list keys and remove'
-  )
+  expect(
+    await failures(harness, 'saves round-trip strings, list keys and remove')
+  ).toContain('saves round-trip strings, list keys and remove')
 })
 
 test('a missing protocol method fails the contract', async () => {
@@ -151,16 +169,21 @@ test('a missing protocol method fails the contract', async () => {
       ? Promise.reject(new Error('not implemented'))
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'the bridge answers every protocol method'
-  )
+  expect(
+    await failures(harness, 'the bridge answers every protocol method')
+  ).toContain('the bridge answers every protocol method')
 })
 
 test('a store that drops writes fails the synchronous saves case', async () => {
   const harness = broken((method) =>
     method === 'store.set' ? Promise.resolve({}) : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'saves.storage() reads and writes synchronously, in step with saves'
+    )
+  ).toContain(
     'saves.storage() reads and writes synchronously, in step with saves'
   )
 })
@@ -169,9 +192,12 @@ test('a store that lists no keys leaves saves.storage() empty, and fails', async
   const harness = broken((method) =>
     method === 'store.keys' ? Promise.resolve({ keys: [] }) : undefined
   )
-  expect(await failures(harness)).toContain(
-    'saves.storage() is filled before createNative resolves'
-  )
+  expect(
+    await failures(
+      harness,
+      'saves.storage() is filled before createNative resolves'
+    )
+  ).toContain('saves.storage() is filled before createNative resolves')
 })
 
 test('an unknown purchase status is refused', async () => {
@@ -180,9 +206,9 @@ test('an unknown purchase status is refused', async () => {
       ? Promise.resolve({ status: 'ok', owned: [] })
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'purchase status is one of the known statuses'
-  )
+  expect(
+    await failures(harness, 'purchase status is one of the known statuses')
+  ).toContain('purchase status is one of the known statuses')
 })
 
 test('a bridge that answers an undeclared capability fails the gate', async () => {
@@ -191,7 +217,12 @@ test('a bridge that answers an undeclared capability fails the gate', async () =
       ? Promise.resolve({ status: 'cancelled' })
       : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'the bridge refuses a capability the config does not declare, naming it'
+    )
+  ).toContain(
     'the bridge refuses a capability the config does not declare, naming it'
   )
 })
@@ -205,7 +236,12 @@ test('a bridge that reports a capability the config does not declare fails', asy
         }))
       : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'info lists the declared capabilities this shell has, and no others'
+    )
+  ).toContain(
     'info lists the declared capabilities this shell has, and no others'
   )
 })
@@ -224,7 +260,12 @@ test('a shell that lost a capability it should have fails, not skips', async () 
     ),
     expects: ['keepAwake', 'openExternal', 'share'],
   }
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'info lists the declared capabilities this shell has, and no others'
+    )
+  ).toContain(
     'info lists the declared capabilities this shell has, and no others'
   )
 })
@@ -233,27 +274,36 @@ test('a wake lock that never takes fails the keepAwake case', async () => {
   const harness = broken((method) =>
     method === 'awake.set' ? Promise.resolve({ on: false }) : undefined
   )
-  expect(await failures(harness)).toContain(
-    'keepAwake turns on and off, reporting the real state'
-  )
+  expect(
+    await failures(
+      harness,
+      'keepAwake turns on and off, reporting the real state'
+    )
+  ).toContain('keepAwake turns on and off, reporting the real state')
 })
 
 test('a wake lock that never lets go fails the keepAwake case', async () => {
   const harness = broken((method) =>
     method === 'awake.set' ? Promise.resolve({ on: true }) : undefined
   )
-  expect(await failures(harness)).toContain(
-    'keepAwake turns on and off, reporting the real state'
-  )
+  expect(
+    await failures(
+      harness,
+      'keepAwake turns on and off, reporting the real state'
+    )
+  ).toContain('keepAwake turns on and off, reporting the real state')
 })
 
 test('a bridge that opens any link fails', async () => {
   const harness = broken((method) =>
     method === 'links.open' ? Promise.resolve({}) : undefined
   )
-  expect(await failures(harness)).toContain(
-    'the bridge itself refuses a link the config does not allow'
-  )
+  expect(
+    await failures(
+      harness,
+      'the bridge itself refuses a link the config does not allow'
+    )
+  ).toContain('the bridge itself refuses a link the config does not allow')
 })
 
 test('a bridge that only compares the start of a link fails', async () => {
@@ -263,23 +313,33 @@ test('a bridge that only compares the start of a link fails', async () => {
       ? Promise.resolve({})
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'the bridge itself refuses a link the config does not allow'
-  )
+  expect(
+    await failures(
+      harness,
+      'the bridge itself refuses a link the config does not allow'
+    )
+  ).toContain('the bridge itself refuses a link the config does not allow')
 })
 
 test('a bridge that opens no link at all fails', async () => {
   const harness = broken((method) =>
     method === 'links.open' ? Promise.reject(new Error('refused')) : undefined
   )
-  expect(await failures(harness)).toContain('an allowed link is opened')
+  expect(await failures(harness, 'an allowed link is opened')).toContain(
+    'an allowed link is opened'
+  )
 })
 
 test('a bridge that shares a path, or an unknown status, fails', async () => {
   const sharesAnything = broken((method) =>
     method === 'share.open' ? Promise.resolve({ status: 'shared' }) : undefined
   )
-  expect(await failures(sharesAnything)).toContain(
+  expect(
+    await failures(
+      sharesAnything,
+      'the bridge itself refuses a share with a path for a file name, or a url that is not https'
+    )
+  ).toContain(
     'the bridge itself refuses a share with a path for a file name, or a url that is not https'
   )
   const unknownStatus = broken((method, args) =>
@@ -287,9 +347,12 @@ test('a bridge that shares a path, or an unknown status, fails', async () => {
       ? Promise.resolve({ status: 'ok' })
       : undefined
   )
-  expect(await failures(unknownStatus)).toContain(
-    'share reports a known status that agrees with can()'
-  )
+  expect(
+    await failures(
+      unknownStatus,
+      'share reports a known status that agrees with can()'
+    )
+  ).toContain('share reports a known status that agrees with can()')
 })
 
 test('a file store that damages bytes fails the round trip', async () => {
@@ -305,7 +368,12 @@ test('a file store that damages bytes fails the round trip', async () => {
         )
       : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'files round-trip bytes and text, are listed, replaced and removed'
+    )
+  ).toContain(
     'files round-trip bytes and text, are listed, replaced and removed'
   )
 })
@@ -316,7 +384,12 @@ test('a file store that answers something for a file that is not there fails', a
       ? real.call(method, args).then((r) => ({ base64: r.base64 ?? '' }))
       : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'files round-trip bytes and text, are listed, replaced and removed'
+    )
+  ).toContain(
     'files round-trip bytes and text, are listed, replaced and removed'
   )
 })
@@ -325,9 +398,12 @@ test('a bridge that takes a path for a file name fails', async () => {
   const harness = broken((method) =>
     method === 'files.write' ? Promise.resolve({}) : undefined
   )
-  expect(await failures(harness)).toContain(
-    'the bridge itself refuses a file name that is a path'
-  )
+  expect(
+    await failures(
+      harness,
+      'the bridge itself refuses a file name that is a path'
+    )
+  ).toContain('the bridge itself refuses a file name that is a path')
 })
 
 test('a bridge that forgets files between sessions fails', async () => {
@@ -336,9 +412,12 @@ test('a bridge that forgets files between sessions fails', async () => {
       ? real.call('files.remove', args).then(() => real.call(method, args))
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'files outlive a session, and stay apart from saves'
-  )
+  expect(
+    await failures(
+      harness,
+      'files outlive a session, and stay apart from saves'
+    )
+  ).toContain('files outlive a session, and stay apart from saves')
 })
 
 test('a bridge that never says its folder changed, or says so for its own writes, fails', async () => {
@@ -349,7 +428,7 @@ test('a bridge that never says its folder changed, or says so for its own writes
   )
   const name =
     "a change to the folder from outside is reported, and the app's own writes are not"
-  expect(await failures(silent)).toContain(name)
+  expect(await failures(silent, name)).toContain(name)
   // A watcher that fires for the app's own write, as a raw folder watcher does.
   let tell: ((payload: unknown) => void) | null = null
   const noisy = broken(
@@ -365,7 +444,7 @@ test('a bridge that never says its folder changed, or says so for its own writes
       return real.on(event, listener)
     }
   )
-  expect(await failures(noisy)).toContain(name)
+  expect(await failures(noisy, name)).toContain(name)
 })
 
 test('a bridge that answers for a permission the config does not declare fails', async () => {
@@ -374,7 +453,12 @@ test('a bridge that answers for a permission the config does not declare fails',
       ? Promise.resolve({ state: 'granted' })
       : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'the bridge itself refuses a permission the config does not declare'
+    )
+  ).toContain(
     'the bridge itself refuses a permission the config does not declare'
   )
 })
@@ -385,7 +469,12 @@ test('a bridge with a permission state of its own fails', async () => {
       ? Promise.resolve({ state: 'yes' })
       : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'a declared permission answers a known state, and an undeclared one is refused'
+    )
+  ).toContain(
     'a declared permission answers a known state, and an undeclared one is refused'
   )
 })
@@ -397,11 +486,11 @@ test('a bridge that forgets what it scheduled, or cannot cancel, fails', async (
       : undefined
   )
   const name = 'a notification is scheduled, listed, replaced and cancelled'
-  expect(await failures(forgets)).toContain(name)
+  expect(await failures(forgets, name)).toContain(name)
   const keeps = broken((method) =>
     method === 'notifications.cancel' ? Promise.resolve({}) : undefined
   )
-  expect(await failures(keeps)).toContain(name)
+  expect(await failures(keeps, name)).toContain(name)
 })
 
 test('a bridge that loses a notification opened before anyone listened fails', async () => {
@@ -409,7 +498,12 @@ test('a bridge that loses a notification opened before anyone listened fails', a
   const harness = broken((method) =>
     method === 'notifications.opened' ? Promise.resolve({ ids: [] }) : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'a notification the player opens reaches onOpen, even one opened before anyone listened'
+    )
+  ).toContain(
     'a notification the player opens reaches onOpen, even one opened before anyone listened'
   )
 })
@@ -420,9 +514,12 @@ test('a bridge that never says a save changed elsewhere fails', async () => {
     (real) => (event: string, listener: (payload: unknown) => void) =>
       event === 'store.changed' ? () => undefined : real.on(event, listener)
   )
-  expect(await failures(harness)).toContain(
-    'a save from another device reaches the cache and saves.onChange'
-  )
+  expect(
+    await failures(
+      harness,
+      'a save from another device reaches the cache and saves.onChange'
+    )
+  ).toContain('a save from another device reaches the cache and saves.onChange')
 })
 
 test('a bridge that still answers the old value after a change fails', async () => {
@@ -435,9 +532,12 @@ test('a bridge that still answers the old value after a change fails', async () 
         })
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'a save from another device reaches the cache and saves.onChange'
-  )
+  expect(
+    await failures(
+      harness,
+      'a save from another device reaches the cache and saves.onChange'
+    )
+  ).toContain('a save from another device reaches the cache and saves.onChange')
 })
 
 test('a bridge that refuses with a bare string instead of an Error fails', async () => {
@@ -447,7 +547,12 @@ test('a bridge that refuses with a bare string instead of an Error fails', async
       ? real.call(method, args).catch((e) => Promise.reject(String(e.message)))
       : undefined
   )
-  expect(await failures(harness)).toContain(
+  expect(
+    await failures(
+      harness,
+      'the bridge refuses a capability the config does not declare, naming it'
+    )
+  ).toContain(
     'the bridge refuses a capability the config does not declare, naming it'
   )
 })
@@ -458,9 +563,9 @@ test('a bridge with no lifecycle.settled fails', async () => {
       ? Promise.reject(new Error('unknown method'))
       : undefined
   )
-  expect(await failures(harness)).toContain(
-    'the bridge answers every protocol method'
-  )
+  expect(
+    await failures(harness, 'the bridge answers every protocol method')
+  ).toContain('the bridge answers every protocol method')
 })
 
 test('a bridge that reports every pause twice still gives the game one', async () => {
