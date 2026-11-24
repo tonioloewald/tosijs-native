@@ -14,11 +14,20 @@
       }
       .passed { color: #18794e; } .failed { color: #c4321d; } .skipped { color: #8a6d00; }
       code { font-size: 13px; }
+      button { font: inherit; padding: 0.4em 0.9em; margin: 0 0.4em 0.4em 0; }
     </style>
   </head>
   <body>
     <h1>Hello from <span id="shell">…</span></h1>
     <p id="info"></p>
+    <h2>Try it</h2>
+    <p>
+      <button id="share">Share</button>
+      <button id="open">Open a link</button>
+      <button id="awake-on">Keep awake</button>
+      <button id="awake-off">Let it sleep</button>
+    </p>
+    <p id="tried"></p>
     <h2>Contract</h2>
     <ul id="report"></ul>
     <script type="module" src="./hello.js"></script>

@@ -5,8 +5,24 @@ One API, one config and one contract suite for shipping a tosijs web build to th
 Store, Steam and direct download. See `PLAN.md`.
 */
 
-export { defineConfig, configProblems, entitlementsFor, TARGETS } from './config.tjs'
-export { BRIDGE_METHODS, BRIDGE_EVENTS, PURCHASE_STATUSES, DURABILITIES } from './bridge.tjs'
+export {
+  defineConfig,
+  configProblems,
+  entitlementsFor,
+  declaredCapabilities,
+  allowedLink,
+  shellConfig,
+  TARGETS,
+  CAPABILITIES,
+} from './config.tjs'
+export {
+  BRIDGE_METHODS,
+  BRIDGE_EVENTS,
+  METHOD_CAPABILITY,
+  PURCHASE_STATUSES,
+  SHARE_STATUSES,
+  DURABILITIES,
+} from './bridge.tjs'
 export { createNative } from './native.tjs'
 export { webBridge, memoryStorage } from './web.tjs'
 export { tauriBridge, isTauri } from './tauri.tjs'

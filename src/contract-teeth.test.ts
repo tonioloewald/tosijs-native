@@ -1,29 +1,45 @@
 // The contract must be able to fail. Each broken bridge here is a real shell bug, and the
 // suite has to name the case it breaks; a suite that passes these is not a gate.
 import { expect, test } from 'bun:test'
-import { runContract } from './contract.tjs'
+import { runContract, CONTRACT_CONFIG } from './contract.tjs'
 import { webBridge, memoryStorage } from './web.tjs'
+import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
 
 type Bridge = { call: (method: string, args?: any) => Promise<any>; on: any }
 
+// A working web bridge with one thing wrong: `patch` answers the calls it wants to break
+// and returns undefined for the rest. `on` can break the event half the same way.
 function broken(
-  patch: (method: string, args: any, real: Bridge) => Promise<any> | undefined
+  patch: (method: string, args: any, real: Bridge) => Promise<any> | undefined,
+  on?: (real: Bridge) => Bridge['on']
 ) {
+  const documents: Array<ReturnType<typeof fakeDocument>> = []
   return {
     purchases: 'approve',
-    make: async () => {
+    completes: ['links', 'share'],
+    make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) => {
+      const document = fakeDocument()
+      documents.push(document)
       const real = webBridge({
         purchases: 'approve',
         storage: memoryStorage(),
+        document,
+        navigator: fakeNavigator(),
+        window: fakeWindow(),
+        capabilities,
       }) as Bridge
       return {
-        on: real.on,
+        on: on ? on(real) : real.on,
         call: (method: string, args: any) =>
           patch(method, args, real) ?? real.call(method, args),
       }
     },
     // The same bridge over the same memory storage, as hello.ts does in a shell.
     reopen: async (bridge: Bridge) => bridge,
+    simulate: {
+      pause: async () => documents.at(-1)!.setVisibility('hidden'),
+      resume: async () => documents.at(-1)!.setVisibility('visible'),
+    },
   }
 }
 
@@ -99,10 +115,142 @@ test('an unknown purchase status is refused', async () => {
   )
 })
 
+test('a bridge that answers an undeclared capability fails the gate', async () => {
+  const harness = broken((method) =>
+    method === 'share.open'
+      ? Promise.resolve({ status: 'cancelled' })
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'the bridge refuses a capability the config does not declare, naming it'
+  )
+})
+
+test('a bridge that reports a capability the config does not declare fails', async () => {
+  const harness = broken((method, args, real) =>
+    method === 'info'
+      ? real.call(method, args).then((info) => ({
+          ...info,
+          capabilities: ['keepAwake', 'openExternal', 'share'],
+        }))
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'info lists the declared capabilities this shell has, and no others'
+  )
+})
+
+test('a shell that lost a capability it should have fails, not skips', async () => {
+  const harness = {
+    ...broken((method, args, real) =>
+      method === 'info'
+        ? real.call(method, args).then((info) => ({
+            ...info,
+            capabilities: info.capabilities.filter(
+              (name: string) => name !== 'keepAwake'
+            ),
+          }))
+        : undefined
+    ),
+    expects: ['keepAwake', 'openExternal', 'share'],
+  }
+  expect(await failures(harness)).toContain(
+    'info lists the declared capabilities this shell has, and no others'
+  )
+})
+
+test('a wake lock that never takes fails the keepAwake case', async () => {
+  const harness = broken((method) =>
+    method === 'awake.set' ? Promise.resolve({ on: false }) : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'keepAwake turns on and off, reporting the real state'
+  )
+})
+
+test('a wake lock that never lets go fails the keepAwake case', async () => {
+  const harness = broken((method) =>
+    method === 'awake.set' ? Promise.resolve({ on: true }) : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'keepAwake turns on and off, reporting the real state'
+  )
+})
+
+test('a bridge that opens any link fails', async () => {
+  const harness = broken((method) =>
+    method === 'links.open' ? Promise.resolve({}) : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'the bridge itself refuses a link the config does not allow'
+  )
+})
+
+test('a bridge that only compares the start of a link fails', async () => {
+  const harness = broken((method, args) =>
+    method === 'links.open' &&
+    String(args.url).startsWith('https://tosijs.net/native/')
+      ? Promise.resolve({})
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'the bridge itself refuses a link the config does not allow'
+  )
+})
+
+test('a bridge that opens no link at all fails', async () => {
+  const harness = broken((method) =>
+    method === 'links.open' ? Promise.reject(new Error('refused')) : undefined
+  )
+  expect(await failures(harness)).toContain('an allowed link is opened')
+})
+
+test('a bridge that shares a path, or an unknown status, fails', async () => {
+  const sharesAnything = broken((method) =>
+    method === 'share.open' ? Promise.resolve({ status: 'shared' }) : undefined
+  )
+  expect(await failures(sharesAnything)).toContain(
+    'the bridge itself refuses a share with a path for a file name, or a url that is not https'
+  )
+  const unknownStatus = broken((method, args) =>
+    method === 'share.open' && args.text
+      ? Promise.resolve({ status: 'ok' })
+      : undefined
+  )
+  expect(await failures(unknownStatus)).toContain(
+    'share reports a known status that agrees with can()'
+  )
+})
+
+test('a bridge with no lifecycle.settled fails', async () => {
+  const harness = broken((method) =>
+    method === 'lifecycle.settled'
+      ? Promise.reject(new Error('unknown method'))
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'the bridge answers every protocol method'
+  )
+})
+
+test('a bridge that reports every pause twice still gives the game one', async () => {
+  // Not a failure: the API owes the game a strict alternation over a noisy bridge.
+  const harness = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) =>
+      real.on(event, (payload: unknown) => {
+        listener(payload)
+        listener(payload)
+      })
+  )
+  expect(await failures(harness)).toEqual([])
+})
+
 test('a harness that cannot buy or simulate is skipped, not passed', async () => {
   const report = await runContract({
     purchases: 'manual',
-    make: async () => webBridge({ storage: memoryStorage() }),
+    make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
+      webBridge({ storage: memoryStorage(), capabilities }),
   })
   const skipped = report
     .filter((r: any) => r.outcome === 'skipped')
@@ -112,6 +260,12 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
   )
   expect(skipped).toContain(
     'pause and resume reach listeners until unsubscribed'
+  )
+  // Nothing here finishes without a person, so the cases that open a link or a share
+  // sheet are skipped too.
+  expect(skipped).toContain('an allowed link is opened')
+  expect(skipped).toContain(
+    'share reports a known status that agrees with can()'
   )
   expect(report.filter((r: any) => r.outcome === 'failed')).toEqual([])
 })

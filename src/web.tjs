@@ -19,15 +19,24 @@ const native = await createNative(config, webBridge())
   `purchases: 'approve'` makes every purchase succeed (for development and for the contract
   suite), and `purchases: 'cancel'` makes every one cancel.
 - **Lifecycle** follows `document.visibilityState`.
+- **Capabilities** use the browser's own APIs where it has them, and are reported absent
+  where it does not: `keepAwake` is the Screen Wake Lock API, `share` is `navigator.share`,
+  and `openExternal` opens a new tab.
 
-`storage` and `document` default to the globals; pass `memoryStorage()` for a bridge that
-forgets everything when the page closes.
+`capabilities` is the config's `capabilities`. Pass it and the bridge refuses what the config
+does not declare, exactly as a native shell does; leave it out and nothing is refused, which
+suits a page that has no config to hand. On the web the gate protects nothing (the page is
+the app), so it exists to make a mistake fail in the browser too, before it fails in a shell.
+
+`storage`, `document`, `navigator` and `window` default to the globals; pass
+`memoryStorage()` for a bridge that forgets everything when the page closes.
 
 Storage keys are namespaced (`namespace` defaults to `tosijs-native`), and the bridge's own
 records are kept apart from game saves, so `store.keys` lists only what the game wrote.
 */
 
-import { bridgeEvents } from './bridge.tjs'
+import { bridgeEvents, METHOD_CAPABILITY } from './bridge.tjs'
+import { allowedLink } from './config.tjs'
 
 /*#
 ## memoryStorage
@@ -78,9 +87,32 @@ export function webBridge(
     purchases: 'fail',
     storage: null,
     document: null,
+    navigator: null,
+    window: null,
+    capabilities: null,
   }
 ):! { call: undefined, on: undefined } {
   const { namespace, purchases } = options
+  const nav = options.navigator ?? globalThis.navigator
+  const win = options.window ?? globalThis.window
+  // The declared capabilities (switched-off ones removed), or null: no config, no gate.
+  let declared = null
+  if (options.capabilities != null) {
+    declared = {}
+    for (const name of Object.keys(options.capabilities)) {
+      const value = options.capabilities[name]
+      if (value != null && value !== false) declared[name] = value
+    }
+  }
+  const declares = (name) => declared == null || name in declared
+  // What this browser can do, of what is declared.
+  const supported = {
+    keepAwake: () => typeof nav?.wakeLock?.request == 'function',
+    openExternal: () => typeof win?.open == 'function',
+    share: () => typeof nav?.share == 'function',
+  }
+  const capabilities = () =>
+    Object.keys(supported).filter((name) => declares(name) && supported[name]())
   const persistent = usableStorage(
     options.storage ?? defaultStorage()
   )
@@ -110,8 +142,28 @@ export function webBridge(
 
   const { emit, on } = bridgeEvents('webBridge', doc)
 
+  // The screen wake lock. The browser drops it whenever the page is hidden, so it is taken
+  // again when the page comes back, for as long as the game wants it.
+  let wantAwake = false
+  let lock = null
+  const takeLock = async () => {
+    if (lock != null || !supported.keepAwake()) return
+    try {
+      const taken = await nav.wakeLock.request('screen')
+      taken.addEventListener?.('release', () => {
+        if (lock === taken) lock = null
+      })
+      lock = taken
+    } catch (e) {
+      lock = null
+    }
+  }
+  on('resume', () => {
+    if (wantAwake) takeLock()
+  })
+
   const methods = {
-    info: () => ({ target: 'web', shell: 'web', durability }),
+    info: () => ({ target: 'web', shell: 'web', durability, capabilities: capabilities() }),
     'products.owned': () => ({ owned: readList('owned') }),
     'products.purchase': ({ productId }) => {
       if (purchases == 'approve') {
@@ -149,12 +201,71 @@ export function webBridge(
       doc?.getElementById?.('tosijs-native-splash')?.remove()
       return {}
     },
+    'lifecycle.settled': () => ({}),
+    'awake.set': async ({ on }) => {
+      wantAwake = on === true
+      if (wantAwake) {
+        await takeLock()
+      } else if (lock != null) {
+        const held = lock
+        lock = null
+        await held.release()
+      }
+      return { on: lock != null }
+    },
+    'links.open': ({ url }) => {
+      const entries = declared?.openExternal ?? ['https://', 'mailto:']
+      const href = typeof url == 'string' ? allowedLink(entries, url) : null
+      if (href == null) throw new Error(`webBridge: links.open: "${url}" is not an allowed link`)
+      if (!supported.openExternal()) throw new Error('webBridge: links.open: this page cannot open a window')
+      win.open(href, '_blank', 'noopener,noreferrer')
+      return {}
+    },
+    'share.open': async ({ title, text, url, files }) => {
+      for (const file of files ?? []) {
+        if (typeof file.name != 'string' || /[\/\\]/.test(file.name)) {
+          throw new Error(`webBridge: share.open: file name ${JSON.stringify(file.name)} is a path`)
+        }
+      }
+      if (url != null && !/^https:\/\//.test(url)) {
+        throw new Error(`webBridge: share.open: url must be an https link (got "${url}")`)
+      }
+      if (!text && !url && !(files?.length > 0)) {
+        throw new Error('webBridge: share.open: nothing to share')
+      }
+      if (!supported.share()) return { status: 'unavailable' }
+      const data = {}
+      if (title != null) data.title = title
+      if (text != null) data.text = text
+      if (url != null) data.url = url
+      if (files != null && files.length > 0) {
+        data.files = files.map(
+          (file) =>
+            new File([Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0))], file.name, {
+              type: file.type,
+            })
+        )
+      }
+      if (typeof nav.canShare == 'function' && !nav.canShare(data)) return { status: 'unavailable' }
+      try {
+        await nav.share(data)
+        return { status: 'shared' }
+      } catch (e) {
+        // The player closed the sheet. Anything else (no user gesture, say) is a real error.
+        if (e?.name == 'AbortError') return { status: 'cancelled' }
+        throw e
+      }
+    },
   }
 
   return {
     call: async (method, args) => {
       const handler = methods[method]
       if (!handler) throw new Error(`webBridge: unknown method "${method}"`)
+      const capability = METHOD_CAPABILITY[method]
+      if (capability != null && !declares(capability)) {
+        throw new Error(`webBridge: ${method}: "${capability}" is not declared in config.capabilities`)
+      }
       return handler(args ?? {})
     },
     on,

@@ -19,6 +19,11 @@ const config = defineConfig({
   products: [{ id: 'full_game', grants: ['full_game'] }],
   achievements: [{ id: 'first_flight', name: 'First flight' }],
   targets: ['web', 'ios'],
+  capabilities: {
+    keepAwake: true,
+    share: true,
+    openExternal: ['https://tosijs.net/', 'mailto:'],
+  },
 })
 
 export async function boot(): Promise<boolean> {
@@ -36,12 +41,29 @@ export async function boot(): Promise<boolean> {
     native.saves.storage()
   store.setItem('settings', '{}')
   await native.saves.flush()
-  const off: () => void = native.on('pause', () => undefined)
+  const off: () => void = native.on('pause', async () => {
+    await native.saves.flush()
+  })
   off()
+  native.on('resume', ({ away }) => void away.toFixed())
+  if (native.can('share')) {
+    const { status } = await native.share({
+      text: 'I flew 12 km',
+      url: 'https://tosijs.net/manta/',
+      files: [{ name: 'run.png', type: 'image/png', data: new Uint8Array(8) }],
+    })
+    void (status === 'shared')
+  }
+  const awake: boolean = await native.keepAwake(true)
+  const opened: boolean = await native.openExternal(
+    'https://tosijs.net/privacy/'
+  )
+  void [awake, opened]
   await native.ready()
   const report = await runContract({
     purchases: 'manual',
-    make: async () => webBridge({ storage: memoryStorage() }),
+    make: async (capabilities = config.capabilities) =>
+      webBridge({ storage: memoryStorage(), capabilities }),
   })
   return status === 'purchased' && save !== null && report.length > 0
 }
@@ -52,6 +74,10 @@ void (async (n: Native) => n.saves.set('slot-1', { planet: 'kepler' }))
 void ((n: Native) => n.on('owned', () => undefined))
 // @ts-expect-error not a target
 defineConfig({ ...config, targets: ['xbox'] })
+// @ts-expect-error not a capability
+void ((n: Native) => n.can('teleport'))
+// @ts-expect-error not a capability
+defineConfig({ ...config, capabilities: { teleport: true } })
 
 // nativeBridge() takes the web fallback's options and returns a bridge createNative accepts
 void createNative(config, nativeBridge({ purchases: 'cancel' }))

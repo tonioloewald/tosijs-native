@@ -12,8 +12,14 @@ if (native.entitlements.has('full_game')) unlockEverything()
 const { status } = await native.purchase('full_game')
 await native.achievements.unlock('first_flight')
 await native.saves.set('slot-1', JSON.stringify(save))
-native.on('pause', () => game.pause())
+native.on('pause', async () => { await game.save() })
+native.on('resume', ({ away }) => game.clock.skip(away))
 native.ready() // first frame is up: hide the splash
+
+if (native.can('share')) showShareButton()
+await native.share({ text: 'I flew 12 km', url: 'https://tosijs.net/manta/' })
+await native.openExternal('https://tosijs.net/privacy/')
+await native.keepAwake(true)
 ```
 
 ## Entitlements are synchronous
@@ -31,6 +37,40 @@ resolves, and writes through to the bridge in order. `await native.saves.flush()
 those writes, e.g. before quitting. The async `saves` methods share the same cache and
 order, so the two faces never disagree.
 
+## Pause and resume are true
+
+`native.on('pause', listener)` and `native.on('resume', listener)` strictly alternate,
+whoever notices first: the web view (`visibilitychange`), the shell (the app switcher, the
+lock screen, sleep and wake), or both.
+
+- A `pause` listener may be async. The API waits for every listener and for the save queue,
+  then tells the shell, which holds the app awake until then where the platform sells that
+  time (iOS, macOS). So "save when paused" finishes.
+- `resume` gets `{ away }`: the milliseconds since the pause by the wall clock, so a game can
+  skip its clock rather than simulate one eight-hour frame.
+- A sleep nobody announced is still reported. A heartbeat notices that the wall clock jumped
+  while the page believed it was running, and reports a `pause` and a `resume` with the gap.
+  `createNative(config, bridge, { heartbeat: 0 })` turns that off.
+
+## Capabilities
+
+`native.can(name)` answers synchronously whether a capability is usable: the config declares
+it and this install has it. The calls themselves follow one rule:
+
+- a capability the **config does not declare** throws, naming it: that is a bug in the app;
+- a declared capability this **target lacks** is not an error: `share()` resolves with
+  `{ status: 'unavailable' }`, and `keepAwake()` and `openExternal()` resolve `false`.
+
+So game code needs no platform checks.
+
+- `keepAwake(on)` keeps the screen from dimming or locking while the player plays without
+  touching it, and resolves with the state the system is really in.
+- `openExternal(url)` opens a link in the system browser or mail app. The URL must start with
+  one of the config's `openExternal` entries.
+- `share({ title, text, url, files })` opens the system share sheet and resolves with
+  `{ status }`: `shared`, `cancelled` or `unavailable`. A file is `{ name, type, data }`,
+  where `data` is a `Blob`, an `ArrayBuffer`, a typed array or a base64 string.
+
 ## Ids are checked
 
 A product or achievement id that is not in the config is refused at the call, with a message
@@ -38,14 +78,78 @@ naming the id: a typo should fail loudly in development, not silently never unlo
 player's device.
 */
 
-import { NativeConfig, entitlementsFor } from './config.tjs'
-import { Bridge, PURCHASE_STATUSES } from './bridge.tjs'
+import {
+  NativeConfig,
+  entitlementsFor,
+  declaredCapabilities,
+  allowedLink,
+  CAPABILITIES,
+} from './config.tjs'
+import { Bridge, PURCHASE_STATUSES, SHARE_STATUSES } from './bridge.tjs'
 
-export async function createNative(config: NativeConfig, bridge: Bridge):! {} {
+// The wall clock, on purpose: it keeps counting while the process is frozen, which is the
+// time `resume` reports. Read through a name because writing the usual call fails
+// `tjs check --max-warnings 0` (TJS-FINDINGS.md, finding 19).
+const wallClock = globalThis.Date
+
+// The clock and a repeating timer, replaceable in tests (`options.clock`).
+const systemClock = {
+  now: () => wallClock.now(),
+  every: (ms, tick) => {
+    const timer = setInterval(tick, ms)
+    // Under a test runner or a server, the heartbeat must not keep the process alive.
+    if (timer != null && typeof timer.unref == 'function') timer.unref()
+    return () => clearInterval(timer)
+  },
+}
+
+function toBase64(bytes) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+  }
+  return btoa(binary)
+}
+
+// A shared file's bytes as base64: from a Blob or File, an ArrayBuffer, a typed array, or
+// a string that already is base64.
+async function base64Of(name, data) {
+  if (typeof data == 'string') {
+    if (!/^[A-Za-z0-9+\/]*={0,2}$/.test(data)) {
+      throw new Error(`tosijs-native: share(): file "${name}" data is a string but not base64`)
+    }
+    return data
+  }
+  const bytes = data != null && typeof data.arrayBuffer == 'function' ? await data.arrayBuffer() : data
+  if (bytes instanceof ArrayBuffer) return toBase64(new Uint8Array(bytes))
+  if (ArrayBuffer.isView(bytes)) {
+    return toBase64(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength))
+  }
+  throw new Error(
+    `tosijs-native: share(): file "${name}" data must be a Blob, an ArrayBuffer, a typed array or a base64 string`
+  )
+}
+
+export async function createNative(
+  config: NativeConfig,
+  bridge: Bridge,
+  options = { heartbeat: 1000, clock: null }
+):! {} {
   const productIds = config.products.map((p) => p.id)
   const achievementIds = config.achievements.map((a) => a.id)
+  const declared = declaredCapabilities(config)
+  const clock = options.clock ?? systemClock
 
   const info = await bridge.call('info', {})
+  const available = new Set(info.capabilities ?? [])
+  const has = (name) => name in declared && available.has(name)
+  // The declared value of a capability, or a refusal naming it.
+  const need = (name) => {
+    if (!(name in declared)) {
+      throw new Error(`tosijs-native: "${name}" is not declared in config.capabilities`)
+    }
+    return declared[name]
+  }
   let owned = (await bridge.call('products.owned', {})).owned
   let entitlements = entitlementsFor(config, owned)
   const entitlementListeners = new Set()
@@ -119,6 +223,62 @@ export async function createNative(config: NativeConfig, bridge: Bridge):! {} {
     get length() {
       return saved.size
     },
+  }
+
+  // Lifecycle: one paused flag here, so listeners see pause and resume strictly alternate
+  // however many times, and from wherever, the bridge reports them.
+  const listeners = { pause: new Set(), resume: new Set() }
+  let paused = false
+  let pausedAt = 0
+  const pauseAt = (at) => {
+    if (paused) return
+    paused = true
+    pausedAt = at
+    const work = []
+    for (const listener of [...listeners.pause]) {
+      try {
+        work.push(listener({}))
+      } catch (e) {
+        console.error(e)
+      }
+    }
+    // A shell that can holds the app awake from its own pause signal until it hears this.
+    Promise.allSettled(work)
+      .then(() => writes)
+      .then(() => bridge.call('lifecycle.settled', {}))
+      .then(
+        () => undefined,
+        () => undefined
+      )
+  }
+  const resumeNow = () => {
+    if (!paused) return
+    paused = false
+    const away = Math.max(0, clock.now() - pausedAt)
+    for (const listener of [...listeners.resume]) {
+      try {
+        listener({ away })
+      } catch (e) {
+        console.error(e)
+      }
+    }
+  }
+  bridge.on('pause', () => pauseAt(clock.now()))
+  bridge.on('resume', resumeNow)
+  // The heartbeat: if the wall clock jumped while the page thought it was running, the
+  // process was frozen (a sleep, a suspension) and nobody said so. Say so now.
+  const beat = options.heartbeat
+  if (beat > 0) {
+    let last = clock.now()
+    clock.every(beat, () => {
+      const now = clock.now()
+      const before = last
+      last = now
+      if (now - before >= beat * 5 && !paused) {
+        pauseAt(before)
+        resumeNow()
+      }
+    })
   }
 
   const knownProduct = (productId) => {
@@ -201,7 +361,89 @@ export async function createNative(config: NativeConfig, bridge: Bridge):! {} {
       if (event != 'pause' && event != 'resume') {
         throw new Error(`tosijs-native: on("${event}"): events are "pause" and "resume"`)
       }
-      return bridge.on(event, listener)
+      listeners[event].add(listener)
+      return () => {
+        listeners[event].delete(listener)
+      }
+    },
+
+    can: (name) => {
+      if (!CAPABILITIES.includes(name)) {
+        throw new Error(
+          `tosijs-native: can("${name}"): capabilities are ${CAPABILITIES.join(', ')}`
+        )
+      }
+      return has(name)
+    },
+
+    keepAwake: async (on) => {
+      need('keepAwake')
+      if (typeof on != 'boolean') {
+        throw new Error(`tosijs-native: keepAwake() takes true or false (got ${typeof on})`)
+      }
+      if (!has('keepAwake')) return false
+      return (await bridge.call('awake.set', { on })).on === true
+    },
+
+    openExternal: async (url) => {
+      const entries = need('openExternal')
+      const href = typeof url == 'string' ? allowedLink(entries, url) : null
+      if (href == null) {
+        throw new Error(
+          `tosijs-native: openExternal("${url}") is not allowed by config.capabilities.openExternal (${entries.join(', ')})`
+        )
+      }
+      if (!has('openExternal')) return false
+      await bridge.call('links.open', { url: href })
+      return true
+    },
+
+    share: async (content) => {
+      need('share')
+      const { title, text, url, files } = content ?? {}
+      const args = {}
+      for (const name of ['title', 'text', 'url']) {
+        const value = { title, text, url }[name]
+        if (value == null || value === '') continue
+        if (typeof value != 'string') {
+          throw new Error(`tosijs-native: share(): ${name} must be a string (got ${typeof value})`)
+        }
+        args[name] = value
+      }
+      if (args.url != null) {
+        let parsed = null
+        try {
+          parsed = new URL(args.url)
+        } catch (e) {
+          parsed = null
+        }
+        if (parsed == null || parsed.protocol != 'https:') {
+          throw new Error(`tosijs-native: share(): url must be an https link (got "${args.url}")`)
+        }
+        args.url = parsed.href
+      }
+      const list = []
+      for (const file of files ?? []) {
+        if (typeof file.name != 'string' || !/^[^\/\\\x00-\x1f.][^\/\\\x00-\x1f]*$/.test(file.name)) {
+          throw new Error(
+            `tosijs-native: share(): file name ${JSON.stringify(file.name)} must be a plain file name, not a path`
+          )
+        }
+        if (typeof file.type != 'string' || file.type == '') {
+          throw new Error(`tosijs-native: share(): file "${file.name}" needs a type (e.g. image/png)`)
+        }
+        list.push({ name: file.name, type: file.type, base64: await base64Of(file.name, file.data) })
+      }
+      if (list.length > 0) args.files = list
+      if (args.text == null && args.url == null && list.length == 0) {
+        throw new Error('tosijs-native: share() needs text, a url or files')
+      }
+      if (!has('share')) return { status: 'unavailable' }
+      const result = await bridge.call('share.open', args)
+      if (!SHARE_STATUSES.includes(result.status)) {
+        throw new Error(`tosijs-native: bridge returned share status "${result.status}"`)
+      }
+      return { status: result.status }
     },
 
     ready: async () => {

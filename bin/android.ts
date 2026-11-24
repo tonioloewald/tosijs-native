@@ -63,12 +63,15 @@ export const adb = (...args: string[]) => {
 export function buildAndroidApk() {
   // gen/ is generated from tauri.conf.json and git-ignored, like every shell here.
   if (!existsSync(join(SHELL, 'gen/android'))) {
-    const init = Bun.spawnSync(['bun', 'run', 'tauri', 'android', 'init', '--ci'], {
-      cwd: SHELL,
-      env: androidEnv(),
-      stdout: 'inherit',
-      stderr: 'inherit',
-    })
+    const init = Bun.spawnSync(
+      ['bun', 'run', 'tauri', 'android', 'init', '--ci'],
+      {
+        cwd: SHELL,
+        env: androidEnv(),
+        stdout: 'inherit',
+        stderr: 'inherit',
+      }
+    )
     if (init.exitCode !== 0) throw new Error('tauri android init failed')
   }
   // The launcher icons `bun run icons` made (tauri icon writes them to icons/android); copied

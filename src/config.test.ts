@@ -3,6 +3,9 @@ import {
   defineConfig,
   configProblems,
   entitlementsFor,
+  declaredCapabilities,
+  allowedLink,
+  shellConfig,
   CONTRACT_CONFIG,
 } from './index.tjs'
 
@@ -53,4 +56,102 @@ test('entitlements are the union of what owned products grant, ignoring unknown 
       'gone',
     ])
   ).toEqual(['full_game', 'soundtrack'])
+})
+
+test('capabilities are optional, and a switched-off one is not declared', () => {
+  expect(configProblems(base)).toEqual([])
+  expect(declaredCapabilities(base)).toEqual({})
+  const config = {
+    ...base,
+    capabilities: {
+      keepAwake: true,
+      share: false,
+      openExternal: ['https://tosijs.net/', 'mailto:'],
+    },
+  }
+  expect(configProblems(config)).toEqual([])
+  expect(declaredCapabilities(config)).toEqual({
+    keepAwake: true,
+    openExternal: ['https://tosijs.net/', 'mailto:'],
+  })
+})
+
+test('a capability the package does not know, or a wrong value, is named', () => {
+  const problems = configProblems({
+    ...base,
+    capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
+  })
+  expect(problems).toEqual([
+    'capability "teleport" is not one of: keepAwake, openExternal, share',
+    'capability "keepAwake" is true or left out',
+    'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
+  ])
+})
+
+test('an openExternal entry that could match more than it says is refused', () => {
+  const problems = (entry: unknown) =>
+    configProblems({ ...base, capabilities: { openExternal: [entry] } })
+  for (const entry of [
+    'https://tosijs.net', // would also match https://tosijs.net.example.com
+    'http://tosijs.net/',
+    'https://TOSIJS.net/', // not as the browser writes it
+    'https://tosijs.net/a/../b/',
+    'tosijs.net',
+    'javascript:',
+    42,
+  ]) {
+    expect(problems(entry)).toHaveLength(1)
+    expect(problems(entry)[0]).toMatch(/openExternal entry/)
+  }
+  for (const entry of [
+    'https://tosijs.net/',
+    'https://tosijs.net/docs/',
+    'https://',
+    'mailto:',
+  ]) {
+    expect(problems(entry)).toEqual([])
+  }
+})
+
+test('allowedLink allows only what starts with an entry, as the browser would write it', () => {
+  const entries = ['https://tosijs.net/native/', 'mailto:']
+  expect(allowedLink(entries, 'https://tosijs.net/native/docs/?a=1#b')).toBe(
+    'https://tosijs.net/native/docs/?a=1#b'
+  )
+  expect(allowedLink(entries, 'HTTPS://TOSIJS.NET/native/x/../y')).toBe(
+    'https://tosijs.net/native/y'
+  )
+  expect(allowedLink(entries, 'mailto:hello@tosijs.net')).toBe(
+    'mailto:hello@tosijs.net'
+  )
+  for (const url of [
+    'https://tosijs.net/native', // the entry ends with a slash
+    'https://tosijs.net/native/%2e%2e/other/',
+    'https://tosijs.net.example.com/native/',
+    'https://user:pass@tosijs.net/native/',
+    'http://tosijs.net/native/',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    'nonsense',
+  ]) {
+    expect(allowedLink(entries, url)).toBeNull()
+  }
+  expect(
+    allowedLink(['https://tosijs.net/'], 'mailto:hello@tosijs.net')
+  ).toBeNull()
+  expect(allowedLink(['https://'], 'https://anywhere.example/')).toBe(
+    'https://anywhere.example/'
+  )
+})
+
+test('the shell gets the declared capabilities and nothing it does not need', () => {
+  expect(shellConfig(CONTRACT_CONFIG)).toEqual({
+    appId: 'net.tosijs.native-contract',
+    name: 'tosijs-native contract',
+    capabilities: {
+      keepAwake: true,
+      share: true,
+      openExternal: ['https://tosijs.net/native/', 'mailto:'],
+    },
+  })
 })

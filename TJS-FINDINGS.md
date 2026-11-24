@@ -86,6 +86,15 @@ typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`
     initializer`, neither of which is in the source. We stay on rc.9 until it's fixed. The
     new `no-explicit-new` rule is real and will want `Error(…)` for `new Error(…)` when we
     move.
+19. **`Date.now()` warns while calling itself safe, and neither remedy it names fits a
+    library.** [#4237] `tjs check --max-warnings 0` fails on `Date.now()` with `Date.now() is
+    safe (it returns a number). Timestamp.now() is a drop-in … performance.now() is better
+    for elapsed time`. `Timestamp` needs `import { Timestamp } from 'tjs-lang'`, which takes
+    `dist/index.js` from 121 KB to 704 KB (`tjs-lang/runtime` does not export it). And
+    `performance.now()` is the wrong clock for measuring how long the app was asleep, since a
+    monotonic clock may stop while the process is frozen. There is no per-line suppression,
+    so `src/native.tjs` reads the wall clock as `wallClock.now()` (`const wallClock =
+    globalThis.Date`), with a comment pointing here.
 
 ## Not tjs-lang (tosijs-ui)
 

@@ -6,11 +6,12 @@ Rust command, `bridge`, which implements the protocol natively. Games don't call
 directly: `nativeBridge()` (`src/shells.tjs`) picks it inside a Tauri shell.
 
 Pause and resume come from the web view's own `visibilitychange`, which the system web views
-fire on hide and minimise; `owned` comes from the shell as the Tauri event
-`tosijs-native:owned`.
+fire on hide and minimise, and from the shell where it knows more. The shell sends every
+event as a Tauri event named `tosijs-native:` plus the event (`tosijs-native:owned`,
+`tosijs-native:pause`).
 */
 
-import { bridgeEvents } from './bridge.tjs'
+import { bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
 
 export function isTauri():! true {
   return globalThis.__TAURI__ != null && globalThis.__TAURI__.core != null
@@ -26,7 +27,9 @@ export function tauriBridge(options = { document: null }):! {} {
   const doc = options.document ?? globalThis.document
 
   const { emit, on } = bridgeEvents('tauriBridge', doc)
-  tauri.event?.listen?.('tosijs-native:owned', (e) => emit('owned', e.payload))
+  for (const event of BRIDGE_EVENTS) {
+    tauri.event?.listen?.(`tosijs-native:${event}`, (e) => emit(event, e.payload ?? {}))
+  }
 
   return {
     call: (method, args) => tauri.core.invoke('bridge', { method, args: args ?? {} }),

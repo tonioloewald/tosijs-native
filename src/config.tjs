@@ -26,6 +26,31 @@ regular SKU can both grant `full_game`, and the game still asks one question.
 
 Native shells only ever report **product ids**. The mapping to entitlements happens here, in
 JS, once, so no shell re-implements it.
+
+## Capabilities are declared, or they do not exist
+
+`capabilities` lists what the app uses beyond the basics. It is optional, and an app that
+leaves it out gets none: a shell is generated with only the entitlements, usage strings and
+permissions the config declares, and its bridge refuses the rest.
+
+```typescript
+capabilities: {
+  keepAwake: true,                               // the screen stays on during play
+  share: true,                                   // the system share sheet
+  openExternal: ['https://tosijs.net/', 'mailto:'],  // links the app may open outside itself
+}
+```
+
+| capability | value | what it allows |
+| --- | --- | --- |
+| `keepAwake` | `true` | `native.keepAwake(on)` |
+| `share` | `true` | `native.share(content)` |
+| `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
+
+An `openExternal` entry is `'mailto:'`, an https prefix that ends its host with a `/`
+(`'https://tosijs.net/'`, `'https://tosijs.net/docs/'`), or `'https://'` alone, which allows
+any https link and says so. The `/` is required because `'https://tosijs.net'` would also
+match `https://tosijs.net.example.com`.
 */
 
 export Type Product {
@@ -53,6 +78,11 @@ export Type Target {
 }
 
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
+
+export const CAPABILITIES = ['keepAwake', 'openExternal', 'share']
+
+// Capabilities whose config value is just `true`.
+const FLAGS = ['keepAwake', 'share']
 
 export Type NativeConfig {
   description: 'the whole tosijs-native config'
@@ -98,7 +128,95 @@ export function configProblems(config: NativeConfig):! [''] {
   if (config.targets.length == 0) {
     problems.push('no targets')
   }
+  const capabilities = config.capabilities ?? {}
+  for (const name of Object.keys(capabilities)) {
+    const value = capabilities[name]
+    if (!CAPABILITIES.includes(name)) {
+      problems.push(`capability "${name}" is not one of: ${CAPABILITIES.join(', ')}`)
+    } else if (value == null || value === false) {
+      continue
+    } else if (FLAGS.includes(name)) {
+      if (value !== true) problems.push(`capability "${name}" is true or left out`)
+    } else if (name == 'openExternal') {
+      for (const problem of linkEntryProblems(value)) problems.push(problem)
+    }
+  }
   return problems
+}
+
+function linkEntryProblems(entries) {
+  if (!Array.isArray(entries) || entries.length == 0) {
+    return ['capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]']
+  }
+  const problems = []
+  for (const entry of entries) {
+    if (entry == 'mailto:' || entry == 'https://') continue
+    let canonical = null
+    try {
+      canonical = new URL(entry).href
+    } catch (e) {
+      canonical = null
+    }
+    if (typeof entry != 'string' || !/^https:\/\/[^\/?#]+\//.test(entry) || canonical != entry) {
+      problems.push(
+        `openExternal entry ${JSON.stringify(entry)} must be "mailto:", "https://" or an https prefix that ends its host with "/" (e.g. "https://example.com/"), written as the browser would write it`
+      )
+    }
+  }
+  return problems
+}
+
+/*#
+## What the config declares
+
+`declaredCapabilities(config)` is the config's capabilities with the switched-off ones
+removed: the one reading of "is this declared" that the API, the web fallback and the
+shells' generated config all share.
+*/
+export function declaredCapabilities(config: NativeConfig):! {} {
+  const declared = {}
+  const capabilities = config.capabilities ?? {}
+  for (const name of Object.keys(capabilities)) {
+    const value = capabilities[name]
+    if (value != null && value !== false) declared[name] = value
+  }
+  return declared
+}
+
+/*#
+## Links the app may open
+
+`allowedLink(entries, url)` returns the link as the browser would write it when the
+`openExternal` entries allow it, and `null` when they do not. Only `https:` and `mailto:`
+links can ever be allowed, and never one carrying a user name or password. A shell applies
+the same rule again natively, because the page is on the other side of a trust boundary.
+*/
+export function allowedLink(entries: [''], url: 'https://tosijs.net/'):! '' | null {
+  let parsed = null
+  try {
+    parsed = new URL(url)
+  } catch (e) {
+    return null
+  }
+  const href = parsed.href
+  if (parsed.protocol == 'mailto:') return entries.includes('mailto:') ? href : null
+  if (parsed.protocol != 'https:' || parsed.username != '' || parsed.password != '') return null
+  return entries.some((entry) => entry != 'mailto:' && href.startsWith(entry)) ? href : null
+}
+
+/*#
+## The shell's copy of the config
+
+`shellConfig(config)` is what a shell is built with: a JSON file in the app bundle
+(`tosijs-native.config.json`) that the page cannot change. A shell reads what it may do from
+this file, never from the page.
+*/
+export function shellConfig(config: NativeConfig):! {} {
+  return {
+    appId: config.appId,
+    name: config.name,
+    capabilities: declaredCapabilities(config),
+  }
 }
 
 /*#

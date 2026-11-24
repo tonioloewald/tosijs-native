@@ -27,21 +27,50 @@ export interface Achievement {
   name: string
 }
 
+/** What an app may use beyond the basics. Left out, or false, means not declared. */
+export interface Capabilities {
+  /** the screen stays on while the player plays without touching it */
+  keepAwake?: boolean
+  /** the system share sheet */
+  share?: boolean
+  /**
+   * Links the app may open outside itself: `'mailto:'`, `'https://'` (any https link), or
+   * an https prefix that ends its host with `/`, e.g. `'https://example.com/'`.
+   */
+  openExternal?: string[] | false
+}
+export type Capability = keyof Capabilities
+
 export interface NativeConfig {
   appId: string
   name: string
   products: Product[]
   achievements: Achievement[]
   targets: Target[]
+  capabilities?: Capabilities
 }
 
 export declare const TARGETS: Target[]
+export declare const CAPABILITIES: Capability[]
 export declare function defineConfig<T extends NativeConfig>(config: T): T
 export declare function configProblems(config: NativeConfig): string[]
 export declare function entitlementsFor(
   config: NativeConfig,
   owned: string[]
 ): string[]
+/** The config's capabilities, with the switched-off ones removed. */
+export declare function declaredCapabilities(config: NativeConfig): Capabilities
+/** The link as the browser would write it if `entries` allow it, else null. */
+export declare function allowedLink(
+  entries: string[],
+  url: string
+): string | null
+/** What a shell is built with: written into the app bundle as tosijs-native.config.json. */
+export declare function shellConfig(config: NativeConfig): {
+  appId: string
+  name: string
+  capabilities: Capabilities
+}
 
 export type BridgeMethod =
   | 'info'
@@ -55,11 +84,21 @@ export type BridgeMethod =
   | 'store.remove'
   | 'store.keys'
   | 'splash.hide'
+  | 'lifecycle.settled'
+  | 'awake.set'
+  | 'links.open'
+  | 'share.open'
 export type BridgeEvent = 'pause' | 'resume' | 'owned'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
+export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 export type Durability = 'reinstall' | 'device' | 'session'
 
 export declare const BRIDGE_METHODS: BridgeMethod[]
+/** The capability each gated method belongs to; a shell refuses it when undeclared. */
+export declare const METHOD_CAPABILITY: Partial<
+  Record<BridgeMethod, Capability>
+>
+export declare const SHARE_STATUSES: ShareStatus[]
 export declare const BRIDGE_EVENTS: BridgeEvent[]
 export declare const PURCHASE_STATUSES: PurchaseStatus[]
 export declare const DURABILITIES: Durability[]
@@ -97,9 +136,50 @@ export interface Native {
     /** Waits for storage() writes to reach the bridge; rejects with a failed write. */
     flush(): Promise<void>
   }
-  on(event: 'pause' | 'resume', listener: () => void): () => void
+  /**
+   * `pause` and `resume` strictly alternate. A pause listener may be async: the app is held
+   * awake, where the platform allows, until every listener and the save queue settle.
+   */
+  on(event: 'pause', listener: () => void | Promise<void>): () => void
+  /** `away` is the milliseconds since the pause by the wall clock, true across a sleep. */
+  on(event: 'resume', listener: (info: { away: number }) => void): () => void
   /** The first frame is up: hide the splash. */
   ready(): Promise<void>
+  /** Declared in the config, and this install has it. Throws for a name that is no capability. */
+  can(capability: Capability): boolean
+  /** Keeps the screen on, or lets it sleep again. Resolves with the real state. */
+  keepAwake(on: boolean): Promise<boolean>
+  /** Opens a link the config allows in the system browser or mail app. False: unavailable here. */
+  openExternal(url: string): Promise<boolean>
+  /** Opens the system share sheet. */
+  share(content: ShareContent): Promise<{ status: ShareStatus }>
+}
+
+export interface ShareContent {
+  title?: string
+  text?: string
+  /** an https link */
+  url?: string
+  files?: ShareFile[]
+}
+
+export interface ShareFile {
+  /** a plain file name, not a path */
+  name: string
+  /** its media type, e.g. `image/png` */
+  type: string
+  /** the bytes, or a string that is already base64 */
+  data: Blob | ArrayBuffer | ArrayBufferView | string
+}
+
+export interface NativeOptions {
+  /** ms between checks for a freeze nobody announced; 0 turns them off. Default 1000. */
+  heartbeat?: number
+  /** the wall clock and a repeating timer, for tests */
+  clock?: {
+    now(): number
+    every(ms: number, tick: () => void): () => void
+  } | null
 }
 
 export interface SaveStorage {
@@ -113,7 +193,8 @@ export interface SaveStorage {
 
 export declare function createNative(
   config: NativeConfig,
-  bridge: Bridge
+  bridge: Bridge,
+  options?: NativeOptions
 ): Promise<Native>
 
 /** The slice of `localStorage` the web bridge uses. */
@@ -133,6 +214,12 @@ export interface WebBridgeOptions {
   storage?: StorageLike | null
   /** defaults to `document`, for `visibilitychange` and the splash */
   document?: Document | null
+  /** defaults to `navigator`, for the wake lock and the share sheet */
+  navigator?: unknown
+  /** defaults to `window`, for opening a link */
+  window?: unknown
+  /** the config's capabilities: what is not declared is refused. Left out: nothing is. */
+  capabilities?: Capabilities | null
 }
 
 export declare function webBridge(options?: WebBridgeOptions): Bridge
@@ -154,8 +241,13 @@ export declare function swiftBridge(options?: {
 export declare function nativeBridge(options?: WebBridgeOptions): Bridge
 
 export interface ContractHarness {
-  make(): Promise<Bridge>
+  /** a fresh bridge for CONTRACT_CONFIG, or as if the config declared exactly `capabilities` */
+  make(capabilities?: Capabilities): Promise<Bridge>
   purchases: 'approve' | 'manual'
+  /** capabilities this shell must report for CONTRACT_CONFIG */
+  expects?: Capability[]
+  /** interactions that finish with no person present */
+  completes?: Array<'links' | 'share'>
   reopen?(bridge: Bridge): Promise<Bridge>
   simulate?: { pause(): Promise<void>; resume(): Promise<void> }
 }

@@ -2,33 +2,84 @@
 // says where it is running, and runs the contract suite in place. When the shell was launched
 // for a contract run (`debug.mode`), it hands the report back to the shell and the shell exits
 // with it, which is how `bun run contract:tauri` reads a result from inside the web view.
+// Opened by a person, it also has a button per capability, for what only a person can check.
 import {
   createNative,
   nativeBridge,
   runContract,
+  CAPABILITIES,
   CONTRACT_CONFIG,
 } from '../../src/index.tjs'
 
 const $ = (id: string) => document.getElementById(id)!
 
-const bridge = nativeBridge()
+const bridge = nativeBridge({ capabilities: CONTRACT_CONFIG.capabilities })
 const native = await createNative(CONTRACT_CONFIG, bridge)
 $('shell').textContent = `${native.shell} (${native.target})`
-$('info').textContent = `saves survive: ${native.durability}`
+const can = CAPABILITIES.filter((name: string) => native.can(name))
+$('info').textContent = `saves survive: ${native.durability}; can: ${
+  can.join(', ') || 'nothing extra'
+}`
 
 const inShell = native.shell !== 'web'
+const unattended =
+  inShell && (await bridge.call('debug.mode', {})).contract === true
+
+// What each shell in this repo must be able to do for the contract config. A shell that
+// loses one fails the contract instead of quietly skipping its cases.
+const EXPECTS: Record<string, string[]> = {
+  'swift/mac-direct': ['keepAwake', 'openExternal', 'share'],
+  'swift/ios': ['keepAwake', 'openExternal', 'share'],
+  'tauri/mac-direct': ['keepAwake', 'openExternal'],
+  'tauri/android': ['keepAwake', 'openExternal', 'share'],
+  'tauri/linux': ['openExternal'],
+  'tauri/windows': ['keepAwake', 'openExternal'],
+}
+
+// The shell sends the event itself, as it would for the app switcher or a sleep; resolved
+// once it has come back through the bridge.
+const shellSends = (event: 'pause' | 'resume') =>
+  new Promise<void>((resolve) => {
+    const off = bridge.on(event, () => {
+      off()
+      resolve()
+    })
+    bridge.call('debug.emit', { event })
+  })
+
 const report = await runContract({
   purchases: inShell ? 'manual' : 'approve',
-  make: async () => {
+  expects: EXPECTS[`${native.shell}/${native.target}`] ?? [],
+  // Unattended, a shell checks a link or a share and answers without showing anything.
+  // With a person watching, or in a browser, the real thing would open: skip those.
+  completes: unattended ? ['links', 'share'] : [],
+  make: async (capabilities?: unknown) => {
     if (inShell) {
-      await bridge.call('debug.reset', {})
+      await bridge.call(
+        'debug.reset',
+        capabilities === undefined ? {} : { capabilities }
+      )
       return bridge
     }
     const { webBridge, memoryStorage } = await import('../../src/index.tjs')
-    return webBridge({ purchases: 'approve', storage: memoryStorage() })
+    return webBridge({
+      purchases: 'approve',
+      storage: memoryStorage(),
+      capabilities: capabilities ?? CONTRACT_CONFIG.capabilities,
+    })
   },
-  ...(inShell ? { reopen: async (b: unknown) => b } : {}),
+  ...(inShell
+    ? {
+        reopen: async (b: unknown) => b,
+        simulate: {
+          pause: () => shellSends('pause'),
+          resume: () => shellSends('resume'),
+        },
+      }
+    : {}),
 })
+// Leave the shell as it started: the app's own config, no contract leftovers.
+if (inShell) await bridge.call('debug.reset', {})
 
 for (const { name, outcome, error } of report) {
   const li = document.createElement('li')
@@ -38,6 +89,35 @@ for (const { name, outcome, error } of report) {
 }
 await native.ready()
 
-if (inShell && (await bridge.call('debug.mode', {})).contract) {
+if (unattended) {
   await bridge.call('debug.report', { report })
 }
+
+// By hand: each button does the real thing and says what came back.
+const say = (text: string) => {
+  $('tried').textContent = text
+}
+const tries: Record<string, () => Promise<unknown>> = {
+  share: () =>
+    native.share({
+      title: 'tosijs-native',
+      text: 'Hello from tosijs-native',
+      url: 'https://tosijs.net/native/',
+    }),
+  open: () => native.openExternal('https://tosijs.net/native/'),
+  'awake-on': () => native.keepAwake(true),
+  'awake-off': () => native.keepAwake(false),
+}
+for (const [id, run] of Object.entries(tries)) {
+  $(id).addEventListener('click', async () => {
+    try {
+      say(`${id}: ${JSON.stringify(await run())}`)
+    } catch (e) {
+      say(`${id}: refused (${(e as Error).message})`)
+    }
+  })
+}
+native.on('pause', () => say('paused'))
+native.on('resume', ({ away }: { away: number }) =>
+  say(`resumed after ${Math.round(away / 100) / 10} s`)
+)

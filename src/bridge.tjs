@@ -20,7 +20,7 @@ is the only place the protocol is written down.
 
 | method | args | result |
 | --- | --- | --- |
-| `info` | `{}` | `{ target, shell, durability }` |
+| `info` | `{}` | `{ target, shell, durability, capabilities: [name] }` |
 | `products.owned` | `{}` | `{ owned: [productId] }` |
 | `products.purchase` | `{ productId }` | `{ status, owned: [productId] }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
@@ -31,19 +31,46 @@ is the only place the protocol is written down.
 | `store.remove` | `{ key }` | `{}` |
 | `store.keys` | `{}` | `{ keys: [key] }` |
 | `splash.hide` | `{}` | `{}` |
+| `lifecycle.settled` | `{}` | `{}` |
+| `awake.set` | `{ on }` | `{ on }`, the state the system is really in |
+| `links.open` | `{ url }` | `{}` |
+| `share.open` | `{ title?, text?, url?, files?: [{ name, type, base64 }] }` | `{ status }` |
 
-`status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
+A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
+A share `status` is `shared`, `cancelled` or `unavailable`.
 
 `durability` says what survives: `reinstall` (iCloud, Steam Cloud), `device` (survives a
 restart but not a reinstall) or `session` (memory only, e.g. a locked-down web view).
+
+`capabilities` lists the capabilities this install really has: the ones the app's config
+declares (see Config), less any this target or this install lacks.
+
+## Capabilities gate methods
+
+`METHOD_CAPABILITY` says which capability each gated method belongs to. A shell is built with
+the app's config and **refuses a gated method whose capability the config does not declare**,
+with an error naming the capability. That check is the shell's own: the page is on the other
+side of a trust boundary, so a shell never takes the page's word for what is declared.
+
+A declared capability the target lacks is not an error. The method answers anyway:
+`awake.set` with `{ on: false }`, `share.open` with `{ status: 'unavailable' }`. `links.open`
+rejects a URL the config's `openExternal` list does not allow, and anything that is not an
+`https:` or `mailto:` link.
+
+`lifecycle.settled` tells the shell the page has finished its pause work (its `pause`
+listeners and its save queue). A shell that holds the app awake while it is being
+backgrounded stops holding when it hears it; every other shell answers `{}`.
 
 ## Events
 
 | event | payload |
 | --- | --- |
-| `pause` | `{}` (the app was backgrounded) |
+| `pause` | `{}` (the app was backgrounded, or the device is going to sleep) |
 | `resume` | `{}` |
 | `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
+
+A bridge may report `pause` or `resume` more than once in a row (its web view and its
+shell can both notice). `createNative` turns that into a strict alternation for the game.
 
 ## Errors
 
@@ -63,11 +90,23 @@ export const BRIDGE_METHODS = [
   'store.remove',
   'store.keys',
   'splash.hide',
+  'lifecycle.settled',
+  'awake.set',
+  'links.open',
+  'share.open',
 ]
+
+export const METHOD_CAPABILITY = {
+  'awake.set': 'keepAwake',
+  'links.open': 'openExternal',
+  'share.open': 'share',
+}
 
 export const BRIDGE_EVENTS = ['pause', 'resume', 'owned']
 
 export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
+
+export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
 
 export const DURABILITIES = ['reinstall', 'device', 'session']
 
@@ -80,6 +119,7 @@ export Type Bridge {
 
 // The event half every JS bridge shares: one listener set per BRIDGE_EVENTS entry, and
 // pause / resume from the web view's own `visibilitychange`. Not exported from the package.
+// A shell pushes its own events (its lifecycle, `owned`) through the `emit` this returns.
 export function bridgeEvents(name: 'webBridge', doc):! {} {
   const listeners = new Map()
   for (const event of BRIDGE_EVENTS) listeners.set(event, new Set())

@@ -13,8 +13,15 @@ all and returns a report; `src/contract.test.ts` adapts them to `bun test` one c
 
 A shell under test supplies a **harness**:
 
-- `make()` returns a fresh bridge with no saves, purchases or achievements, built for
-  `CONTRACT_CONFIG`;
+- `make(capabilities)` returns a fresh bridge with no saves, purchases or achievements,
+  built for `CONTRACT_CONFIG`, or, when `capabilities` is given, built as if the config
+  declared exactly those (which is how the suite checks that the undeclared is refused);
+- `expects`, optionally, lists the capabilities this shell must report for
+  `CONTRACT_CONFIG`, so a shell that quietly lost one fails instead of skipping its cases;
+- `completes`, optionally, lists the interactions that finish with no person present:
+  `'links'` (opening a link) and `'share'` (a share sheet). A shell under an unattended run
+  validates the call and answers without showing anything; the cases that need the real
+  thing are skipped where it cannot;
 - `purchases` is `'approve'` when a purchase completes without a person (the web fallback,
   a StoreKit test configuration), or `'manual'` when it cannot, which skips the cases that
   buy;
@@ -27,7 +34,14 @@ A case that needs something the harness lacks is **skipped and reported as skipp
 passed.
 */
 
-import { BRIDGE_METHODS, BRIDGE_EVENTS, PURCHASE_STATUSES, DURABILITIES } from './bridge.tjs'
+import {
+  BRIDGE_METHODS,
+  BRIDGE_EVENTS,
+  METHOD_CAPABILITY,
+  PURCHASE_STATUSES,
+  SHARE_STATUSES,
+  DURABILITIES,
+} from './bridge.tjs'
 import { createNative } from './native.tjs'
 import { defineConfig } from './config.tjs'
 
@@ -43,7 +57,32 @@ export const CONTRACT_CONFIG = defineConfig({
     { id: 'contract_second', name: 'Second' },
   ],
   targets: ['web'],
+  capabilities: {
+    keepAwake: true,
+    share: true,
+    openExternal: ['https://tosijs.net/native/', 'mailto:'],
+  },
 })
+
+// The same app with nothing declared.
+const BARE_CONFIG = defineConfig({ ...CONTRACT_CONFIG, capabilities: {} })
+
+// Links the contract config must not open. Each would open somewhere outside
+// https://tosijs.net/native/ if a shell only compared the start of the string.
+const FORBIDDEN_LINKS = [
+  'https://example.com/',
+  'http://tosijs.net/native/',
+  'https://tosijs.net.example.com/native/',
+  'https://tosijs.net/other/',
+  'https://tosijs.net/native/../other/',
+  'https://tosijs.net/native/%2e%2e/other/',
+  'https://tosijs.net/native/.%2E/other/',
+  'https://tosijs.net\\@example.com/native/',
+  'https://user@tosijs.net/native/',
+  'javascript:alert(1)',
+  'file:///etc/passwd',
+  'tel:+15551234',
+]
 
 export const SKIP = Symbol.for('tosijs-native.contract.skip')
 
@@ -68,7 +107,20 @@ async function rejects(promise, pattern, message) {
   check(threw, `${message}: did not throw`)
 }
 
-const native = async (harness) => createNative(CONTRACT_CONFIG, await harness.make())
+// No heartbeat: dozens of APIs are made in a run, and none should leave a timer behind.
+const native = async (harness) =>
+  createNative(CONTRACT_CONFIG, await harness.make(), { heartbeat: 0 })
+
+const completes = (harness, interaction) => (harness.completes ?? []).includes(interaction)
+
+// Waits for something another promise chain is about to do.
+async function until(condition, message) {
+  for (let i = 0; i < 200; i++) {
+    if (condition()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error(message)
+}
 
 export const contractCases = [
   {
@@ -81,9 +133,14 @@ export const contractCases = [
         'store.get': { key: 'k' },
         'store.set': { key: 'k', value: 'v' },
         'store.remove': { key: 'k' },
+        'awake.set': { on: false },
+        'links.open': { url: 'https://tosijs.net/native/' },
+        'share.open': { text: 'hello' },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
+        if (method == 'links.open' && !completes(harness, 'links')) continue
+        if (method == 'share.open' && !completes(harness, 'share')) continue
         const result = await bridge.call(method, args[method] ?? {})
         check(result != null && typeof result == 'object', `${method} returned ${JSON.stringify(result)}`)
       }
@@ -284,6 +341,231 @@ export const contractCases = [
     run: async (harness) => {
       const n = await native(harness)
       await n.ready()
+    },
+  },
+  {
+    name: 'resume says how long the app was away',
+    run: async (harness) => {
+      if (!harness.simulate) return SKIP
+      let now = 1000
+      const clock = { now: () => now, every: () => () => undefined }
+      const n = await createNative(CONTRACT_CONFIG, await harness.make(), { heartbeat: 0, clock })
+      const seen = []
+      n.on('resume', (payload) => seen.push(payload.away))
+      await harness.simulate.pause()
+      now += 90000
+      await harness.simulate.resume()
+      same(seen, [90000], 'away')
+    },
+  },
+  {
+    name: 'pause and resume strictly alternate, however often they are reported',
+    run: async (harness) => {
+      if (!harness.simulate) return SKIP
+      const n = await native(harness)
+      const seen = []
+      n.on('pause', () => seen.push('pause'))
+      n.on('resume', () => seen.push('resume'))
+      await harness.simulate.resume()
+      await harness.simulate.pause()
+      await harness.simulate.pause()
+      await harness.simulate.resume()
+      await harness.simulate.resume()
+      await harness.simulate.pause()
+      same(seen, ['pause', 'resume', 'pause'], 'events')
+    },
+  },
+  {
+    name: 'a pause listener is awaited, then the shell hears the page has settled',
+    run: async (harness) => {
+      if (!harness.simulate) return SKIP
+      const bridge = await harness.make()
+      const calls = []
+      const spied = {
+        on: bridge.on,
+        call: (method, args) => {
+          calls.push(method)
+          return bridge.call(method, args)
+        },
+      }
+      const n = await createNative(CONTRACT_CONFIG, spied, { heartbeat: 0 })
+      let finish = null
+      const saving = new Promise((resolve) => {
+        finish = resolve
+      })
+      n.on('pause', () => saving)
+      n.saves.storage().setItem('slot-1', 'kepler')
+      await harness.simulate.pause()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      check(!calls.includes('lifecycle.settled'), 'settled before the pause listener finished')
+      finish()
+      await until(() => calls.includes('lifecycle.settled'), 'the shell never heard lifecycle.settled')
+      check(
+        calls.indexOf('store.set') < calls.indexOf('lifecycle.settled'),
+        'settled before the queued save was written'
+      )
+    },
+  },
+  {
+    name: 'a freeze nobody announced is reported as a pause and a resume',
+    run: async (harness) => {
+      let now = 1000
+      let beat = null
+      const clock = {
+        now: () => now,
+        every: (ms, tick) => {
+          beat = tick
+          return () => undefined
+        },
+      }
+      const n = await createNative(CONTRACT_CONFIG, await harness.make(), { heartbeat: 1000, clock })
+      const seen = []
+      n.on('pause', () => seen.push('pause'))
+      n.on('resume', (payload) => seen.push(payload.away))
+      now += 1000
+      beat()
+      same(seen, [], 'an ordinary beat')
+      now += 8 * 3600 * 1000
+      beat()
+      same(seen, ['pause', 8 * 3600 * 1000], 'after eight hours frozen')
+    },
+  },
+  {
+    name: 'info lists the declared capabilities this shell has, and no others',
+    run: async (harness) => {
+      const info = await (await harness.make()).call('info', {})
+      check(Array.isArray(info.capabilities), `info.capabilities is ${JSON.stringify(info.capabilities)}`)
+      const declared = Object.keys(CONTRACT_CONFIG.capabilities)
+      for (const name of info.capabilities) {
+        check(declared.includes(name), `reports "${name}", which the config does not declare`)
+      }
+      for (const name of harness.expects ?? []) {
+        check(info.capabilities.includes(name), `this shell should have "${name}"`)
+      }
+      const bare = await (await harness.make({})).call('info', {})
+      same(bare.capabilities, [], 'capabilities with none declared')
+    },
+  },
+  {
+    name: 'the bridge refuses a capability the config does not declare, naming it',
+    run: async (harness) => {
+      const bridge = await harness.make({})
+      const args = {
+        'awake.set': { on: true },
+        'links.open': { url: 'https://tosijs.net/native/' },
+        'share.open': { text: 'hello' },
+      }
+      for (const method of Object.keys(METHOD_CAPABILITY)) {
+        check(args[method] != null, `the contract has no arguments for ${method}`)
+        await rejects(bridge.call(method, args[method]), new RegExp(METHOD_CAPABILITY[method]), method)
+      }
+    },
+  },
+  {
+    name: 'the API refuses an undeclared capability, and can() says no',
+    run: async (harness) => {
+      const n = await createNative(BARE_CONFIG, await harness.make({}), { heartbeat: 0 })
+      check(!n.can('share') && !n.can('keepAwake') && !n.can('openExternal'), 'can() said yes')
+      await rejects(n.keepAwake(true), /keepAwake/, 'keepAwake')
+      await rejects(n.openExternal('https://tosijs.net/native/'), /openExternal/, 'openExternal')
+      await rejects(n.share({ text: 'hello' }), /share/, 'share')
+      let threw = false
+      try {
+        n.can('contract_typo')
+      } catch (e) {
+        threw = /contract_typo/.test(e.message)
+      }
+      check(threw, 'can() accepted a name that is not a capability')
+    },
+  },
+  {
+    name: 'keepAwake turns on and off, reporting the real state',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.keepAwake('yes'), /true or false/, 'a string')
+      if (!n.can('keepAwake')) {
+        same(await n.keepAwake(true), false, 'without the capability')
+        return SKIP
+      }
+      same(await n.keepAwake(true), true, 'on')
+      same(await n.keepAwake(true), true, 'on again')
+      same(await n.keepAwake(false), false, 'off')
+    },
+  },
+  {
+    name: 'openExternal refuses a link the config does not allow, naming it',
+    run: async (harness) => {
+      const n = await native(harness)
+      for (const url of FORBIDDEN_LINKS) {
+        await rejects(n.openExternal(url), /not allowed/, url)
+      }
+      await rejects(n.openExternal(42), /not allowed/, 'a number')
+      await rejects(n.openExternal('not a link'), /not allowed/, 'not a link')
+    },
+  },
+  {
+    name: 'the bridge itself refuses a link the config does not allow',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      for (const url of FORBIDDEN_LINKS) {
+        await rejects(bridge.call('links.open', { url }), /./, url)
+      }
+    },
+  },
+  {
+    name: 'an allowed link is opened',
+    run: async (harness) => {
+      const n = await native(harness)
+      if (!completes(harness, 'links') || !n.can('openExternal')) return SKIP
+      same(await n.openExternal('https://tosijs.net/native/'), true, 'https')
+      same(await n.openExternal('https://tosijs.net/native/docs/?page=1#top'), true, 'a deeper https link')
+      same(await n.openExternal('mailto:hello@tosijs.net'), true, 'mailto')
+    },
+  },
+  {
+    name: 'share refuses nothing to share, a url that is not https, and a file name that is a path',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.share({}), /needs text/, 'nothing')
+      await rejects(n.share({ title: 'only a title' }), /needs text/, 'a title alone')
+      await rejects(n.share({ url: 'file:///etc/passwd' }), /https/, 'a file url')
+      await rejects(
+        n.share({ files: [{ name: '../save.png', type: 'image/png', data: 'AAAA' }] }),
+        /plain file name/,
+        'a path'
+      )
+      await rejects(
+        n.share({ files: [{ name: 'save.png', type: 'image/png', data: 'not base64!' }] }),
+        /base64/,
+        'a string that is not base64'
+      )
+    },
+  },
+  {
+    name: 'the bridge itself refuses a share with a path for a file name, or a url that is not https',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const file = (name) => ({ files: [{ name, type: 'image/png', base64: 'AAAA' }] })
+      await rejects(bridge.call('share.open', file('../../save.png')), /./, 'a relative path')
+      await rejects(bridge.call('share.open', file('/tmp/save.png')), /./, 'an absolute path')
+      await rejects(bridge.call('share.open', { url: 'file:///etc/passwd' }), /./, 'a file url')
+      await rejects(bridge.call('share.open', {}), /./, 'nothing to share')
+    },
+  },
+  {
+    name: 'share reports a known status that agrees with can()',
+    run: async (harness) => {
+      if (!completes(harness, 'share')) return SKIP
+      const n = await native(harness)
+      const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
+      const { status } = await n.share({
+        title: 'tosijs-native',
+        text: 'hello',
+        url: 'https://tosijs.net/native/',
+        files: [{ name: 'dot.png', type: 'image/png', data: png }],
+      })
+      check(SHARE_STATUSES.includes(status), `unknown status "${status}"`)
+      check((status == 'unavailable') != n.can('share'), `status "${status}" with can('share') ${n.can('share')}`)
     },
   },
 ]

@@ -7,11 +7,13 @@ registers one script message handler, `tosijsNative`, with a reply, so every cal
 with the result or rejects with the shell's error message. Games don't call it directly:
 `nativeBridge()` (`src/shells.tjs`) picks it inside a Swift shell.
 
-Pause and resume come from `visibilitychange`; `owned` comes from the shell as a
-`tosijs-native:owned` `CustomEvent` on `window`, with the payload as its `detail`.
+Pause and resume come from `visibilitychange`, and from the shell too, which also knows
+about the app switcher, the lock screen, sleep and wake. The shell sends every event as a
+`CustomEvent` on `window` named `tosijs-native:` plus the event (`tosijs-native:owned`,
+`tosijs-native:pause`), with the payload as its `detail`.
 */
 
-import { bridgeEvents } from './bridge.tjs'
+import { bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
 
 export function isSwift():! true {
   return globalThis.webkit?.messageHandlers?.tosijsNative != null
@@ -26,7 +28,9 @@ export function swiftBridge(options = { document: null }):! {} {
   }
   const doc = options.document ?? globalThis.document
   const { emit, on } = bridgeEvents('swiftBridge', doc)
-  globalThis.addEventListener?.('tosijs-native:owned', (e) => emit('owned', e.detail))
+  for (const event of BRIDGE_EVENTS) {
+    globalThis.addEventListener?.(`tosijs-native:${event}`, (e) => emit(event, e.detail ?? {}))
+  }
 
   return {
     call: async (method, args) => {
