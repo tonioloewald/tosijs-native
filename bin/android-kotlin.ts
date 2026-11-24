@@ -2,9 +2,9 @@
   The Kotlin shell on Android (shells/kotlin): one activity around the system WebView, with
   no Tauri and no Rust. In the emulator, or on a connected device.
 
-    bun run android:kotlin              # build, install and open the hello app
-    bun run android:kotlin try share    # the same, pressing a hello-page button at launch
-    bun run contract:android:kotlin     # the same, running the contract inside it
+    bun run android              # build, install and open the hello app
+    bun run android try share    # the same, pressing a hello-page button at launch
+    bun run contract:android     # the same, running the contract inside it
 
   ANDROID_SERIAL picks the device; without it, the first one connected (or the AVD that
   bin/android.ts boots). The SDK and JDK are found as bin/android.ts finds them.
@@ -66,7 +66,7 @@ export const target = async () => process.env.ANDROID_SERIAL ?? (await device())
 export const launch = (serial: string) =>
   adb('-s', serial, 'shell', 'am', 'start', '-W', '-n', APP.activity)
 
-// The launch step of contract:android:kotlin: start the app in contract mode and print the
+// The launch step of contract:android: start the app in contract mode and print the
 // report line from logcat, then stop the app. A long report arrives in numbered parts (one
 // logcat entry holds about 4000 bytes) and is joined here. It exits when the report is
 // whole; the runner's timeout covers an app that never sends one.

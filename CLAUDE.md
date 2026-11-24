@@ -45,10 +45,11 @@ bun run contract:ios           # ... inside the Swift shell on the iOS Simulator
                                #   included (a local StoreKit test store, debug builds only)
                                #   (SIMULATOR=iPad for an iPad; SIMULATOR_UDID for one exactly)
 bun run ios                    # build, install and open the iOS app in the Simulator
-bun run contract:android:kotlin  # ... inside the Kotlin shell on Android (emulator or device;
+bun run contract:android       # ... inside the Kotlin shell on Android (emulator or device;
                                #   ANDROID_SERIAL picks one when several are attached)
-bun run android:kotlin         # build, install and open the Android app
-bun run contract:android       # ... inside the older Tauri Android app (bun run android)
+bun run android                # build, install and open the Android app
+bun run contract:android:tauri # ... inside the superseded Tauri Android app (it fails two
+                               #   of the window checks: SHELLS.md)
 (cd shells/swift && swift test)  # the cloud save store against a stand-in for iCloud
 bun run app:swift              # release .app of the Swift shell (ad hoc signed)
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs

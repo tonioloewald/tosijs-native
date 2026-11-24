@@ -182,13 +182,19 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `files` | contract, a private folder | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
-| `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | in progress | unavailable | contract (only while the page is open) |
-| `permissions` | contract | contract | in progress | answers `unavailable` | contract |
+| `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
+| `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
 | purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store) | contract: buy, restore, refund, against a local test store | needs a Play Console app | no store | approve, cancel or fail |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-Windows is not built yet. The Tauri Android app still exists and still passes the older
-cases, but the Kotlin shell replaces it.
+The numbers, on the final tree: Swift on iOS 52 passed and none skipped; Swift on macOS 45
+passed, 7 skipped; Kotlin on Android 46 passed, 6 skipped; Tauri on macOS 44 passed, 8
+skipped, and on Linux 43 passed, 9 skipped; none failed. A skip is a case the shell cannot
+run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a
+case I did not catch the name of, on the first launch after a rebuild.
+
+Windows is not built yet. The Tauri Android app still exists as the comparison it was
+measured against, and is superseded: it fails two of the window checks (`SHELLS.md`).
 
 ## Not built yet
 

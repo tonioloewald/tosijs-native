@@ -71,7 +71,7 @@ account (signing and a provisioning profile).
 ## Android: Kotlin
 
 The Android shell is `shells/kotlin`, a plain Kotlin WebView app with no Rust and no
-generated project (`bun run android:kotlin`, `bun run contract:android:kotlin`). A spike
+generated project (`bun run android`, `bun run contract:android`). A spike
 built this and Tauri-with-a-Kotlin-plugin side by side with the same features: 81 KB against
 7.9 MB for a bare release build, 9.6 s against 38 s to build, and every feature one hop from
 JS to Kotlin instead of through Rust and back (`spikes/android.md`). It keeps the Tauri
@@ -85,7 +85,12 @@ app's package and save file, so it installs over it and keeps a player's saves.
 - The contract report outgrew one logcat entry (about 4,000 bytes), so a long report is
   sent in numbered parts and joined by the runner.
 
-## Android: Tauri (the first attempt)
+## Android: Tauri (the first attempt, superseded)
+
+Kept as the comparison (`bun run android:tauri`, `bun run contract:android:tauri`). It still
+answers the whole protocol (41 cases pass), but it is **not closed in**: `window.open`
+returns a window, and the frame check gets no answer. The Kotlin shell passes both. Nothing
+should ship from this one.
 
 The Tauri shell runs on Android from the same Rust (`src/lib.rs`, shared with the desktop
 binary). The arm64 debug build passes the contract on an Android 16 emulator, 14 passed,

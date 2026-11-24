@@ -1,8 +1,11 @@
 /*
-  The Tauri shell on Android, in the emulator (or a connected device).
+  The Tauri shell on Android, in the emulator (or a connected device). Superseded: the
+  Android shell is shells/kotlin (`bun run android`, bin/android-kotlin.ts). This one is kept
+  as the comparison it was measured against, and its helpers here (the SDK environment, adb,
+  finding a device) serve both. It does not pass two of the window checks: see SHELLS.md.
 
-    bun run android            # build, install and open the hello app
-    bun run contract:android   # the same, running the contract inside it (exits with the result)
+    bun run android:tauri            # build, install and open the hello app
+    bun run contract:android:tauri   # the same, running the contract inside it
 
   `tauri android build` drives Gradle, which calls back into the CLI through `bun tauri`
   (the `tauri` package script), so run it from this repo. The SDK, NDK and JDK are found
@@ -172,15 +175,22 @@ export async function reportFromLogcat(serial: string) {
     }
   )
   launch(serial)
+  // A report is longer than one logcat entry, so it arrives in numbered parts.
   const decoder = new TextDecoder()
+  const part = /^TOSIJS_NATIVE_CONTRACT_REPORT_PART (\d+)\/(\d+) (.*)$/
   let buffered = ''
   for await (const chunk of logcat.stdout) {
-    buffered += decoder.decode(chunk)
-    const line = buffered
+    buffered += decoder.decode(chunk, { stream: true })
+    // Only whole lines: the last piece may be half a line.
+    const parts = buffered
       .split('\n')
-      .find((l) => l.startsWith('TOSIJS_NATIVE_CONTRACT_REPORT '))
-    if (line) {
-      console.log(line.trim())
+      .slice(0, -1)
+      .map((l) => part.exec(l.trimEnd()))
+      .filter((m) => m)
+    if (parts.length > 0 && parts.length === Number(parts[0]![2])) {
+      console.log(
+        'TOSIJS_NATIVE_CONTRACT_REPORT ' + parts.map((m) => m![3]).join('')
+      )
       break
     }
   }

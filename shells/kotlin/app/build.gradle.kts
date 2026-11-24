@@ -13,7 +13,7 @@ plugins {
 
 fun given(name: String): String =
     providers.gradleProperty("tosijs.$name").orNull
-        ?: error("tosijs-native: missing -Ptosijs.$name (build with `bun run android:kotlin`)")
+        ?: error("tosijs-native: missing -Ptosijs.$name (build with `bun run android`)")
 
 val web = file(given("web"))
 val configFile = web.resolve("tosijs-native.config.json")

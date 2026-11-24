@@ -138,22 +138,47 @@ fn check_share(args: &Value) -> Result<(), String> {
     Ok(())
 }
 
-// One line the contract runner looks for: stdout on desktop, logcat on Android.
+// The contract report, for the runner: one line on stdout on the desktop. On Android it goes
+// to logcat, where one entry holds about 4,000 bytes and a report is longer than that, so it
+// is sent as ASCII in numbered parts (`…_PART 2/3 …`) that the runner joins (bin/android.ts).
 #[cfg(debug_assertions)]
-fn report_line(line: &str) {
+fn report_json(json: &str) {
     #[cfg(target_os = "android")]
     {
         use std::ffi::{c_char, CString};
         extern "C" {
             fn __android_log_write(prio: i32, tag: *const c_char, text: *const c_char) -> i32;
         }
-        let tag = CString::new("tosijs-native").unwrap();
-        let text = CString::new(line).unwrap_or_default();
-        // 4 is ANDROID_LOG_INFO
-        unsafe { __android_log_write(4, tag.as_ptr(), text.as_ptr()) };
+        let log = |line: String| {
+            let tag = CString::new("tosijs-native").unwrap();
+            let text = CString::new(line).unwrap_or_default();
+            // 4 is ANDROID_LOG_INFO
+            unsafe { __android_log_write(4, tag.as_ptr(), text.as_ptr()) };
+        };
+        // JSON may escape any character, so the parts are plain ASCII and can be cut anywhere.
+        let mut ascii = String::new();
+        for unit in json.encode_utf16() {
+            if unit < 0x80 {
+                ascii.push(unit as u8 as char);
+            } else {
+                ascii.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+        let parts: Vec<&str> = ascii
+            .as_bytes()
+            .chunks(3000)
+            .map(|chunk| std::str::from_utf8(chunk).unwrap_or(""))
+            .collect();
+        for (i, part) in parts.iter().enumerate() {
+            log(format!(
+                "TOSIJS_NATIVE_CONTRACT_REPORT_PART {}/{} {part}",
+                i + 1,
+                parts.len()
+            ));
+        }
     }
     #[cfg(not(target_os = "android"))]
-    println!("{line}");
+    println!("TOSIJS_NATIVE_CONTRACT_REPORT {json}");
 }
 
 impl Shell {
@@ -508,7 +533,7 @@ fn bridge(
         #[cfg(debug_assertions)]
         "debug.report" => {
             let report = args.get("report").cloned().unwrap_or(Value::Null);
-            report_line(&format!("TOSIJS_NATIVE_CONTRACT_REPORT {report}"));
+            report_json(&report.to_string());
             let failed = report
                 .as_array()
                 .map(|cases| cases.iter().any(|c| c["outcome"] == "failed"))
