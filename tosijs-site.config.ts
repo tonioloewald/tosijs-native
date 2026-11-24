@@ -22,6 +22,7 @@ export default defineSiteConfig({
     'README.md',
     'PLAN.md',
     'SHELLS.md',
+    'CAPABILITIES.md',
     'DOWNLOADS.md',
     'TJS-FINDINGS.md',
     'src',
