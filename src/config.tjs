@@ -43,6 +43,7 @@ capabilities: {
 
 | capability | value | what it allows |
 | --- | --- | --- |
+| `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
 | `share` | `true` | `native.share(content)` |
 | `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
@@ -79,10 +80,22 @@ export Type Target {
 
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
-export const CAPABILITIES = ['keepAwake', 'openExternal', 'share']
+export const CAPABILITIES = ['cloudSaves', 'keepAwake', 'openExternal', 'share']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['keepAwake', 'share']
+const FLAGS = ['cloudSaves', 'keepAwake', 'share']
+
+/*#
+## Cloud saves have one size everywhere
+
+With `cloudSaves` declared, `saves` enforces `SAVE_LIMITS` on **every** target, in JS, so a
+save that fits on the desktop fits on the phone. They are the limits of the smallest cloud
+store a shell uses (Apple's iCloud key-value store): 1024 keys, a key of at most 64 bytes,
+and 1 MB in total, counted as the UTF-8 bytes of every key and value. A save that would go
+over throws a `QuotaExceededError`, as `localStorage` does. Without `cloudSaves` there is no
+limit. Bigger data belongs in files.
+*/
+export const SAVE_LIMITS = { keys: 1024, keyBytes: 64, totalBytes: 1000000 }
 
 export Type NativeConfig {
   description: 'the whole tosijs-native config'

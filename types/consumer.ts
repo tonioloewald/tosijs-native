@@ -20,6 +20,7 @@ const config = defineConfig({
   achievements: [{ id: 'first_flight', name: 'First flight' }],
   targets: ['web', 'ios'],
   capabilities: {
+    cloudSaves: true,
     keepAwake: true,
     share: true,
     openExternal: ['https://tosijs.net/', 'mailto:'],
@@ -46,6 +47,8 @@ export async function boot(): Promise<boolean> {
   })
   off()
   native.on('resume', ({ away }) => void away.toFixed())
+  const stop: () => void = native.saves.onChange((keys) => void keys.join())
+  stop()
   if (native.can('share')) {
     const { status } = await native.share({
       text: 'I flew 12 km',

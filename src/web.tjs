@@ -19,6 +19,9 @@ const native = await createNative(config, webBridge())
   `purchases: 'approve'` makes every purchase succeed (for development and for the contract
   suite), and `purchases: 'cancel'` makes every one cancel.
 - **Lifecycle** follows `document.visibilityState`.
+- **Saves written in another tab** arrive as `store.changed` (the browser's `storage`
+  event), which is the web's version of a save from another device. `cloudSaves` itself is
+  never reported: `localStorage` does not leave the browser.
 - **Capabilities** use the browser's own APIs where it has them, and are reported absent
   where it does not: `keepAwake` is the Screen Wake Lock API, `share` is `navigator.share`,
   and `openExternal` opens a new tab.
@@ -142,6 +145,21 @@ export function webBridge(
 
   const { emit, on } = bridgeEvents('webBridge', doc)
 
+  // The save keys this bridge has seen, so it can say which are gone if another tab clears
+  // the storage.
+  const known = new Set()
+  // Another tab of this app wrote a save: the browser tells every other tab.
+  win?.addEventListener?.('storage', (e) => {
+    const prefix = saveKey('')
+    if (e.storageArea != null && e.storageArea !== storage) return
+    if (e.key == null) {
+      // The other tab cleared everything: every save this one knew is gone.
+      emit('store.changed', { keys: [...known] })
+    } else if (e.key.startsWith(prefix)) {
+      emit('store.changed', { keys: [e.key.slice(prefix.length)] })
+    }
+  })
+
   // The screen wake lock. The browser drops it whenever the page is hidden, so it is taken
   // again when the page comes back, for as long as the game wants it.
   let wantAwake = false
@@ -182,10 +200,12 @@ export function webBridge(
     'store.get': ({ key }) => ({ value: storage.getItem(saveKey(key)) }),
     'store.set': ({ key, value }) => {
       storage.setItem(saveKey(key), value)
+      known.add(key)
       return {}
     },
     'store.remove': ({ key }) => {
       storage.removeItem(saveKey(key))
+      known.delete(key)
       return {}
     },
     'store.keys': () => {
@@ -195,6 +215,7 @@ export function webBridge(
         const key = storage.key(i)
         if (key != null && key.startsWith(prefix)) keys.push(key.slice(prefix.length))
       }
+      for (const key of keys) known.add(key)
       return { keys: keys.sort() }
     },
     'splash.hide': () => {

@@ -14,6 +14,7 @@ export {
   shellConfig,
   TARGETS,
   CAPABILITIES,
+  SAVE_LIMITS,
 } from './config.tjs'
 export {
   BRIDGE_METHODS,

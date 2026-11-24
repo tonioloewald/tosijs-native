@@ -37,6 +37,17 @@ resolves, and writes through to the bridge in order. `await native.saves.flush()
 those writes, e.g. before quitting. The async `saves` methods share the same cache and
 order, so the two faces never disagree.
 
+## Saves can change underneath you
+
+With `cloudSaves`, a save written on the player's other device arrives while the game runs
+(and on the web, one written in another tab). The cache behind `saves.storage()` is updated,
+then `saves.onChange((keys) => …)` is called with the keys that changed. The last writer of
+a key wins, and the game is told, so it can reload a slot list or ask the player.
+
+`cloudSaves` also makes `saves` enforce one size limit on every target (`SAVE_LIMITS`): a
+save that would not fit the smallest cloud store throws a `QuotaExceededError`, as
+`localStorage` does, wherever the game is running.
+
 ## Pause and resume are true
 
 `native.on('pause', listener)` and `native.on('resume', listener)` strictly alternate,
@@ -84,6 +95,7 @@ import {
   declaredCapabilities,
   allowedLink,
   CAPABILITIES,
+  SAVE_LIMITS,
 } from './config.tjs'
 import { Bridge, PURCHASE_STATUSES, SHARE_STATUSES } from './bridge.tjs'
 
@@ -199,8 +211,35 @@ export async function createNative(
       )
     }
   }
+  // With cloudSaves declared, every target keeps to the smallest cloud store's limits.
+  const utf8 = new TextEncoder()
+  const bytes = (text) => utf8.encode(text).length
+  const quota = (message) => {
+    const error = new Error(`tosijs-native: ${message}`)
+    error.name = 'QuotaExceededError'
+    return error
+  }
+  const fits = (key, value) => {
+    if (!('cloudSaves' in declared)) return
+    if (bytes(key) > SAVE_LIMITS.keyBytes) {
+      throw quota(`save key "${key}" is over ${SAVE_LIMITS.keyBytes} bytes, the cloud save limit`)
+    }
+    if (!saved.has(key) && saved.size >= SAVE_LIMITS.keys) {
+      throw quota(`saves.set("${key}") would be save number ${saved.size + 1}; cloud saves hold ${SAVE_LIMITS.keys}`)
+    }
+    let total = bytes(key) + bytes(value)
+    for (const [k, v] of saved) {
+      if (k != key) total += bytes(k) + bytes(v)
+    }
+    if (total > SAVE_LIMITS.totalBytes) {
+      throw quota(
+        `saves.set("${key}") would make the saves ${total} bytes; cloud saves hold ${SAVE_LIMITS.totalBytes} in total`
+      )
+    }
+  }
   const setSave = (key, value) => {
     saveString(key, value)
+    fits(key, value)
     saved.set(key, value)
     return write('store.set', { key, value })
   }
@@ -224,6 +263,35 @@ export async function createNative(
       return saved.size
     },
   }
+
+  // Saves changed from outside this run. Local writes go first, so the shell has seen both
+  // sides when it is asked which value survived.
+  const saveListeners = new Set()
+  bridge.on('store.changed', (payload) => {
+    const keys = [...(payload.keys ?? [])]
+    writes = writes.then(async () => {
+      const changed = []
+      for (const key of keys) {
+        const value = (await bridge.call('store.get', { key })).value
+        if (value == null ? saved.has(key) : saved.get(key) !== value) changed.push(key)
+        if (value == null) saved.delete(key)
+        else saved.set(key, value)
+      }
+      if (changed.length == 0) return
+      for (const listener of [...saveListeners]) {
+        try {
+          listener(changed)
+        } catch (e) {
+          console.error(e)
+        }
+      }
+    }).then(
+      () => undefined,
+      (e) => {
+        writeError = writeError ?? e
+      }
+    )
+  })
 
   // Lifecycle: one paused flag here, so listeners see pause and resume strictly alternate
   // however many times, and from wherever, the bridge reports them.
@@ -355,6 +423,12 @@ export async function createNative(
       },
       storage: () => storage,
       flush,
+      onChange: (listener) => {
+        saveListeners.add(listener)
+        return () => {
+          saveListeners.delete(listener)
+        }
+      },
     },
 
     on: (event, listener) => {

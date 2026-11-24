@@ -28,7 +28,8 @@ A shell under test supplies a **harness**:
 - `reopen(bridge)`, optionally, returns a new bridge over the same persisted state, as
   if the app had been quit and relaunched;
 - `simulate`, optionally, has `pause()` and `resume()` functions that make the shell emit
-  those events, for the shells that can.
+  those events, for the shells that can, and `saved(bridge, key, value)`, which makes a save
+  arrive as if another device had written it (`value` is `null` for one removed there).
 
 A case that needs something the harness lacks is **skipped and reported as skipped**, never
 passed.
@@ -43,7 +44,7 @@ import {
   DURABILITIES,
 } from './bridge.tjs'
 import { createNative } from './native.tjs'
-import { defineConfig } from './config.tjs'
+import { defineConfig, SAVE_LIMITS } from './config.tjs'
 
 export const CONTRACT_CONFIG = defineConfig({
   appId: 'net.tosijs.native-contract',
@@ -58,6 +59,7 @@ export const CONTRACT_CONFIG = defineConfig({
   ],
   targets: ['web'],
   capabilities: {
+    cloudSaves: true,
     keepAwake: true,
     share: true,
     openExternal: ['https://tosijs.net/native/', 'mailto:'],
@@ -428,6 +430,70 @@ export const contractCases = [
       now += 8 * 3600 * 1000
       beat()
       same(seen, ['pause', 8 * 3600 * 1000], 'after eight hours frozen')
+    },
+  },
+  {
+    name: 'a save from another device reaches the cache and saves.onChange',
+    run: async (harness) => {
+      if (!harness.simulate || !harness.simulate.saved) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const seen = []
+      const off = n.saves.onChange((keys) => seen.push(keys))
+      await n.saves.set('slot-1', 'mine')
+      await harness.simulate.saved(bridge, 'slot-1', 'theirs')
+      await until(() => seen.length == 1, 'saves.onChange was never called')
+      same(n.saves.storage().getItem('slot-1'), 'theirs', 'the synchronous cache')
+      same(await n.saves.get('slot-1'), 'theirs', 'saves.get')
+      await harness.simulate.saved(bridge, 'slot-2', 'new there')
+      await until(() => seen.length == 2, 'a new key from elsewhere never arrived')
+      same(await n.saves.keys(), ['slot-1', 'slot-2'], 'keys')
+      await harness.simulate.saved(bridge, 'slot-2', null)
+      await until(() => seen.length == 3, 'a removal elsewhere never arrived')
+      same(n.saves.storage().getItem('slot-2'), null, 'removed there')
+      same(seen, [['slot-1'], ['slot-2'], ['slot-2']], 'the keys reported')
+      off()
+      await harness.simulate.saved(bridge, 'slot-1', 'again')
+      await until(() => n.saves.storage().getItem('slot-1') == 'again', 'the cache stopped following')
+      same(seen.length, 3, 'calls after unsubscribing')
+    },
+  },
+  {
+    name: 'with cloudSaves declared, a save over the cloud limits is refused as a quota error',
+    run: async (harness) => {
+      const n = await native(harness)
+      const refused = async (work, pattern, message) => {
+        let error = null
+        try {
+          await work()
+        } catch (e) {
+          error = e
+        }
+        check(error != null, `${message}: was accepted`)
+        check(error.name == 'QuotaExceededError', `${message}: threw ${error.name}`)
+        check(pattern.test(error.message), `${message}: wrong error "${error.message}"`)
+      }
+      await refused(() => n.saves.set('k'.repeat(SAVE_LIMITS.keyBytes + 1), 'v'), /key/, 'a long key')
+      await refused(() => n.saves.set('é'.repeat(SAVE_LIMITS.keyBytes / 2 + 1), 'v'), /key/, 'a key long in bytes')
+      await n.saves.set('k'.repeat(SAVE_LIMITS.keyBytes), 'v')
+      const most = 'x'.repeat(SAVE_LIMITS.totalBytes - 1000)
+      await n.saves.set('big', most)
+      await refused(() => n.saves.set('more', 'y'.repeat(2000)), /in total/, 'over the total')
+      await refused(async () => n.saves.storage().setItem('more', 'y'.repeat(2000)), /in total/, 'over the total, synchronously')
+      // Replacing a value counts the new one, not both.
+      await n.saves.set('big', most)
+      same(await n.saves.get('more'), null, 'a refused save was not written')
+      await n.saves.remove('big')
+      await n.saves.set('more', 'y'.repeat(2000))
+    },
+  },
+  {
+    name: 'without cloudSaves there is no size limit',
+    run: async (harness) => {
+      const n = await createNative(BARE_CONFIG, await harness.make({}), { heartbeat: 0 })
+      const big = 'x'.repeat(SAVE_LIMITS.totalBytes + 1000)
+      await n.saves.set('k'.repeat(SAVE_LIMITS.keyBytes + 1), big)
+      same((await n.saves.get('k'.repeat(SAVE_LIMITS.keyBytes + 1))).length, big.length, 'the big save')
     },
   },
   {

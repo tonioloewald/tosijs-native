@@ -8,7 +8,8 @@ directly: `nativeBridge()` (`src/shells.tjs`) picks it inside a Tauri shell.
 Pause and resume come from the web view's own `visibilitychange`, which the system web views
 fire on hide and minimise, and from the shell where it knows more. The shell sends every
 event as a Tauri event named `tosijs-native:` plus the event (`tosijs-native:owned`,
-`tosijs-native:pause`).
+`tosijs-native:pause`). Tauri allows no `.` in an event name, so one is sent as `-`
+(`tosijs-native:store-changed`).
 */
 
 import { bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
@@ -28,7 +29,8 @@ export function tauriBridge(options = { document: null }):! {} {
 
   const { emit, on } = bridgeEvents('tauriBridge', doc)
   for (const event of BRIDGE_EVENTS) {
-    tauri.event?.listen?.(`tosijs-native:${event}`, (e) => emit(event, e.payload ?? {}))
+    const name = `tosijs-native:${event.replaceAll('.', '-')}`
+    tauri.event?.listen?.(name, (e) => emit(event, e.payload ?? {}))
   }
 
   return {

@@ -51,11 +51,19 @@ export function fakeNavigator(
 
 export function fakeWindow() {
   const opened: string[] = []
+  const listeners: Array<(event: unknown) => void> = []
   return {
     opened,
     open: (url: string) => {
       opened.push(url)
       return null
+    },
+    addEventListener: (type: string, listener: (event: unknown) => void) => {
+      if (type === 'storage') listeners.push(listener)
+    },
+    // What the browser does in every other tab when one tab writes localStorage.
+    storageEvent(key: string | null) {
+      for (const listener of listeners) listener({ key })
     },
   }
 }

@@ -7,19 +7,27 @@ import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
 
 function webHarness() {
   const documents: Array<ReturnType<typeof fakeDocument>> = []
-  const made = new Map<unknown, { storage: unknown; capabilities: unknown }>()
+  const made = new Map<
+    unknown,
+    {
+      storage: any
+      capabilities: unknown
+      window: ReturnType<typeof fakeWindow>
+    }
+  >()
   const open = (storage: unknown, capabilities: unknown) => {
     const document = fakeDocument()
     documents.push(document)
+    const window = fakeWindow()
     const bridge = webBridge({
       purchases: 'approve',
       storage,
       document,
       navigator: fakeNavigator(),
-      window: fakeWindow(),
+      window,
       capabilities,
     })
-    made.set(bridge, { storage, capabilities })
+    made.set(bridge, { storage, capabilities, window })
     return bridge
   }
   return {
@@ -35,6 +43,14 @@ function webHarness() {
     simulate: {
       pause: async () => documents.at(-1)!.setVisibility('hidden'),
       resume: async () => documents.at(-1)!.setVisibility('visible'),
+      // Another tab writes the same storage, and the browser tells this one.
+      saved: async (bridge: unknown, key: string, value: string | null) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = `tosijs-native:${key}`
+        if (value === null) storage.removeItem(stored)
+        else storage.setItem(stored, value)
+        window.storageEvent(stored)
+      },
     },
   }
 }

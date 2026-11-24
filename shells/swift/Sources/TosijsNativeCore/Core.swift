@@ -109,6 +109,16 @@ final class Shell {
         try JSONEncoder().encode(data).write(to: url, options: .atomic)
     }
 
+    // Saves changed from outside this run (another device, through the cloud store): take
+    // them, nil meaning removed there, and tell the page which keys.
+    func external(_ changes: [String: String?]) {
+        for (key, value) in changes {
+            data.saves[key] = value
+        }
+        try? persist()
+        emit("store.changed", ["keys": changes.keys.sorted()])
+    }
+
     // The app is leaving the foreground or the machine is going to sleep: buy time (where
     // the platform sells it) until the page says it has finished, then tell the page.
     func pause() {
@@ -205,6 +215,10 @@ final class Shell {
             capabilities = args["capabilities"] as? [String: Any] ?? bundled
             _ = platform?.keepAwake(false)
             settled()
+            return [:]
+        case "debug.external":
+            // A save arrives as the cloud store would deliver it from another device.
+            external([try arg("key"): args["value"] as? String])
             return [:]
         case "debug.emit":
             // Sends an event to the page the way the shell's own lifecycle does.

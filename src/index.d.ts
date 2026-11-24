@@ -29,6 +29,11 @@ export interface Achievement {
 
 /** What an app may use beyond the basics. Left out, or false, means not declared. */
 export interface Capabilities {
+  /**
+   * Saves survive a reinstall and follow the player to their other devices, where the
+   * platform has a cloud store. Also makes `saves` keep to SAVE_LIMITS on every target.
+   */
+  cloudSaves?: boolean
   /** the screen stays on while the player plays without touching it */
   keepAwake?: boolean
   /** the system share sheet */
@@ -52,6 +57,12 @@ export interface NativeConfig {
 
 export declare const TARGETS: Target[]
 export declare const CAPABILITIES: Capability[]
+/** What `saves` holds when `cloudSaves` is declared: the smallest cloud store's limits. */
+export declare const SAVE_LIMITS: {
+  keys: number
+  keyBytes: number
+  totalBytes: number
+}
 export declare function defineConfig<T extends NativeConfig>(config: T): T
 export declare function configProblems(config: NativeConfig): string[]
 export declare function entitlementsFor(
@@ -88,7 +99,7 @@ export type BridgeMethod =
   | 'awake.set'
   | 'links.open'
   | 'share.open'
-export type BridgeEvent = 'pause' | 'resume' | 'owned'
+export type BridgeEvent = 'pause' | 'resume' | 'owned' | 'store.changed'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 export type Durability = 'reinstall' | 'device' | 'session'
@@ -135,6 +146,11 @@ export interface Native {
     storage(): SaveStorage
     /** Waits for storage() writes to reach the bridge; rejects with a failed write. */
     flush(): Promise<void>
+    /**
+     * Saves changed from outside this run (the player's other device, another tab). The
+     * cache behind storage() is already up to date when the listener is called.
+     */
+    onChange(listener: (keys: string[]) => void): () => void
   }
   /**
    * `pause` and `resume` strictly alternate. A pause listener may be async: the app is held
@@ -249,7 +265,12 @@ export interface ContractHarness {
   /** interactions that finish with no person present */
   completes?: Array<'links' | 'share'>
   reopen?(bridge: Bridge): Promise<Bridge>
-  simulate?: { pause(): Promise<void>; resume(): Promise<void> }
+  simulate?: {
+    pause(): Promise<void>
+    resume(): Promise<void>
+    /** a save arrives as if another device wrote it; null for one removed there */
+    saved?(bridge: Bridge, key: string, value: string | null): Promise<void>
+  }
 }
 
 export interface ContractCase {

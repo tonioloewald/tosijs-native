@@ -68,6 +68,11 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `pause` | `{}` (the app was backgrounded, or the device is going to sleep) |
 | `resume` | `{}` |
 | `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
+| `store.changed` | `{ keys: [key] }` (saves changed from outside this run: another device through the cloud, another tab) |
+
+After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
+was removed. When the same key was written here and elsewhere, the shell decides which
+survives (the last writer), and `store.get` says which.
 
 A bridge may report `pause` or `resume` more than once in a row (its web view and its
 shell can both notice). `createNative` turns that into a strict alternation for the game.
@@ -102,7 +107,7 @@ export const METHOD_CAPABILITY = {
   'share.open': 'share',
 }
 
-export const BRIDGE_EVENTS = ['pause', 'resume', 'owned']
+export const BRIDGE_EVENTS = ['pause', 'resume', 'owned', 'store.changed']
 
 export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
 

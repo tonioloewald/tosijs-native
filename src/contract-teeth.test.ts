@@ -14,31 +14,46 @@ function broken(
   on?: (real: Bridge) => Bridge['on']
 ) {
   const documents: Array<ReturnType<typeof fakeDocument>> = []
+  const made = new Map<
+    unknown,
+    { storage: any; window: ReturnType<typeof fakeWindow> }
+  >()
   return {
     purchases: 'approve',
     completes: ['links', 'share'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) => {
       const document = fakeDocument()
       documents.push(document)
+      const storage = memoryStorage()
+      const window = fakeWindow()
       const real = webBridge({
         purchases: 'approve',
-        storage: memoryStorage(),
+        storage,
         document,
         navigator: fakeNavigator(),
-        window: fakeWindow(),
+        window,
         capabilities,
       }) as Bridge
-      return {
+      const bridge = {
         on: on ? on(real) : real.on,
         call: (method: string, args: any) =>
           patch(method, args, real) ?? real.call(method, args),
       }
+      made.set(bridge, { storage, window })
+      return bridge
     },
     // The same bridge over the same memory storage, as hello.ts does in a shell.
     reopen: async (bridge: Bridge) => bridge,
     simulate: {
       pause: async () => documents.at(-1)!.setVisibility('hidden'),
       resume: async () => documents.at(-1)!.setVisibility('visible'),
+      saved: async (bridge: unknown, key: string, value: string | null) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = `tosijs-native:${key}`
+        if (value === null) storage.removeItem(stored)
+        else storage.setItem(stored, value)
+        window.storageEvent(stored)
+      },
     },
   }
 }
@@ -219,6 +234,32 @@ test('a bridge that shares a path, or an unknown status, fails', async () => {
   )
   expect(await failures(unknownStatus)).toContain(
     'share reports a known status that agrees with can()'
+  )
+})
+
+test('a bridge that never says a save changed elsewhere fails', async () => {
+  const harness = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) =>
+      event === 'store.changed' ? () => undefined : real.on(event, listener)
+  )
+  expect(await failures(harness)).toContain(
+    'a save from another device reaches the cache and saves.onChange'
+  )
+})
+
+test('a bridge that still answers the old value after a change fails', async () => {
+  let first: string | null = null
+  const harness = broken((method, args, real) =>
+    method === 'store.get' && args.key === 'slot-1'
+      ? real.call(method, args).then((r) => {
+          first = first ?? r.value
+          return { value: first }
+        })
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'a save from another device reaches the cache and saves.onChange'
   )
 })
 

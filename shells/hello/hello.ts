@@ -74,6 +74,9 @@ const report = await runContract({
         simulate: {
           pause: () => shellSends('pause'),
           resume: () => shellSends('resume'),
+          // The shell takes the save as its cloud store would deliver it.
+          saved: (_: unknown, key: string, value: string | null) =>
+            bridge.call('debug.external', { key, value }),
         },
       }
     : {}),

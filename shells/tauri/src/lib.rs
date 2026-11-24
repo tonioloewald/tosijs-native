@@ -244,6 +244,13 @@ fn target() -> &'static str {
     }
 }
 
+// An event for the page (src/tauri.tjs listens). Tauri allows no '.' in an event name, so
+// `store.changed` travels as `tosijs-native:store-changed`.
+fn send(app: &AppHandle, event: &str, payload: Value) -> Result<(), String> {
+    app.emit(&format!("tosijs-native:{}", event.replace('.', "-")), payload)
+        .map_err(|e| e.to_string())
+}
+
 fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
     args.get(name)
         .and_then(Value::as_str)
@@ -350,13 +357,23 @@ fn bridge(
             shell.keep_awake(false);
             Ok(json!({}))
         }
+        // A save arrives as a cloud store would deliver it from another device.
+        #[cfg(debug_assertions)]
+        "debug.external" => {
+            let key = arg(&args, "key")?.to_string();
+            match args.get("value").and_then(Value::as_str) {
+                Some(value) => shell.data.saves.insert(key.clone(), value.to_string()),
+                None => shell.data.saves.remove(&key),
+            };
+            shell.persist()?;
+            send(&app, "store.changed", json!({ "keys": [key] }))?;
+            Ok(json!({}))
+        }
         // Sends an event to the page the way the shell's own lifecycle does.
         #[cfg(debug_assertions)]
         "debug.emit" => {
             let event = arg(&args, "event")?;
-            let payload = args.get("payload").cloned().unwrap_or(json!({}));
-            app.emit(&format!("tosijs-native:{event}"), payload)
-                .map_err(|e| e.to_string())?;
+            send(&app, event, args.get("payload").cloned().unwrap_or(json!({})))?;
             Ok(json!({}))
         }
         #[cfg(debug_assertions)]
