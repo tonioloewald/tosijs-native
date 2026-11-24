@@ -11,8 +11,13 @@
 
 package net.tosijs.shell
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +40,12 @@ interface Platform {
 
     /** Presents the share sheet; `done` hears "shared", "cancelled" or "unavailable". */
     fun share(title: String?, text: String, files: List<Pair<File, String>>, done: (String) -> Unit)
+
+    /** Where an Android permission stands: "granted", "prompt" or "denied". */
+    fun permission(permission: String): String
+
+    /** Shows the system's dialog for an Android permission; `done` hears when it has closed. */
+    fun ask(permission: String, done: () -> Unit)
 }
 
 // The capability each gated method belongs to: METHOD_CAPABILITY in src/bridge.tjs.
@@ -42,12 +53,19 @@ val methodCapability = mapOf(
     "awake.set" to "keepAwake",
     "links.open" to "openExternal",
     "share.open" to "share",
+    "notifications.schedule" to "notifications",
+    "notifications.cancel" to "notifications",
+    "notifications.pending" to "notifications",
+    "notifications.opened" to "notifications",
     "files.info" to "files",
     "files.list" to "files",
     "files.read" to "files",
     "files.write" to "files",
     "files.remove" to "files",
 )
+
+// The permissions `permissions.*` knows, each also the capability that gates it.
+val permissionNames = listOf("camera", "microphone", "motion", "notifications")
 
 // True if the config's openExternal entries allow the link. The page sends a link as a
 // browser writes it, so anything that would resolve somewhere other than it reads is
@@ -123,6 +141,27 @@ class Shell(
     private val main = Handler(Looper.getMainLooper())
     private val watcher: FileObserver
 
+    // What this APK was built to do. The manifest asks for a permission only when the config
+    // the app was built with declares its capability (app/build.gradle.kts), so a capability
+    // the page's side declares but the build did not is one this install does not have.
+    private val requested: Set<String> by lazy {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions?.toSet() ?: emptySet()
+        } catch (e: PackageManager.NameNotFoundException) {
+            emptySet()
+        }
+    }
+
+    // The receiver that shows a notification is enabled only in a build that declares them.
+    private val noticesBuilt: Boolean by lazy {
+        try {
+            context.packageManager.getReceiverInfo(ComponentName(context, NoticeReceiver::class.java), 0).enabled
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
     init {
         try {
             val data = JSONObject(file.readText())
@@ -132,6 +171,8 @@ class Shell(
         } catch (e: Exception) {
             // No save file yet, or one that cannot be read: start empty.
         }
+        Notices.emit = emit
+        if (built("notifications")) Notices.rearm(context)
         folder.mkdirs()
         picture = snapshot()
         val events = FileObserver.CLOSE_WRITE or FileObserver.MOVED_TO or FileObserver.MOVED_FROM or FileObserver.DELETE
@@ -144,9 +185,53 @@ class Shell(
         watcher.startWatching()
     }
 
-    fun close() = watcher.stopWatching()
+    fun close() {
+        watcher.stopWatching()
+        Notices.emit = null
+    }
 
     private fun declares(capability: String) = !capabilities.isNull(capability)
+
+    // --- capabilities and permissions ----------------------------------------------------
+
+    private fun built(capability: String): Boolean = when (capability) {
+        "camera" -> Manifest.permission.CAMERA in requested
+        "microphone" -> Manifest.permission.RECORD_AUDIO in requested
+        "notifications" -> noticesBuilt
+        else -> true
+    }
+
+    private fun feature(vararg names: String) = names.any { context.packageManager.hasSystemFeature(it) }
+
+    // The declared capabilities this install really has. Never cloudSaves: Android does not
+    // sync live. A capture permission needs its line in the manifest and the hardware.
+    internal fun has(): List<String> {
+        val has = mutableListOf("files", "keepAwake", "openExternal", "share")
+        if (built("camera") && feature(PackageManager.FEATURE_CAMERA_ANY)) has.add("camera")
+        if (built("microphone") && feature(PackageManager.FEATURE_MICROPHONE)) has.add("microphone")
+        if (feature(PackageManager.FEATURE_SENSOR_ACCELEROMETER, PackageManager.FEATURE_SENSOR_GYROSCOPE)) has.add("motion")
+        if (built("notifications")) has.add("notifications")
+        return has.filter { declares(it) }.sorted()
+    }
+
+    // The Android permission behind one of ours, where there is one. Motion has none, and
+    // notifications had none before Android 13.
+    private fun androidPermission(name: String): String? = when (name) {
+        "camera" -> Manifest.permission.CAMERA
+        "microphone" -> Manifest.permission.RECORD_AUDIO
+        "notifications" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null
+        else -> null
+    }
+
+    // What the player has granted: "granted", "denied", "prompt" (not asked yet, or may be
+    // asked again) or "unavailable" (this install has no such thing).
+    internal fun permission(name: String): String {
+        if (name !in has()) return "unavailable"
+        androidPermission(name)?.let { return platform.permission(it) }
+        if (name != "notifications") return "granted"
+        val enabled = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        return if (enabled) "granted" else "denied"
+    }
 
     // Write then rename, so a crash mid-write cannot leave a truncated save.
     internal fun persist() {
@@ -206,9 +291,6 @@ class Shell(
         }
         when (method) {
             "info" -> {
-                // Every capability this shell knows works on any Android, so what it has is
-                // what the config declares. Never cloudSaves: Android does not sync live.
-                val has = listOf("files", "keepAwake", "openExternal", "share").filter { declares(it) }
                 // With cloudSaves the manifest turns on Auto Backup of the save file: it comes
                 // back with a reinstall or a new phone, if the player has backups on.
                 val backedUp = declares("cloudSaves") &&
@@ -216,7 +298,7 @@ class Shell(
                 answer(
                     JSONObject().put("target", "android").put("shell", "kotlin")
                         .put("durability", if (backedUp) "backup" else "device")
-                        .put("capabilities", JSONArray(has))
+                        .put("capabilities", JSONArray(has()))
                 )
             }
             "products.owned", "products.restore" -> answer(JSONObject().put("owned", owned))
@@ -261,6 +343,37 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
+            "permissions.query", "permissions.request" -> {
+                val name = arg("name")
+                if (name !in permissionNames) throw BridgeError("$method: \"$name\" is not a permission")
+                if (!declares(name)) throw BridgeError("$method: \"$name\" is not declared in config.capabilities")
+                val state = { answer(JSONObject().put("state", permission(name))) }
+                val dialog = androidPermission(name)
+                // Asks the player if the system still would, except in a run with nobody there
+                // to answer. The answer comes when the dialog closes; other calls go on meanwhile.
+                val ask = method == "permissions.request" && dialog != null && permission(name) == "prompt"
+                if (ask && !Debug.unattended(context)) platform.ask(dialog!!, state) else state()
+            }
+            "notifications.schedule" -> {
+                val id = arg("id")
+                val title = arg("title")
+                val at = (args.opt("at") as? Number)?.toLong()
+                    ?: throw BridgeError("notifications.schedule: \"at\" must be a time in ms")
+                if (id.isEmpty()) throw BridgeError("notifications.schedule: \"id\" must not be empty")
+                // Not allowed is an answer, never an error: the game carries on without it.
+                val status = when (permission("notifications")) {
+                    "granted" -> "scheduled".also { Notices.schedule(context, id, title, args.opt("body") as? String ?: "", at) }
+                    "unavailable" -> "unavailable"
+                    else -> "denied"
+                }
+                answer(JSONObject().put("status", status))
+            }
+            "notifications.cancel" -> {
+                Notices.cancel(context, arg("id"))
+                answer(JSONObject())
+            }
+            "notifications.pending" -> answer(JSONObject().put("ids", JSONArray(Notices.pending(context))))
+            "notifications.opened" -> answer(JSONObject().put("ids", JSONArray(Notices.takeOpened())))
             "files.info" -> answer(JSONObject().put("kind", "private").put("visible", false).put("synced", false))
             "files.list" -> answer(
                 JSONObject().put(

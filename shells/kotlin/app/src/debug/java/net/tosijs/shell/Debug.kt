@@ -40,6 +40,7 @@ object Debug {
                 // Only the suite's own files: never one the player made.
                 shell.listing().filter { it.name.startsWith("contract-") }.forEach { it.delete() }
                 shell.ownChange()
+                Notices.removeContractNotices(shell.context)
                 shell.capabilities = args.optJSONObject("capabilities") ?: shell.bundled
                 shell.platform.keepAwake(false)
                 answer(JSONObject())
@@ -60,6 +61,11 @@ object Debug {
                 val bytes = base64(args.opt("base64")) ?: throw BridgeError("debug.file: not base64")
                 shell.writeFile(File(shell.folder, name), bytes)
                 shell.noticeFiles()
+                answer(JSONObject())
+            }
+            "debug.notification" -> {
+                // The player opens the app through this notification.
+                Notices.wasOpened(arg("id"))
                 answer(JSONObject())
             }
             "debug.emit" -> {

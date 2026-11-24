@@ -15,14 +15,23 @@ import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -41,6 +50,7 @@ import org.json.JSONObject
 private const val HOST = "appassets.androidplatform.net"
 private const val ORIGIN = "https://$HOST"
 private const val SHARE_REQUEST = 1
+private const val PERMISSION_REQUEST = 2
 
 // The page's half of the transport, run before any of the page's own script: a promise per
 // call, matched to the shell's reply by id. It gives the page the message handler WebKit
@@ -64,8 +74,9 @@ private const val SHIM = """(() => {
 })()"""
 
 // What the page may load, as a Content-Security-Policy on every page the shell serves: the
-// app's own files, and nothing from the network. The same policy as the Swift shell's.
-// Scripts are never remote, because a remote script would run with the bridge.
+// app's own files, and nothing from the network. The same policy as the Swift shell's
+// (`contentSecurityPolicy` in Core.swift): keep the two in step. Scripts are never remote,
+// because a remote script would run with the bridge.
 private val CONTENT_SECURITY_POLICY = listOf(
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
@@ -110,21 +121,48 @@ class MainActivity : Activity(), Platform {
     private lateinit var shell: Shell
     private var shared: ((String) -> Unit)? = null
 
+    // Permission dialogs, one at a time: the system shows only one.
+    private val asking = ArrayDeque<Pair<String, () -> Unit>>()
+    private var askedAt = 0L
+    private val refusals by lazy { getSharedPreferences("tosijs-native", MODE_PRIVATE) }
+
+    // What the page has put full screen (the Fullscreen API), and how to tell it that it ended.
+    private var fullscreen: View? = null
+    private var fullscreenEnded: WebChromeClient.CustomViewCallback? = null
+    private var backCallback: Any? = null // an OnBackInvokedCallback, which older Androids do not have
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Files shared in an earlier run have been read by now.
         if (savedInstanceState == null) File(cacheDir, "share").deleteRecursively()
         WebView.setWebContentsDebuggingEnabled(Debug.INSPECTABLE)
-        webView = WebView(this)
         shell = Shell(this, this, ::emit)
-        setContentView(webView)
+        start()
+        // A notification started the app: keep its id for the page that is about to load.
+        // Not when the system is only bringing this activity back with its old intent.
+        val fresh = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        if (fresh) Notices.openedBy(intent)?.let(Notices::wasOpened)
+    }
+
+    // A notification was tapped while the app was running.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        Notices.openedBy(intent)?.let(Notices::wasOpened)
+    }
+
+    // A web view, configured and loading the page. Run again if the page's process dies.
+    private fun start() {
+        val view = WebView(this)
+        webView = view
+        setContentView(view)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) {
-            webView.loadData("This app needs a newer Android System WebView.", "text/plain", null)
+            view.loadData("This app needs a newer Android System WebView.", "text/plain", null)
             return
         }
-        webView.settings.apply {
+        view.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
@@ -132,7 +170,7 @@ class MainActivity : Activity(), Platform {
             allowContentAccess = false
             setGeolocationEnabled(false)
         }
-        webView.webViewClient = object : WebViewClient() {
+        view.webViewClient = object : WebViewClient() {
             // The app's own origin is the web build in the APK. A top-level load of anything
             // else gets an empty refusal; other requests go to a network the app has no
             // permission to use.
@@ -147,22 +185,59 @@ class MainActivity : Activity(), Platform {
             // A frame inside the page may hold what the page itself made (srcdoc, a blob).
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 !own(request.url) && (request.isForMainFrame || request.url.scheme !in setOf("about", "blob", "data"))
+
+            // The page's process is gone: the system took its memory back, or it crashed. A
+            // WebView cannot be used again after that, and left alone Android ends the whole
+            // app, so the page is loaded afresh in a new one (the Swift shell reloads too).
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                leaveFullscreen()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                if (view === webView) start()
+                return true
+            }
         }
-        webView.webChromeClient = object : WebChromeClient() {
-            // Camera, microphone and the rest: the shell has no such capability yet.
-            override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+        view.webChromeClient = object : WebChromeClient() {
+            // The page's camera or microphone request: granted to the app's own origin, for
+            // what the config declares, once the player has granted Android's permission
+            // (`permissions.request`). Everything else is refused, and no dialog is shown.
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val wanted = request.resources.map {
+                    when (it) {
+                        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> "camera"
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> "microphone"
+                        else -> ""
+                    }
+                }
+                val granted = own(request.origin) && wanted.isNotEmpty() && wanted.all { shell.permission(it) == "granted" }
+                if (granted) request.grant(request.resources) else request.deny()
+            }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) =
                 callback.invoke(origin, false, false)
+
+            // The Fullscreen API: the page's element, over everything, with the system bars away.
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (fullscreen != null) return callback.onCustomViewHidden()
+                fullscreen = view
+                fullscreenEnded = callback
+                (window.decorView as ViewGroup).addView(
+                    view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+                systemBars(false)
+                backLeavesFullscreen(true)
+            }
+
+            override fun onHideCustomView() = leaveFullscreen()
         }
         // Only the app's own page, in the main frame. A frame inside it, even one of the
         // app's own files, is refused: the origin rule keeps every other origin out, and
         // `receive` turns away what is not the main frame.
-        WebViewCompat.addDocumentStartJavaScript(webView, SHIM, setOf(ORIGIN))
-        WebViewCompat.addWebMessageListener(webView, "tosijsNativePort", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
+        WebViewCompat.addDocumentStartJavaScript(view, SHIM, setOf(ORIGIN))
+        WebViewCompat.addWebMessageListener(view, "tosijsNativePort", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
             receive(message.data, isMainFrame, reply)
         }
-        webView.loadUrl("$ORIGIN/index.html")
+        view.loadUrl("$ORIGIN/index.html")
     }
 
     // The page is hidden when the activity pauses (another app, the share sheet, the screen
@@ -184,6 +259,31 @@ class MainActivity : Activity(), Platform {
         shell.close()
         webView.destroy()
         super.onDestroy()
+    }
+
+    // Back leaves full screen before it leaves the app. Android 13 and later hear of Back
+    // through a registered callback (the only way once an app targets Android 16); earlier
+    // ones through onBackPressed.
+    private fun backLeavesFullscreen(on: Boolean) {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (on && backCallback == null) {
+            val callback = OnBackInvokedCallback { leaveFullscreen() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+            backCallback = callback
+        } else if (!on) {
+            (backCallback as? OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backCallback = null
+        }
+    }
+
+    @Deprecated("the platform's own back callback before Android 13")
+    override fun onBackPressed() {
+        if (fullscreen != null) {
+            leaveFullscreen()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
     }
 
     // --- the page ------------------------------------------------------------------------
@@ -215,14 +315,15 @@ class MainActivity : Activity(), Platform {
     // An event for the page: a CustomEvent on window named tosijs-native:<event>, which
     // src/swift.tjs listens for.
     private fun emit(event: String, payload: JSONObject) {
-        if (!event.all { it.isLetter() || it == '.' }) return
+        if (!::webView.isInitialized || !event.all { it.isLetter() || it == '.' }) return
         webView.evaluateJavascript(
             "window.dispatchEvent(new CustomEvent('tosijs-native:$event', { detail: $payload }))", null
         )
     }
 
     // A bridge call from the page: { id, method, args }, answered with { id, result } or
-    // { id, error }. An answer may come later (a share sheet), and other calls go on meanwhile.
+    // { id, error }. An answer may come later (a share sheet, a permission dialog), and other
+    // calls go on meanwhile.
     private fun receive(data: String?, isMainFrame: Boolean, reply: JavaScriptReplyProxy) {
         val request = try {
             JSONObject(data ?: "")
@@ -251,6 +352,36 @@ class MainActivity : Activity(), Platform {
         }
     }
 
+    private fun leaveFullscreen() {
+        val view = fullscreen ?: return
+        fullscreen = null
+        (window.decorView as ViewGroup).removeView(view)
+        try {
+            fullscreenEnded?.onCustomViewHidden()
+        } catch (e: Exception) {
+            // The web view it belonged to has gone.
+        }
+        fullscreenEnded = null
+        systemBars(true)
+        backLeavesFullscreen(false)
+    }
+
+    private fun systemBars(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val controller = window.insetsController ?: return
+            if (show) {
+                controller.show(WindowInsets.Type.systemBars())
+            } else {
+                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (show) 0 else
+                View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+    }
+
     // --- what only the activity can do ---------------------------------------------------
 
     override fun keepAwake(on: Boolean): Boolean {
@@ -267,6 +398,50 @@ class MainActivity : Activity(), Platform {
             true
         } catch (e: ActivityNotFoundException) {
             false
+        }
+    }
+
+    // Android says whether a permission is granted, but not whether it would still ask. It
+    // will say it owes the player an explanation only between a first refusal and a second,
+    // so having seen that, and seeing it no longer, is a permission refused for good. So is a
+    // request that came straight back with no dialog (see onRequestPermissionsResult). A
+    // dialog the player merely dismissed leaves no trace, and the system will show it again.
+    override fun permission(permission: String): String {
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            if (refusals.contains(permission)) refusals.edit().remove(permission).apply()
+            return "granted"
+        }
+        val refusedOnce = shouldShowRequestPermissionRationale(permission)
+        if (refusedOnce) refusals.edit().putBoolean(permission, true).apply()
+        return if (!refusedOnce && refusals.getBoolean(permission, false)) "denied" else "prompt"
+    }
+
+    override fun ask(permission: String, done: () -> Unit) {
+        asking.addLast(permission to done)
+        if (asking.size == 1) showDialog(permission)
+    }
+
+    private fun showDialog(permission: String) {
+        askedAt = SystemClock.elapsedRealtime()
+        requestPermissions(arrayOf(permission), PERMISSION_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode != PERMISSION_REQUEST) return
+        val (asked, done) = asking.removeFirstOrNull() ?: return
+        // Refused faster than anyone can tap: the system showed no dialog, and will not again
+        // (the player turned the permission off in Settings, or a policy fixed it).
+        val unanswered = SystemClock.elapsedRealtime() - askedAt < 300
+        if (unanswered && checkSelfPermission(asked) != PackageManager.PERMISSION_GRANTED) {
+            refusals.edit().putBoolean(asked, true).apply()
+        }
+        done()
+        // Whoever asked meanwhile: show the next dialog, or answer at once if one is no longer due.
+        while (asking.isNotEmpty()) {
+            val (next, nextDone) = asking.first()
+            if (permission(next) == "prompt") return showDialog(next)
+            asking.removeFirst()
+            nextDone()
         }
     }
 

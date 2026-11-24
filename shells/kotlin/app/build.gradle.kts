@@ -22,6 +22,26 @@ val declared: Map<*, *> =
     else emptyMap<Any, Any>()
 val cloudSaves = declared["cloudSaves"] != null
 
+// What the manifest asks for: only what a declared capability needs. `required="false"`
+// keeps the app installable on a device without the hardware, where it answers `unavailable`.
+val manifestLines = buildList {
+    fun permission(name: String) = add("<uses-permission android:name=\"android.permission.$name\" />")
+    fun optional(feature: String) = add("<uses-feature android:name=\"android.hardware.$feature\" android:required=\"false\" />")
+    if (declared["notifications"] != null) {
+        permission("POST_NOTIFICATIONS")
+        permission("RECEIVE_BOOT_COMPLETED") // to arm the alarms again after a reboot
+    }
+    if (declared["camera"] != null) {
+        permission("CAMERA")
+        optional("camera")
+    }
+    if (declared["microphone"] != null) {
+        permission("RECORD_AUDIO")
+        permission("MODIFY_AUDIO_SETTINGS") // the web view needs it to capture audio
+        optional("microphone")
+    }
+}.joinToString("\n") { "    $it" }
+
 android {
     namespace = "net.tosijs.shell"
     compileSdk = 36
@@ -37,6 +57,8 @@ android {
         // and then only the save file does (res/xml/saves_*.xml).
         manifestPlaceholders["allowBackup"] = cloudSaves.toString()
         manifestPlaceholders["extractionRules"] = if (cloudSaves) "@xml/saves_extraction" else "@xml/nothing_extraction"
+        // The receiver behind notifications exists only where they are declared.
+        manifestPlaceholders["notifications"] = (declared["notifications"] != null).toString()
     }
     buildTypes {
         getByName("release") {
@@ -56,6 +78,23 @@ android {
         assets.directories.add(web.path)
     }
 }
+
+// The manifest, written from the template with the permissions this app's config calls for.
+val manifestTemplate = file("src/main/AndroidManifest.xml")
+val manifestFile = layout.buildDirectory.file("shell-manifest/AndroidManifest.xml")
+val shellManifest = tasks.register("shellManifest") {
+    val template = manifestTemplate
+    val output = manifestFile
+    val lines = manifestLines
+    inputs.file(template)
+    inputs.property("lines", lines)
+    outputs.file(output)
+    doLast {
+        output.get().asFile.writeText(template.readText().replace("    <!-- PERMISSIONS -->", lines))
+    }
+}
+android.sourceSets["main"].manifest.srcFile(manifestFile.get().asFile)
+tasks.named("preBuild") { dependsOn(shellManifest) }
 
 dependencies {
     // addWebMessageListener and addDocumentStartJavaScript (the bridge), and through it

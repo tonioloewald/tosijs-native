@@ -45,7 +45,15 @@ const EXPECTS: Record<string, string[]> = {
     'openExternal',
     'share',
   ],
-  'kotlin/android': ['files', 'keepAwake', 'openExternal', 'share'],
+  'kotlin/android': [
+    'files',
+    'keepAwake',
+    'microphone',
+    'motion',
+    'notifications',
+    'openExternal',
+    'share',
+  ],
   'tauri/mac-direct': ['files', 'keepAwake', 'openExternal'],
   'tauri/android': ['files', 'openExternal'],
   'tauri/linux': ['files', 'openExternal'],
@@ -79,6 +87,13 @@ const freshView = () => {
     },
   }
 }
+
+// A notification the player opened the app through, read now: the contract run below
+// resets the shell, and with it the shell's list of them.
+const openedThrough: string[] =
+  inShell && !unattended && where.capabilities?.includes('notifications')
+    ? (await bridge.call('notifications.opened', {})).ids
+    : []
 
 const report = release
   ? []
@@ -251,6 +266,17 @@ const tries: Record<string, () => Promise<unknown>> = {
       url: 'https://tosijs.net/native/',
     }),
   open: () => native.openExternal('https://tosijs.net/native/'),
+  // Asks, then schedules one for ten seconds from now: leave the app to see it arrive.
+  notify: async () => {
+    const state = await native.permissions.request('notifications')
+    if (state !== 'granted') return { state }
+    return native.notifications.schedule({
+      id: 'hello',
+      title: 'Hello from tosijs-native',
+      body: 'Tap to come back.',
+      at: Date.now() + 10_000,
+    })
+  },
   'awake-on': () => native.keepAwake(true),
   'awake-off': () => native.keepAwake(false),
 }
@@ -266,6 +292,12 @@ for (const [id, run] of Object.entries(tries)) {
 // A debug launch can name a button to press (TOSIJS_NATIVE_TRY=share), to watch a
 // capability work with nobody there to tap.
 if (typeof mode.try === 'string' && tries[mode.try]) $(mode.try).click()
+
+if (openedThrough.length > 0)
+  say(`opened through the notification "${openedThrough.join('", "')}"`)
+native.notifications.onOpen((id: string) =>
+  say(`opened through the notification "${id}"`)
+)
 
 native.on('pause', () => say('paused'))
 native.on('resume', ({ away }: { away: number }) =>

@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Closed by default: no permissions at all (the page is served from the APK in-process,
-     so not even INTERNET), no backup unless the app's config declares cloudSaves, and then
-     only the save file (res/xml/saves_*.xml). -->
+<!-- Closed by default. This file is a template: the build writes the manifest from it
+     (app/build.gradle.kts), putting a permission where PERMISSIONS is only when the app's
+     config declares the capability that needs it. An app that declares none has no
+     permissions at all: the page is served from the APK in-process, so not even INTERNET.
+     No backup unless the config declares cloudSaves, and then only the save file
+     (res/xml/saves_*.xml). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- PERMISSIONS -->
 
     <application
         android:allowBackup="${allowBackup}"
@@ -42,5 +47,16 @@
         <receiver
             android:name=".ShareChoice"
             android:exported="false" />
+
+        <!-- Shows a scheduled notification, and arms the alarms again after a reboot. Only in
+             an app whose config declares notifications; never reachable by another app. -->
+        <receiver
+            android:name=".NoticeReceiver"
+            android:enabled="${notifications}"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
