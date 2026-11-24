@@ -1,8 +1,9 @@
-# Capabilities: design and plan
+# Capabilities: design and status
 
-**Status:** plan (2026-11-24, board #4236). The design below is decided; the per-target
-tables are filled in from the spikes as they report, and each phase is marked when its
-contract cases pass in the shells.
+**Status (2026-11-25, board #4236):** in the contract and passing in every shell, except
+where the table under "Where each stands" says otherwise. Nothing has been run on a real
+device or with a signed-in iCloud account: what that leaves unproven is listed under "What
+needs the owner". The evidence behind each decision is in [`spikes/`](spikes/README.md).
 
 The first contract covered what a paid game needs to exist: entitlements, purchases,
 achievements, saves, pause and resume, the splash. This adds what an app needs to be a good
@@ -11,18 +12,17 @@ citizen of its platform:
 | capability | what the app gets |
 |---|---|
 | `cloudSaves` | saves that survive a reinstall and follow the player to their other devices |
-| `files` | a folder of the player's own documents (an iCloud Drive folder on Apple), and open and save dialogs |
+| `files` | a folder of the player's own documents |
 | `share` | the system share sheet |
 | `openExternal` | opening a link in the system browser or mail app |
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
-| lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is suspended |
-| `tasks` | periodic work that is guaranteed to run by the next time the app is in front, and may run in the background |
-| `camera`, `microphone`, `geolocation`, `motion` | the web build may use that device permission, and nothing else |
-| purchases (already in the contract) | made real: StoreKit 2 in the Swift shell |
+| `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
+| lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
+| closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
 
 Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
-targets yet, but no decision here may shut them out.
+targets, but no decision here shuts them out.
 
 ## Decisions
 
@@ -31,54 +31,65 @@ targets yet, but no decision here may shut them out.
 Three gates, each closed by default:
 
 1. **The config declares it.** `capabilities` in `tosijs-native.config.ts` lists what the app
-   uses. The shell is generated with only those entitlements, usage strings and manifest
-   permissions, and its bridge refuses the methods of anything else. An app that never
-   shares has no share code it can reach.
-2. **The target has it.** The shell reports what it can do here (`info.capabilities`): the
+   uses. A shell is built with only those entitlements, usage strings and manifest
+   permissions, and its bridge refuses the methods of anything else.
+2. **The install has it.** The shell reports what it can do here (`info.capabilities`): the
    declared set, less what this platform or this install lacks (no share sheet on Linux, no
-   iCloud account on this Mac).
+   iCloud account on this Mac). It is decided at run time, not from the target's name: one
+   iPhone build also runs on a Vision Pro, and one Android build on a headset.
 3. **The player grants it**, where the platform asks them (`permissions`).
 
-The config travels into the shell as a resource the page cannot change
-(`tosijs-native.config.json`, written at build time). The shell reads its permissions from
+The config travels into the shell as a file in the app bundle that the page cannot change
+(`tosijs-native.config.json`, written at build time). The shell reads what it may do from
 that file, never from anything the page says. On the web there is no boundary to defend (the
 page is the app), and the web fallback takes the same list as an option so it behaves the same.
 
 ### 2. Absent is an answer; undeclared is a bug
 
 - Calling a capability the **config does not declare** throws, naming it, as an unknown
-  product id does. It is a mistake in the app, and it should fail in development.
-- Calling a declared capability the **target lacks** is not an error. The call resolves with
-  an `unavailable` outcome, and `native.can('share')` answers synchronously beforehand. A
-  game writes one code path, with no platform checks.
+  product id does. It is a mistake in the app, and it fails in development.
+- Calling a declared capability the **install lacks** is not an error. The call resolves
+  with an `unavailable` outcome (or `false`, `null`, `[]`), and `native.can('share')` answers
+  synchronously beforehand. A game writes one code path, with no platform checks, and
+  branches on `can()`, never on `target`.
 
 ### 3. The contract promises the portable part; a target may do better
 
-The contract states what holds on every target, and that is what the suite tests. For
-example, a periodic task is promised to run by the next time the app is in front; iOS or
-Android may also run it in the background, and no game logic may depend on that. Likewise
-`durability` says honestly what saves survive on this install.
+The contract states what holds on every target, and that is what the suite tests.
+`durability` says honestly what saves survive on this install, and can change while the app
+runs. A notification's time is approximate everywhere. A pause may be held open, where the
+platform sells that time.
 
 ### 4. JS decides once; the shell enforces what is a matter of trust
 
-Mapping, validation and bookkeeping stay in `createNative`, written once: ids, limits, the
-pause and resume state, the task schedule. A shell re-checks only what a hostile page could
-abuse: whether a capability is declared, and which URLs may be opened. Those rules are kept
-simple enough to be the same few lines in Swift, Rust and Kotlin.
+Mapping, validation and bookkeeping stay in `createNative`, written once: ids, limits, file
+names, the pause and resume state. A shell re-checks only what a hostile page could abuse:
+whether a capability is declared, which links may be opened, and that a file name is not a
+path. Those rules are plain string work, the same few lines in JS, Swift, Rust and Kotlin,
+so four parsers cannot disagree. The contract suite runs each of them against a list of
+hostile inputs inside every shell.
 
-### 5. Nothing in the protocol assumes a DOM, a local disk or a person
+### 5. Nothing assumes a browser
 
-The bridge stays `call(method, args)` and `on(event, listener)` with JSON payloads. A host
-with no web view (tvOS) or no durable local storage could implement it. The JS halves use
-`visibilitychange` and web APIs where they exist, and never require them. Every method that
-needs a person (a share sheet, a permission prompt, a purchase) has an outcome for "nobody
-answered", and the contract suite can run unattended.
+The bridge stays `call(method, args)` and `on(event, listener)` with JSON payloads, and the
+JS half needs the language and nothing else: no DOM, no `URL`, no `fetch`. A host with no web
+view (a TV) or no durable local storage could implement it. `src/headless.test.ts` runs the
+whole suite in a context holding the language and `setTimeout`. Every method that needs a
+person has an outcome for "nobody answered", so the suite runs unattended.
 
-### 6. One limit everywhere
+### 6. One limit, and one naming rule, everywhere
 
 With `cloudSaves` declared, `saves` enforces the limits of the smallest cloud store on every
-target, in JS: a game that saves on the desktop saves on the phone and would on a TV. Bigger,
-user-visible data goes in `files`.
+target (256 keys, 64-byte keys, 1,000,000 bytes in all), so a game that saves on the desktop
+saves on the phone and would on a TV. A file name follows the strictest platform's rule on
+all of them. Bigger, user-visible data goes in `files`.
+
+### 7. Android gets its own Kotlin shell
+
+Decided by a spike that built both: every Android feature here is a Kotlin API, so under
+Tauri each one crossed Rust only to come back, at twenty times the size and four times the
+build time. `shells/kotlin` is to Android what `shells/swift` is to Apple platforms. Tauri
+stays for the desktop. ([`spikes/android.md`](spikes/android.md))
 
 ## The config
 
@@ -91,127 +102,121 @@ export default defineConfig({
   targets: ['web', 'ios', 'mac', 'steam'],
   capabilities: {
     cloudSaves: true,
-    share: true,
+    files: true,
     keepAwake: true,
     notifications: true,
+    share: true,
     // links the app may open outside itself: 'mailto:' or an https prefix with a path
     openExternal: ['https://tosijs.net/', 'mailto:'],
-    // device permissions for the web build: the value is the reason the player is shown
-    camera: 'Scan a code to join a friend',
+    // a device permission is declared by the reason the player is shown
+    microphone: 'Talk to your wingman.',
   },
 })
 ```
 
-`capabilities` is optional, and a config without it gets none. `defineConfig` refuses an
-unknown capability, a device permission with no reason, and an `openExternal` entry that
-could match more than it says (an https entry must end its host with `/`).
+`capabilities` is optional, and a config without it gets none.
 
 ## The protocol
 
-Additions to `src/bridge.tjs`. Every shell answers every method: one for a capability it
-lacks answers `unavailable`; one for a capability the config does not declare is refused.
+Every shell answers every method. One for a capability the install lacks answers
+`unavailable`; one for a capability the config does not declare is refused, naming it. The
+full table is on the bridge page; these are the additions.
 
-| method | args | result |
-|---|---|---|
-| `info` | `{}` | adds `capabilities: [name]`: the declared ones this install really has |
-| `lifecycle.settled` | `{}` | `{}`: the page has finished its pause work, so the shell may stop holding the app awake |
-| `awake.set` | `{ on }` | `{ on }`: the state the system is really in |
-| `share.open` | `{ title?, text?, url?, files?: [{ name, type, base64 }] }` | `{ status }`: `shared`, `cancelled` or `unavailable` |
-| `links.open` | `{ url }` | `{}`; refused if the config does not allow the URL |
-| `permissions.query` | `{ name }` | `{ state }`: `granted`, `denied`, `prompt` or `unavailable` |
-| `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform allows asking |
-| `notifications.schedule` | `{ id, title, body, at }` | `{ status }`: `scheduled`, `denied` or `unavailable` |
-| `notifications.cancel` | `{ id }` | `{}` |
-| `notifications.pending` | `{}` | `{ ids: [id] }` |
-| `files.*` | | see Files, below |
-
-| event | payload |
+| method | answers |
 |---|---|
-| `pause`, `resume` | unchanged; a shell may now also send them itself (sleep, wake, the app switcher) |
-| `store.changed` | `{ keys: [key] }`: saves changed from outside this run (another device, another tab) |
-| `notification` | `{ id }`: the player opened the app through this notification |
-| `files.changed` | `{ names: [name] }` |
+| `info` | adds `capabilities`, and `durability` may be `backup` |
+| `lifecycle.settled` | the page has finished its pause work |
+| `awake.set` | `{ on }`, the state the system is really in |
+| `links.open` | `{}`, or refuses a link the config does not allow |
+| `share.open` | `{ status }`: `shared`, `cancelled`, `unavailable` |
+| `permissions.query`, `permissions.request` | `{ state }`: `granted`, `denied`, `prompt`, `unavailable` |
+| `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
+| `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
 
-## The API
+| event | means |
+|---|---|
+| `pause`, `resume` | a shell may also send them itself; a `pause` listener may return a promise for its work |
+| `store.changed` | saves changed from outside this run, or what survives changed |
+| `notification` | the player opened the app through a notification |
+| `files.changed` | the app's folder changed from outside |
 
-```typescript
-native.can('share')                       // synchronously: declared, and this target has it
+## What was learned the hard way
 
-native.on('pause', async () => { await saveGame() })   // awaited; the shell holds the app until it settles
-native.on('resume', ({ away }) => clock.skip(away))    // ms since the pause, true across a sleep
+Each of these overturned something that looked finished, and is now a contract case, a
+shell check or a test.
 
-native.saves.onChange((keys) => reloadSlots(keys))     // another device saved
+- **On iOS a background task does not keep the page running; a pending call to the page
+  does.** WebKit suspends the page about 1.2 s after the app is backgrounded whatever the
+  app holds, and the Simulator never shows it. The hold is a `callAsyncJavaScript` that
+  awaits the page's pause work. ([`spikes/lifecycle-apple.md`](spikes/lifecycle-apple.md))
+- **A plain link could take the web view to another site, and that site could then call the
+  bridge.** The web view may not leave the app's origin, and the bridge answers only that
+  origin's main frame. Checked in every shell by the hello page.
+- **Tauri's Mac web view grants the page the camera and microphone when nobody answers.**
+  The shell now refuses every permission request.
+- **Declaring only one of camera and microphone makes the other a crash** on Apple
+  platforms: the system terminates an app that asks without a usage string, whatever the
+  shell answers. The page is stopped before it asks.
+- **The capabilities work made the JS half need a browser**, the same day decision 5 was
+  written. A bare JavaScriptCore run caught it; the headless test now guards it.
+- **iCloud's key-value store drops an over-quota write silently**, keeps counting removed
+  keys, and terminates the app on an over-long key. The save store reads back every push.
+- **An unentitled, non-sandboxed Mac app is handed an iCloud Drive container just for
+  asking**, and asking creates it. A build that does not want iCloud must never make the call.
+- **The Linux Tauri shell cannot start inside Steam's Linux runtimes** (no WebKitGTK), which
+  is a question for spike 1, not for this work.
 
-await native.share({ text: 'I scored 9000', url, files })     // { status }
-await native.openExternal('https://tosijs.net/privacy/')
-await native.keepAwake(true)                                    // resolves with the real state
-await native.permissions.query('notifications')                 // 'granted' | 'denied' | 'prompt' | 'unavailable'
-await native.permissions.request('notifications')
-await native.notifications.schedule({ id: 'fleet', title, body, at })   // { status }
-native.notifications.onOpen((id) => showFleet())
-native.tasks.every('daily', { hours: 24 }, async () => refresh())
-```
+## Where each stands
 
-## Lifecycle: pause, resume, sleep and background time
+"Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
+watched it work in a screenshot. Nothing here has run on a real device.
 
-- **Alternation is guaranteed in JS.** `createNative` keeps the paused state, so listeners
-  see `pause`, then `resume`, strictly alternating, whoever reports them: the web view's
-  `visibilitychange`, the shell's own notifications (the app switcher, lock, sleep and wake),
-  or both at once.
-- **`resume` says how long.** `{ away }` is wall-clock milliseconds since the pause, so a
-  game can skip its clock instead of simulating an eight-hour frame.
-- **A sleep nobody announced is still reported.** A one-second heartbeat notices when the
-  wall clock jumped while the page thought it was active (the process was frozen), and
-  reports a `pause` and a `resume` with the gap. This works on any host with timers, with no
-  native code, so it covers Windows, Linux and any future shell on day one.
-- **Pause listeners may be async, and are waited for.** After the listeners and the save
-  queue settle, the API tells the shell (`lifecycle.settled`). A shell that can buy time
-  (an iOS background task, a macOS activity) starts holding when it reports the pause and
-  stops on `lifecycle.settled`, or when the system's limit runs out.
-- **`keepAwake`** is the other half of sleep: a game played with a controller, or a cutscene,
-  touches nothing and the screen dims.
-- **Tasks** (`tasks.every`) record when each last ran in the shell's own records, not in the
-  game's saves. A due task runs when the API starts and on every resume. Where the platform
-  grants background runs, the shell may wake the page for one.
+| | Swift, macOS | Swift, iOS | Kotlin, Android | Tauri, desktop | web |
+|---|---|---|---|---|---|
+| declared-or-refused gate | contract | contract | contract | contract | contract |
+| pause, resume, time away, heartbeat | contract | contract | contract | contract | contract |
+| pause held until the page settles | contract (also on quit and before sleep) | contract | not held (the page runs on for about a minute) | not held | cannot |
+| `keepAwake` | contract; checked from outside with `pmset` | contract | contract; checked from outside with `dumpsys` | contract on macOS; needs a session service on Linux | contract (the wake lock) |
+| `openExternal` | contract | contract; seen opening Safari | contract; seen opening Chrome | contract | contract |
+| `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
+| `files` | contract, a private folder | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
+| `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
+| `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | in progress | unavailable | contract (only while the page is open) |
+| `permissions` | contract | contract | in progress | answers `unavailable` | contract |
+| purchases | no store in a direct build | in progress (StoreKit 2) | needs a Play Console app | no store | approve, cancel or fail |
+| closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-## Saves, cloud saves and files
+Windows is not built yet. The Tauri Android app still exists and still passes the older
+cases, but the Kotlin shell replaces it.
 
-- `saves` stays key-value strings. With `cloudSaves`, the Swift shell mirrors it to the
-  iCloud key-value store (the one Apple store that also exists on tvOS), the local file stays
-  what reads come from, and a change from another device arrives as `store.changed`, which
-  updates the synchronous cache and fires `saves.onChange`. Conflicts are last writer wins
-  per key, and the game is told.
-- On Android, `cloudSaves` turns on Auto Backup of the save file: it survives a reinstall
-  and a new phone, but does not sync live. `durability` says `reinstall`; there is no
-  `store.changed`.
-- `files` is for documents the player can see and take elsewhere (Dramatis's characters,
-  #3741): a named folder that is the app's iCloud Drive folder on Apple and a plain folder
-  elsewhere, plus open and save dialogs. Bytes cross the bridge as base64.
+## Not built yet
 
-## Per target
-
-Filled in from the spikes (`spikes/` findings are summarised in SHELLS.md as they land).
-
-## Phases
-
-Each phase lands with its contract cases, a test that proves each case can fail, the web
-fallback passing, and the shells passing or reporting `unavailable`.
-
-1. **Foundation:** `capabilities` in the config, the shell config resource, `info.capabilities`,
-   `native.can`, refusal of the undeclared. Lifecycle: alternation, `away`, the heartbeat,
-   the pause hold.
-2. **Keep awake, open external, share.**
-3. **Cloud saves:** `store.changed`, limits, the iCloud key-value store in the Swift shell,
-   Auto Backup on Android.
-4. **Permissions and notifications.**
-5. **Purchases with StoreKit 2** in the Swift shell (spike 3, #3581).
-6. **Files** (#3741).
-7. **Tasks**, then background runs where a spike shows the page can be woken.
-8. **Hardening the bridge:** the main frame of the app's own origin only, no navigation away,
-   a content security policy from the config.
+- **A files folder the player can see on the Mac**, and the iCloud Drive folder on both
+  Apple platforms: they need a consent prompt or an entitlement and a profile. Open and save
+  dialogs, and bundled assets served at the URLs an app already uses. (#3741)
+- **`tasks`**: periodic work that runs by the next time the app is in front, and may run in
+  the background.
+- **A `network` capability**: today the page may reach nothing but its own files, with no
+  way to declare an origin it needs.
+- **Location**: the system web views cannot gate it per request before OS 27.
+- **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
+- **Generating a shell from an app's own config.** The shells are built for the hello app's
+  config; `tosijs-native build` is still to come.
 
 ## What needs the owner
 
-Collected here as the phases find them (an iCloud container and provisioning profile, a
-sandbox purchase on a real device, a Play Console app for billing, two devices for sync).
-Checks only a person can make are posted as test checklists, not asked in chat.
+Checks only a person can make are posted as a test checklist, not asked in chat. These need
+an account, a device or a decision:
+
+1. **iCloud saves syncing for real.** Enable iCloud key-value storage on the App IDs and
+   make the profiles; sign two Simulators in to one Apple account and run
+   `spikes/icloud/owner-sync-test.sh`. Nobody has seen a save cross devices yet.
+2. **The pause hold on an iPhone.** Background the app during a save and see that it
+   finishes. Every device claim about the hold rests on the Simulator and WebKit's source.
+3. **A real purchase.** An app record and one product in App Store Connect, a signed build on
+   a device and a sandbox account. For Android, a Play Console app and a licence tester.
+4. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
+   iCloud~net~tosijs~spike~files`, in the iCloud account: keep or remove.
+5. **Decisions:** whether the Mac files folder should be `~/Documents/<App name>/` (the
+   first write raises the system's Documents prompt) and whether to wait for OS 27 for
+   location.

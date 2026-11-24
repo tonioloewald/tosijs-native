@@ -1,6 +1,6 @@
 # tosijs-native — plan
 
-**Status:** the contract and web fallback exist; hello world runs natively on macOS (Tauri and Swift), iOS and iPadOS (Swift, Simulator), Android (Tauri, emulator) and Linux arm64 (Tauri), each passing the contract in its own web view (see `SHELLS.md`).
+**Status:** the contract and web fallback exist; hello world runs natively on macOS (Swift and Tauri), iOS and iPadOS (Swift, Simulator), Android (Kotlin, emulator) and Linux arm64 (Tauri), each passing the contract in its own web view (see `SHELLS.md`). The contract now also covers the capabilities in `CAPABILITIES.md`. Nothing has run on a real device.
 
 Adopt one package, get a working native project for each store you target — App Store,
 Mac App Store, Steam, direct download — whether the shell underneath is Tauri, Electron,
@@ -14,7 +14,9 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
   - achievements;
   - saves (and what survives a reinstall);
   - lifecycle (pause and resume);
-  - splash and first frame.
+  - splash and first frame;
+  - capabilities, declared in the config or absent: cloud saves, files, share, links,
+    keep awake, notifications, device permissions (`CAPABILITIES.md`).
 - **One config** (`tosijs-native.config.ts`): app id, name, icons, products and entitlements,
   achievements, targets.
 - **One contract test suite.** Every shell passes it, and so does the web fallback. That
@@ -36,18 +38,21 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
 
 | Target | Starting default | What could change it |
 |---|---|---|
-| iOS / Mac App Store | Swift WKWebView shell (manta-recon `PLATFORMS.md`) or Capacitor | spike 3 |
+| iOS / Mac App Store | **Swift WKWebView shell** (decided by spike 3: `spikes/storekit.md`) | — |
 | Mac / Windows direct | Tauri | — |
-| Steam (Windows, Mac, Steam Deck) | Tauri + `steamworks-rs` | Electron, if the Steam Deck (WebKitGTK) WebGL or the overlay fails spike 1/2 |
-| Android | Tauri or Capacitor | the billing spike |
-| Apple TV | out of scope (no WKWebView on tvOS) | — |
+| Steam (Windows, Mac, Steam Deck) | Tauri + `steamworks-rs` | The Linux Tauri shell cannot start inside Steam's Linux runtimes (no WebKitGTK: `spikes/platforms-desktop.md`), so a Steam Deck needs bundled WebKitGTK, the Windows build under Proton, or Electron. Spike 1 decides |
+| Android | **Kotlin WebView shell** (decided by the Android spike: `spikes/android.md`) | — |
+| Apple TV | out of scope (no web view on tvOS); the contract stays implementable by a host with none (`spikes/platforms-apple-xr.md`) | — |
+| Vision Pro | the iOS build runs there as it is; a visionOS build of the Swift shell compiles | a visionOS simulator runtime, to run it |
 
 ## Spikes (each answers a go/no-go question; all use manta-recon's web build)
 
 1. **Tauri on Mac, Windows and Steam Deck:** frame rate, and whether it runs offline.
 2. **Steam:** `steamworks-rs` init, one achievement, and whether the overlay draws over the web view.
 3. **iOS:** one sandbox purchase and one restore with StoreKit 2, through Tauri and through a
-   Swift shell. Which one is less code and fewer surprises?
+   Swift shell. Which one is less code and fewer surprises? **Answered: Swift**, and its
+   purchase path is tested with no person (`spikes/storekit.md`). A purchase in Apple's
+   real sandbox still needs the owner's account and a device.
 4. **Mac App Store:** a dry run of sandbox signing and submission.
 
 ## Sequence
@@ -60,8 +65,12 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
    built to compare with it and offered as an option. Swift is the one that could reach
    visionOS, and Apple TV in some form (tvOS has no WKWebView, so it would not be this web
    build).
-3. Then the same hello world on iOS → Android → Windows → Linux, in that order.
-4. Spikes 1–4, then shells that run manta's build. A shell lands when it passes the contract
+3. Then the same hello world on iOS → Android → Windows → Linux, in that order. Done but
+   for Windows, which now comes after the capabilities work (owner, 2026-11-24: Mac, iOS and
+   Android first).
+4. **Capabilities** (`CAPABILITIES.md`, #4236): what an app needs beyond a paid game's
+   basics, designed for every target and built for Mac, iOS and Android first.
+5. Spikes 1, 2 and 4, then shells that run manta's build. A shell lands when it passes the contract
    and manta's build runs in it.
 
 **Fewest viable targets.** Each OS gets the smallest set of distribution formats that

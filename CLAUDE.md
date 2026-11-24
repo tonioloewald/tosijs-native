@@ -4,9 +4,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 tosijs-native: one contract (JS API + config + contract tests) for shipping tosijs-ecosystem
 web builds to the App Store, Steam and direct download, with per-target shells generated
-behind it. **Read `PLAN.md` first.** The contract and its web fallback exist, and hello
-world runs natively on macOS (Tauri and Swift, compared in `SHELLS.md`), iOS/iPadOS
-(Swift), Android and Linux (Tauri), passing the contract in each shell's web view.
+behind it. **Read `PLAN.md` first**, then `CAPABILITIES.md` for what the contract covers
+and where each shell stands. The contract and its web fallback exist, and hello world runs
+natively on macOS (Swift and Tauri), iOS/iPadOS (Swift), Android (Kotlin) and Linux
+(Tauri), passing the contract in each shell's web view (`SHELLS.md`).
 
 This project follows the shared practices in
 [tosijs-coding-practices](../tosijs-coding-practices/README.md). Read its README first and
@@ -41,11 +42,13 @@ bun run format                 # prettier on .ts only (prettier can't parse .tjs
 bun run contract:tauri         # the contract suite inside the Tauri shell's own web view
 bun run contract:swift         # ... inside the Swift WKWebView shell's
 bun run contract:ios           # ... inside the Swift shell on the iOS Simulator
-                               #   (SIMULATOR=iPad for an iPad)
+                               #   (SIMULATOR=iPad for an iPad; SIMULATOR_UDID for one exactly)
 bun run ios                    # build, install and open the iOS app in the Simulator
-bun run contract:android       # ... inside the Tauri shell on Android (emulator or device)
-bun run android                # build, install and open the Android app (boots the
-                               #   tosijs-android AVD if nothing is connected)
+bun run contract:android:kotlin  # ... inside the Kotlin shell on Android (emulator or device;
+                               #   ANDROID_SERIAL picks one when several are attached)
+bun run android:kotlin         # build, install and open the Android app
+bun run contract:android       # ... inside the older Tauri Android app (bun run android)
+(cd shells/swift && swift test)  # the cloud save store against a stand-in for iCloud
 bun run app:swift              # release .app of the Swift shell (ad hoc signed)
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
                                #   every shell's contract first. Builds only, never publishes
@@ -74,10 +77,26 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
 - **`src/native.tjs`**: `createNative(config, bridge)`, the one game-facing API, the same
   over every bridge. Products-to-entitlements mapping, id checks and the synchronous
   entitlement cache live here once, so no shell re-implements them.
+- **Capabilities** (`CAPABILITIES.md`): everything beyond the basics is declared in the
+  config's `capabilities` or it does not exist. A shell is built with the config as a file
+  in its bundle (`tosijs-native.config.json`, from `shellConfig`), refuses the methods of an
+  undeclared capability (`METHOD_CAPABILITY`), and reports what the install really has in
+  `info.capabilities`. Calling an undeclared one throws; a declared one the install lacks
+  answers `unavailable`. What a hostile page could abuse (links, file names) is checked
+  again natively, by the same plain string rule in every language.
+- **Nothing in `src/` may need a browser** (no `URL`, `btoa`, `TextEncoder`, DOM):
+  `src/headless.test.ts` runs the suite in a bare context, as a host with no web view would.
+- **One API per bridge.** The API answers the shell's events and empties its lists, so two
+  `createNative` over one bridge compete. The hello page gives each contract case its own
+  view of the bridge for that reason.
 - **`src/web.tjs`**: the web fallback bridge. A first-class implementation that must pass
   the same suite as every native shell.
-- **Shells** (`shells/tauri` in Rust, `shells/swift` in Swift) implement the protocol method
-  for method, with the same save file, and both load `shells/hello`. The Swift bridge lives
+- **Shells** (`shells/swift` in Swift, `shells/kotlin` in Kotlin, `shells/tauri` in Rust)
+  implement the protocol method for method, with the same save file, and all load
+  `shells/hello`. The hello page also checks each shell's window is closed in (frames, the
+  network, navigation). What only the app around the Swift web view can do reaches the
+  shared core through its `Platform` protocol; the pause hold is a pending
+  `callAsyncJavaScript`, because a background task alone does not keep the page running. The Swift bridge lives
   in `TosijsNativeCore`, shared by the macOS app and the iOS app (`shells/swift/ios`, built
   by `bin/ios.ts` with swiftc, since SwiftPM can't make an iOS .app). The Tauri shell is a
   library (`src/lib.rs`) so the desktop binary and the Android app share it; its
@@ -99,6 +118,8 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
 - **Docs**: `/*# … */` blocks in `.tjs` become site pages. TJS's own `/# … #/` blocks are
   not scraped by tosijs-ui. Code fences in doc blocks are `typescript` (display-only),
   because `ts` fences run live and are checked at build.
+
+`spikes/` holds the evidence behind these choices: what was measured, with the code.
 
 ## Invariants (from PLAN.md)
 

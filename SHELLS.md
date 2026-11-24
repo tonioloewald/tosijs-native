@@ -1,4 +1,23 @@
-# Shells: Tauri and Swift, compared on macOS
+# Shells
+
+Three shells implement the bridge protocol: **Swift** (macOS, iOS, iPadOS), **Kotlin**
+(Android) and **Tauri** (the desktop: macOS, Linux, Windows to come). Each passes the same
+contract suite in its own web view, and each is also checked for being closed in: a frame
+inside the page gets no bridge, the page cannot reach the network, and the window cannot be
+sent to another site. `CAPABILITIES.md` has the table of what each can do.
+
+| | Swift | Kotlin | Tauri |
+|---|---|---|---|
+| contract in its web view | macOS and iOS, see `CAPABILITIES.md` | Android 16 emulator | macOS, and Linux in a container |
+| release build of the hello app | 336 KB plus icons | 367 KB | 5.4 MB plus icons (macOS), 7.9 MB (Android) |
+| clean debug build | 3.6 s | 6 s | about 34 s |
+| native code, ours | Swift, shared by both Apple apps | Kotlin | Rust |
+| JS half | `src/swift.tjs` | the same file, unchanged | `src/tauri.tjs` |
+
+The first comparison, Tauri against Swift on the Mac, is below as it was measured; the
+sections after it say what each later platform taught.
+
+## Tauri and Swift, compared on macOS
 
 Both shells load the same hello page (`shells/hello`), answer the same bridge protocol
 natively, and pass the same contract suite *inside their own web view*. Both run the same
@@ -49,7 +68,24 @@ the layered icon shows on the home screen. Tauri's iOS target hasn't been tried;
 compares the two on a StoreKit purchase. A device build waits on the Apple Developer
 account (signing and a provisioning profile).
 
-## Android
+## Android: Kotlin
+
+The Android shell is `shells/kotlin`, a plain Kotlin WebView app with no Rust and no
+generated project (`bun run android:kotlin`, `bun run contract:android:kotlin`). A spike
+built this and Tauri-with-a-Kotlin-plugin side by side with the same features: 81 KB against
+7.9 MB for a bare release build, 9.6 s against 38 s to build, and every feature one hop from
+JS to Kotlin instead of through Rust and back (`spikes/android.md`). It keeps the Tauri
+app's package and save file, so it installs over it and keeps a player's saves.
+
+- The page reaches it through `webkit.messageHandlers.tosijsNative`, supplied by a small
+  script at document start, so the Swift shell's JS half runs unchanged.
+- The manifest has no permissions unless the config declares something that needs one, and
+  backup is off unless `cloudSaves` is declared (then only the save file is backed up).
+- `debug.*` exists only in the debug source set; a release build has none of it.
+- The contract report outgrew one logcat entry (about 4,000 bytes), so a long report is
+  sent in numbered parts and joined by the runner.
+
+## Android: Tauri (the first attempt)
 
 The Tauri shell runs on Android from the same Rust (`src/lib.rs`, shared with the desktop
 binary). The arm64 debug build passes the contract on an Android 16 emulator, 14 passed,
@@ -73,6 +109,25 @@ binary). The arm64 debug build passes the contract on an Android 16 emulator, 14
 - The debug APK's native library is 112 MB of unstripped debug symbols; a release build
   will be a fraction of that. Signing for Play is part of the billing spike.
 
+## What the capabilities work taught
+
+- **A background task does not keep a WKWebView page running; a pending call to the page
+  does.** The Swift shell's pause hold is a `callAsyncJavaScript` awaiting the page, on
+  backgrounding (iOS), on quit and before sleep (macOS). The Simulator suspends the app but
+  never the page, so it cannot show the difference.
+- **Each web view had to be closed in by hand.** WKWebView and Android's WebView both let a
+  plain link replace the app in its own window, and Tauri allows navigation by default;
+  WKWebView answers every frame's bridge call unless the shell checks the origin; wry grants
+  the camera and microphone on macOS when nobody answers.
+- **A synchronous bridge command stalls every other call while a system sheet is open**
+  (17.5 s behind a share chooser on Android). The Swift and Kotlin bridges are asynchronous;
+  the Tauri one is still synchronous, which is harmless only while it shows no sheets.
+- **Tauri allows no `.` in an event name**, so `store.changed` travels as
+  `tosijs-native:store-changed`, and it rejects with a bare string, which its JS half turns
+  into an `Error`.
+- **`SetThreadExecutionState` on Windows belongs to one thread**, which the Tauri shell's
+  keep-awake will have to respect when Windows is built.
+
 ## Recommendation
 
 The contract suite makes this a per-target choice rather than a project-wide one.
@@ -83,8 +138,8 @@ The contract suite makes this a per-target choice rather than a project-wide one
 - **Mac direct: Swift is an option.** Offer it when size matters: it is about 16× smaller,
   for the cost of owning the bundle, sign and notarise steps (`bin/swift-app.ts` is the
   start of that).
-- **App Store targets (iOS, Mac App Store, visionOS): Swift is the stronger candidate.**
-  StoreKit 2 is a Swift API, so purchases need no plugin layer, and the same message
-  handler and scheme handler run unchanged on iOS. Spike 3 (one sandbox purchase and one
-  restore, in each shell) decides it. visionOS can show this web view in a window. An
+- **App Store targets (iOS, Mac App Store, visionOS): Swift.** Spike 3 decided it:
+  StoreKit 2 is a Swift API, the whole integration is one file of ours, and its purchase
+  path can be tested with no person (`spikes/storekit.md`).
+- **Android: Kotlin**, for the same reason Swift suits Apple platforms. visionOS can show this web view in a window. An
   immersive space is native RealityKit, which only the Swift shell could add beside it.
