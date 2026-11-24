@@ -384,6 +384,19 @@ pub fn run() {
                 .open_js_links_on_click(false)
                 .build(),
         )
+        // Closed by default. Left alone, the macOS web view grants the page the camera and
+        // microphone without asking (wry's delegate answers Grant when nobody else does), so
+        // every request is refused here until the config can declare a device permission.
+        .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
+        // The window shows the app and nothing else: a link or a script cannot take it to
+        // another site. Links the config allows leave through `links.open`.
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("tosijs-native-guard")
+                .on_navigation(|_, url| {
+                    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+                })
+                .build(),
+        )
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             // No config among the assets means nothing is declared: closed by default.
