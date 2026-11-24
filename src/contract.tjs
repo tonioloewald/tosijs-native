@@ -19,9 +19,9 @@ A shell under test supplies a **harness**:
 - `expects`, optionally, lists the capabilities this shell must report for
   `CONTRACT_CONFIG`, so a shell that quietly lost one fails instead of skipping its cases;
 - `completes`, optionally, lists the interactions that finish with no person present:
-  `'links'` (opening a link) and `'share'` (a share sheet). A shell under an unattended run
-  validates the call and answers without showing anything; the cases that need the real
-  thing are skipped where it cannot;
+  `'links'` (opening a link), `'share'` (a share sheet) and `'prompts'` (asking the player
+  for a permission). A shell under an unattended run validates the call and answers without
+  showing anything; the cases that need the real thing are skipped where it cannot;
 - `purchases` is `'approve'` when a purchase completes without a person (the web fallback,
   a StoreKit test configuration), or `'manual'` when it cannot, which skips the cases that
   buy;
@@ -30,7 +30,8 @@ A shell under test supplies a **harness**:
 - `simulate`, optionally, has `pause()` and `resume()` functions that make the shell emit
   those events, for the shells that can, and `saved(bridge, key, value)`, which makes a save
   arrive as if another device had written it (`value` is `null` for one removed there),
-  and `filed(bridge, name, base64)`, which puts a file in the app's folder from outside.
+  `filed(bridge, name, base64)`, which puts a file in the app's folder from outside, and
+  `opened(bridge, id)`, which is the player opening the app through that notification.
 
 - `holding()`, optionally, answers whether the shell is holding the app awake right now,
   for the shells that hold it while the page pauses.
@@ -47,7 +48,10 @@ import {
   BRIDGE_EVENTS,
   METHOD_CAPABILITY,
   PURCHASE_STATUSES,
+  NAMED_CAPABILITY,
   SHARE_STATUSES,
+  PERMISSION_STATES,
+  NOTIFICATION_STATUSES,
   FILE_KINDS,
   DURABILITIES,
 } from './bridge.tjs'
@@ -66,10 +70,14 @@ export const CONTRACT_CONFIG = defineConfig({
     { id: 'contract_second', name: 'Second' },
   ],
   targets: ['web'],
+  // Not declared, on purpose: camera. The suite checks it is refused.
   capabilities: {
     cloudSaves: true,
     files: true,
     keepAwake: true,
+    microphone: 'The contract suite asks, to check what is answered.',
+    motion: 'The contract suite asks, to check what is answered.',
+    notifications: true,
     share: true,
     openExternal: ['https://tosijs.net/native/', 'mailto:'],
   },
@@ -98,6 +106,10 @@ const FORBIDDEN_LINKS = [
 ]
 
 export const SKIP = Symbol.for('tosijs-native.contract.skip')
+
+// The wall clock, read through a name (TJS-FINDINGS.md, finding 19).
+const wallClock = globalThis.Date
+const HOUR = 3600 * 1000
 
 function check(condition, message) {
   if (!condition) throw new Error(message)
@@ -152,11 +164,16 @@ export const contractCases = [
         'files.read': { name: 'contract-none.txt' },
         'files.write': { name: 'contract-any.txt', base64: 'AAAA' },
         'files.remove': { name: 'contract-any.txt' },
+        'permissions.query': { name: 'notifications' },
+        'permissions.request': { name: 'notifications' },
+        'notifications.schedule': { id: 'contract-any', title: 'Any', body: '', at: wallClock.now() + HOUR },
+        'notifications.cancel': { id: 'contract-any' },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
         if (method == 'links.open' && !completes(harness, 'links')) continue
         if (method == 'share.open' && !completes(harness, 'share')) continue
+        if (method == 'permissions.request' && !completes(harness, 'prompts')) continue
         const result = await bridge.call(method, args[method] ?? {})
         check(result != null && typeof result == 'object', `${method} returned ${JSON.stringify(result)}`)
       }
@@ -535,6 +552,106 @@ export const contractCases = [
     },
   },
   {
+    name: 'a declared permission answers a known state, and an undeclared one is refused',
+    run: async (harness) => {
+      const n = await native(harness)
+      for (const name of ['microphone', 'motion', 'notifications']) {
+        const state = await n.permissions.query(name)
+        check(PERMISSION_STATES.includes(state), `${name}: unknown state "${state}"`)
+        check(n.can(name) || state == 'unavailable', `${name}: "${state}" without the capability`)
+      }
+      await rejects(n.permissions.query('camera'), /camera/, 'query, undeclared')
+      await rejects(n.permissions.request('camera'), /camera/, 'request, undeclared')
+      await rejects(n.permissions.query('contract_typo'), /contract_typo/, 'not a permission')
+    },
+  },
+  {
+    name: 'the bridge itself refuses a permission the config does not declare',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      for (const method of NAMED_CAPABILITY) {
+        await rejects(bridge.call(method, { name: 'camera' }), /camera/, `${method}, undeclared`)
+        await rejects(bridge.call(method, { name: 'contract_typo' }), /./, `${method}, not a permission`)
+        await rejects(bridge.call(method, {}), /./, `${method}, no name`)
+      }
+    },
+  },
+  {
+    name: 'asking for a permission answers a known state, and the same when asked again',
+    run: async (harness) => {
+      if (!completes(harness, 'prompts')) return SKIP
+      const n = await native(harness)
+      const state = await n.permissions.request('notifications')
+      check(PERMISSION_STATES.includes(state), `unknown state "${state}"`)
+      same(await n.permissions.query('notifications'), state, 'query after request')
+      same(await n.permissions.request('notifications'), state, 'request again')
+    },
+  },
+  {
+    name: 'a notification is scheduled, listed, replaced and cancelled',
+    run: async (harness) => {
+      const n = await native(harness)
+      const soon = wallClock.now() + HOUR
+      if (!n.can('notifications')) {
+        same(await n.notifications.schedule({ id: 'contract-a', title: 'A', at: soon }), { status: 'unavailable' }, 'without the capability')
+        same(await n.notifications.pending(), [], 'pending without the capability')
+        return SKIP
+      }
+      const first = await n.notifications.schedule({ id: 'contract-a', title: 'A', body: 'first', at: soon })
+      check(NOTIFICATION_STATUSES.includes(first.status), `unknown status "${first.status}"`)
+      if (!completes(harness, 'prompts')) {
+        // Nobody was asked, so nobody allowed it: not scheduled, and not an error either.
+        same(first.status, 'denied', 'before the player allows notifications')
+        same(await n.notifications.pending(), [], 'pending')
+        return
+      }
+      if ((await n.permissions.request('notifications')) != 'granted') return SKIP
+      same(await n.notifications.schedule({ id: 'contract-a', title: 'A', body: 'first', at: soon }), { status: 'scheduled' }, 'scheduled')
+      await n.notifications.schedule({ id: 'contract-b', title: 'B', at: LegacyDate(soon + HOUR) })
+      same(await n.notifications.pending(), ['contract-a', 'contract-b'], 'pending')
+      await n.notifications.schedule({ id: 'contract-a', title: 'A', body: 'second', at: soon + HOUR })
+      same(await n.notifications.pending(), ['contract-a', 'contract-b'], 'the same id replaces')
+      await n.notifications.cancel('contract-a')
+      await n.notifications.cancel('contract-none')
+      same(await n.notifications.pending(), ['contract-b'], 'after cancel')
+      await n.notifications.cancel('contract-b')
+    },
+  },
+  {
+    name: 'scheduling refuses a time that has passed, a missing title and a bad id',
+    run: async (harness) => {
+      const n = await native(harness)
+      const soon = wallClock.now() + HOUR
+      await rejects(n.notifications.schedule({ id: 'contract-a', title: 'A', at: wallClock.now() - 1000 }), /future/, 'the past')
+      await rejects(n.notifications.schedule({ id: 'contract-a', title: 'A' }), /future/, 'no time')
+      await rejects(n.notifications.schedule({ id: 'contract-a', at: soon }), /title/, 'no title')
+      await rejects(n.notifications.schedule({ id: '', title: 'A', at: soon }), /id/, 'an empty id')
+      await rejects(n.notifications.schedule({ id: 'x'.repeat(65), title: 'A', at: soon }), /id/, 'a long id')
+      await rejects(n.notifications.schedule({ title: 'A', at: soon }), /id/, 'no id')
+    },
+  },
+  {
+    name: 'a notification the player opens reaches onOpen, even one opened before anyone listened',
+    run: async (harness) => {
+      if (!harness.simulate || !harness.simulate.opened || !completes(harness, 'prompts')) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('notifications')) return SKIP
+      if ((await n.permissions.request('notifications')) != 'granted') return SKIP
+      await n.notifications.schedule({ id: 'contract-a', title: 'A', at: wallClock.now() + 40 })
+      await harness.simulate.opened(bridge, 'contract-a')
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      const seen = []
+      const off = n.notifications.onOpen((id) => seen.push(id))
+      await until(() => seen.length == 1, 'the notification opened before anyone listened never arrived')
+      await n.notifications.schedule({ id: 'contract-b', title: 'B', at: wallClock.now() + 40 })
+      await harness.simulate.opened(bridge, 'contract-b')
+      await until(() => seen.length == 2, 'the notification opened while listening never arrived')
+      same(seen, ['contract-a', 'contract-b'], 'opened, each once')
+      off()
+    },
+  },
+  {
     name: 'files round-trip bytes and text, are listed, replaced and removed',
     run: async (harness) => {
       const n = await native(harness)
@@ -664,10 +781,18 @@ export const contractCases = [
         'files.read': { name: 'contract-none.txt' },
         'files.write': { name: 'contract-any.txt', base64: 'AAAA' },
         'files.remove': { name: 'contract-any.txt' },
+        'notifications.schedule': { id: 'contract-any', title: 'Any', body: '', at: wallClock.now() + HOUR },
+        'notifications.cancel': { id: 'contract-any' },
+        'notifications.pending': {},
+        'notifications.opened': {},
       }
       for (const method of Object.keys(METHOD_CAPABILITY)) {
         check(args[method] != null, `the contract has no arguments for ${method}`)
         await rejects(bridge.call(method, args[method]), new RegExp(METHOD_CAPABILITY[method]), method)
+      }
+      // A permission method is gated by the permission it names.
+      for (const method of NAMED_CAPABILITY) {
+        await rejects(bridge.call(method, { name: 'notifications' }), /notifications/, method)
       }
     },
   },

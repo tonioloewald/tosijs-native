@@ -82,6 +82,33 @@ So game code needs no platform checks.
   `{ status }`: `shared`, `cancelled` or `unavailable`. A file is `{ name, type, data }`,
   where `data` is a `Blob`, an `ArrayBuffer`, a typed array or a base64 string.
 
+## Permissions and notifications
+
+`native.permissions.query(name)` and `.request(name)` answer `'granted'`, `'denied'`,
+`'prompt'` or `'unavailable'` for a permission the config declares: `camera`, `microphone`,
+`motion` or `notifications`. `request` asks the player if the platform still allows asking,
+so call it when the player has just done something that explains why (a platform may only
+let you ask once). Asking about a permission the config does not declare throws.
+
+```typescript
+if ((await native.permissions.request('notifications')) == 'granted') {
+  await native.notifications.schedule({
+    id: 'fleet-back',
+    title: 'Your fleet is back',
+    body: 'Three ships returned from Kepler.',
+    at: Date.now() + 4 * 3600 * 1000,
+  })
+}
+native.notifications.onOpen((id) => showFleet(id))   // the player tapped it
+```
+
+`schedule` resolves with `{ status }`: `scheduled`, `denied` (the player has not allowed
+notifications) or `unavailable`. Scheduling an `id` again replaces it; `cancel(id)` removes
+it; `pending()` lists the ids still to come. `onOpen` is told when the player opens the app
+through a notification, including the one that started the app. Times are approximate: a
+phone may deliver minutes late to save power. In a browser a notification only fires while
+the page is open.
+
 ## Files
 
 `saves` is for the game's own state. `native.files` is for documents that belong to the
@@ -121,9 +148,18 @@ import {
   declaredCapabilities,
   allowedLink,
   CAPABILITIES,
+  PERMISSIONS,
   SAVE_LIMITS,
 } from './config.tjs'
-import { Bridge, PURCHASE_STATUSES, SHARE_STATUSES, FILE_KINDS, DURABILITIES } from './bridge.tjs'
+import {
+  Bridge,
+  PURCHASE_STATUSES,
+  SHARE_STATUSES,
+  FILE_KINDS,
+  DURABILITIES,
+  PERMISSION_STATES,
+  NOTIFICATION_STATUSES,
+} from './bridge.tjs'
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
 
 // The wall clock, on purpose: it keeps counting while the process is frozen, which is the
@@ -312,6 +348,50 @@ export async function createNative(
       }
     )
   })
+
+  // Permissions: the name is checked here as an id is, then the shell checks it again.
+  const permission = async (method, name) => {
+    if (!PERMISSIONS.includes(name)) {
+      throw new Error(`tosijs-native: "${name}" is not a permission (${PERMISSIONS.join(', ')})`)
+    }
+    need(name)
+    if (!has(name)) return 'unavailable'
+    const state = (await bridge.call(method, { name })).state
+    if (!PERMISSION_STATES.includes(state)) {
+      throw new Error(`tosijs-native: bridge returned permission state "${state}"`)
+    }
+    return state
+  }
+
+  // Notifications the player opened the app through. One can arrive before the game is
+  // listening (it may be what started the app), so they wait here for the first listener.
+  const openListeners = new Set()
+  const opened = []
+  const tellOpened = (id) => {
+    if (openListeners.size == 0) {
+      opened.push(id)
+      return
+    }
+    for (const listener of [...openListeners]) {
+      try {
+        listener(id)
+      } catch (e) {
+        logError(e)
+      }
+    }
+  }
+  // The event and the shell's own list can both carry the same tap: once is enough.
+  const drainOpened = async () => {
+    if (!has('notifications')) return
+    for (const id of (await bridge.call('notifications.opened', {})).ids) tellOpened(id)
+  }
+  bridge.on('notification', () => {
+    drainOpened().then(
+      () => undefined,
+      (e) => logError(e)
+    )
+  })
+  await drainOpened()
 
   // Files: a name is one plain file name on every target, so a file written on one can be
   // read on any other (the strictest rule is Windows').
@@ -587,6 +667,56 @@ export async function createNative(
         throw new Error(`tosijs-native: bridge returned share status "${result.status}"`)
       }
       return { status: result.status }
+    },
+
+    permissions: {
+      query: (name) => permission('permissions.query', name),
+      request: (name) => permission('permissions.request', name),
+    },
+
+    notifications: {
+      schedule: async (notification) => {
+        need('notifications')
+        const { id, title, body, at } = notification ?? {}
+        if (typeof id != 'string' || id == '' || utf8Bytes(id) > 64) {
+          throw new Error('tosijs-native: notifications.schedule() needs an id: a string of at most 64 bytes')
+        }
+        if (typeof title != 'string' || title == '') {
+          throw new Error(`tosijs-native: notifications.schedule("${id}") needs a title`)
+        }
+        if (body != null && typeof body != 'string') {
+          throw new Error(`tosijs-native: notifications.schedule("${id}"): body must be a string`)
+        }
+        // A Date, or milliseconds since 1970.
+        const when = typeof at == 'number' ? at : typeof at?.getTime == 'function' ? at.getTime() : NaN
+        if (!(when > clock.now())) {
+          throw new Error(`tosijs-native: notifications.schedule("${id}"): "at" must be a time in the future`)
+        }
+        if (!has('notifications')) return { status: 'unavailable' }
+        const result = await bridge.call('notifications.schedule', { id, title, body: body ?? '', at: when })
+        if (!NOTIFICATION_STATUSES.includes(result.status)) {
+          throw new Error(`tosijs-native: bridge returned notification status "${result.status}"`)
+        }
+        return { status: result.status }
+      },
+      cancel: async (id) => {
+        need('notifications')
+        if (!has('notifications')) return
+        await bridge.call('notifications.cancel', { id })
+      },
+      pending: async () => {
+        need('notifications')
+        if (!has('notifications')) return []
+        return [...(await bridge.call('notifications.pending', {})).ids]
+      },
+      onOpen: (listener) => {
+        openListeners.add(listener)
+        // Whatever was opened before anyone listened goes to the first listener.
+        for (const id of opened.splice(0)) tellOpened(id)
+        return () => {
+          openListeners.delete(listener)
+        }
+      },
     },
 
     files: {

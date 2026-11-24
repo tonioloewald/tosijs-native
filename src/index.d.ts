@@ -29,6 +29,14 @@ export interface Achievement {
 
 /** What an app may use beyond the basics. Left out, or false, means not declared. */
 export interface Capabilities {
+  /** the web build may use the camera; the value is the reason the player is shown */
+  camera?: string | false
+  /** the web build may use the microphone; the value is the reason the player is shown */
+  microphone?: string | false
+  /** the web build may use device motion; the value is the reason the player is shown */
+  motion?: string | false
+  /** `native.notifications`: a local notification at a time the app chooses */
+  notifications?: boolean
   /**
    * Saves survive a reinstall and follow the player to their other devices, where the
    * platform has a cloud store. Also makes `saves` keep to SAVE_LIMITS on every target.
@@ -47,6 +55,10 @@ export interface Capabilities {
   openExternal?: string[] | false
 }
 export type Capability = keyof Capabilities
+/** The capabilities the player grants or refuses. */
+export type Permission = 'camera' | 'microphone' | 'motion' | 'notifications'
+export type PermissionState = 'granted' | 'denied' | 'prompt' | 'unavailable'
+export type NotificationStatus = 'scheduled' | 'denied' | 'unavailable'
 
 export interface NativeConfig {
   appId: string
@@ -59,6 +71,7 @@ export interface NativeConfig {
 
 export declare const TARGETS: Target[]
 export declare const CAPABILITIES: Capability[]
+export declare const PERMISSIONS: Permission[]
 /** What `saves` holds when `cloudSaves` is declared: the smallest cloud store's limits. */
 export declare const SAVE_LIMITS: {
   keys: number
@@ -101,6 +114,12 @@ export type BridgeMethod =
   | 'awake.set'
   | 'links.open'
   | 'share.open'
+  | 'permissions.query'
+  | 'permissions.request'
+  | 'notifications.schedule'
+  | 'notifications.cancel'
+  | 'notifications.pending'
+  | 'notifications.opened'
   | 'files.info'
   | 'files.list'
   | 'files.read'
@@ -111,6 +130,7 @@ export type BridgeEvent =
   | 'resume'
   | 'owned'
   | 'store.changed'
+  | 'notification'
   | 'files.changed'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
@@ -127,7 +147,11 @@ export declare const BRIDGE_METHODS: BridgeMethod[]
 export declare const METHOD_CAPABILITY: Partial<
   Record<BridgeMethod, Capability>
 >
+/** The methods gated by the permission their `name` argument names. */
+export declare const NAMED_CAPABILITY: BridgeMethod[]
 export declare const SHARE_STATUSES: ShareStatus[]
+export declare const PERMISSION_STATES: PermissionState[]
+export declare const NOTIFICATION_STATUSES: NotificationStatus[]
 export declare const FILE_KINDS: FileKind[]
 export declare const BRIDGE_EVENTS: BridgeEvent[]
 export declare const PURCHASE_STATUSES: PurchaseStatus[]
@@ -189,6 +213,28 @@ export interface Native {
   openExternal(url: string): Promise<boolean>
   /** Opens the system share sheet. */
   share(content: ShareContent): Promise<{ status: ShareStatus }>
+  /** What the player has granted, for a permission the config declares. */
+  permissions: {
+    query(name: Permission): Promise<PermissionState>
+    /** Asks the player, if the platform still allows asking. */
+    request(name: Permission): Promise<PermissionState>
+  }
+  /** Local notifications. Times are approximate; in a browser, only while the page is open. */
+  notifications: {
+    /** Scheduling an id again replaces it. */
+    schedule(notification: {
+      id: string
+      title: string
+      body?: string
+      /** a Date, or ms since 1970; must be in the future */
+      at: Date | number
+    }): Promise<{ status: NotificationStatus }>
+    cancel(id: string): Promise<void>
+    /** The ids still to come. */
+    pending(): Promise<string[]>
+    /** The player opened the app through a notification, including one that started it. */
+    onOpen(listener: (id: string) => void): () => void
+  }
   /**
    * The player's own documents, in the app's one folder. A name is one plain file name,
    * never a path. On a target with no files, list() is empty, read() is null, and write()
@@ -335,7 +381,7 @@ export interface ContractHarness {
   /** capabilities this shell must report for CONTRACT_CONFIG */
   expects?: Capability[]
   /** interactions that finish with no person present */
-  completes?: Array<'links' | 'share'>
+  completes?: Array<'links' | 'share' | 'prompts'>
   reopen?(bridge: Bridge): Promise<Bridge>
   simulate?: {
     pause(): Promise<void>
@@ -344,6 +390,8 @@ export interface ContractHarness {
     saved?(bridge: Bridge, key: string, value: string | null): Promise<void>
     /** a file appears in the app's folder from outside */
     filed?(bridge: Bridge, name: string, base64: string): Promise<void>
+    /** the player opens the app through that notification */
+    opened?(bridge: Bridge, id: string): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>

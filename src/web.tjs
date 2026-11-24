@@ -24,6 +24,10 @@ const native = await createNative(config, webBridge())
   never reported: `localStorage` does not leave the browser.
 - **Files** go to the browser's private file store (see Files on the web), or to memory
   where it has none. Pass `files: memoryFiles()` for a bridge that forgets them.
+- **Permissions** are the browser's: `Notification.permission`, the Permissions API, and
+  `getUserMedia` or `DeviceMotionEvent.requestPermission()` to ask.
+- **Notifications** use the `Notification` API and a timer, so one only fires **while the
+  page is open**; a browser has no way to schedule one for a closed page without a server.
 - **Capabilities** use the browser's own APIs where it has them, and are reported absent
   where it does not: `keepAwake` is the Screen Wake Lock API, `share` is `navigator.share`,
   and `openExternal` opens a new tab.
@@ -40,8 +44,8 @@ Storage keys are namespaced (`namespace` defaults to `tosijs-native`), and the b
 records are kept apart from game saves, so `store.keys` lists only what the game wrote.
 */
 
-import { bridgeEvents, METHOD_CAPABILITY } from './bridge.tjs'
-import { allowedLink } from './config.tjs'
+import { bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
+import { allowedLink, PERMISSIONS } from './config.tjs'
 import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
 import { memoryFiles, privateFiles } from './web-files.tjs'
 
@@ -88,6 +92,9 @@ function defaultStorage() {
   }
 }
 
+// Read through a name: see TJS-FINDINGS.md, finding 19.
+const wallClock = globalThis.Date
+
 export function webBridge(
   options = {
     namespace: 'tosijs-native',
@@ -114,9 +121,14 @@ export function webBridge(
   }
   const declares = (name) => declared == null || name in declared
   // What this browser can do, of what is declared.
+  const Notify = win?.Notification
   const supported = {
+    camera: () => typeof nav?.mediaDevices?.getUserMedia == 'function',
     files: () => true,
     keepAwake: () => typeof nav?.wakeLock?.request == 'function',
+    microphone: () => typeof nav?.mediaDevices?.getUserMedia == 'function',
+    motion: () => win?.DeviceMotionEvent != null,
+    notifications: () => typeof Notify == 'function',
     openExternal: () => typeof win?.open == 'function',
     share: () => typeof nav?.share == 'function',
   }
@@ -167,6 +179,56 @@ export function webBridge(
       throw new Error(`webBridge: ${method}: ${JSON.stringify(name)} is not a plain file name`)
     }
     return name
+  }
+
+  // Permissions, from the browser. `ask` is true for permissions.request.
+  const browserState = (state) => (state == 'granted' || state == 'denied' ? state : 'prompt')
+  const permissionState = async (name, ask) => {
+    if (!PERMISSIONS.includes(name)) throw new Error(`webBridge: "${name}" is not a permission`)
+    if (!supported[name]()) return 'unavailable'
+    if (name == 'notifications') {
+      if (ask && Notify.permission == 'default') return browserState(await Notify.requestPermission())
+      return browserState(Notify.permission)
+    }
+    if (name == 'motion') {
+      // Only some browsers gate motion at all; where they do, asking needs a user gesture.
+      const request = win.DeviceMotionEvent.requestPermission
+      if (typeof request != 'function') return 'granted'
+      if (!ask) return 'prompt'
+      try {
+        return browserState(await request.call(win.DeviceMotionEvent))
+      } catch (e) {
+        return 'prompt'
+      }
+    }
+    if (ask) {
+      try {
+        const constraint = name == 'camera' ? { video: true } : { audio: true }
+        const stream = await nav.mediaDevices.getUserMedia(constraint)
+        for (const track of stream.getTracks()) track.stop()
+        return 'granted'
+      } catch (e) {
+        return e?.name == 'NotAllowedError' ? 'denied' : 'unavailable'
+      }
+    }
+    try {
+      return browserState((await nav.permissions.query({ name })).state)
+    } catch (e) {
+      return 'prompt'
+    }
+  }
+
+  // Notifications: a timer per id, while the page lives.
+  const timers = new Map()
+  const openedIds = []
+  const showNotification = (id, title, body) => {
+    timers.delete(id)
+    if (Notify.permission != 'granted') return
+    const shown = new Notify(title, { body, tag: id })
+    shown.onclick = () => {
+      openedIds.push(id)
+      emit('notification', { id })
+    }
   }
 
   // The save keys this bridge has seen, so it can say which are gone if another tab clears
@@ -247,6 +309,23 @@ export function webBridge(
       return {}
     },
     'lifecycle.settled': () => ({}),
+    'permissions.query': async ({ name }) => ({ state: await permissionState(name, false) }),
+    'permissions.request': async ({ name }) => ({ state: await permissionState(name, true) }),
+    'notifications.schedule': ({ id, title, body, at }) => {
+      if (!supported.notifications()) return { status: 'unavailable' }
+      if (Notify.permission != 'granted') return { status: 'denied' }
+      if (timers.has(id)) clearTimeout(timers.get(id))
+      const delay = Math.max(0, at - wallClock.now())
+      timers.set(id, setTimeout(() => showNotification(id, title, body), delay))
+      return { status: 'scheduled' }
+    },
+    'notifications.cancel': ({ id }) => {
+      if (timers.has(id)) clearTimeout(timers.get(id))
+      timers.delete(id)
+      return {}
+    },
+    'notifications.pending': () => ({ ids: [...timers.keys()].sort() }),
+    'notifications.opened': () => ({ ids: openedIds.splice(0) }),
     'files.info': () => ({ kind: 'private', visible: false, synced: false }),
     'files.list': async () => ({ files: await (await files()).list() }),
     'files.read': async ({ name }) => {
@@ -323,7 +402,11 @@ export function webBridge(
     call: async (method, args) => {
       const handler = methods[method]
       if (!handler) throw new Error(`webBridge: unknown method "${method}"`)
-      const capability = METHOD_CAPABILITY[method]
+      // A permission method is gated by the permission it names.
+      const capability = NAMED_CAPABILITY.includes(method) ? (args ?? {}).name : METHOD_CAPABILITY[method]
+      if (NAMED_CAPABILITY.includes(method) && !PERMISSIONS.includes(capability)) {
+        throw new Error(`webBridge: ${method}: "${capability}" is not a permission`)
+      }
       if (capability != null && !declares(capability)) {
         throw new Error(`webBridge: ${method}: "${capability}" is not declared in config.capabilities`)
       }

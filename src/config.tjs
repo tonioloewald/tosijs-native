@@ -43,11 +43,19 @@ capabilities: {
 
 | capability | value | what it allows |
 | --- | --- | --- |
+| `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `files` | `true` | `native.files`: a folder of the player's own documents |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
 | `share` | `true` | `native.share(content)` |
+| `notifications` | `true` | `native.notifications`: a local notification at a time the app chooses |
 | `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
+
+A device permission is declared by giving its reason, because the platform shows the player
+that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
+usage strings for exactly the permissions declared, and the shell refuses the rest without
+asking the player. Location is not offered yet: the system web views cannot gate it per
+request.
 
 An `openExternal` entry is `'mailto:'`, an https prefix that ends its host with a `/`
 (`'https://tosijs.net/'`, `'https://tosijs.net/docs/'`), or `'https://'` alone, which allows
@@ -89,10 +97,26 @@ export Type Target {
 
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
-export const CAPABILITIES = ['cloudSaves', 'files', 'keepAwake', 'openExternal', 'share']
+export const CAPABILITIES = [
+  'camera',
+  'cloudSaves',
+  'files',
+  'keepAwake',
+  'microphone',
+  'motion',
+  'notifications',
+  'openExternal',
+  'share',
+]
+
+// The capabilities the player grants or refuses: `native.permissions` asks about these.
+export const PERMISSIONS = ['camera', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'share']
+const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'notifications', 'share']
+
+// Device permissions, whose config value is the reason the player is shown.
+const REASONED = ['camera', 'microphone', 'motion']
 
 /*#
 ## Cloud saves have one size everywhere
@@ -161,6 +185,12 @@ export function configProblems(config: NativeConfig):! [''] {
       continue
     } else if (FLAGS.includes(name)) {
       if (value !== true) problems.push(`capability "${name}" is true or left out`)
+    } else if (REASONED.includes(name)) {
+      if (typeof value != 'string' || value.trim() == '') {
+        problems.push(
+          `capability "${name}" is declared by its reason, the sentence the player is shown (e.g. ${name}: 'Scan a code to join a friend')`
+        )
+      }
     } else if (name == 'openExternal') {
       for (const problem of linkEntryProblems(value)) problems.push(problem)
     }

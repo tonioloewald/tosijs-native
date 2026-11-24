@@ -39,6 +39,12 @@ export function fakeNavigator(
         return lock
       },
     },
+    mediaDevices: {
+      getUserMedia: async () => ({
+        getTracks: () => [{ stop: () => undefined }],
+      }),
+    },
+    permissions: { query: async () => ({ state: 'prompt' }) },
     canShare: () => true,
     share: async (data: unknown) => {
       if (options.share === 'cancelled') {
@@ -49,11 +55,37 @@ export function fakeNavigator(
   }
 }
 
+// The browser's Notification class, as far as the web fallback uses it. `permission`
+// starts as the browser's "not asked yet"; asking grants unless told otherwise.
+export function fakeNotification(answer: 'granted' | 'denied' = 'granted') {
+  const shown: Array<{ title: string; tag: string; onclick?: () => void }> = []
+  class Notification {
+    static permission = 'default'
+    static shown = shown
+    static async requestPermission() {
+      Notification.permission = answer
+      return answer
+    }
+    title: string
+    tag: string
+    onclick?: () => void
+    constructor(title: string, options: { tag: string }) {
+      this.title = title
+      this.tag = options.tag
+      shown.push(this)
+    }
+  }
+  return Notification
+}
+
 export function fakeWindow() {
   const opened: string[] = []
   const listeners: Array<(event: unknown) => void> = []
   return {
     opened,
+    Notification: fakeNotification(),
+    // A browser that asks before it gives motion events (as iOS Safari does).
+    DeviceMotionEvent: { requestPermission: async () => 'granted' },
     open: (url: string) => {
       opened.push(url)
       return null

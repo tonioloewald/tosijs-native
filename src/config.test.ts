@@ -82,7 +82,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: cloudSaves, files, keepAwake, openExternal, share',
+    'capability "teleport" is not one of: camera, cloudSaves, files, keepAwake, microphone, motion, notifications, openExternal, share',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -156,8 +156,23 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       cloudSaves: true,
       files: true,
       keepAwake: true,
+      microphone: 'The contract suite asks, to check what is answered.',
+      motion: 'The contract suite asks, to check what is answered.',
+      notifications: true,
       share: true,
       openExternal: ['https://tosijs.net/native/', 'mailto:'],
     },
   })
+})
+
+test('a device permission is declared by its reason', () => {
+  expect(
+    configProblems({ ...base, capabilities: { camera: true, motion: ' ' } })
+  ).toEqual([
+    `capability "camera" is declared by its reason, the sentence the player is shown (e.g. camera: 'Scan a code to join a friend')`,
+    `capability "motion" is declared by its reason, the sentence the player is shown (e.g. motion: 'Scan a code to join a friend')`,
+  ])
+  expect(
+    configProblems({ ...base, capabilities: { camera: 'Scan a code.' } })
+  ).toEqual([])
 })

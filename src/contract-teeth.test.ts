@@ -21,7 +21,7 @@ function broken(
   >()
   return {
     purchases: 'approve',
-    completes: ['links', 'share'],
+    completes: ['links', 'share', 'prompts'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) => {
       const document = fakeDocument()
       documents.push(document)
@@ -64,6 +64,14 @@ function broken(
           Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
         )
         files.notify()
+      },
+      // The player clicks the notification the browser is showing.
+      opened: async (bridge: unknown, id: string) => {
+        const { window } = made.get(bridge)!
+        const shown = window.Notification.shown
+        for (let i = 0; i < 200 && !shown.some((n) => n.tag === id); i++)
+          await new Promise((resolve) => setTimeout(resolve, 5))
+        shown.find((n) => n.tag === id)!.onclick!()
       },
     },
   }
@@ -324,6 +332,52 @@ test('a bridge that never says its folder changed, or says so for its own writes
   expect(await failures(noisy)).toContain(name)
 })
 
+test('a bridge that answers for a permission the config does not declare fails', async () => {
+  const harness = broken((method) =>
+    method === 'permissions.query'
+      ? Promise.resolve({ state: 'granted' })
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'the bridge itself refuses a permission the config does not declare'
+  )
+})
+
+test('a bridge with a permission state of its own fails', async () => {
+  const harness = broken((method, args) =>
+    method === 'permissions.query' && args.name === 'notifications'
+      ? Promise.resolve({ state: 'yes' })
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'a declared permission answers a known state, and an undeclared one is refused'
+  )
+})
+
+test('a bridge that forgets what it scheduled, or cannot cancel, fails', async () => {
+  const forgets = broken((method) =>
+    method === 'notifications.pending'
+      ? Promise.resolve({ ids: [] })
+      : undefined
+  )
+  const name = 'a notification is scheduled, listed, replaced and cancelled'
+  expect(await failures(forgets)).toContain(name)
+  const keeps = broken((method) =>
+    method === 'notifications.cancel' ? Promise.resolve({}) : undefined
+  )
+  expect(await failures(keeps)).toContain(name)
+})
+
+test('a bridge that loses a notification opened before anyone listened fails', async () => {
+  // It sends the event, but its list is empty: a tap that started the app would be lost.
+  const harness = broken((method) =>
+    method === 'notifications.opened' ? Promise.resolve({ ids: [] }) : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'a notification the player opens reaches onOpen, even one opened before anyone listened'
+  )
+})
+
 test('a bridge that never says a save changed elsewhere fails', async () => {
   const harness = broken(
     () => undefined,
@@ -408,6 +462,9 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
   // Nothing here finishes without a person, so the cases that open a link or a share
   // sheet are skipped too.
   expect(skipped).toContain('an allowed link is opened')
+  expect(skipped).toContain(
+    'asking for a permission answers a known state, and the same when asked again'
+  )
   expect(skipped).toContain(
     'share reports a known status that agrees with can()'
   )

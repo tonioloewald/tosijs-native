@@ -23,6 +23,8 @@ const config = defineConfig({
     cloudSaves: true,
     files: true,
     keepAwake: true,
+    microphone: 'Talk to your wingman.',
+    notifications: true,
     share: true,
     openExternal: ['https://tosijs.net/', 'mailto:'],
   },
@@ -57,6 +59,15 @@ export async function boot(): Promise<boolean> {
   const names: string[] = (await native.files.list()).map((file) => file.name)
   const place = await native.files.info()
   void [model, names, place.kind === 'icloud' && place.synced]
+  if ((await native.permissions.request('notifications')) === 'granted') {
+    const { status } = await native.notifications.schedule({
+      id: 'fleet-back',
+      title: 'Your fleet is back',
+      at: Date.now() + 3600 * 1000,
+    })
+    void (status === 'scheduled')
+  }
+  native.notifications.onOpen((id) => void id.length)
   if (native.can('share')) {
     const { status } = await native.share({
       text: 'I flew 12 km',
@@ -87,6 +98,8 @@ void ((n: Native) => n.on('owned', () => undefined))
 defineConfig({ ...config, targets: ['xbox'] })
 // @ts-expect-error not a capability
 void ((n: Native) => n.can('teleport'))
+// @ts-expect-error not a permission
+void ((n: Native) => n.permissions.query('share'))
 // @ts-expect-error not a capability
 defineConfig({ ...config, capabilities: { teleport: true } })
 

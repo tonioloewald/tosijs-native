@@ -35,8 +35,16 @@ function webHarness() {
   }
   return {
     purchases: 'approve',
-    expects: ['files', 'keepAwake', 'openExternal', 'share'],
-    completes: ['links', 'share'],
+    expects: [
+      'files',
+      'keepAwake',
+      'microphone',
+      'motion',
+      'notifications',
+      'openExternal',
+      'share',
+    ],
+    completes: ['links', 'share', 'prompts'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
       open(memoryStorage(), memoryFiles(), capabilities),
     reopen: async (bridge: unknown) => {
@@ -62,6 +70,14 @@ function webHarness() {
           Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
         )
         files.notify()
+      },
+      // The player clicks the notification the browser is showing.
+      opened: async (bridge: unknown, id: string) => {
+        const { window } = made.get(bridge)!
+        const shown = window.Notification.shown
+        for (let i = 0; i < 200 && !shown.some((n) => n.tag === id); i++)
+          await new Promise((resolve) => setTimeout(resolve, 5))
+        shown.find((n) => n.tag === id)!.onclick!()
       },
     },
   }

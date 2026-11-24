@@ -35,6 +35,12 @@ is the only place the protocol is written down.
 | `awake.set` | `{ on }` | `{ on }`, the state the system is really in |
 | `links.open` | `{ url }` | `{}` |
 | `share.open` | `{ title?, text?, url?, files?: [{ name, type, base64 }] }` | `{ status }` |
+| `permissions.query` | `{ name }` | `{ state }` |
+| `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform still allows asking |
+| `notifications.schedule` | `{ id, title, body, at }`, `at` in ms since 1970 | `{ status }` |
+| `notifications.cancel` | `{ id }` | `{}` |
+| `notifications.pending` | `{}` | `{ ids: [id] }` |
+| `notifications.opened` | `{}` | `{ ids: [id] }`: the notifications the player opened the app through that the page has not been told about, oldest first; asking empties the list |
 | `files.info` | `{}` | `{ kind, visible, synced }` |
 | `files.list` | `{}` | `{ files: [{ name, size, modified }] }`, `modified` in ms since 1970 |
 | `files.read` | `{ name }` | `{ base64 }`, `null` for a file that is not there |
@@ -43,6 +49,10 @@ is the only place the protocol is written down.
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
+A permission `state` is `granted`, `denied`, `prompt` (the player has not been asked, or may
+be asked again) or `unavailable` (this install has no such thing).
+A notification `status` is `scheduled`, `denied` (the player has not allowed notifications)
+or `unavailable`.
 
 `durability` says what survives: `reinstall` (a cloud store holds the saves now: iCloud,
 Steam Cloud), `backup` (they are in the device's own backup, so they come back with a
@@ -66,6 +76,13 @@ A declared capability the target lacks is not an error. The method answers anywa
 rejects a URL the config's `openExternal` list does not allow, and anything that is not an
 `https:` or `mailto:` link.
 
+The `permissions.*` methods take the name of a permission, which is also the capability that
+gates them: a shell refuses a `name` the config does not declare, and any name that is not a
+permission. `notifications.schedule` with an `id` already pending replaces that
+notification. A notification the player taps is reported twice over, so it cannot be missed:
+as a `notification` event if the page is listening, and in `notifications.opened`, which
+holds it until the page asks (a tap can start the app before any page exists).
+
 The `files.*` methods work in one folder, the app's own. `kind` says what it is: `icloud`
 (the app's iCloud Drive folder), `folder` (a plain folder the player can find) or `private`
 (storage only the app sees); `visible` and `synced` say the same two facts directly. A
@@ -85,6 +102,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `resume` | `{}` |
 | `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
 | `store.changed` | `{ keys: [key], durability? }` (saves changed from outside this run: another device through the cloud, another tab; or what survives changed) |
+| `notification` | `{ id }` (the player opened the app through this notification) |
 | `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
@@ -120,6 +138,12 @@ export const BRIDGE_METHODS = [
   'awake.set',
   'links.open',
   'share.open',
+  'permissions.query',
+  'permissions.request',
+  'notifications.schedule',
+  'notifications.cancel',
+  'notifications.pending',
+  'notifications.opened',
   'files.info',
   'files.list',
   'files.read',
@@ -131,6 +155,10 @@ export const METHOD_CAPABILITY = {
   'awake.set': 'keepAwake',
   'links.open': 'openExternal',
   'share.open': 'share',
+  'notifications.schedule': 'notifications',
+  'notifications.cancel': 'notifications',
+  'notifications.pending': 'notifications',
+  'notifications.opened': 'notifications',
   'files.info': 'files',
   'files.list': 'files',
   'files.read': 'files',
@@ -138,7 +166,21 @@ export const METHOD_CAPABILITY = {
   'files.remove': 'files',
 }
 
-export const BRIDGE_EVENTS = ['pause', 'resume', 'owned', 'store.changed', 'files.changed']
+// Methods gated by the capability their `name` argument names (a permission).
+export const NAMED_CAPABILITY = ['permissions.query', 'permissions.request']
+
+export const BRIDGE_EVENTS = [
+  'pause',
+  'resume',
+  'owned',
+  'store.changed',
+  'notification',
+  'files.changed',
+]
+
+export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']
+
+export const NOTIFICATION_STATUSES = ['scheduled', 'denied', 'unavailable']
 
 export const FILE_KINDS = ['icloud', 'folder', 'private']
 
