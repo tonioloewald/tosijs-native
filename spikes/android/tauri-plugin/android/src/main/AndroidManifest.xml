@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into the app's manifest by Gradle: everything here survives regenerating gen/android. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Package visibility (API 30+): lets openExternal ask whether a browser exists. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- For sharing an image. A subclass of FileProvider, because the manifest merger keys
+             providers by class name and the generated app already declares the stock
+             androidx.core.content.FileProvider (authority ${applicationId}.fileprovider):
+             declaring that class again here fails the merge. -->
+        <provider
+            android:name="net.tosijs.shell.ShareFileProvider"
+            android:authorities="${applicationId}.tosijs.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/tosijs_share_paths" />
+        </provider>
+
+        <!-- Told which share target the player chose (Intent.createChooser's IntentSender). -->
+        <receiver
+            android:name="net.tosijs.shell.ShareResultReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -1,0 +1,16 @@
+# SPIKE: own Kotlin for the shell, as a LOCAL Tauri plugin crate. Its android/ directory is a
+# Gradle library module that `tauri android build` wires into the generated project
+# (gen/android/tauri.settings.gradle), so nothing under gen/android is edited by hand.
+[package]
+name = "tauri-plugin-spike-own"
+version = "0.0.0"
+edition = "2021"
+publish = false
+links = "tauri-plugin-spike-own"
+
+[dependencies]
+tauri = { version = "2" }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

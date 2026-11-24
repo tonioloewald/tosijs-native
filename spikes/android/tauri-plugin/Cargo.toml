@@ -1,0 +1,18 @@
+# The Android half of the shell: Kotlin (android/) behind a Tauri plugin that exposes NO
+# commands to the page. The app's `bridge` command calls it from Rust.
+[package]
+name = "tauri-plugin-tosijs-android"
+version = "0.0.0"
+edition = "2021"
+publish = false
+# tauri-plugin requires `links`; tauri-build turns DEP_<LINKS>_ANDROID_LIBRARY_PATH into the
+# Gradle project `:tauri-plugin-tosijs-android` of the app (gen/android/tauri.settings.gradle).
+links = "tauri-plugin-tosijs-android"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+serde_json = "1"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"

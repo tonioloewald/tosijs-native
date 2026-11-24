@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: the save file only, for cloud backup and for device-to-device transfer.
+     Without rules the whole data directory goes, including the web view's profile
+     (app_webview, 4.4 MB on first launch) against a 25 MB quota. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="root" path="tosijs-native.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="root" path="tosijs-native.json" />
+    </device-transfer>
+</data-extraction-rules>

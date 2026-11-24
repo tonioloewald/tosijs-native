@@ -1,0 +1,151 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>lifecycle spike</title>
+<style>
+  body { font: 13px ui-monospace, monospace; background: #124; color: #cfe; margin: 0;
+         padding: env(safe-area-inset-top) 8px 8px; }
+  #n { font-size: 28px; }
+</style>
+</head>
+<body>
+<div>lifecycle spike <span id="id"></span></div>
+<div id="n">0</div>
+<pre id="last"></pre>
+<script>
+// Every entry carries the page's own clocks, so it is valid even when the message reaches
+// the native log late (a suspended UI process queues them).
+const config = window.__config || {}
+const handlers = window.webkit.messageHandlers
+const pageId = Math.random().toString(36).slice(2, 8)
+document.getElementById('id').textContent = pageId
+let seq = 0
+function log(ev, extra) {
+  const e = Object.assign({
+    seq: seq++, page: pageId, ev, wall: Date.now(), perf: Math.round(performance.now()),
+    vis: document.visibilityState, foc: document.hasFocus(),
+  }, extra || {})
+  try { handlers.log.postMessage(e) } catch (err) {}
+  return e
+}
+
+log('load', { config })
+
+document.addEventListener('visibilitychange', () => {
+  log('visibilitychange')
+  if (document.visibilityState == 'hidden' && config.flushOn == 'visibility') flush('visibility')
+})
+// Page Lifecycle (Chrome) dispatches freeze / resume on document; listen on both.
+for (const ev of ['freeze', 'resume']) {
+  document.addEventListener(ev, () => log('document:' + ev))
+  window.addEventListener(ev, () => log('window:' + ev))
+}
+for (const ev of ['pagehide', 'pageshow']) {
+  window.addEventListener(ev, (e) => log(ev, { persisted: e.persisted }))
+}
+for (const ev of ['blur', 'focus']) window.addEventListener(ev, () => log(ev))
+
+let rafCount = 0
+const raf = () => { rafCount++; requestAnimationFrame(raf) }
+requestAnimationFrame(raf)
+
+let n = 0
+let lastWall = Date.now()
+let lastPerf = performance.now()
+setInterval(() => {
+  const wall = Date.now()
+  const perf = performance.now()
+  log('tick', { n: n++, dWall: wall - lastWall, dPerf: Math.round(perf - lastPerf), raf: rafCount })
+  rafCount = 0
+  lastWall = wall
+  lastPerf = perf
+  document.getElementById('n').textContent = n
+}, 250)
+
+// Events the shell pushes with evaluateJavaScript.
+window.__native = (name, sentWall) => {
+  log('native:' + name, { sentWall })
+  if (name == config.pauseOn && config.flushOn == 'native') flush('native')
+  return 'ok'
+}
+
+// A stand-in for "pause listeners, then flush the saves over the bridge": `flushMs` of work,
+// each step a message-handler round trip plus a fetch from the custom scheme (and a
+// `flushDelay` ms timer, if set: hidden pages get their timers throttled). Time spent
+// frozen (a step that took over 250 ms) is logged as flush:gap and not counted as work.
+let flushing = null
+function flush(reason) {
+  if (flushing) return flushing
+  flushing = (async () => {
+    const ms = config.flushMs || 2000
+    const delay = config.flushDelay || 0
+    const t0 = Date.now()
+    let i = 0, last = t0, work = 0, maxGap = 0, frozen = 0
+    log('flush:start', { reason, ms, delay })
+    while (work < ms) {
+      const reply = await handlers.rt.postMessage({ i, reason })
+      const text = await fetch('ping.json?i=' + i).then((r) => r.text())
+      if (delay) await new Promise((r) => setTimeout(r, delay))
+      const now = Date.now()
+      const gap = now - last
+      last = now
+      maxGap = Math.max(maxGap, gap)
+      if (gap > 250 + delay * 6) {
+        frozen += gap
+        log('flush:gap', { i, gap, ms: now - t0 })
+      } else work += gap
+      if (i % 100 == 0) log('flush:step', { i, ms: now - t0, rtWall: reply.nwall, bytes: text.length })
+      i++
+    }
+    const result = { reason, steps: i, ms: Date.now() - t0, maxGap, frozen }
+    log('flush:done', result)
+    try { await handlers.ctl.postMessage({ cmd: 'flushDone', reason }) } catch (err) {}
+    flushing = null
+    return result
+  })()
+  return flushing
+}
+window.__flush = flush
+
+// THE RECOMMENDED DESIGN IN MINIATURE (-mode recommended). One state machine fed by the
+// shell (window.__tosijsPause / __tosijsResume) and by visibilitychange, so listeners see a
+// strict pause -> resume alternation whichever source arrives first, or both. pause()
+// returns a promise that settles when every pause listener has: the shell awaits it with
+// callAsyncJavaScript, and that pending call is what keeps the page running.
+const lifecycle = (() => {
+  let paused = false
+  let settled = Promise.resolve()
+  const listeners = { pause: new Set(), resume: new Set() }
+  const pause = (source) => {
+    if (paused) {
+      log('lc:duplicate', { what: 'pause', source })
+      return settled
+    }
+    paused = true
+    log('lc:pause', { source })
+    settled = Promise.allSettled([...listeners.pause].map((listener) => listener({})))
+    return settled
+  }
+  const resume = (source) => {
+    if (!paused) return log('lc:duplicate', { what: 'resume', source })
+    paused = false
+    log('lc:resume', { source })
+    for (const listener of [...listeners.resume]) listener({})
+  }
+  return { pause, resume, listeners }
+})()
+if (config.recommended) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState == 'hidden') lifecycle.pause('visibilitychange')
+    else lifecycle.resume('visibilitychange')
+  })
+  // the game's pause listener, async: here, the fake save flush
+  lifecycle.listeners.pause.add(() => flush('pause'))
+  window.__tosijsPause = () => lifecycle.pause('shell').then(() => 'settled')
+  window.__tosijsResume = () => lifecycle.resume('shell')
+}
+</script>
+</body>
+</html>
