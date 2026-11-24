@@ -3,6 +3,7 @@
 import { expect, test } from 'bun:test'
 import { runContract, CONTRACT_CONFIG } from './contract.tjs'
 import { webBridge, memoryStorage } from './web.tjs'
+import { memoryFiles } from './web-files.tjs'
 import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
 
 type Bridge = { call: (method: string, args?: any) => Promise<any>; on: any }
@@ -16,7 +17,7 @@ function broken(
   const documents: Array<ReturnType<typeof fakeDocument>> = []
   const made = new Map<
     unknown,
-    { storage: any; window: ReturnType<typeof fakeWindow> }
+    { storage: any; files: any; window: ReturnType<typeof fakeWindow> }
   >()
   return {
     purchases: 'approve',
@@ -25,10 +26,12 @@ function broken(
       const document = fakeDocument()
       documents.push(document)
       const storage = memoryStorage()
+      const files = memoryFiles()
       const window = fakeWindow()
       const real = webBridge({
         purchases: 'approve',
         storage,
+        files,
         document,
         navigator: fakeNavigator(),
         window,
@@ -39,7 +42,7 @@ function broken(
         call: (method: string, args: any) =>
           patch(method, args, real) ?? real.call(method, args),
       }
-      made.set(bridge, { storage, window })
+      made.set(bridge, { storage, files, window })
       return bridge
     },
     // The same bridge over the same memory storage, as hello.ts does in a shell.
@@ -53,6 +56,14 @@ function broken(
         if (value === null) storage.removeItem(stored)
         else storage.setItem(stored, value)
         window.storageEvent(stored)
+      },
+      filed: async (bridge: unknown, name: string, base64: string) => {
+        const { files } = made.get(bridge)!
+        await files.write(
+          name,
+          Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+        )
+        files.notify()
       },
     },
   }
@@ -237,6 +248,82 @@ test('a bridge that shares a path, or an unknown status, fails', async () => {
   )
 })
 
+test('a file store that damages bytes fails the round trip', async () => {
+  // Bytes above 127 are what a store that treats files as text gets wrong.
+  const harness = broken((method, args, real) =>
+    method === 'files.read'
+      ? real.call(method, args).then((r) =>
+          r.base64 == null
+            ? r
+            : {
+                base64: btoa(atob(r.base64).replace(/[\x80-\xff]/g, '?')),
+              }
+        )
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'files round-trip bytes and text, are listed, replaced and removed'
+  )
+})
+
+test('a file store that answers something for a file that is not there fails', async () => {
+  const harness = broken((method, args, real) =>
+    method === 'files.read'
+      ? real.call(method, args).then((r) => ({ base64: r.base64 ?? '' }))
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'files round-trip bytes and text, are listed, replaced and removed'
+  )
+})
+
+test('a bridge that takes a path for a file name fails', async () => {
+  const harness = broken((method) =>
+    method === 'files.write' ? Promise.resolve({}) : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'the bridge itself refuses a file name that is a path'
+  )
+})
+
+test('a bridge that forgets files between sessions fails', async () => {
+  const harness = broken((method, args, real) =>
+    method === 'files.read' && args.name === 'contract-keep.txt'
+      ? real.call('files.remove', args).then(() => real.call(method, args))
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'files outlive a session, and stay apart from saves'
+  )
+})
+
+test('a bridge that never says its folder changed, or says so for its own writes, fails', async () => {
+  const silent = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) =>
+      event === 'files.changed' ? () => undefined : real.on(event, listener)
+  )
+  const name =
+    "a change to the folder from outside is reported, and the app's own writes are not"
+  expect(await failures(silent)).toContain(name)
+  // A watcher that fires for the app's own write, as a raw folder watcher does.
+  let tell: ((payload: unknown) => void) | null = null
+  const noisy = broken(
+    (method, args, real) =>
+      method === 'files.write'
+        ? real.call(method, args).then((r) => {
+            tell?.({})
+            return r
+          })
+        : undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) => {
+      if (event === 'files.changed') tell = listener
+      return real.on(event, listener)
+    }
+  )
+  expect(await failures(noisy)).toContain(name)
+})
+
 test('a bridge that never says a save changed elsewhere fails', async () => {
   const harness = broken(
     () => undefined,
@@ -303,7 +390,11 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
   const report = await runContract({
     purchases: 'manual',
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
-      webBridge({ storage: memoryStorage(), capabilities }),
+      webBridge({
+        storage: memoryStorage(),
+        files: memoryFiles(),
+        capabilities,
+      }),
   })
   const skipped = report
     .filter((r: any) => r.outcome === 'skipped')

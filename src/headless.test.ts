@@ -37,11 +37,11 @@ test('the contract passes in a bare engine, over a bridge that has nothing', asy
   const report = JSON.parse(
     await vm.runInContext(
       `(async () => {
-        const { runContract, webBridge, memoryStorage, CONTRACT_CONFIG } = tosijsNative
+        const { runContract, webBridge, memoryStorage, memoryFiles, CONTRACT_CONFIG } = tosijsNative
         return JSON.stringify(await runContract({
           purchases: 'approve',
           make: async (capabilities = CONTRACT_CONFIG.capabilities) =>
-            webBridge({ purchases: 'approve', storage: memoryStorage(), capabilities }),
+            webBridge({ purchases: 'approve', storage: memoryStorage(), files: memoryFiles(), capabilities }),
           reopen: async (bridge) => bridge,
         }))
       })()`,
@@ -61,6 +61,10 @@ test('the contract passes in a bare engine, over a bridge that has nothing', asy
   )
   expect(passed).toContain(
     'a freeze nobody announced is reported as a pause and a resume'
+  )
+  // Bytes to base64 and text to UTF-8 and back, with none of btoa, atob or TextEncoder.
+  expect(passed).toContain(
+    'files round-trip bytes and text, are listed, replaced and removed'
   )
   expect(passed.length).toBeGreaterThan(25)
 })

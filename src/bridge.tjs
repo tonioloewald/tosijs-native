@@ -35,6 +35,11 @@ is the only place the protocol is written down.
 | `awake.set` | `{ on }` | `{ on }`, the state the system is really in |
 | `links.open` | `{ url }` | `{}` |
 | `share.open` | `{ title?, text?, url?, files?: [{ name, type, base64 }] }` | `{ status }` |
+| `files.info` | `{}` | `{ kind, visible, synced }` |
+| `files.list` | `{}` | `{ files: [{ name, size, modified }] }`, `modified` in ms since 1970 |
+| `files.read` | `{ name }` | `{ base64 }`, `null` for a file that is not there |
+| `files.write` | `{ name, base64 }` | `{}`; replaces the whole file, or leaves the old one |
+| `files.remove` | `{ name }` | `{}`; a file that is not there is not an error |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
@@ -57,6 +62,13 @@ A declared capability the target lacks is not an error. The method answers anywa
 rejects a URL the config's `openExternal` list does not allow, and anything that is not an
 `https:` or `mailto:` link.
 
+The `files.*` methods work in one folder, the app's own. `kind` says what it is: `icloud`
+(the app's iCloud Drive folder), `folder` (a plain folder the player can find) or `private`
+(storage only the app sees); `visible` and `synced` say the same two facts directly. A
+`name` is one plain file name, never a path, and a shell refuses a name with a separator or
+a leading dot whatever the page says. `files.list` leaves out anything the app did not
+write under such a name. Bytes cross as base64, because the bridge moves strings.
+
 `lifecycle.settled` tells the shell the page has finished its pause work (its `pause`
 listeners and its save queue). A shell that holds the app awake while it is being
 backgrounded stops holding when it hears it; every other shell answers `{}`.
@@ -69,6 +81,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `resume` | `{}` |
 | `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
 | `store.changed` | `{ keys: [key] }` (saves changed from outside this run: another device through the cloud, another tab) |
+| `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -99,15 +112,27 @@ export const BRIDGE_METHODS = [
   'awake.set',
   'links.open',
   'share.open',
+  'files.info',
+  'files.list',
+  'files.read',
+  'files.write',
+  'files.remove',
 ]
 
 export const METHOD_CAPABILITY = {
   'awake.set': 'keepAwake',
   'links.open': 'openExternal',
   'share.open': 'share',
+  'files.info': 'files',
+  'files.list': 'files',
+  'files.read': 'files',
+  'files.write': 'files',
+  'files.remove': 'files',
 }
 
-export const BRIDGE_EVENTS = ['pause', 'resume', 'owned', 'store.changed']
+export const BRIDGE_EVENTS = ['pause', 'resume', 'owned', 'store.changed', 'files.changed']
+
+export const FILE_KINDS = ['icloud', 'folder', 'private']
 
 export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
 

@@ -22,10 +22,12 @@ export {
   METHOD_CAPABILITY,
   PURCHASE_STATUSES,
   SHARE_STATUSES,
+  FILE_KINDS,
   DURABILITIES,
 } from './bridge.tjs'
 export { createNative } from './native.tjs'
 export { webBridge, memoryStorage } from './web.tjs'
+export { memoryFiles } from './web-files.tjs'
 export { tauriBridge, isTauri } from './tauri.tjs'
 export { swiftBridge, isSwift } from './swift.tjs'
 export { nativeBridge } from './shells.tjs'

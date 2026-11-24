@@ -3,6 +3,7 @@
 import { describe, test } from 'bun:test'
 import { contractCases, CONTRACT_CONFIG, SKIP } from './contract.tjs'
 import { webBridge, memoryStorage } from './web.tjs'
+import { memoryFiles } from './web-files.tjs'
 import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
 
 function webHarness() {
@@ -11,34 +12,36 @@ function webHarness() {
     unknown,
     {
       storage: any
+      files: any
       capabilities: unknown
       window: ReturnType<typeof fakeWindow>
     }
   >()
-  const open = (storage: unknown, capabilities: unknown) => {
+  const open = (storage: unknown, files: unknown, capabilities: unknown) => {
     const document = fakeDocument()
     documents.push(document)
     const window = fakeWindow()
     const bridge = webBridge({
       purchases: 'approve',
       storage,
+      files,
       document,
       navigator: fakeNavigator(),
       window,
       capabilities,
     })
-    made.set(bridge, { storage, capabilities, window })
+    made.set(bridge, { storage, files, capabilities, window })
     return bridge
   }
   return {
     purchases: 'approve',
-    expects: ['keepAwake', 'openExternal', 'share'],
+    expects: ['files', 'keepAwake', 'openExternal', 'share'],
     completes: ['links', 'share'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
-      open(memoryStorage(), capabilities),
+      open(memoryStorage(), memoryFiles(), capabilities),
     reopen: async (bridge: unknown) => {
-      const { storage, capabilities } = made.get(bridge)!
-      return open(storage, capabilities)
+      const { storage, files, capabilities } = made.get(bridge)!
+      return open(storage, files, capabilities)
     },
     simulate: {
       pause: async () => documents.at(-1)!.setVisibility('hidden'),
@@ -50,6 +53,15 @@ function webHarness() {
         if (value === null) storage.removeItem(stored)
         else storage.setItem(stored, value)
         window.storageEvent(stored)
+      },
+      // Something else puts a file in the folder, and the folder's watcher notices.
+      filed: async (bridge: unknown, name: string, base64: string) => {
+        const { files } = made.get(bridge)!
+        await files.write(
+          name,
+          Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+        )
+        files.notify()
       },
     },
   }

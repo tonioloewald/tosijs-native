@@ -29,7 +29,11 @@ A shell under test supplies a **harness**:
   if the app had been quit and relaunched;
 - `simulate`, optionally, has `pause()` and `resume()` functions that make the shell emit
   those events, for the shells that can, and `saved(bridge, key, value)`, which makes a save
-  arrive as if another device had written it (`value` is `null` for one removed there).
+  arrive as if another device had written it (`value` is `null` for one removed there),
+  and `filed(bridge, name, base64)`, which puts a file in the app's folder from outside.
+
+The suite's own files are all named `contract-…`, and a shell's fresh state removes only
+those, so running it never touches a file the player made.
 
 A case that needs something the harness lacks is **skipped and reported as skipped**, never
 passed.
@@ -41,6 +45,7 @@ import {
   METHOD_CAPABILITY,
   PURCHASE_STATUSES,
   SHARE_STATUSES,
+  FILE_KINDS,
   DURABILITIES,
 } from './bridge.tjs'
 import { createNative } from './native.tjs'
@@ -60,6 +65,7 @@ export const CONTRACT_CONFIG = defineConfig({
   targets: ['web'],
   capabilities: {
     cloudSaves: true,
+    files: true,
     keepAwake: true,
     share: true,
     openExternal: ['https://tosijs.net/native/', 'mailto:'],
@@ -140,6 +146,9 @@ export const contractCases = [
         'awake.set': { on: false },
         'links.open': { url: 'https://tosijs.net/native/' },
         'share.open': { text: 'hello' },
+        'files.read': { name: 'contract-none.txt' },
+        'files.write': { name: 'contract-any.txt', base64: 'AAAA' },
+        'files.remove': { name: 'contract-any.txt' },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
@@ -499,6 +508,107 @@ export const contractCases = [
     },
   },
   {
+    name: 'files round-trip bytes and text, are listed, replaced and removed',
+    run: async (harness) => {
+      const n = await native(harness)
+      if (!n.can('files')) {
+        same(await n.files.list(), [], 'list without the capability')
+        same(await n.files.read('contract-a.bin'), null, 'read without the capability')
+        same(await n.files.writeText('contract-a.txt', 'x'), false, 'write without the capability')
+        return SKIP
+      }
+      const mine = async () => (await n.files.list()).filter((file) => file.name.startsWith('contract-'))
+      same(await mine(), [], 'before')
+      same(await n.files.read('contract-a.bin'), null, 'a file that is not there')
+      same(await n.files.readText('contract-a.bin'), null, 'a file that is not there, as text')
+      // Every byte value, many times over, and not a multiple of three long.
+      const bytes = new Uint8Array(70001)
+      for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 7 + (i >> 8)) & 255
+      same(await n.files.write('contract-a.bin', bytes), true, 'write')
+      const back = await n.files.read('contract-a.bin')
+      check(back != null && back.length == bytes.length, `read ${back == null ? null : back.length} bytes of ${bytes.length}`)
+      check(back.every((byte, i) => byte == bytes[i]), 'the bytes came back changed')
+      const text = '{"name":"Ada","note":"ünïcødé ✓ 🚀"}'
+      same(await n.files.writeText('contract-ada.json', text), true, 'writeText')
+      same(await n.files.readText('contract-ada.json'), text, 'text')
+      const listed = await mine()
+      same(listed.map((file) => file.name), ['contract-a.bin', 'contract-ada.json'], 'names')
+      same(listed[0].size, bytes.length, 'size')
+      check(typeof listed[0].modified == 'number' && listed[0].modified > 1600000000000, `modified is ${listed[0].modified}`)
+      await n.files.write('contract-a.bin', new Uint8Array([1, 2, 3]))
+      same([...(await n.files.read('contract-a.bin'))], [1, 2, 3], 'a write replaces the file')
+      same(await n.files.remove('contract-a.bin'), true, 'remove')
+      same(await n.files.read('contract-a.bin'), null, 'after remove')
+      same(await n.files.remove('contract-a.bin'), true, 'removing a file that is not there')
+      same((await mine()).map((file) => file.name), ['contract-ada.json'], 'names after remove')
+      const info = await n.files.info()
+      check(FILE_KINDS.includes(info.kind), `unknown kind "${info.kind}"`)
+      check(typeof info.visible == 'boolean' && typeof info.synced == 'boolean', 'visible and synced are true or false')
+      await n.files.remove('contract-ada.json')
+    },
+  },
+  {
+    name: 'a file name that is not one plain name is refused, naming it',
+    run: async (harness) => {
+      const n = await native(harness)
+      const bad = ['../x', 'a/b', 'a\\b', '.hidden', '', '..', 'con:1', 'what?.txt', 'trailing.', 'trailing ', 'x'.repeat(256), 42]
+      for (const name of bad) {
+        await rejects(n.files.read(name), /plain file name/, `read ${JSON.stringify(name)}`)
+        await rejects(n.files.writeText(name, 'x'), /plain file name/, `write ${JSON.stringify(name)}`)
+        await rejects(n.files.remove(name), /plain file name/, `remove ${JSON.stringify(name)}`)
+      }
+      await rejects(n.files.write('contract-a.txt', 'text'), /writeText/, 'write with a string')
+      await rejects(n.files.writeText('contract-a.txt', new Uint8Array(1)), /string/, 'writeText with bytes')
+    },
+  },
+  {
+    name: 'the bridge itself refuses a file name that is a path',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      for (const name of ['../contract-x', '/tmp/contract-x', 'a/contract-x', '.contract-hidden', '..', '']) {
+        await rejects(bridge.call('files.write', { name, base64: 'AAAA' }), /./, `write ${JSON.stringify(name)}`)
+        await rejects(bridge.call('files.read', { name }), /./, `read ${JSON.stringify(name)}`)
+        await rejects(bridge.call('files.remove', { name }), /./, `remove ${JSON.stringify(name)}`)
+      }
+      await rejects(bridge.call('files.write', { name: 'contract-x', base64: 'not base64!' }), /./, 'not base64')
+    },
+  },
+  {
+    name: 'files outlive a session, and stay apart from saves',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('files')) return SKIP
+      await n.files.writeText('contract-keep.txt', 'a file')
+      await n.saves.set('contract-keep.txt', 'a save')
+      same(await n.saves.keys(), ['contract-keep.txt'], 'a file leaked into the saves')
+      same(await n.files.readText('contract-keep.txt'), 'a file', 'a save overwrote the file')
+      same(await n.saves.get('contract-keep.txt'), 'a save', 'a file overwrote the save')
+      if (!harness.reopen) return
+      const again = await createNative(CONTRACT_CONFIG, await harness.reopen(bridge), { heartbeat: 0 })
+      same(await again.files.readText('contract-keep.txt'), 'a file', 'after a new session')
+    },
+  },
+  {
+    name: 'a change to the folder from outside is reported, and the app\'s own writes are not',
+    run: async (harness) => {
+      if (!harness.simulate || !harness.simulate.filed) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      let calls = 0
+      const off = n.files.onChange(() => {
+        calls += 1
+      })
+      await n.files.writeText('contract-mine.txt', 'mine')
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      same(calls, 0, 'calls after the app\'s own write')
+      await harness.simulate.filed(bridge, 'contract-theirs.txt', 'aGVsbG8=')
+      await until(() => calls > 0, 'files.onChange was never called')
+      same(await n.files.readText('contract-theirs.txt'), 'hello', 'the file from outside')
+      off()
+    },
+  },
+  {
     name: 'info lists the declared capabilities this shell has, and no others',
     run: async (harness) => {
       const info = await (await harness.make()).call('info', {})
@@ -522,6 +632,11 @@ export const contractCases = [
         'awake.set': { on: true },
         'links.open': { url: 'https://tosijs.net/native/' },
         'share.open': { text: 'hello' },
+        'files.info': {},
+        'files.list': {},
+        'files.read': { name: 'contract-none.txt' },
+        'files.write': { name: 'contract-any.txt', base64: 'AAAA' },
+        'files.remove': { name: 'contract-any.txt' },
       }
       for (const method of Object.keys(METHOD_CAPABILITY)) {
         check(args[method] != null, `the contract has no arguments for ${method}`)
@@ -534,6 +649,9 @@ export const contractCases = [
     run: async (harness) => {
       const n = await createNative(BARE_CONFIG, await harness.make({}), { heartbeat: 0 })
       check(!n.can('share') && !n.can('keepAwake') && !n.can('openExternal'), 'can() said yes')
+      check(!n.can('files') && !n.can('cloudSaves'), 'can() said yes')
+      await rejects(n.files.list(), /files/, 'files.list')
+      await rejects(n.files.writeText('contract-any.txt', 'x'), /files/, 'files.writeText')
       await rejects(n.keepAwake(true), /keepAwake/, 'keepAwake')
       await rejects(n.openExternal('https://tosijs.net/native/'), /openExternal/, 'openExternal')
       await rejects(n.share({ text: 'hello' }), /share/, 'share')

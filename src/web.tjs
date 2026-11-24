@@ -22,6 +22,8 @@ const native = await createNative(config, webBridge())
 - **Saves written in another tab** arrive as `store.changed` (the browser's `storage`
   event), which is the web's version of a save from another device. `cloudSaves` itself is
   never reported: `localStorage` does not leave the browser.
+- **Files** go to the browser's private file store (see Files on the web), or to memory
+  where it has none. Pass `files: memoryFiles()` for a bridge that forgets them.
 - **Capabilities** use the browser's own APIs where it has them, and are reported absent
   where it does not: `keepAwake` is the Screen Wake Lock API, `share` is `navigator.share`,
   and `openExternal` opens a new tab.
@@ -40,6 +42,8 @@ records are kept apart from game saves, so `store.keys` lists only what the game
 
 import { bridgeEvents, METHOD_CAPABILITY } from './bridge.tjs'
 import { allowedLink } from './config.tjs'
+import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
+import { memoryFiles, privateFiles } from './web-files.tjs'
 
 /*#
 ## memoryStorage
@@ -93,6 +97,7 @@ export function webBridge(
     navigator: null,
     window: null,
     capabilities: null,
+    files: null,
   }
 ):! { call: undefined, on: undefined } {
   const { namespace, purchases } = options
@@ -110,6 +115,7 @@ export function webBridge(
   const declares = (name) => declared == null || name in declared
   // What this browser can do, of what is declared.
   const supported = {
+    files: () => true,
     keepAwake: () => typeof nav?.wakeLock?.request == 'function',
     openExternal: () => typeof win?.open == 'function',
     share: () => typeof nav?.share == 'function',
@@ -144,6 +150,24 @@ export function webBridge(
   }
 
   const { emit, on } = bridgeEvents('webBridge', doc)
+
+  // The file store: the one passed in, else the browser's private file system, else memory.
+  // Chosen on first use, because finding the private file system is asynchronous.
+  let fileStore = null
+  const files = async () => {
+    if (fileStore == null) {
+      fileStore = options.files ?? (await privateFiles(nav, namespace)) ?? memoryFiles()
+      fileStore.watch?.(() => emit('files.changed', {}))
+    }
+    return fileStore
+  }
+  // The same refusals as a native shell: one plain name, never a path.
+  const plainName = (method, name) => {
+    if (typeof name != 'string' || name == '' || name.startsWith('.') || /[\/\\\x00-\x1f]/.test(name)) {
+      throw new Error(`webBridge: ${method}: ${JSON.stringify(name)} is not a plain file name`)
+    }
+    return name
+  }
 
   // The save keys this bridge has seen, so it can say which are gone if another tab clears
   // the storage.
@@ -223,6 +247,22 @@ export function webBridge(
       return {}
     },
     'lifecycle.settled': () => ({}),
+    'files.info': () => ({ kind: 'private', visible: false, synced: false }),
+    'files.list': async () => ({ files: await (await files()).list() }),
+    'files.read': async ({ name }) => {
+      const bytes = await (await files()).read(plainName('files.read', name))
+      return { base64: bytes == null ? null : toBase64(bytes) }
+    },
+    'files.write': async ({ name, base64 }) => {
+      plainName('files.write', name)
+      if (!isBase64(base64)) throw new Error(`webBridge: files.write: "${name}" is not base64`)
+      await (await files()).write(name, fromBase64(base64))
+      return {}
+    },
+    'files.remove': async ({ name }) => {
+      await (await files()).remove(plainName('files.remove', name))
+      return {}
+    },
     'awake.set': async ({ on }) => {
       wantAwake = on === true
       if (wantAwake) {

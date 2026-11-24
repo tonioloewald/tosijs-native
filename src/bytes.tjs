@@ -1,0 +1,148 @@
+// Bytes as text and back, for the bridge (which moves strings) and for files. Written out
+// by hand where the host lacks `btoa`, `atob`, `TextEncoder` or `TextDecoder`: a bare
+// JavaScript engine has none of them. Not exported from the package.
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
+let base64Values = null
+function base64Value(code) {
+  if (base64Values == null) {
+    base64Values = new Int16Array(128).fill(-1)
+    for (let i = 0; i < BASE64.length; i++) base64Values[BASE64.charCodeAt(i)] = i
+  }
+  return code < 128 ? base64Values[code] : -1
+}
+
+export function isBase64(text) {
+  return typeof text == 'string' && /^[A-Za-z0-9+\/]*={0,2}$/.test(text)
+}
+
+export function toBase64(bytes) {
+  if (typeof globalThis.btoa == 'function') {
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+    }
+    return btoa(binary)
+  }
+  const out = []
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0
+    out.push(
+      BASE64[a >> 2] +
+        BASE64[((a & 3) << 4) | (b >> 4)] +
+        (i + 1 < bytes.length ? BASE64[((b & 15) << 2) | (c >> 6)] : '=') +
+        (i + 2 < bytes.length ? BASE64[c & 63] : '=')
+    )
+  }
+  return out.join('')
+}
+
+export function fromBase64(text) {
+  if (typeof globalThis.atob == 'function') {
+    const binary = atob(text)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return bytes
+  }
+  let end = text.length
+  while (end > 0 && text[end - 1] == '=') end--
+  const bytes = new Uint8Array(Math.floor((end * 3) / 4))
+  let held = 0
+  let bits = 0
+  let count = 0
+  for (let i = 0; i < end; i++) {
+    held = ((held << 6) | base64Value(text.charCodeAt(i))) & 0xffffff
+    bits += 6
+    if (bits >= 8) {
+      bits -= 8
+      bytes[count++] = (held >> bits) & 255
+    }
+  }
+  return bytes
+}
+
+// The UTF-8 length of a string. A lone surrogate counts as three bytes, as it is written.
+export function utf8Bytes(text) {
+  let count = 0
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i)
+    if (unit < 0x80) count += 1
+    else if (unit < 0x800) count += 2
+    else if (unit >= 0xd800 && unit < 0xdc00 && isLowSurrogate(text.charCodeAt(i + 1))) {
+      count += 4
+      i++
+    } else count += 3
+  }
+  return count
+}
+
+function isLowSurrogate(unit) {
+  return unit >= 0xdc00 && unit < 0xe000
+}
+
+export function toUtf8(text) {
+  if (typeof globalThis.TextEncoder == 'function') return new TextEncoder().encode(text)
+  const bytes = new Uint8Array(utf8Bytes(text))
+  let count = 0
+  for (let i = 0; i < text.length; i++) {
+    let point = text.charCodeAt(i)
+    if (point >= 0xd800 && point < 0xdc00 && isLowSurrogate(text.charCodeAt(i + 1))) {
+      point = 0x10000 + ((point - 0xd800) << 10) + (text.charCodeAt(i + 1) - 0xdc00)
+      i++
+    } else if (point >= 0xd800 && point < 0xe000) {
+      point = 0xfffd
+    }
+    if (point < 0x80) {
+      bytes[count++] = point
+    } else if (point < 0x800) {
+      bytes[count++] = 0xc0 | (point >> 6)
+      bytes[count++] = 0x80 | (point & 63)
+    } else if (point < 0x10000) {
+      bytes[count++] = 0xe0 | (point >> 12)
+      bytes[count++] = 0x80 | ((point >> 6) & 63)
+      bytes[count++] = 0x80 | (point & 63)
+    } else {
+      bytes[count++] = 0xf0 | (point >> 18)
+      bytes[count++] = 0x80 | ((point >> 12) & 63)
+      bytes[count++] = 0x80 | ((point >> 6) & 63)
+      bytes[count++] = 0x80 | (point & 63)
+    }
+  }
+  return bytes
+}
+
+export function fromUtf8(bytes) {
+  if (typeof globalThis.TextDecoder == 'function') return new TextDecoder().decode(bytes)
+  const parts = []
+  let chunk = []
+  for (let i = 0; i < bytes.length; ) {
+    const lead = bytes[i]
+    const more = lead < 0x80 ? 0 : lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3
+    let point = more == 0 ? lead : lead & (0x3f >> more)
+    for (let k = 1; k <= more; k++) point = (point << 6) | (bytes[i + k] & 63)
+    i += more + 1
+    if (point > 0xffff) {
+      point -= 0x10000
+      chunk.push(0xd800 + (point >> 10), 0xdc00 + (point & 0x3ff))
+    } else {
+      chunk.push(point)
+    }
+    if (chunk.length >= 0x4000) {
+      parts.push(String.fromCharCode.apply(null, chunk))
+      chunk = []
+    }
+  }
+  parts.push(String.fromCharCode.apply(null, chunk))
+  return parts.join('')
+}
+
+// The bytes of a Blob or File, an ArrayBuffer or a typed array; null for anything else.
+export async function bytesOf(data) {
+  const held = data != null && typeof data.arrayBuffer == 'function' ? await data.arrayBuffer() : data
+  if (held instanceof ArrayBuffer) return new Uint8Array(held)
+  if (ArrayBuffer.isView(held)) return new Uint8Array(held.buffer, held.byteOffset, held.byteLength)
+  return null
+}

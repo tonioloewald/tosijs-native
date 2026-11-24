@@ -34,6 +34,8 @@ export interface Capabilities {
    * platform has a cloud store. Also makes `saves` keep to SAVE_LIMITS on every target.
    */
   cloudSaves?: boolean
+  /** `native.files`: a folder of the player's own documents */
+  files?: boolean
   /** the screen stays on while the player plays without touching it */
   keepAwake?: boolean
   /** the system share sheet */
@@ -99,9 +101,21 @@ export type BridgeMethod =
   | 'awake.set'
   | 'links.open'
   | 'share.open'
-export type BridgeEvent = 'pause' | 'resume' | 'owned' | 'store.changed'
+  | 'files.info'
+  | 'files.list'
+  | 'files.read'
+  | 'files.write'
+  | 'files.remove'
+export type BridgeEvent =
+  | 'pause'
+  | 'resume'
+  | 'owned'
+  | 'store.changed'
+  | 'files.changed'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
+/** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
+export type FileKind = 'icloud' | 'folder' | 'private'
 export type Durability = 'reinstall' | 'device' | 'session'
 
 export declare const BRIDGE_METHODS: BridgeMethod[]
@@ -110,6 +124,7 @@ export declare const METHOD_CAPABILITY: Partial<
   Record<BridgeMethod, Capability>
 >
 export declare const SHARE_STATUSES: ShareStatus[]
+export declare const FILE_KINDS: FileKind[]
 export declare const BRIDGE_EVENTS: BridgeEvent[]
 export declare const PURCHASE_STATUSES: PurchaseStatus[]
 export declare const DURABILITIES: Durability[]
@@ -169,6 +184,44 @@ export interface Native {
   openExternal(url: string): Promise<boolean>
   /** Opens the system share sheet. */
   share(content: ShareContent): Promise<{ status: ShareStatus }>
+  /**
+   * The player's own documents, in the app's one folder. A name is one plain file name,
+   * never a path. On a target with no files, list() is empty, read() is null, and write()
+   * and remove() resolve false.
+   */
+  files: {
+    /** What the folder is here. `kind` is `'none'` on a target with no files. */
+    info(): Promise<{
+      kind: FileKind | 'none'
+      /** the player can find the folder (Finder, the Files app) */
+      visible: boolean
+      /** it follows the player to their other devices */
+      synced: boolean
+    }>
+    list(): Promise<FileEntry[]>
+    /** The file's bytes, or null if it is not there. */
+    read(name: string): Promise<Uint8Array | null>
+    /** The file as UTF-8 text, or null if it is not there. */
+    readText(name: string): Promise<string | null>
+    /** Replaces the whole file. False: no files on this target. */
+    write(
+      name: string,
+      data: Blob | ArrayBuffer | ArrayBufferView
+    ): Promise<boolean>
+    writeText(name: string, text: string): Promise<boolean>
+    /** A file that is not there is not an error. */
+    remove(name: string): Promise<boolean>
+    /** The folder changed from outside the app: list again. */
+    onChange(listener: () => void): () => void
+  }
+}
+
+export interface FileEntry {
+  name: string
+  /** bytes */
+  size: number
+  /** ms since 1970 */
+  modified: number
 }
 
 export interface ShareContent {
@@ -236,10 +289,24 @@ export interface WebBridgeOptions {
   window?: unknown
   /** the config's capabilities: what is not declared is refused. Left out: nothing is. */
   capabilities?: Capabilities | null
+  /** where files go: defaults to the browser's private file system, else memory */
+  files?: FileStore | null
+}
+
+/** What the web bridge keeps files in. */
+export interface FileStore {
+  list(): Promise<FileEntry[]>
+  read(name: string): Promise<Uint8Array | null>
+  write(name: string, bytes: Uint8Array): Promise<void>
+  remove(name: string): Promise<void>
+  /** calls the listener when the files change from outside */
+  watch?(listener: () => void): void
 }
 
 export declare function webBridge(options?: WebBridgeOptions): Bridge
 export declare function memoryStorage(): StorageLike
+/** Files in memory, gone when the page closes. `notify()` says they changed from outside. */
+export declare function memoryFiles(): FileStore & { notify(): void }
 
 /** True inside a Tauri shell (`window.__TAURI__` is present). */
 export declare function isTauri(): boolean
@@ -270,6 +337,8 @@ export interface ContractHarness {
     resume(): Promise<void>
     /** a save arrives as if another device wrote it; null for one removed there */
     saved?(bridge: Bridge, key: string, value: string | null): Promise<void>
+    /** a file appears in the app's folder from outside */
+    filed?(bridge: Bridge, name: string, base64: string): Promise<void>
   }
 }
 

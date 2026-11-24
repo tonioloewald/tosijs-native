@@ -82,7 +82,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: cloudSaves, keepAwake, openExternal, share',
+    'capability "teleport" is not one of: cloudSaves, files, keepAwake, openExternal, share',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -154,6 +154,7 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
     name: 'tosijs-native contract',
     capabilities: {
       cloudSaves: true,
+      files: true,
       keepAwake: true,
       share: true,
       openExternal: ['https://tosijs.net/native/', 'mailto:'],

@@ -44,6 +44,7 @@ capabilities: {
 | capability | value | what it allows |
 | --- | --- | --- |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
+| `files` | `true` | `native.files`: a folder of the player's own documents |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
 | `share` | `true` | `native.share(content)` |
 | `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
@@ -88,10 +89,10 @@ export Type Target {
 
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
-export const CAPABILITIES = ['cloudSaves', 'keepAwake', 'openExternal', 'share']
+export const CAPABILITIES = ['cloudSaves', 'files', 'keepAwake', 'openExternal', 'share']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['cloudSaves', 'keepAwake', 'share']
+const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'share']
 
 /*#
 ## Cloud saves have one size everywhere

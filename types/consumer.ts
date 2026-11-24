@@ -21,6 +21,7 @@ const config = defineConfig({
   targets: ['web', 'ios'],
   capabilities: {
     cloudSaves: true,
+    files: true,
     keepAwake: true,
     share: true,
     openExternal: ['https://tosijs.net/', 'mailto:'],
@@ -49,6 +50,13 @@ export async function boot(): Promise<boolean> {
   native.on('resume', ({ away }) => void away.toFixed())
   const stop: () => void = native.saves.onChange((keys) => void keys.join())
   stop()
+  // A creator app's documents: bytes and text in the app's folder.
+  await native.files.writeText('ada.json', JSON.stringify({ name: 'Ada' }))
+  await native.files.write('ada.glb', new Uint8Array(16))
+  const model: Uint8Array | null = await native.files.read('ada.glb')
+  const names: string[] = (await native.files.list()).map((file) => file.name)
+  const place = await native.files.info()
+  void [model, names, place.kind === 'icloud' && place.synced]
   if (native.can('share')) {
     const { status } = await native.share({
       text: 'I flew 12 km',
