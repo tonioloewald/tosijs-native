@@ -116,7 +116,11 @@ export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
 export type FileKind = 'icloud' | 'folder' | 'private'
-export type Durability = 'reinstall' | 'device' | 'session'
+/**
+ * What saves survive: `reinstall` (a cloud store holds them), `backup` (they are in the
+ * device's own backup), `device` (a restart, not a reinstall) or `session` (memory only).
+ */
+export type Durability = 'reinstall' | 'backup' | 'device' | 'session'
 
 export declare const BRIDGE_METHODS: BridgeMethod[]
 /** The capability each gated method belongs to; a shell refuses it when undeclared. */
@@ -138,7 +142,8 @@ export interface Bridge {
 export interface Native {
   target: string
   shell: string
-  durability: Durability
+  /** What saves survive, now: it can change while the app runs. */
+  readonly durability: Durability
   entitlements: {
     has(entitlement: string): boolean
     list(): string[]

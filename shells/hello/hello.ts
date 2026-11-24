@@ -28,12 +28,13 @@ const unattended = mode.contract === true
 // What each shell in this repo must be able to do for the contract config. A shell that
 // loses one fails the contract instead of quietly skipping its cases.
 const EXPECTS: Record<string, string[]> = {
-  'swift/mac-direct': ['keepAwake', 'openExternal', 'share'],
-  'swift/ios': ['keepAwake', 'openExternal', 'share'],
-  'tauri/mac-direct': ['keepAwake', 'openExternal'],
-  'tauri/android': ['openExternal'],
-  'tauri/linux': ['openExternal'],
-  'tauri/windows': ['openExternal'],
+  'swift/mac-direct': ['files', 'keepAwake', 'openExternal', 'share'],
+  'swift/ios': ['files', 'keepAwake', 'openExternal', 'share'],
+  'kotlin/android': ['files', 'keepAwake', 'openExternal', 'share'],
+  'tauri/mac-direct': ['files', 'keepAwake', 'openExternal'],
+  'tauri/android': ['files', 'openExternal'],
+  'tauri/linux': ['files', 'openExternal'],
+  'tauri/windows': ['files', 'openExternal'],
 }
 
 // The shell sends the event itself, as it would for the app switcher or a sleep; resolved
@@ -77,6 +78,9 @@ const report = await runContract({
           // The shell takes the save as its cloud store would deliver it.
           saved: (_: unknown, key: string, value: string | null) =>
             bridge.call('debug.external', { key, value }),
+          // Something other than the app puts a file in its folder.
+          filed: (_: unknown, name: string, base64: string) =>
+            bridge.call('debug.file', { name, base64 }),
         },
       }
     : {}),

@@ -123,7 +123,7 @@ import {
   CAPABILITIES,
   SAVE_LIMITS,
 } from './config.tjs'
-import { Bridge, PURCHASE_STATUSES, SHARE_STATUSES, FILE_KINDS } from './bridge.tjs'
+import { Bridge, PURCHASE_STATUSES, SHARE_STATUSES, FILE_KINDS, DURABILITIES } from './bridge.tjs'
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
 
 // The wall clock, on purpose: it keeps counting while the process is frozen, which is the
@@ -285,7 +285,9 @@ export async function createNative(
   // Saves changed from outside this run. Local writes go first, so the shell has seen both
   // sides when it is asked which value survived.
   const saveListeners = new Set()
+  let durability = info.durability
   bridge.on('store.changed', (payload) => {
+    if (DURABILITIES.includes(payload.durability)) durability = payload.durability
     const keys = [...(payload.keys ?? [])]
     writes = writes.then(async () => {
       const changed = []
@@ -426,7 +428,10 @@ export async function createNative(
   return {
     target: info.target,
     shell: info.shell,
-    durability: info.durability,
+    // What saves survive, now: it changes if, say, the player signs in to iCloud.
+    get durability() {
+      return durability
+    },
 
     entitlements: {
       has: (entitlement) => entitlements.includes(entitlement),

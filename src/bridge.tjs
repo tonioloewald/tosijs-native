@@ -44,8 +44,12 @@ is the only place the protocol is written down.
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
 
-`durability` says what survives: `reinstall` (iCloud, Steam Cloud), `device` (survives a
-restart but not a reinstall) or `session` (memory only, e.g. a locked-down web view).
+`durability` says what survives: `reinstall` (a cloud store holds the saves now: iCloud,
+Steam Cloud), `backup` (they are in the device's own backup, so they come back with a
+reinstall or a new phone if the player has backups on, perhaps a day old: Android),
+`device` (they survive a restart but not a reinstall) or `session` (memory only, e.g. a
+locked-down web view). It can change while the app runs (the player signs in to iCloud), and
+a `store.changed` event carries the new value when it does.
 
 `capabilities` lists the capabilities this install really has: the ones the app's config
 declares (see Config), less any this target or this install lacks.
@@ -80,7 +84,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `pause` | `{}` (the app was backgrounded, or the device is going to sleep) |
 | `resume` | `{}` |
 | `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
-| `store.changed` | `{ keys: [key] }` (saves changed from outside this run: another device through the cloud, another tab) |
+| `store.changed` | `{ keys: [key], durability? }` (saves changed from outside this run: another device through the cloud, another tab; or what survives changed) |
 | `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
@@ -138,7 +142,7 @@ export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
 
 export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
 
-export const DURABILITIES = ['reinstall', 'device', 'session']
+export const DURABILITIES = ['reinstall', 'backup', 'device', 'session']
 
 export Type Bridge {
   description: 'a shell: call(method, args) and on(event, listener)'
