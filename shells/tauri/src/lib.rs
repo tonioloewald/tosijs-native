@@ -58,6 +58,10 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "files.info" | "files.list" | "files.read" | "files.write" | "files.remove" => {
             Some("files")
         }
+        "notifications.schedule"
+        | "notifications.cancel"
+        | "notifications.pending"
+        | "notifications.opened" => Some("notifications"),
         _ => None,
     }
 }
@@ -399,6 +403,24 @@ fn bridge(
             let status = if shell.unattended() { "cancelled" } else { "unavailable" };
             Ok(json!({ "status": status }))
         }
+        // A permission method is gated by the permission it names. This shell has none of
+        // them yet (the page's requests are all refused: see `run`), so a declared one is
+        // `unavailable`, and there are no notifications to schedule.
+        "permissions.query" | "permissions.request" => {
+            let name = arg(&args, "name")?;
+            if !["camera", "microphone", "motion", "notifications"].contains(&name) {
+                return Err(format!("{method}: \"{name}\" is not a permission"));
+            }
+            if !shell.declares(name) {
+                return Err(format!(
+                    "{method}: \"{name}\" is not declared in config.capabilities"
+                ));
+            }
+            Ok(json!({ "state": "unavailable" }))
+        }
+        "notifications.schedule" => Ok(json!({ "status": "unavailable" })),
+        "notifications.cancel" => Ok(json!({})),
+        "notifications.pending" | "notifications.opened" => Ok(json!({ "ids": [] })),
         "files.info" => Ok(json!({ "kind": "private", "visible": false, "synced": false })),
         "files.list" => Ok(json!({ "files": shell.list_files() })),
         "files.read" => {

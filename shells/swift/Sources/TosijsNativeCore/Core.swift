@@ -10,6 +10,7 @@
 // the page is on the other side of a trust boundary. The same boundary is why the bridge
 // answers only the main frame of the app's own origin, and why the web view may not leave it.
 
+import AVFoundation
 import Foundation
 import WebKit
 
@@ -46,6 +47,10 @@ let methodCapability = [
     "awake.set": "keepAwake",
     "links.open": "openExternal",
     "share.open": "share",
+    "notifications.schedule": "notifications",
+    "notifications.cancel": "notifications",
+    "notifications.pending": "notifications",
+    "notifications.opened": "notifications",
     "files.info": "files",
     "files.list": "files",
     "files.read": "files",
@@ -238,6 +243,51 @@ final class Shell {
         noteDurability()
     }
 
+    // The declared capabilities this install really has. cloudSaves needs a real iCloud
+    // store and a signed-in account; a capture permission needs its usage string in the
+    // build (asking without one terminates the app); notifications need a bundle.
+    var has: [String] {
+        var has = ["files", "keepAwake", "openExternal", "share"].filter { capabilities[$0] != nil }
+        if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
+        if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
+        if capabilities["microphone"] != nil, usage("NSMicrophoneUsageDescription") { has.append("microphone") }
+        if capabilities["notifications"] != nil, Notices.shared.available { has.append("notifications") }
+        #if os(iOS)
+        if capabilities["motion"] != nil { has.append("motion") }
+        #endif
+        return has.sorted()
+    }
+
+    private func usage(_ key: String) -> Bool {
+        Bundle.main.object(forInfoDictionaryKey: key) != nil
+    }
+
+    // What the player has granted. `ask` is for permissions.request: it asks the player if
+    // the system has not yet, except in a run with nobody there to answer.
+    private func permission(_ name: String, ask: Bool) async -> String {
+        guard has.contains(name) else { return "unavailable" }
+        switch name {
+        case "notifications":
+            return ask ? await Notices.shared.request(quietly: unattended) : await Notices.shared.state()
+        case "camera", "microphone":
+            let media: AVMediaType = name == "camera" ? .video : .audio
+            guard AVCaptureDevice.default(for: media) != nil else { return "unavailable" }
+            if ask, !unattended, AVCaptureDevice.authorizationStatus(for: media) == .notDetermined {
+                _ = await AVCaptureDevice.requestAccess(for: media)
+            }
+            switch AVCaptureDevice.authorizationStatus(for: media) {
+            case .notDetermined: return "prompt"
+            case .authorized: return "granted"
+            default: return "denied"
+            }
+        default:
+            // Motion has no system permission. The page asks WebKit (inside a tap), WebKit
+            // asks the shell, and the shell says yes to what the config declares: see
+            // `Guard` here and the motion step in src/swift.tjs.
+            return "prompt"
+        }
+    }
+
     private func files(_ method: String) throws -> AppFolder {
         guard let folder else { throw BridgeError(message: "\(method): this app has no files folder") }
         return folder
@@ -262,10 +312,6 @@ final class Shell {
             #else
             let target = "ios"
             #endif
-            // The declared capabilities this install really has. cloudSaves needs a real
-            // iCloud store and a signed-in account; the rest exist on both platforms.
-            var has = ["files", "keepAwake", "openExternal", "share"].filter { capabilities[$0] != nil }
-            if cloudIsReal, store?.syncing == true { has.insert("cloudSaves", at: 0) }
             return ["target": target, "shell": "swift", "durability": durability, "capabilities": has]
         case "products.owned", "products.restore":
             return ["owned": data.owned]
@@ -331,6 +377,29 @@ final class Shell {
             return [:]
         case "share.open":
             return ["status": try await share(args)]
+        case "permissions.query", "permissions.request":
+            let name = try arg("name")
+            guard ["camera", "microphone", "motion", "notifications"].contains(name) else {
+                throw BridgeError(message: "\(method): \"\(name)\" is not a permission")
+            }
+            guard capabilities[name] != nil else {
+                throw BridgeError(message: "\(method): \"\(name)\" is not declared in config.capabilities")
+            }
+            return ["state": await permission(name, ask: method == "permissions.request")]
+        case "notifications.schedule":
+            guard let at = args["at"] as? Double else {
+                throw BridgeError(message: "notifications.schedule: \"at\" must be a time in ms")
+            }
+            let status = try await Notices.shared.schedule(
+                id: try arg("id"), title: try arg("title"), body: args["body"] as? String ?? "", at: at)
+            return ["status": status]
+        case "notifications.cancel":
+            Notices.shared.cancel(try arg("id"))
+            return [:]
+        case "notifications.pending":
+            return ["ids": await Notices.shared.pending()]
+        case "notifications.opened":
+            return ["ids": Notices.shared.takeOpened()]
         case "files.info":
             let folder = try files(method)
             return ["kind": folder.kind, "visible": folder.visible, "synced": false]
@@ -365,7 +434,12 @@ final class Shell {
             capabilities = args["capabilities"] as? [String: Any] ?? bundled
             configure()
             folder?.removeContractFiles()
+            await Notices.shared.removeContractNotices()
             _ = platform?.keepAwake(false)
+            return [:]
+        case "debug.notification":
+            // The player opens the app through this notification.
+            Notices.shared.wasOpened(try arg("id"))
             return [:]
         case "debug.external":
             // A save arrives as the cloud would deliver it from another device, through the
@@ -480,6 +554,9 @@ let contentSecurityPolicy = [
 // left as a blank screen.
 @MainActor
 final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
+    // Whether the app's config declares a capability (set by Bridge).
+    var declares: (String) -> Bool = { _ in false }
+
     func webView(
         _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
@@ -502,14 +579,16 @@ final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
         nil
     }
 
-    // The camera, the microphone and (on iOS) motion: refused, with no prompt, until the
-    // config can declare a device permission. The build writes no usage string for them
-    // either, so the page has no capture API to call in the first place.
+    // The camera, the microphone and (on iOS) motion: granted to the app's own page for
+    // what the config declares, with no second prompt from WebKit, and refused for the rest.
+    // The system's own prompt comes first and is decided by the usage strings the build
+    // wrote, which are the declared ones and no others.
     func webView(
-        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType
+        _ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+        initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType
     ) async -> WKPermissionDecision {
-        .deny
+        let needs = type == .camera ? ["camera"] : type == .microphone ? ["microphone"] : ["camera", "microphone"]
+        return isAppFrame(frame) && needs.allSatisfy(declares) ? .grant : .deny
     }
 
     #if os(iOS)
@@ -517,7 +596,7 @@ final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
         _ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
         initiatedByFrame frame: WKFrameInfo
     ) async -> WKPermissionDecision {
-        .deny
+        isAppFrame(frame) && declares("motion") ? .grant : .deny
     }
     #endif
 }
@@ -535,6 +614,8 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         shell.emit = { [weak self] event, payload in self?.emit(event, payload) }
         shell.pause = { [weak self] in self?.pause() }
         shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
+        guardian.declares = { [weak self] name in self?.shell.capabilities[name] != nil }
+        Notices.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
     }
 
     /// The app is leaving the foreground, quitting, or the machine is going to sleep. Asks
@@ -660,6 +741,28 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
     config.preferences.isElementFullscreenEnabled = true
     // The same on both platforms: a script cannot open a window by itself (macOS would let it).
     config.preferences.javaScriptCanOpenWindowsAutomatically = false
+    // With only one of camera and microphone declared, a page asking for the other would
+    // get the app terminated by the system (its usage string is missing), and nothing the
+    // shell answers afterwards prevents that. So the page is stopped before it asks.
+    let capture = (camera: bridge.shell.bundled["camera"] != nil, microphone: bridge.shell.bundled["microphone"] != nil)
+    if capture.camera != capture.microphone {
+        let guardScript = """
+            (() => {
+              const devices = navigator.mediaDevices
+              if (!devices || !devices.getUserMedia) return
+              const real = devices.getUserMedia.bind(devices)
+              devices.getUserMedia = (constraints) => {
+                const wants = constraints || {}
+                if ((wants.video && !\(capture.camera)) || (wants.audio && !\(capture.microphone))) {
+                  return Promise.reject(new DOMException('tosijs-native: not declared in the config', 'NotAllowedError'))
+                }
+                return real(constraints)
+              }
+            })()
+            """
+        config.userContentController.addUserScript(
+            WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    }
     let webView = WKWebView(frame: .zero, configuration: config)
     #if DEBUG
     webView.isInspectable = true

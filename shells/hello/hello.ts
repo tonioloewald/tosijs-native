@@ -14,14 +14,12 @@ import {
 const $ = (id: string) => document.getElementById(id)!
 
 const bridge = nativeBridge({ capabilities: CONTRACT_CONFIG.capabilities })
-const native = await createNative(CONTRACT_CONFIG, bridge)
-$('shell').textContent = `${native.shell} (${native.target})`
-const can = CAPABILITIES.filter((name: string) => native.can(name))
-$('info').textContent = `saves survive: ${native.durability}; can: ${
-  can.join(', ') || 'nothing extra'
-}`
+// The page's own API is made after the contract has run: an app has one API per bridge,
+// and this one must not be answering the shell's events while the cases run.
+const where = await bridge.call('info', {})
+$('shell').textContent = `${where.shell} (${where.target})`
 
-const inShell = native.shell !== 'web'
+const inShell = where.shell !== 'web'
 const mode = inShell ? await bridge.call('debug.mode', {}) : {}
 const unattended = mode.contract === true
 
@@ -29,7 +27,15 @@ const unattended = mode.contract === true
 // loses one fails the contract instead of quietly skipping its cases.
 const EXPECTS: Record<string, string[]> = {
   'swift/mac-direct': ['files', 'keepAwake', 'openExternal', 'share'],
-  'swift/ios': ['files', 'keepAwake', 'openExternal', 'share'],
+  'swift/ios': [
+    'files',
+    'keepAwake',
+    'microphone',
+    'motion',
+    'notifications',
+    'openExternal',
+    'share',
+  ],
   'kotlin/android': ['files', 'keepAwake', 'openExternal', 'share'],
   'tauri/mac-direct': ['files', 'keepAwake', 'openExternal'],
   'tauri/android': ['files', 'openExternal'],
@@ -48,19 +54,38 @@ const shellSends = (event: 'pause' | 'resume') =>
     bridge.call('debug.emit', { event })
   })
 
+// Every case gets its own view of the one native bridge, and the previous case's view goes
+// deaf: an app has one API per bridge, and a case's API must not go on answering events (or
+// emptying the shell's lists) during the cases after it.
+let listening: Array<() => void> = []
+const freshView = () => {
+  for (const off of listening) off()
+  listening = []
+  return {
+    call: bridge.call,
+    on: (event: string, listener: (payload: unknown) => unknown) => {
+      const off = bridge.on(event, listener)
+      listening.push(off)
+      return off
+    },
+  }
+}
+
 const report = await runContract({
   purchases: inShell ? 'manual' : 'approve',
-  expects: EXPECTS[`${native.shell}/${native.target}`] ?? [],
+  expects: EXPECTS[`${where.shell}/${where.target}`] ?? [],
   // Unattended, a shell checks a link or a share and answers without showing anything.
   // With a person watching, or in a browser, the real thing would open: skip those.
-  completes: unattended ? ['links', 'share'] : [],
+  // Asked for a permission, it answers what is already so (in the Swift shells, quiet
+  // notifications are allowed without asking).
+  completes: unattended ? ['links', 'share', 'prompts'] : [],
   make: async (capabilities?: unknown) => {
     if (inShell) {
       await bridge.call(
         'debug.reset',
         capabilities === undefined ? {} : { capabilities }
       )
-      return bridge
+      return freshView()
     }
     const { webBridge, memoryStorage } = await import('../../src/index.tjs')
     return webBridge({
@@ -70,7 +95,7 @@ const report = await runContract({
     })
   },
   // The Swift shells hold the app awake while the page pauses, and can say so.
-  ...(native.shell === 'swift'
+  ...(where.shell === 'swift'
     ? {
         holding: async () =>
           (await bridge.call('debug.holding', {})).holding === true,
@@ -88,6 +113,9 @@ const report = await runContract({
           // Something other than the app puts a file in its folder.
           filed: (_: unknown, name: string, base64: string) =>
             bridge.call('debug.file', { name, base64 }),
+          // The player opens the app through a notification.
+          opened: (_: unknown, id: string) =>
+            bridge.call('debug.notification', { id }),
         },
       }
     : {}),
@@ -169,6 +197,12 @@ if (inShell) {
     }
   }
 }
+
+const native = await createNative(CONTRACT_CONFIG, bridge)
+const can = CAPABILITIES.filter((name: string) => native.can(name))
+$('info').textContent = `saves survive: ${native.durability}; can: ${
+  can.join(', ') || 'nothing extra'
+}`
 
 for (const { name, outcome, error } of report) {
   const li = document.createElement('li')

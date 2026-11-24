@@ -87,4 +87,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 @main
 @objc(AppDelegate)
-final class AppDelegate: UIResponder, UIApplicationDelegate {}
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        willFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // Before the app finishes launching, so a notification that started it is not lost.
+        installNotices()
+        return true
+    }
+}

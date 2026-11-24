@@ -87,6 +87,8 @@ let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.regular)
 
+// Before the app finishes launching, so a notification that started it is not lost.
+installNotices()
 let platform = MacPlatform()
 let bridge = Bridge(platform: platform)
 delegate.bridge = bridge

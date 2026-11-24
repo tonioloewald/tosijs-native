@@ -45,10 +45,26 @@ export function swiftBridge(options = { document: null }):! {} {
   // What the shell calls, and waits on, when the app is about to be stopped.
   globalThis.__tosijsNative = { pause: () => pausing(10000) }
 
+  // Motion has no system permission. WebKit gates it itself, and only lets the page ask
+  // from inside a tap: the shell answers whether the config declares it, then the page asks.
+  const askMotion = async (answer) => {
+    const ask = globalThis.DeviceMotionEvent?.requestPermission
+    if (answer.state != 'prompt' || typeof ask != 'function') return answer
+    try {
+      const state = await ask.call(globalThis.DeviceMotionEvent)
+      return { state: state == 'granted' || state == 'denied' ? state : 'prompt' }
+    } catch (e) {
+      // Not inside a tap: nothing was asked, so the player can still be asked.
+      return answer
+    }
+  }
+
   return {
     call: async (method, args) => {
       try {
-        return await handler.postMessage({ method, args: args ?? {} })
+        const answer = await handler.postMessage({ method, args: args ?? {} })
+        if (method == 'permissions.request' && args?.name == 'motion') return await askMotion(answer)
+        return answer
       } catch (e) {
         // WebKit rejects with the shell's message, but not always as an Error.
         throw e instanceof Error ? e : new Error(String(e))

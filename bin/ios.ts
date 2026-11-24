@@ -116,6 +116,23 @@ export async function buildIosApp() {
     '17.0',
   ])
 
+  // A usage string for exactly the device permissions the config declares: the reason the
+  // player is shown. Without one the system refuses the permission (and terminates an app
+  // that asks), which is the gate.
+  const xml = (text: string) =>
+    text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const usageStrings = (
+    [
+      ['camera', 'NSCameraUsageDescription'],
+      ['microphone', 'NSMicrophoneUsageDescription'],
+    ] as const
+  )
+    .filter(([capability]) => declares(capability))
+    .map(
+      ([capability, key]) => `
+  <key>${key}</key><string>${xml(config.capabilities[capability])}</string>`
+    )
+    .join('')
   const plist = `${APP}/Info.plist`
   await writeFile(
     plist,
@@ -134,13 +151,13 @@ export async function buildIosApp() {
   <key>MinimumOSVersion</key><string>17.0</string>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-  <key>UILaunchScreen</key><dict/>${
-    declares('files')
-      ? `
+  <key>UILaunchScreen</key><dict/>${usageStrings}${
+      declares('files')
+        ? `
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>`
-      : ''
-  }
+        : ''
+    }
   <key>UIApplicationSceneManifest</key>
   <dict>
     <key>UIApplicationSupportsMultipleScenes</key><false/>
