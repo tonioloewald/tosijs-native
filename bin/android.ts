@@ -101,8 +101,10 @@ export function buildAndroidApk() {
     throw new Error('tauri android build failed')
 }
 
-// A booted device's serial: a connected one, else the AVD booted in the background.
+// A booted device's serial: ANDROID_SERIAL if set (for when several are attached), else a
+// connected one, else the AVD booted in the background.
 export async function device(): Promise<string> {
+  if (process.env.ANDROID_SERIAL) return process.env.ANDROID_SERIAL
   const listed = () =>
     adb('devices')
       .split('\n')

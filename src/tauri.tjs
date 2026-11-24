@@ -32,7 +32,14 @@ export function tauriBridge(options = { document: null }):! {} {
   }
 
   return {
-    call: (method, args) => tauri.core.invoke('bridge', { method, args: args ?? {} }),
+    call: async (method, args) => {
+      try {
+        return await tauri.core.invoke('bridge', { method, args: args ?? {} })
+      } catch (e) {
+        // Tauri rejects with the shell's message as a plain string, not an Error.
+        throw e instanceof Error ? e : new Error(String(e))
+      }
+    },
     on,
   }
 }

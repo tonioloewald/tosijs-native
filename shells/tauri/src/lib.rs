@@ -8,6 +8,11 @@
 // A direct build has no store, so a purchase reports `failed`. Store integrations (StoreKit,
 // Steamworks) replace `purchase` per target; see the spikes in PLAN.md.
 //
+// The shell is built with the app's config (`tosijs-native.config.json` among the bundled
+// web assets, written at build time). It reads what it may do from that file and never from
+// the page: the page is on the other side of a trust boundary. A gated method whose
+// capability the config does not declare is refused; see METHOD_CAPABILITY in src/bridge.tjs.
+//
 // `debug.*` methods exist only in debug builds: the contract suite needs `debug.reset` for
 // a fresh state per case, and `bun run contract:tauri` reads the report from `debug.report`.
 // An Android app has no inherited environment and no stdout, so there contract mode is a
@@ -22,7 +27,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 #[derive(Default, Serialize, Deserialize)]
 struct Persisted {
@@ -34,6 +40,90 @@ struct Persisted {
 struct Shell {
     path: PathBuf,
     data: Persisted,
+    // What the app's config declares, from the bundle. Debug builds may swap it per contract
+    // case (`debug.reset`); nothing else can change it.
+    bundled: Value,
+    capabilities: Value,
+    // Held while the app wants the screen on; dropping it lets the screen sleep again.
+    #[cfg(desktop)]
+    awake: Option<keepawake::KeepAwake>,
+}
+
+// The capability each gated method belongs to: METHOD_CAPABILITY in src/bridge.tjs.
+fn method_capability(method: &str) -> Option<&'static str> {
+    match method {
+        "awake.set" => Some("keepAwake"),
+        "links.open" => Some("openExternal"),
+        "share.open" => Some("share"),
+        _ => None,
+    }
+}
+
+// Whether the config's openExternal entries allow this link. The page sends a link as a
+// browser writes it, so anything that would resolve somewhere other than it reads is
+// refused rather than normalised: a backslash, a user name, a `.` or `..` segment
+// (percent-encoded or not), anything outside printable ASCII. Only https and mailto.
+fn allowed_link(link: &str, entries: &[&str]) -> bool {
+    if !link.chars().all(|c| c > ' ' && c < '\u{7f}') || link.contains('\\') {
+        return false;
+    }
+    if link.starts_with("mailto:") {
+        return entries.contains(&"mailto:");
+    }
+    let Some(rest) = link.strip_prefix("https://") else {
+        return false;
+    };
+    let before_query = rest.split(['?', '#']).next().unwrap_or("");
+    let Some(slash) = before_query.find('/') else {
+        return false;
+    };
+    if before_query[..slash].contains('@') {
+        return false;
+    }
+    for segment in before_query[slash..].split('/') {
+        let plain = segment.to_ascii_lowercase().replace("%2e", ".");
+        if plain == "." || plain == ".." {
+            return false;
+        }
+    }
+    entries.iter().any(|e| *e != "mailto:" && link.starts_with(e))
+}
+
+// Checks what the page wants shared: text, an https link, or files with plain names and
+// base64 data. The same refusals as the Swift shell.
+fn check_share(args: &Value) -> Result<(), String> {
+    let text = args.get("text").and_then(Value::as_str).unwrap_or("");
+    let url = args.get("url").and_then(Value::as_str);
+    if let Some(url) = url {
+        if !url.starts_with("https://") {
+            return Err(format!("share.open: url must be an https link (got \"{url}\")"));
+        }
+    }
+    let empty = Vec::new();
+    let files = args.get("files").and_then(Value::as_array).unwrap_or(&empty);
+    for file in files {
+        let name = file.get("name").and_then(Value::as_str).unwrap_or("");
+        if name.is_empty()
+            || name.starts_with('.')
+            || name.contains(['/', '\\'])
+            || name.chars().any(|c| c < ' ')
+        {
+            return Err("share.open: a file name must be a plain name, not a path".into());
+        }
+        let data = file.get("base64").and_then(Value::as_str);
+        let base64 = data.is_some_and(|d| {
+            let body = d.trim_end_matches('=');
+            d.len() - body.len() <= 2
+                && body.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
+        });
+        if !base64 {
+            return Err(format!("share.open: file \"{name}\" is not base64"));
+        }
+    }
+    if text.is_empty() && url.is_none() && files.is_empty() {
+        return Err("share.open: nothing to share".into());
+    }
+    Ok(())
 }
 
 // One line the contract runner looks for: stdout on desktop, logcat on Android.
@@ -55,12 +145,77 @@ fn report_line(line: &str) {
 }
 
 impl Shell {
-    fn load(path: PathBuf) -> Shell {
+    fn load(path: PathBuf, bundled: Value) -> Shell {
         let data = fs::read_to_string(&path)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
-        Shell { path, data }
+        Shell {
+            path,
+            data,
+            capabilities: bundled.clone(),
+            bundled,
+            #[cfg(desktop)]
+            awake: None,
+        }
+    }
+
+    fn declares(&self, capability: &str) -> bool {
+        self.capabilities.get(capability).is_some()
+    }
+
+    // True when nobody is there to answer a sheet: a contract run (debug builds only).
+    fn unattended(&self) -> bool {
+        #[cfg(debug_assertions)]
+        {
+            let marker = self.path.with_file_name("contract");
+            std::env::var("TOSIJS_NATIVE_CONTRACT").is_ok() || marker.exists()
+        }
+        #[cfg(not(debug_assertions))]
+        false
+    }
+
+    // Keeps the screen awake, or lets it sleep again. Answers the state now in force.
+    #[cfg(desktop)]
+    fn keep_awake(&mut self, on: bool) -> bool {
+        if !on {
+            self.awake = None;
+        } else if self.awake.is_none() {
+            self.awake = keepawake::Builder::default()
+                .display(true)
+                .reason("tosijs-native: the app asked for the screen to stay on")
+                .app_name("tosijs-native")
+                .app_reverse_domain("net.tosijs.native")
+                .create()
+                .ok();
+        }
+        self.awake.is_some()
+    }
+
+    #[cfg(not(desktop))]
+    fn keep_awake(&mut self, _on: bool) -> bool {
+        false
+    }
+
+    // The declared capabilities this install really has.
+    fn has(&mut self) -> Vec<&'static str> {
+        let mut has = Vec::new();
+        // Linux keeps the screen awake through the session's D-Bus services, which a
+        // minimal session lacks: say so only if taking the lock works.
+        #[cfg(desktop)]
+        if self.declares("keepAwake") {
+            let held = self.awake.is_some();
+            if held || self.keep_awake(true) {
+                has.push("keepAwake");
+            }
+            if !held {
+                self.keep_awake(false);
+            }
+        }
+        if self.declares("openExternal") {
+            has.push("openExternal");
+        }
+        has
     }
 
     fn persist(&self) -> Result<(), String> {
@@ -104,8 +259,20 @@ fn bridge(
     app: AppHandle,
 ) -> Result<Value, String> {
     let mut shell = shell.lock().map_err(|e| e.to_string())?;
+    if let Some(capability) = method_capability(&method) {
+        if !shell.declares(capability) {
+            return Err(format!(
+                "{method}: \"{capability}\" is not declared in config.capabilities"
+            ));
+        }
+    }
     match method.as_str() {
-        "info" => Ok(json!({ "target": target(), "shell": "tauri", "durability": "device" })),
+        "info" => Ok(json!({
+            "target": target(),
+            "shell": "tauri",
+            "durability": "device",
+            "capabilities": shell.has(),
+        })),
         "products.owned" | "products.restore" => Ok(json!({ "owned": shell.data.owned })),
         "products.purchase" => {
             arg(&args, "productId")?;
@@ -139,16 +306,57 @@ fn bridge(
         }
         "store.keys" => Ok(json!({ "keys": shell.data.saves.keys().collect::<Vec<_>>() })),
         "splash.hide" => Ok(json!({})),
-        #[cfg(debug_assertions)]
-        "debug.mode" => {
-            let marker = shell.path.with_file_name("contract");
-            let contract = std::env::var("TOSIJS_NATIVE_CONTRACT").is_ok() || marker.exists();
-            Ok(json!({ "contract": contract }))
+        // Nothing holds this app awake while it pauses, so there is nothing to release.
+        "lifecycle.settled" => Ok(json!({})),
+        "awake.set" => {
+            let on = args
+                .get("on")
+                .and_then(Value::as_bool)
+                .ok_or("awake.set: \"on\" must be true or false")?;
+            Ok(json!({ "on": shell.keep_awake(on) }))
         }
+        "links.open" => {
+            let link = arg(&args, "url")?;
+            let entries: Vec<&str> = shell.capabilities["openExternal"]
+                .as_array()
+                .map(|list| list.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            if !allowed_link(link, &entries) {
+                return Err(format!("links.open: \"{link}\" is not an allowed link"));
+            }
+            if !shell.unattended() {
+                app.opener()
+                    .open_url(link, None::<&str>)
+                    .map_err(|e| format!("links.open: {e}"))?;
+            }
+            Ok(json!({}))
+        }
+        "share.open" => {
+            check_share(&args)?;
+            // No share sheet in this shell yet. Unattended, the checks are the answer.
+            let status = if shell.unattended() { "cancelled" } else { "unavailable" };
+            Ok(json!({ "status": status }))
+        }
+        #[cfg(debug_assertions)]
+        "debug.mode" => Ok(json!({ "contract": shell.unattended() })),
         #[cfg(debug_assertions)]
         "debug.reset" => {
             shell.data = Persisted::default();
             shell.persist()?;
+            shell.capabilities = match args.get("capabilities") {
+                Some(capabilities) if capabilities.is_object() => capabilities.clone(),
+                _ => shell.bundled.clone(),
+            };
+            shell.keep_awake(false);
+            Ok(json!({}))
+        }
+        // Sends an event to the page the way the shell's own lifecycle does.
+        #[cfg(debug_assertions)]
+        "debug.emit" => {
+            let event = arg(&args, "event")?;
+            let payload = args.get("payload").cloned().unwrap_or(json!({}));
+            app.emit(&format!("tosijs-native:{event}"), payload)
+                .map_err(|e| e.to_string())?;
             Ok(json!({}))
         }
         #[cfg(debug_assertions)]
@@ -169,9 +377,24 @@ fn bridge(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Only for the bridge to call from Rust: the page gets none of its commands (the
+        // capability file grants core:default alone), and it does not rewrite the page's links.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
-            app.manage(Mutex::new(Shell::load(dir.join("tosijs-native.json"))));
+            // No config among the assets means nothing is declared: closed by default.
+            let bundled = app
+                .asset_resolver()
+                .get("tosijs-native.config.json".into())
+                .and_then(|asset| serde_json::from_slice::<Value>(&asset.bytes).ok())
+                .and_then(|config| config.get("capabilities").cloned())
+                .filter(Value::is_object)
+                .unwrap_or_else(|| json!({}));
+            app.manage(Mutex::new(Shell::load(dir.join("tosijs-native.json"), bundled)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![bridge])

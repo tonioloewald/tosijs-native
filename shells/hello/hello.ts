@@ -31,9 +31,9 @@ const EXPECTS: Record<string, string[]> = {
   'swift/mac-direct': ['keepAwake', 'openExternal', 'share'],
   'swift/ios': ['keepAwake', 'openExternal', 'share'],
   'tauri/mac-direct': ['keepAwake', 'openExternal'],
-  'tauri/android': ['keepAwake', 'openExternal', 'share'],
+  'tauri/android': ['openExternal'],
   'tauri/linux': ['openExternal'],
-  'tauri/windows': ['keepAwake', 'openExternal'],
+  'tauri/windows': ['openExternal'],
 }
 
 // The shell sends the event itself, as it would for the app switcher or a sleep; resolved

@@ -222,6 +222,18 @@ test('a bridge that shares a path, or an unknown status, fails', async () => {
   )
 })
 
+test('a bridge that refuses with a bare string instead of an Error fails', async () => {
+  // What Tauri's invoke does; its JS half has to turn the string into an Error.
+  const harness = broken((method, args, real) =>
+    method === 'share.open'
+      ? real.call(method, args).catch((e) => Promise.reject(String(e.message)))
+      : undefined
+  )
+  expect(await failures(harness)).toContain(
+    'the bridge refuses a capability the config does not declare, naming it'
+  )
+})
+
 test('a bridge with no lifecycle.settled fails', async () => {
   const harness = broken((method) =>
     method === 'lifecycle.settled'
