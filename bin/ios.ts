@@ -4,6 +4,7 @@
     bun run ios            # build, install and open the hello app in a Simulator
     bun run contract:ios   # the same, running the contract inside it (exits with the result)
     SIMULATOR=iPad bun run contract:ios   # on an iPad
+    SIMULATOR_UDID=<udid> bun run contract:ios   # on exactly that booted simulator
 
   SwiftPM can't make an iOS .app, so this compiles TosijsNativeCore and ios/main.swift
   into one module with swiftc and assembles the bundle: Info.plist, the hello page in
@@ -118,8 +119,10 @@ export async function buildIosApp() {
 }
 
 // A booted simulator's UDID whose name starts with SIMULATOR (default iPhone; e.g. iPad),
-// booting the newest such device if none is.
+// booting the newest such device if none is. SIMULATOR_UDID names one exactly, for when
+// several are booted.
 export function simulator(kind = process.env.SIMULATOR ?? 'iPhone'): string {
+  if (process.env.SIMULATOR_UDID) return process.env.SIMULATOR_UDID
   const { devices } = JSON.parse(
     run(['xcrun', 'simctl', 'list', 'devices', 'available', '-j'])
   )
