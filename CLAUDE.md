@@ -41,7 +41,8 @@ bun run start                  # dev server, port 8046
 bun run format                 # prettier on .ts only (prettier can't parse .tjs; never .md)
 bun run contract:tauri         # the contract suite inside the Tauri shell's own web view
 bun run contract:swift         # ... inside the Swift WKWebView shell's
-bun run contract:ios           # ... inside the Swift shell on the iOS Simulator
+bun run contract:ios           # ... inside the Swift shell on the iOS Simulator, purchases
+                               #   included (a local StoreKit test store, debug builds only)
                                #   (SIMULATOR=iPad for an iPad; SIMULATOR_UDID for one exactly)
 bun run ios                    # build, install and open the iOS app in the Simulator
 bun run contract:android:kotlin  # ... inside the Kotlin shell on Android (emulator or device;

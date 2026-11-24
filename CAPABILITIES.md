@@ -18,6 +18,7 @@ citizen of its platform:
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
+| purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
 
@@ -183,7 +184,7 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | in progress | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | in progress | answers `unavailable` | contract |
-| purchases | no store in a direct build | in progress (StoreKit 2) | needs a Play Console app | no store | approve, cancel or fail |
+| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store) | contract: buy, restore, refund, against a local test store | needs a Play Console app | no store | approve, cancel or fail |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
 Windows is not built yet. The Tauri Android app still exists and still passes the older
@@ -200,6 +201,8 @@ cases, but the Kotlin shell replaces it.
   way to declare an origin it needs.
 - **Location**: the system web views cannot gate it per request before OS 27.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
+- **A second launch in the contract.** In a shell the "new session" cases re-read the same
+  running app; they do not prove the shell wrote anything to disk. (#4255)
 - **Generating a shell from an app's own config.** The shells are built for the hello app's
   config; `tosijs-native build` is still to come.
 
