@@ -95,6 +95,10 @@ export declare function allowedLink(
 export declare function shellConfig(config: NativeConfig): {
   appId: string
   name: string
+  /** product ids */
+  products: string[]
+  /** achievement ids */
+  achievements: string[]
   capabilities: Capabilities
 }
 

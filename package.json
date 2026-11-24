@@ -32,6 +32,8 @@
     "ios": "bun bin/ios.ts",
     "android": "bun bin/android.ts",
     "contract:android": "bun bin/contract-android.ts",
+    "android:kotlin": "bun bin/android-kotlin.ts",
+    "contract:android:kotlin": "bun bin/contract-android-kotlin.ts",
     "release": "bun bin/release.ts",
     "app:swift": "bun bin/swift-app.ts",
     "linux": "bun bin/linux.ts",

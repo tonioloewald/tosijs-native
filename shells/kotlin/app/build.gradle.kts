@@ -51,17 +51,11 @@ android {
     }
     sourceSets["main"].apply {
         // The launcher icons `bun run icons` makes for Android (adaptive, from the layers).
-        res.srcDir("../../tauri/icons/android")
-        // The web build, served from assets/web (the `webAssets` task below).
-        assets.srcDir(layout.buildDirectory.dir("web-assets"))
+        res.directories.add("../../tauri/icons/android")
+        // The web build is the APK's assets, as it stands: no copy step.
+        assets.directories.add(web.path)
     }
 }
-
-val webAssets = tasks.register<Sync>("webAssets") {
-    from(web)
-    into(layout.buildDirectory.dir("web-assets/web"))
-}
-tasks.named("preBuild") { dependsOn(webAssets) }
 
 dependencies {
     // addWebMessageListener and addDocumentStartJavaScript (the bridge), and through it

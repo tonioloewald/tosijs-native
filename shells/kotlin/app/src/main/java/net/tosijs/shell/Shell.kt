@@ -1,0 +1,326 @@
+// The Kotlin shell's core: the bridge protocol (src/bridge.tjs) in Kotlin, the save file and
+// the app's folder. It mirrors shells/swift/Sources/TosijsNativeCore/Core.swift method for
+// method. What only the activity around the web view can do (the window flag, the share
+// sheet, the browser) reaches this file through `Platform`.
+//
+// The shell is built with the app's config (`tosijs-native.config.json` beside the page in
+// the APK's assets, written at build time). It reads what it may do from that file and never
+// from the page: the page is on the other side of a trust boundary.
+//
+// Everything here runs on the main thread, where the web view delivers a call.
+
+package net.tosijs.shell
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.FileObserver
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+class BridgeError(message: String) : Exception(message)
+
+// What only the activity can do.
+interface Platform {
+    /** Keeps the screen awake, or lets it sleep again. Returns the state now in force. */
+    fun keepAwake(on: Boolean): Boolean
+
+    /** Hands a link to the browser or mail app. False when nothing would take it. */
+    fun open(link: String): Boolean
+
+    /** Presents the share sheet; `done` hears "shared", "cancelled" or "unavailable". */
+    fun share(title: String?, text: String, files: List<Pair<File, String>>, done: (String) -> Unit)
+}
+
+// The capability each gated method belongs to: METHOD_CAPABILITY in src/bridge.tjs.
+val methodCapability = mapOf(
+    "awake.set" to "keepAwake",
+    "links.open" to "openExternal",
+    "share.open" to "share",
+    "files.info" to "files",
+    "files.list" to "files",
+    "files.read" to "files",
+    "files.write" to "files",
+    "files.remove" to "files",
+)
+
+// True if the config's openExternal entries allow the link. The page sends a link as a
+// browser writes it, so anything that would resolve somewhere other than it reads is
+// refused rather than normalised: a backslash, a user name, a `.` or `..` segment
+// (percent-encoded or not), anything outside printable ASCII. Only https and mailto.
+// The same string rule as `allowedLink` in the Swift shell.
+fun allowedLink(link: String, entries: List<String>): Boolean {
+    if (!link.all { it.code > 0x20 && it.code < 0x7f } || link.contains('\\')) return false
+    if (link.startsWith("mailto:")) return entries.contains("mailto:")
+    if (!link.startsWith("https://")) return false
+    val end = link.indexOfFirst { it == '?' || it == '#' }.let { if (it < 0) link.length else it }
+    val rest = link.substring("https://".length, end)
+    val slash = rest.indexOf('/')
+    if (slash <= 0) return false
+    if (rest.substring(0, slash).contains('@')) return false
+    for (segment in rest.substring(slash).split('/')) {
+        val plain = segment.lowercase().replace("%2e", ".")
+        if (plain == "." || plain == "..") return false
+    }
+    return entries.any { it != "mailto:" && link.startsWith(it) }
+}
+
+// One plain file name: not empty, no leading dot, no separator, no control character.
+fun plainName(name: Any?): String? =
+    (name as? String)?.takeIf {
+        it.isNotEmpty() && !it.startsWith(".") && it.none { c -> c == '/' || c == '\\' || c.code < 0x20 || c.code == 0x7f }
+    }
+
+// The bytes of standard, padded base64, or null. android.util.Base64 skips every character
+// it does not know, so "not base64!" would decode; the alphabet is checked here first.
+fun base64(text: Any?): ByteArray? {
+    val s = text as? String ?: return null
+    val body = s.trimEnd('=')
+    if (s.length % 4 != 0 || s.length - body.length > 2) return null
+    if (!body.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' }) return null
+    return try {
+        Base64.decode(s, Base64.DEFAULT)
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+}
+
+class Shell(
+    internal val context: Context,
+    internal val platform: Platform,
+    internal val emit: (String, JSONObject) -> Unit,
+) {
+    // The same file, at the same path and in the same shape, as the Tauri shell's: a player
+    // who gets the other shell in an update keeps their saves. It is also the one file the
+    // backup rules include (res/xml/saves_*.xml: domain "root" is this directory).
+    private val file = File(context.dataDir, "tosijs-native.json")
+    internal var saves = JSONObject()
+    internal var owned = JSONArray()
+    internal var achievements = JSONArray()
+
+    // What the app's config declares, from the APK. Debug builds may swap it per contract
+    // case (`debug.reset`); nothing else can change it. No config means nothing declared.
+    internal val bundled: JSONObject = try {
+        val text = context.assets.open("tosijs-native.config.json").bufferedReader().use { it.readText() }
+        JSONObject(text).optJSONObject("capabilities") ?: JSONObject()
+    } catch (e: Exception) {
+        JSONObject()
+    }
+    internal var capabilities = bundled
+
+    // The app's folder for `files.*`: private storage, one flat folder.
+    internal val folder = File(context.filesDir, "files")
+
+    // The folder is watched, so a file that arrives from outside the app is reported and the
+    // app's own writes are not: after each of its own changes the shell takes a new picture
+    // of the folder, and a change is only reported when the folder no longer matches it.
+    private var picture: Map<String, Pair<Long, Long>>
+    private val main = Handler(Looper.getMainLooper())
+    private val watcher: FileObserver
+
+    init {
+        try {
+            val data = JSONObject(file.readText())
+            saves = data.optJSONObject("saves") ?: JSONObject()
+            owned = data.optJSONArray("owned") ?: JSONArray()
+            achievements = data.optJSONArray("achievements") ?: JSONArray()
+        } catch (e: Exception) {
+            // No save file yet, or one that cannot be read: start empty.
+        }
+        folder.mkdirs()
+        picture = snapshot()
+        val events = FileObserver.CLOSE_WRITE or FileObserver.MOVED_TO or FileObserver.MOVED_FROM or FileObserver.DELETE
+        @Suppress("DEPRECATION") // the File constructor needs API 29
+        watcher = object : FileObserver(folder.path, events) {
+            override fun onEvent(event: Int, path: String?) {
+                main.post { noticeFiles() }
+            }
+        }
+        watcher.startWatching()
+    }
+
+    fun close() = watcher.stopWatching()
+
+    private fun declares(capability: String) = !capabilities.isNull(capability)
+
+    // Write then rename, so a crash mid-write cannot leave a truncated save.
+    internal fun persist() {
+        val tmp = File(file.path + ".tmp")
+        try {
+            tmp.writeText(JSONObject().put("saves", saves).put("owned", owned).put("achievements", achievements).toString())
+            if (!tmp.renameTo(file)) throw IOException("rename failed")
+        } catch (e: IOException) {
+            throw BridgeError("could not write the save file: ${e.message}")
+        }
+    }
+
+    // --- the app's folder ----------------------------------------------------------------
+
+    internal fun listing(): List<File> =
+        (folder.listFiles() ?: emptyArray()).filter { it.isFile && plainName(it.name) != null }.sortedBy { it.name }
+
+    private fun snapshot() = listing().associate { it.name to (it.length() to it.lastModified()) }
+
+    // The app changed its folder itself: this is how it left it.
+    internal fun ownChange() {
+        picture = snapshot()
+    }
+
+    // The folder may have changed: tell the page if it no longer matches the last picture.
+    fun noticeFiles() {
+        val now = snapshot()
+        if (now == picture) return
+        picture = now
+        if (declares("files")) emit("files.changed", JSONObject())
+    }
+
+    private fun named(method: String, args: JSONObject): File =
+        File(folder, plainName(args.opt("name")) ?: throw BridgeError("$method: that is not a plain file name"))
+
+    // Replaces the whole file or leaves the old one: written beside it, then renamed.
+    internal fun writeFile(target: File, bytes: ByteArray) {
+        folder.mkdirs()
+        val tmp = File(folder, ".tmp-${UUID.randomUUID()}")
+        try {
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) throw IOException("rename failed")
+        } catch (e: IOException) {
+            throw BridgeError("could not write \"${target.name}\": ${e.message}")
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    // --- the protocol --------------------------------------------------------------------
+
+    fun call(method: String, args: JSONObject, answer: (JSONObject) -> Unit) {
+        fun arg(name: String): String =
+            args.opt(name) as? String ?: throw BridgeError("missing string argument \"$name\"")
+        methodCapability[method]?.let {
+            if (!declares(it)) throw BridgeError("$method: \"$it\" is not declared in config.capabilities")
+        }
+        when (method) {
+            "info" -> {
+                // Every capability this shell knows works on any Android, so what it has is
+                // what the config declares. Never cloudSaves: Android does not sync live.
+                val has = listOf("files", "keepAwake", "openExternal", "share").filter { declares(it) }
+                // With cloudSaves the manifest turns on Auto Backup of the save file: it comes
+                // back with a reinstall or a new phone, if the player has backups on.
+                val backedUp = declares("cloudSaves") &&
+                    context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0
+                answer(
+                    JSONObject().put("target", "android").put("shell", "kotlin")
+                        .put("durability", if (backedUp) "backup" else "device")
+                        .put("capabilities", JSONArray(has))
+                )
+            }
+            "products.owned", "products.restore" -> answer(JSONObject().put("owned", owned))
+            "products.purchase" -> {
+                arg("productId")
+                answer(JSONObject().put("status", "failed").put("owned", owned))
+            }
+            "achievements.unlocked" -> answer(JSONObject().put("unlocked", achievements))
+            "achievements.unlock" -> {
+                val id = arg("achievementId")
+                if ((0 until achievements.length()).none { achievements.opt(it) == id }) {
+                    achievements.put(id)
+                    persist()
+                }
+                answer(JSONObject().put("unlocked", achievements))
+            }
+            "store.get" -> answer(JSONObject().put("value", saves.opt(arg("key")) ?: JSONObject.NULL))
+            "store.set" -> {
+                saves.put(arg("key"), arg("value"))
+                persist()
+                answer(JSONObject())
+            }
+            "store.remove" -> {
+                saves.remove(arg("key"))
+                persist()
+                answer(JSONObject())
+            }
+            "store.keys" -> answer(JSONObject().put("keys", JSONArray(saves.keys().asSequence().sorted().toList())))
+            "splash.hide", "lifecycle.settled" -> answer(JSONObject())
+            "awake.set" -> {
+                val on = args.opt("on") as? Boolean ?: throw BridgeError("awake.set: \"on\" must be true or false")
+                answer(JSONObject().put("on", platform.keepAwake(on)))
+            }
+            "links.open" -> {
+                val link = arg("url")
+                val list = capabilities.optJSONArray("openExternal") ?: JSONArray()
+                val entries = (0 until list.length()).mapNotNull { list.opt(it) as? String }
+                if (!allowedLink(link, entries)) throw BridgeError("links.open: \"$link\" is not an allowed link")
+                if (!Debug.unattended(context) && !platform.open(link)) {
+                    throw BridgeError("links.open: the system would not open \"$link\"")
+                }
+                answer(JSONObject())
+            }
+            "share.open" -> share(args, answer)
+            "files.info" -> answer(JSONObject().put("kind", "private").put("visible", false).put("synced", false))
+            "files.list" -> answer(
+                JSONObject().put(
+                    "files",
+                    JSONArray(listing().map { JSONObject().put("name", it.name).put("size", it.length()).put("modified", it.lastModified()) }),
+                )
+            )
+            "files.read" -> {
+                val target = named(method, args)
+                val bytes = if (target.isFile) target.readBytes() else null
+                answer(JSONObject().put("base64", bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: JSONObject.NULL))
+            }
+            "files.write" -> {
+                val target = named(method, args)
+                val bytes = base64(args.opt("base64")) ?: throw BridgeError("files.write: \"${target.name}\" is not base64")
+                writeFile(target, bytes)
+                ownChange()
+                answer(JSONObject())
+            }
+            "files.remove" -> {
+                val target = named(method, args)
+                if (target.isFile && !target.delete()) throw BridgeError("files.remove: could not remove \"${target.name}\"")
+                ownChange()
+                answer(JSONObject())
+            }
+            // debug.* exists only in the debug build's Debug (src/debug); the release one has none.
+            else -> if (!Debug.call(this, method, args, answer)) throw BridgeError("unknown method \"$method\"")
+        }
+    }
+
+    // Checks what the page wants shared, writes its files where the sheet can read them, and
+    // presents the sheet. Unattended, it stops after the checks.
+    private fun share(args: JSONObject, answer: (JSONObject) -> Unit) {
+        var text = (args.opt("text") as? String).orEmpty()
+        (args.opt("url") as? String)?.let { link ->
+            if (!link.startsWith("https://")) throw BridgeError("share.open: url must be an https link (got \"$link\")")
+            // Android has no field for a link: it goes at the end of the text.
+            text = if (text.isEmpty()) link else "$text\n$link"
+        }
+        val files = mutableListOf<Triple<String, String, ByteArray>>()
+        val list = args.optJSONArray("files") ?: JSONArray()
+        for (i in 0 until list.length()) {
+            val entry = list.optJSONObject(i) ?: throw BridgeError("share.open: a file is { name, type, base64 }")
+            val name = plainName(entry.opt("name"))
+                ?: throw BridgeError("share.open: a file name must be a plain name, not a path")
+            val bytes = base64(entry.opt("base64")) ?: throw BridgeError("share.open: file \"$name\" is not base64")
+            files.add(Triple(name, entry.opt("type") as? String ?: "", bytes))
+        }
+        if (text.isEmpty() && files.isEmpty()) throw BridgeError("share.open: nothing to share")
+        if (Debug.unattended(context)) return answer(JSONObject().put("status", "cancelled"))
+        val written = try {
+            // A fresh folder per share, so a name cannot land on anything that exists.
+            val fresh = File(File(context.cacheDir, "share"), UUID.randomUUID().toString())
+            if (files.isNotEmpty()) fresh.mkdirs()
+            files.map { (name, type, bytes) -> File(fresh, name).also { it.writeBytes(bytes) } to type }
+        } catch (e: IOException) {
+            throw BridgeError("share.open: could not write the files to share: ${e.message}")
+        }
+        platform.share(args.opt("title") as? String, text, written) { status ->
+            answer(JSONObject().put("status", status))
+        }
+    }
+}

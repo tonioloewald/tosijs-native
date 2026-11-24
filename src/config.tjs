@@ -274,6 +274,9 @@ export function shellConfig(config: NativeConfig):! {} {
   return {
     appId: config.appId,
     name: config.name,
+    // Ids only: a shell asks its store about these products, and maps nothing.
+    products: config.products.map((product) => product.id),
+    achievements: config.achievements.map((achievement) => achievement.id),
     capabilities: declaredCapabilities(config),
   }
 }

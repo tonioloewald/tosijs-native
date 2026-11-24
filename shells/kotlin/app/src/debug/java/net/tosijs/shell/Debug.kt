@@ -1,0 +1,91 @@
+// The `debug.*` methods: what the contract suite's harness needs (shells/hello/hello.ts).
+// This file is the debug build's only; src/release has a Debug with none of it, so a
+// release APK contains no debug method at all.
+
+package net.tosijs.shell
+
+import android.app.Activity
+import android.content.Context
+import android.util.Log
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+
+object Debug {
+    // Lets Chrome's inspector attach to the page.
+    const val INSPECTABLE = true
+
+    // True when nobody is there to answer a sheet: a contract run, which is a `contract`
+    // marker file in the data directory (an Android app inherits no environment;
+    // bin/android-kotlin.ts writes it with `adb shell run-as`).
+    fun unattended(context: Context) = File(context.dataDir, "contract").exists()
+
+    /** Answers a `debug.*` method. False when `method` is not one. */
+    fun call(shell: Shell, method: String, args: JSONObject, answer: (JSONObject) -> Unit): Boolean {
+        fun arg(name: String): String =
+            args.opt(name) as? String ?: throw BridgeError("missing string argument \"$name\"")
+        val dataDir = shell.context.dataDir
+        when (method) {
+            "debug.mode" -> {
+                // `try` names a button of the hello page to press at launch, so a capability
+                // can be watched working without anyone tapping.
+                val button = File(dataDir, "try").takeIf { it.isFile }?.readText()?.trim()
+                answer(JSONObject().put("contract", unattended(shell.context)).put("try", button ?: JSONObject.NULL))
+            }
+            "debug.reset" -> {
+                shell.saves = JSONObject()
+                shell.owned = JSONArray()
+                shell.achievements = JSONArray()
+                shell.persist()
+                // Only the suite's own files: never one the player made.
+                shell.listing().filter { it.name.startsWith("contract-") }.forEach { it.delete() }
+                shell.ownChange()
+                shell.capabilities = args.optJSONObject("capabilities") ?: shell.bundled
+                shell.platform.keepAwake(false)
+                answer(JSONObject())
+            }
+            "debug.external" -> {
+                // A save arrives as a cloud store would deliver it from another device.
+                val key = arg("key")
+                val value = args.opt("value") as? String
+                if (value == null) shell.saves.remove(key) else shell.saves.put(key, value)
+                shell.persist()
+                shell.emit("store.changed", JSONObject().put("keys", JSONArray(listOf(key))))
+                answer(JSONObject())
+            }
+            "debug.file" -> {
+                // A file arrives in the folder from outside the app: written without telling
+                // the shell it was its own change, so the folder no longer matches its picture.
+                val name = plainName(args.opt("name")) ?: throw BridgeError("debug.file: that is not a plain file name")
+                val bytes = base64(args.opt("base64")) ?: throw BridgeError("debug.file: not base64")
+                shell.writeFile(File(shell.folder, name), bytes)
+                shell.noticeFiles()
+                answer(JSONObject())
+            }
+            "debug.emit" -> {
+                // Sends an event to the page the way the shell's own lifecycle does.
+                shell.emit(arg("event"), args.optJSONObject("payload") ?: JSONObject())
+                answer(JSONObject())
+            }
+            "debug.report" -> {
+                // An Android app has no stdout: the report goes to logcat. One entry holds
+                // about 4000 bytes, so a longer report is sent in numbered parts, which
+                // bin/android-kotlin.ts joins. ASCII only, so no part can split a character.
+                val json = (args.opt("report") ?: JSONObject.NULL).toString()
+                    .replace(Regex("[^\\x20-\\x7e]")) { "\\u%04x".format(it.value[0].code) }
+                if (json.length <= 3500) {
+                    Log.i("tosijs-native", "TOSIJS_NATIVE_CONTRACT_REPORT $json")
+                } else {
+                    val parts = json.chunked(3500)
+                    parts.forEachIndexed { i, part ->
+                        Log.i("tosijs-native", "TOSIJS_NATIVE_CONTRACT_REPORT_PART ${i + 1}/${parts.size} $part")
+                    }
+                }
+                answer(JSONObject())
+                (shell.context as? Activity)?.finishAndRemoveTask()
+            }
+            else -> return false
+        }
+        return true
+    }
+}

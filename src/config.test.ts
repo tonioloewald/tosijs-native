@@ -152,6 +152,8 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
   expect(shellConfig(CONTRACT_CONFIG)).toEqual({
     appId: 'net.tosijs.native-contract',
     name: 'tosijs-native contract',
+    products: ['contract_unlock', 'contract_sale'],
+    achievements: ['contract_first', 'contract_second'],
     capabilities: {
       cloudSaves: true,
       files: true,

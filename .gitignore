@@ -5,4 +5,9 @@ demo/docs.json
 llms.txt
 shells/hello/dist/
 shells/linux/out/
-release/
+/release/
+shells/kotlin/.gradle/
+shells/kotlin/.kotlin/
+shells/kotlin/build/
+shells/kotlin/app/build/
+shells/kotlin/local.properties
