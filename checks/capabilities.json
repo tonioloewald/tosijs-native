@@ -1,0 +1,152 @@
+{
+  "title": "tosijs-native capabilities: what only a person can check",
+  "sections": [
+    {
+      "title": "Mac, the Swift shell",
+      "items": [
+        {
+          "id": "mac-share",
+          "text": "Share opens a menu of services, and the page says what you did",
+          "steps": [
+            "Run: bun bin/hello.ts && (cd shells/swift && swift build) && TOSIJS_NATIVE_WEB=$PWD/shells/hello/dist shells/swift/.build/debug/TosijsNativeShell",
+            "Click Share. A menu of services should open from the middle of the window.",
+            "Pick one (Notes, Messages, Copy). Under the buttons the page should say share: {\"status\":\"shared\"}.",
+            "Click Share again and click away from the menu. It should say cancelled."
+          ]
+        },
+        {
+          "id": "mac-link",
+          "text": "Open a link opens tosijs.net/native/ in your browser",
+          "steps": [
+            "In the same app, click Open a link.",
+            "Your browser should open https://tosijs.net/native/ (a 'not found' page is expected until the site is published)."
+          ]
+        },
+        {
+          "id": "mac-resume",
+          "text": "Minimising and restoring the window reports how long it was away",
+          "steps": [
+            "Minimise the window (Cmd+M), wait about ten seconds, and bring it back.",
+            "Under the buttons it should say: resumed after about 10 s."
+          ]
+        },
+        {
+          "id": "mac-sleep",
+          "text": "Sleeping the Mac and waking it is reported as a pause and a resume",
+          "steps": [
+            "With the app open and in front, choose Sleep from the Apple menu.",
+            "Wake the Mac after about half a minute.",
+            "The page should say: resumed after about 30 s."
+          ]
+        },
+        {
+          "id": "mac-quit",
+          "text": "Cmd+Q quits promptly (the page pauses first, then the app goes)",
+          "steps": [
+            "Press Cmd+Q. The app should quit within a second or so, not hang."
+          ]
+        },
+        {
+          "id": "mac-release",
+          "text": "The release app opens and shows its three window checks passed",
+          "steps": [
+            "Run: bun run app:swift",
+            "Open shells/swift/build/tosijs-native hello.app",
+            "It should say it is a release build, and list three checks beginning 'shell:' as passed."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "iPhone Simulator, the Swift shell",
+      "items": [
+        {
+          "id": "ios-share",
+          "text": "Share opens the share sheet, and Copy reports shared",
+          "steps": [
+            "Run: bun run ios",
+            "Tap Share. The share sheet should slide up with the tosijs.net link.",
+            "Tap Copy. The page should say share: {\"status\":\"shared\"}."
+          ]
+        },
+        {
+          "id": "ios-home",
+          "text": "Going to the home screen and back reports how long",
+          "steps": [
+            "Go to the home screen (Shift+Cmd+H), wait ten seconds, open the app again.",
+            "It should say: resumed after about 10 s."
+          ]
+        },
+        {
+          "id": "ios-notify",
+          "text": "A notification arrives ten seconds after asking, and tapping it comes back to the app",
+          "steps": [
+            "Tap 'Notify me in 10 s' and allow notifications when asked.",
+            "Go to the home screen. A notification 'Hello from tosijs-native' should arrive within about ten seconds.",
+            "Tap it. The app should open and say: opened through the notification \"hello\"."
+          ]
+        },
+        {
+          "id": "ios-files",
+          "text": "The app has a folder in the Files app",
+          "steps": [
+            "Open the Files app in the Simulator, then Browse, then On My iPhone.",
+            "There should be a folder named 'tosijs hello'."
+          ]
+        },
+        {
+          "id": "ios-ipad",
+          "text": "On an iPad, Share opens as a card in the middle of the screen, not a crash",
+          "steps": [
+            "Run: SIMULATOR=iPad bun run ios",
+            "Tap Share."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Android emulator, the Kotlin shell",
+      "items": [
+        {
+          "id": "android-share",
+          "text": "Share opens Android's share sheet, and choosing a target reports shared",
+          "steps": [
+            "Run: bun run android",
+            "Tap Share, pick a target (Messages), then come back to the app.",
+            "It should say share: {\"status\":\"shared\"}. Dismissing the sheet instead should say cancelled."
+          ]
+        },
+        {
+          "id": "android-home",
+          "text": "HOME and back reports how long",
+          "steps": [
+            "Press HOME, wait ten seconds, open the app again. It should say: resumed after about 10 s."
+          ]
+        },
+        {
+          "id": "android-notify",
+          "text": "A notification arrives (it may be a minute late), and tapping it comes back to the app",
+          "steps": [
+            "Tap 'Notify me in 10 s' and allow notifications when asked.",
+            "Press HOME. Android delivers these inexactly on purpose, so give it a minute or two.",
+            "Tap the notification. The app should open and say: opened through the notification \"hello\"."
+          ]
+        },
+        {
+          "id": "android-icon",
+          "text": "The launcher icon reads well (the whole owl inside the circle)",
+          "steps": [
+            "Open the app drawer and look at 'tosijs-native hello'."
+          ]
+        },
+        {
+          "id": "android-rotate",
+          "text": "Rotating the device does not reload the page",
+          "steps": [
+            "Tap Keep awake so the page shows a line of text, rotate the emulator, and check the line is still there."
+          ]
+        }
+      ]
+    }
+  ]
+}
