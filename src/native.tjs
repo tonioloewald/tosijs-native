@@ -108,6 +108,8 @@ const wallClock = globalThis.Date
 const systemClock = {
   now: () => wallClock.now(),
   every: (ms, tick) => {
+    // A host with no timers gets no heartbeat; nothing else here needs one.
+    if (typeof globalThis.setInterval != 'function') return () => undefined
     const timer = setInterval(tick, ms)
     // Under a test runner or a server, the heartbeat must not keep the process alive.
     if (timer != null && typeof timer.unref == 'function') timer.unref()
@@ -115,23 +117,55 @@ const systemClock = {
   },
 }
 
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+
 function toBase64(bytes) {
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+  if (typeof globalThis.btoa == 'function') {
+    let binary = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
+    }
+    return btoa(binary)
   }
-  return btoa(binary)
+  // No btoa outside a browser: the same encoding by hand.
+  const out = []
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i]
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0
+    out.push(
+      BASE64[a >> 2] +
+        BASE64[((a & 3) << 4) | (b >> 4)] +
+        (i + 1 < bytes.length ? BASE64[((b & 15) << 2) | (c >> 6)] : '=') +
+        (i + 2 < bytes.length ? BASE64[c & 63] : '=')
+    )
+  }
+  return out.join('')
+}
+
+// The UTF-8 length of a string, without TextEncoder (a bare engine has none).
+function utf8Bytes(text) {
+  let count = 0
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i)
+    if (unit < 0x80) count += 1
+    else if (unit < 0x800) count += 2
+    else if (unit >= 0xd800 && unit < 0xdc00 && i + 1 < text.length) {
+      count += 4
+      i++
+    } else count += 3
+  }
+  return count
+}
+
+const logError = (e) => {
+  if (typeof globalThis.console?.error == 'function') globalThis.console.error(e)
 }
 
 // A shared file's bytes as base64: from a Blob or File, an ArrayBuffer, a typed array, or
 // a string that already is base64.
 async function base64Of(name, data) {
-  if (typeof data == 'string') {
-    if (!/^[A-Za-z0-9+\/]*={0,2}$/.test(data)) {
-      throw new Error(`tosijs-native: share(): file "${name}" data is a string but not base64`)
-    }
-    return data
-  }
+  if (typeof data == 'string') return data
   const bytes = data != null && typeof data.arrayBuffer == 'function' ? await data.arrayBuffer() : data
   if (bytes instanceof ArrayBuffer) return toBase64(new Uint8Array(bytes))
   if (ArrayBuffer.isView(bytes)) {
@@ -212,24 +246,23 @@ export async function createNative(
     }
   }
   // With cloudSaves declared, every target keeps to the smallest cloud store's limits.
-  const utf8 = new TextEncoder()
-  const bytes = (text) => utf8.encode(text).length
+  const limited = 'cloudSaves' in declared
   const quota = (message) => {
     const error = new Error(`tosijs-native: ${message}`)
     error.name = 'QuotaExceededError'
     return error
   }
   const fits = (key, value) => {
-    if (!('cloudSaves' in declared)) return
-    if (bytes(key) > SAVE_LIMITS.keyBytes) {
+    if (!limited) return
+    if (utf8Bytes(key) > SAVE_LIMITS.keyBytes) {
       throw quota(`save key "${key}" is over ${SAVE_LIMITS.keyBytes} bytes, the cloud save limit`)
     }
     if (!saved.has(key) && saved.size >= SAVE_LIMITS.keys) {
       throw quota(`saves.set("${key}") would be save number ${saved.size + 1}; cloud saves hold ${SAVE_LIMITS.keys}`)
     }
-    let total = bytes(key) + bytes(value)
+    let total = utf8Bytes(key) + utf8Bytes(value)
     for (const [k, v] of saved) {
-      if (k != key) total += bytes(k) + bytes(v)
+      if (k != key) total += utf8Bytes(k) + utf8Bytes(v)
     }
     if (total > SAVE_LIMITS.totalBytes) {
       throw quota(
@@ -282,7 +315,7 @@ export async function createNative(
         try {
           listener(changed)
         } catch (e) {
-          console.error(e)
+          logError(e)
         }
       }
     }).then(
@@ -307,7 +340,7 @@ export async function createNative(
       try {
         work.push(listener({}))
       } catch (e) {
-        console.error(e)
+        logError(e)
       }
     }
     // A shell that can holds the app awake from its own pause signal until it hears this.
@@ -327,7 +360,7 @@ export async function createNative(
       try {
         listener({ away })
       } catch (e) {
-        console.error(e)
+        logError(e)
       }
     }
   }
@@ -464,7 +497,7 @@ export async function createNative(
       const href = typeof url == 'string' ? allowedLink(entries, url) : null
       if (href == null) {
         throw new Error(
-          `tosijs-native: openExternal("${url}") is not allowed by config.capabilities.openExternal (${entries.join(', ')})`
+          `tosijs-native: openExternal("${url}") is not allowed by config.capabilities.openExternal (${entries.join(', ')}); a link is written in full, as the address bar shows it`
         )
       }
       if (!has('openExternal')) return false
@@ -484,20 +517,11 @@ export async function createNative(
         }
         args[name] = value
       }
-      if (args.url != null) {
-        let parsed = null
-        try {
-          parsed = new URL(args.url)
-        } catch (e) {
-          parsed = null
-        }
-        if (parsed == null || parsed.protocol != 'https:') {
-          throw new Error(`tosijs-native: share(): url must be an https link (got "${args.url}")`)
-        }
-        args.url = parsed.href
+      if (args.url != null && !/^https:\/\/[\x21-\x7e]+$/.test(args.url)) {
+        throw new Error(`tosijs-native: share(): url must be an https link (got "${args.url}")`)
       }
-      const list = []
-      for (const file of files ?? []) {
+      const list = [...(files ?? [])]
+      for (const file of list) {
         if (typeof file.name != 'string' || !/^[^\/\\\x00-\x1f.][^\/\\\x00-\x1f]*$/.test(file.name)) {
           throw new Error(
             `tosijs-native: share(): file name ${JSON.stringify(file.name)} must be a plain file name, not a path`
@@ -506,13 +530,21 @@ export async function createNative(
         if (typeof file.type != 'string' || file.type == '') {
           throw new Error(`tosijs-native: share(): file "${file.name}" needs a type (e.g. image/png)`)
         }
-        list.push({ name: file.name, type: file.type, base64: await base64Of(file.name, file.data) })
+        if (typeof file.data == 'string' && !/^[A-Za-z0-9+\/]*={0,2}$/.test(file.data)) {
+          throw new Error(`tosijs-native: share(): file "${file.name}" data is a string but not base64`)
+        }
       }
-      if (list.length > 0) args.files = list
       if (args.text == null && args.url == null && list.length == 0) {
         throw new Error('tosijs-native: share() needs text, a url or files')
       }
+      // Checked, and nowhere to share it: say so before reading a byte.
       if (!has('share')) return { status: 'unavailable' }
+      if (list.length > 0) {
+        args.files = []
+        for (const file of list) {
+          args.files.push({ name: file.name, type: file.type, base64: await base64Of(file.name, file.data) })
+        }
+      }
       const result = await bridge.call('share.open', args)
       if (!SHARE_STATUSES.includes(result.status)) {
         throw new Error(`tosijs-native: bridge returned share status "${result.status}"`)

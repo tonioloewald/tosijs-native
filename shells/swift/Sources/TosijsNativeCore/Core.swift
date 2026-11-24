@@ -59,7 +59,7 @@ func allowedLink(_ link: String, entries: [String]) -> URL? {
     guard link.hasPrefix("https://") else { return nil }
     let end = link.firstIndex(where: { $0 == "?" || $0 == "#" }) ?? link.endIndex
     let rest = link[link.index(link.startIndex, offsetBy: "https://".count)..<end]
-    guard let slash = rest.firstIndex(of: "/") else { return nil }
+    guard let slash = rest.firstIndex(of: "/"), slash > rest.startIndex else { return nil }
     if rest[..<slash].contains("@") { return nil }
     for segment in rest[slash...].split(separator: "/", omittingEmptySubsequences: false) {
         let plain = segment.lowercased().replacingOccurrences(of: "%2e", with: ".")
@@ -148,10 +148,12 @@ final class Shell {
         }
         switch method {
         case "info":
-            #if os(iOS)
-            let target = "ios"
-            #else
+            // Only a Mac build is a direct download; every other Apple platform this core
+            // could be built for (iPhone, iPad, Vision Pro) is the App Store's.
+            #if os(macOS)
             let target = "mac-direct"
+            #else
+            let target = "ios"
             #endif
             // Every capability this shell knows is available on both platforms, so what it
             // has is what the config declares.
@@ -208,7 +210,12 @@ final class Shell {
             return ["status": try await share(args)]
         #if DEBUG
         case "debug.mode":
-            return ["contract": unattended]
+            // `try` names a button of the hello page to press at launch, so a capability
+            // can be watched working without anyone tapping.
+            return [
+                "contract": unattended,
+                "try": ProcessInfo.processInfo.environment["TOSIJS_NATIVE_TRY"] ?? NSNull(),
+            ]
         case "debug.reset":
             data = Persisted()
             try persist()
@@ -380,6 +387,8 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "tosijsNative")
     config.setURLSchemeHandler(Files(root: webRoot()), forURLScheme: "tosijs")
+    // Without this the page has no Fullscreen API at all, and a game wants one.
+    config.preferences.isElementFullscreenEnabled = true
     let webView = WKWebView(frame: .zero, configuration: config)
     #if DEBUG
     webView.isInspectable = true

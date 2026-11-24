@@ -113,18 +113,22 @@ test('an openExternal entry that could match more than it says is refused', () =
   }
 })
 
-test('allowedLink allows only what starts with an entry, as the browser would write it', () => {
+test('allowedLink allows only what starts with an entry and means what it reads', () => {
   const entries = ['https://tosijs.net/native/', 'mailto:']
   expect(allowedLink(entries, 'https://tosijs.net/native/docs/?a=1#b')).toBe(
     'https://tosijs.net/native/docs/?a=1#b'
   )
-  expect(allowedLink(entries, 'HTTPS://TOSIJS.NET/native/x/../y')).toBe(
-    'https://tosijs.net/native/y'
+  expect(allowedLink(entries, 'https://tosijs.net/native/?next=../x')).toBe(
+    'https://tosijs.net/native/?next=../x'
   )
   expect(allowedLink(entries, 'mailto:hello@tosijs.net')).toBe(
     'mailto:hello@tosijs.net'
   )
   for (const url of [
+    'HTTPS://TOSIJS.NET/native/', // not as the address bar shows it
+    'https://tosijs.net/native/x/../y', // a browser would open /native/y: refused, not tidied
+    'https://tosijs.net/native/a b',
+    'https:///native/',
     'https://tosijs.net/native', // the entry ends with a slash
     'https://tosijs.net/native/%2e%2e/other/',
     'https://tosijs.net.example.com/native/',

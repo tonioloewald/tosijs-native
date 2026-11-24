@@ -22,8 +22,8 @@ $('info').textContent = `saves survive: ${native.durability}; can: ${
 }`
 
 const inShell = native.shell !== 'web'
-const unattended =
-  inShell && (await bridge.call('debug.mode', {})).contract === true
+const mode = inShell ? await bridge.call('debug.mode', {}) : {}
+const unattended = mode.contract === true
 
 // What each shell in this repo must be able to do for the contract config. A shell that
 // loses one fails the contract instead of quietly skipping its cases.
@@ -120,6 +120,10 @@ for (const [id, run] of Object.entries(tries)) {
     }
   })
 }
+// A debug launch can name a button to press (TOSIJS_NATIVE_TRY=share), to watch a
+// capability work with nobody there to tap.
+if (typeof mode.try === 'string' && tries[mode.try]) $(mode.try).click()
+
 native.on('pause', () => say('paused'))
 native.on('resume', ({ away }: { away: number }) =>
   say(`resumed after ${Math.round(away / 100) / 10} s`)

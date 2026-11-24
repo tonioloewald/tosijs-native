@@ -77,7 +77,7 @@ fn allowed_link(link: &str, entries: &[&str]) -> bool {
     let Some(slash) = before_query.find('/') else {
         return false;
     };
-    if before_query[..slash].contains('@') {
+    if slash == 0 || before_query[..slash].contains('@') {
         return false;
     }
     for segment in before_query[slash..].split('/') {
@@ -345,7 +345,16 @@ fn bridge(
             Ok(json!({ "status": status }))
         }
         #[cfg(debug_assertions)]
-        "debug.mode" => Ok(json!({ "contract": shell.unattended() })),
+        // `try` names a button of the hello page to press at launch, so a capability can be
+        // watched working without anyone tapping: an environment variable, or on Android
+        // (which passes none) the contents of a `try` file beside the save file.
+        "debug.mode" => {
+            let tried = std::env::var("TOSIJS_NATIVE_TRY")
+                .ok()
+                .or_else(|| fs::read_to_string(shell.path.with_file_name("try")).ok())
+                .map(|name| name.trim().to_string());
+            Ok(json!({ "contract": shell.unattended(), "try": tried }))
+        }
         #[cfg(debug_assertions)]
         "debug.reset" => {
             shell.data = Persisted::default();

@@ -81,6 +81,8 @@ const FORBIDDEN_LINKS = [
   'https://tosijs.net/native/.%2E/other/',
   'https://tosijs.net\\@example.com/native/',
   'https://user@tosijs.net/native/',
+  'HTTPS://tosijs.net/native/',
+  'https://tosijs.net/native/a b',
   'javascript:alert(1)',
   'file:///etc/passwd',
   'tel:+15551234',

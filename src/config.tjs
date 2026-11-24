@@ -52,6 +52,14 @@ An `openExternal` entry is `'mailto:'`, an https prefix that ends its host with 
 (`'https://tosijs.net/'`, `'https://tosijs.net/docs/'`), or `'https://'` alone, which allows
 any https link and says so. The `/` is required because `'https://tosijs.net'` would also
 match `https://tosijs.net.example.com`.
+
+## What the package needs from its host
+
+The language, and nothing else: no DOM, no `URL`, no `fetch`. So the same API and config
+run in a browser, in a web view, and in a bare JavaScript engine, which is all a platform
+with no web view offers. Timers are used where they exist (the heartbeat that notices a
+sleep), and the contract suite needs `setTimeout`. `src/headless.test.ts` runs the suite in
+a context with only that.
 */
 
 export Type Product {
@@ -90,12 +98,13 @@ const FLAGS = ['cloudSaves', 'keepAwake', 'share']
 
 With `cloudSaves` declared, `saves` enforces `SAVE_LIMITS` on **every** target, in JS, so a
 save that fits on the desktop fits on the phone. They are the limits of the smallest cloud
-store a shell uses (Apple's iCloud key-value store): 1024 keys, a key of at most 64 bytes,
-and 1 MB in total, counted as the UTF-8 bytes of every key and value. A save that would go
+store a shell uses (Apple's iCloud key-value store, which holds 1024 keys and 1 MB): 1000
+keys, a key of at most 64 bytes, and 1,000,000 bytes in total, counted as the UTF-8 bytes of
+every key and value. The rest is kept for the shell's own records. A save that would go
 over throws a `QuotaExceededError`, as `localStorage` does. Without `cloudSaves` there is no
 limit. Bigger data belongs in files.
 */
-export const SAVE_LIMITS = { keys: 1024, keyBytes: 64, totalBytes: 1000000 }
+export const SAVE_LIMITS = { keys: 1000, keyBytes: 64, totalBytes: 1000000 }
 
 export Type NativeConfig {
   description: 'the whole tosijs-native config'
@@ -164,13 +173,10 @@ function linkEntryProblems(entries) {
   const problems = []
   for (const entry of entries) {
     if (entry == 'mailto:' || entry == 'https://') continue
-    let canonical = null
-    try {
-      canonical = new URL(entry).href
-    } catch (e) {
-      canonical = null
-    }
-    if (typeof entry != 'string' || !/^https:\/\/[^\/?#]+\//.test(entry) || canonical != entry) {
+    // A lower-case host, an optional port, a path, and nothing after it; and a link that
+    // is exactly the entry must itself be allowed (no `..`, no backslash).
+    const shaped = typeof entry == 'string' && /^https:\/\/[a-z0-9.-]+(:[0-9]+)?\/[^?#]*$/.test(entry)
+    if (!shaped || allowedLink([entry], entry) != entry) {
       problems.push(
         `openExternal entry ${JSON.stringify(entry)} must be "mailto:", "https://" or an https prefix that ends its host with "/" (e.g. "https://example.com/"), written as the browser would write it`
       )
@@ -199,22 +205,30 @@ export function declaredCapabilities(config: NativeConfig):! {} {
 /*#
 ## Links the app may open
 
-`allowedLink(entries, url)` returns the link as the browser would write it when the
-`openExternal` entries allow it, and `null` when they do not. Only `https:` and `mailto:`
-links can ever be allowed, and never one carrying a user name or password. A shell applies
-the same rule again natively, because the page is on the other side of a trust boundary.
+`allowedLink(entries, url)` returns the link when the `openExternal` entries allow it, and
+`null` when they do not. A link is allowed when it starts with an entry and means what it
+reads: it must be written in full, as a browser's address bar shows it
+(`https://tosijs.net/docs/`, lower-case host). Anything a browser would quietly turn into a
+different address is refused rather than tidied: a backslash, a user name, a `.` or `..`
+step in the path (encoded or not), a space or control character. Only `https:` and
+`mailto:` links can ever be allowed.
+
+The rule is plain string work on purpose. Every shell applies it again natively, because the
+page is on the other side of a trust boundary, and the same few lines in JS, Swift, Rust and
+Kotlin cannot disagree the way four URL parsers can.
 */
 export function allowedLink(entries: [''], url: 'https://tosijs.net/'):! '' | null {
-  let parsed = null
-  try {
-    parsed = new URL(url)
-  } catch (e) {
-    return null
+  if (!/^[\x21-\x7e]+$/.test(url) || url.includes('\\')) return null
+  if (url.startsWith('mailto:')) return entries.includes('mailto:') ? url : null
+  if (!url.startsWith('https://')) return null
+  const beforeQuery = url.slice('https://'.length).split(/[?#]/)[0]
+  const slash = beforeQuery.indexOf('/')
+  if (slash < 1 || beforeQuery.slice(0, slash).includes('@')) return null
+  for (const step of beforeQuery.slice(slash).split('/')) {
+    const plain = step.toLowerCase().split('%2e').join('.')
+    if (plain == '.' || plain == '..') return null
   }
-  const href = parsed.href
-  if (parsed.protocol == 'mailto:') return entries.includes('mailto:') ? href : null
-  if (parsed.protocol != 'https:' || parsed.username != '' || parsed.password != '') return null
-  return entries.some((entry) => entry != 'mailto:' && href.startsWith(entry)) ? href : null
+  return entries.some((entry) => entry != 'mailto:' && url.startsWith(entry)) ? url : null
 }
 
 /*#
