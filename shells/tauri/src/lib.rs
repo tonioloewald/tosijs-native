@@ -55,6 +55,9 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "awake.set" => Some("keepAwake"),
         "links.open" => Some("openExternal"),
         "share.open" => Some("share"),
+        "files.info" | "files.list" | "files.read" | "files.write" | "files.remove" => {
+            Some("files")
+        }
         _ => None,
     }
 }
@@ -89,6 +92,20 @@ fn allowed_link(link: &str, entries: &[&str]) -> bool {
     entries.iter().any(|e| *e != "mailto:" && link.starts_with(e))
 }
 
+// One plain file name: not empty, no leading dot, no separator, no control character.
+// A name is never a path, whatever the page sends.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.contains(['/', '\\'])
+        && !name.chars().any(|c| c < ' ' || c == '\u{7f}')
+}
+
+fn from_base64(text: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.decode(text).ok()
+}
+
 // Checks what the page wants shared: text, an https link, or files with plain names and
 // base64 data. The same refusals as the Swift shell.
 fn check_share(args: &Value) -> Result<(), String> {
@@ -103,20 +120,11 @@ fn check_share(args: &Value) -> Result<(), String> {
     let files = args.get("files").and_then(Value::as_array).unwrap_or(&empty);
     for file in files {
         let name = file.get("name").and_then(Value::as_str).unwrap_or("");
-        if name.is_empty()
-            || name.starts_with('.')
-            || name.contains(['/', '\\'])
-            || name.chars().any(|c| c < ' ')
-        {
+        if !plain_name(name) {
             return Err("share.open: a file name must be a plain name, not a path".into());
         }
         let data = file.get("base64").and_then(Value::as_str);
-        let base64 = data.is_some_and(|d| {
-            let body = d.trim_end_matches('=');
-            d.len() - body.len() <= 2
-                && body.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
-        });
-        if !base64 {
+        if data.and_then(from_base64).is_none() {
             return Err(format!("share.open: file \"{name}\" is not base64"));
         }
     }
@@ -160,6 +168,50 @@ impl Shell {
         }
     }
 
+    // The app's folder for `files.*`: private to the app, beside the save file.
+    fn file(&self, method: &str, name: &str) -> Result<PathBuf, String> {
+        if !plain_name(name) {
+            return Err(format!("{method}: that is not a plain file name"));
+        }
+        Ok(self.path.with_file_name("files").join(name))
+    }
+
+    fn list_files(&self) -> Vec<Value> {
+        let mut files: Vec<(String, u64, u64)> = fs::read_dir(self.path.with_file_name("files"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                let meta = entry.metadata().ok()?;
+                if !meta.is_file() || !plain_name(&name) {
+                    return None;
+                }
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |since| since.as_millis() as u64);
+                Some((name, meta.len(), modified))
+            })
+            .collect();
+        files.sort();
+        files
+            .into_iter()
+            .map(|(name, size, modified)| json!({ "name": name, "size": size, "modified": modified }))
+            .collect()
+    }
+
+    // Replaces the whole file, or leaves the old one: written beside it, then renamed.
+    fn write_file(&self, method: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let file = self.file(method, name)?;
+        let dir = self.path.with_file_name("files");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let tmp = dir.join(format!(".{name}.tmp"));
+        fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &file).map_err(|e| e.to_string())
+    }
+
     fn declares(&self, capability: &str) -> bool {
         self.capabilities.get(capability).is_some()
     }
@@ -200,6 +252,9 @@ impl Shell {
     // The declared capabilities this install really has.
     fn has(&mut self) -> Vec<&'static str> {
         let mut has = Vec::new();
+        if self.declares("files") {
+            has.push("files");
+        }
         // Linux keeps the screen awake through the session's D-Bus services, which a
         // minimal session lacks: say so only if taking the lock works.
         #[cfg(desktop)]
@@ -344,6 +399,42 @@ fn bridge(
             let status = if shell.unattended() { "cancelled" } else { "unavailable" };
             Ok(json!({ "status": status }))
         }
+        "files.info" => Ok(json!({ "kind": "private", "visible": false, "synced": false })),
+        "files.list" => Ok(json!({ "files": shell.list_files() })),
+        "files.read" => {
+            let file = shell.file(&method, arg(&args, "name")?)?;
+            if !file.is_file() {
+                return Ok(json!({ "base64": null }));
+            }
+            use base64::Engine;
+            let bytes = fs::read(&file).map_err(|e| e.to_string())?;
+            Ok(json!({ "base64": base64::engine::general_purpose::STANDARD.encode(bytes) }))
+        }
+        "files.write" => {
+            let name = arg(&args, "name")?;
+            shell.file(&method, name)?;
+            let bytes = from_base64(arg(&args, "base64")?)
+                .ok_or_else(|| format!("files.write: \"{name}\" is not base64"))?;
+            shell.write_file(&method, name, &bytes)?;
+            Ok(json!({}))
+        }
+        "files.remove" => {
+            let file = shell.file(&method, arg(&args, "name")?)?;
+            if file.is_file() {
+                fs::remove_file(&file).map_err(|e| e.to_string())?;
+            }
+            Ok(json!({}))
+        }
+        // A file arrives in the folder from outside the app. Nothing watches this private
+        // folder (nothing else can write to it), so the event is sent here.
+        #[cfg(debug_assertions)]
+        "debug.file" => {
+            let name = arg(&args, "name")?;
+            let bytes = from_base64(arg(&args, "base64")?).ok_or("debug.file: not base64")?;
+            shell.write_file(&method, name, &bytes)?;
+            send(&app, "files.changed", json!({}))?;
+            Ok(json!({}))
+        }
         #[cfg(debug_assertions)]
         // `try` names a button of the hello page to press at launch, so a capability can be
         // watched working without anyone tapping: an environment variable, or on Android
@@ -363,6 +454,13 @@ fn bridge(
                 Some(capabilities) if capabilities.is_object() => capabilities.clone(),
                 _ => shell.bundled.clone(),
             };
+            // A fresh state removes only the contract's own files, never the player's.
+            for file in shell.list_files() {
+                let name = file["name"].as_str().unwrap_or("");
+                if name.starts_with("contract-") {
+                    let _ = fs::remove_file(shell.path.with_file_name("files").join(name));
+                }
+            }
             shell.keep_awake(false);
             Ok(json!({}))
         }
