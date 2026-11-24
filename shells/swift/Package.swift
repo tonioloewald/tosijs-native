@@ -12,5 +12,9 @@ let package = Package(
         .executableTarget(
             name: "TosijsNativeShell", dependencies: ["TosijsNativeCore"],
             path: "Sources/TosijsNativeShell"),
+        // `swift test`: the cloud save store against a stand-in for iCloud's key-value store.
+        .testTarget(
+            name: "TosijsNativeCoreTests", dependencies: ["TosijsNativeCore"],
+            path: "Tests/TosijsNativeCoreTests"),
     ]
 )

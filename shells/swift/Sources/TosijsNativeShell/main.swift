@@ -16,7 +16,17 @@ import TosijsNativeCore
 import WebKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var bridge: Bridge?
+
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+
+    // Quitting: the page pauses first (its listeners run and its saves are written), and
+    // the app quits when it answers. The page's half gives up after ten seconds.
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard let bridge else { return .terminateNow }
+        bridge.pause { app.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
 }
 
 @MainActor
@@ -63,7 +73,8 @@ final class MacPlatform: NSObject, Platform, @MainActor NSSharingServicePickerDe
     }
 
     func holdAwake() -> (@MainActor () -> Void)? {
-        // Keeps App Nap and sudden termination off while the page saves.
+        // Keeps App Nap and sudden termination off while the page pauses. What keeps the
+        // page itself running is the shell's pending call to it (Bridge.pause).
         let activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .suddenTerminationDisabled, .automaticTerminationDisabled],
             reason: "tosijs-native: finishing a save")
@@ -78,6 +89,7 @@ app.setActivationPolicy(.regular)
 
 let platform = MacPlatform()
 let bridge = Bridge(platform: platform)
+delegate.bridge = bridge
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -90,11 +102,20 @@ platform.view = webView
 window.center()
 window.makeKeyAndOrderFront(nil)
 
-// Sleep and wake, which the web view does not report on its own.
+// Sleep and wake, which the web view does not report on its own. The system waits for
+// this handler (up to 30 s) before it sleeps, so the handler stays in the run loop until
+// the page has paused, or five seconds at most.
 let workspace = NSWorkspace.shared.notificationCenter
 let observers = [
     workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
-        MainActor.assumeIsolated { bridge.pause() }
+        MainActor.assumeIsolated {
+            var paused = false
+            bridge.pause { paused = true }
+            let limit = Date().addingTimeInterval(5)
+            while !paused, Date() < limit {
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02))
+            }
+        }
     },
     workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
         MainActor.assumeIsolated { bridge.resume() }

@@ -42,8 +42,9 @@ final class PhonePlatform: Platform {
     }
 
     func holdAwake() -> (@MainActor () -> Void)? {
-        // iOS suspends a backgrounded app within seconds. A background task keeps it running
-        // (about 30 s at most) so the page can finish its pause work.
+        // iOS suspends a backgrounded app within seconds. A background task keeps the app
+        // running (about 30 s at most) while the page pauses. It does not keep the page
+        // running: the shell's pending call to the page does that (Bridge.pause).
         var task = UIBackgroundTaskIdentifier.invalid
         let end: @MainActor () -> Void = {
             guard task != .invalid else { return }

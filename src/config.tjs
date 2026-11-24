@@ -99,13 +99,14 @@ const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'share']
 
 With `cloudSaves` declared, `saves` enforces `SAVE_LIMITS` on **every** target, in JS, so a
 save that fits on the desktop fits on the phone. They are the limits of the smallest cloud
-store a shell uses (Apple's iCloud key-value store, which holds 1024 keys and 1 MB): 1000
+store a shell uses (Apple's iCloud key-value store, which holds 1024 keys and 1 MB): 256
 keys, a key of at most 64 bytes, and 1,000,000 bytes in total, counted as the UTF-8 bytes of
-every key and value. The rest is kept for the shell's own records. A save that would go
+every key and value. The margin is real: a removed key keeps counting against the 1024 until
+the removal has synced, and the shell needs room for its own records. A save that would go
 over throws a `QuotaExceededError`, as `localStorage` does. Without `cloudSaves` there is no
 limit. Bigger data belongs in files.
 */
-export const SAVE_LIMITS = { keys: 1000, keyBytes: 64, totalBytes: 1000000 }
+export const SAVE_LIMITS = { keys: 256, keyBytes: 64, totalBytes: 1000000 }
 
 export Type NativeConfig {
   description: 'the whole tosijs-native config'

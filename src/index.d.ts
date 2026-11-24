@@ -345,6 +345,8 @@ export interface ContractHarness {
     /** a file appears in the app's folder from outside */
     filed?(bridge: Bridge, name: string, base64: string): Promise<void>
   }
+  /** whether the shell is holding the app awake right now (shells that hold on pause) */
+  holding?(): Promise<boolean>
 }
 
 export interface ContractCase {

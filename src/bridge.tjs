@@ -94,6 +94,10 @@ survives (the last writer), and `store.get` says which.
 A bridge may report `pause` or `resume` more than once in a row (its web view and its
 shell can both notice). `createNative` turns that into a strict alternation for the game.
 
+A `pause` listener may return a promise for the work the pause starts. A bridge whose shell
+holds the app awake waits for those promises before it lets go; the API's listener returns
+one that settles after the game's own pause listeners and its queued saves.
+
 ## Errors
 
 A method that fails rejects its promise with an `Error` whose `message` says why. A purchase
@@ -154,11 +158,18 @@ export Type Bridge {
 // The event half every JS bridge shares: one listener set per BRIDGE_EVENTS entry, and
 // pause / resume from the web view's own `visibilitychange`. Not exported from the package.
 // A shell pushes its own events (its lifecycle, `owned`) through the `emit` this returns.
+//
+// A `pause` listener may return a promise for the work it starts (the API returns one: the
+// game's pause listeners, then its saves). `pausing(limit)` is for a shell that holds the
+// app awake while the page pauses: it reports a pause and resolves when every listener's
+// work has settled, or after `limit` ms, so a hold can never hang.
 export function bridgeEvents(name: 'webBridge', doc):! {} {
   const listeners = new Map()
   for (const event of BRIDGE_EVENTS) listeners.set(event, new Set())
-  const emit = (event, payload) => {
-    for (const listener of [...listeners.get(event)]) listener(payload)
+  const emit = (event, payload) => [...listeners.get(event)].map((listener) => listener(payload))
+  const pausing = (limit) => {
+    const timeout = new Promise((done) => setTimeout(done, limit))
+    return Promise.race([Promise.allSettled(emit('pause', {})), timeout])
   }
   if (doc && typeof doc.addEventListener == 'function') {
     doc.addEventListener('visibilitychange', () => {
@@ -173,5 +184,5 @@ export function bridgeEvents(name: 'webBridge', doc):! {} {
       set.delete(listener)
     }
   }
-  return { emit, on }
+  return { emit, on, pausing }
 }

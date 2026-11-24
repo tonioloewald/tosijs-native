@@ -32,6 +32,9 @@ A shell under test supplies a **harness**:
   arrive as if another device had written it (`value` is `null` for one removed there),
   and `filed(bridge, name, base64)`, which puts a file in the app's folder from outside.
 
+- `holding()`, optionally, answers whether the shell is holding the app awake right now,
+  for the shells that hold it while the page pauses.
+
 The suite's own files are all named `contract-…`, and a shell's fresh state removes only
 those, so running it never touches a file the player made.
 
@@ -417,6 +420,30 @@ export const contractCases = [
         calls.indexOf('store.set') < calls.indexOf('lifecycle.settled'),
         'settled before the queued save was written'
       )
+    },
+  },
+  {
+    name: 'the shell holds the app awake until the page has settled, and no longer',
+    run: async (harness) => {
+      if (!harness.simulate || !harness.holding) return SKIP
+      const n = await native(harness)
+      let finish = null
+      const saving = new Promise((resolve) => {
+        finish = resolve
+      })
+      n.on('pause', () => saving)
+      await harness.simulate.pause()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      check(await harness.holding(), 'not holding while a pause listener is still running')
+      finish()
+      // (No `await` on the right of `&&`: TJS-FINDINGS.md, finding 20.)
+      let held = true
+      for (let i = 0; i < 200 && held; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        held = await harness.holding()
+      }
+      check(!held, 'still holding after the page settled')
+      await harness.simulate.resume()
     },
   },
   {

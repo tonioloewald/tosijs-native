@@ -11,11 +11,11 @@
   `web/`, and the layered icon compiled by actool for iOS. Simulator builds are signed ad
   hoc; a device build needs a provisioning profile (Apple Developer account).
 */
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
-import { mkdtempSync } from 'node:fs'
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { buildHello } from './hello'
+import { buildHello, SHELL_CONFIG } from './hello'
 import { ICON_NAME } from './icons'
 
 export const BUNDLE_ID = 'net.tosijs.native-hello'
@@ -33,6 +33,42 @@ const run = (cmd: string[]) => {
 export async function buildIosApp() {
   await rm(APP, { recursive: true, force: true })
   await mkdir(APP, { recursive: true })
+  // The app is built for its config: what the config declares decides the entitlements and
+  // Info.plist keys, and nothing else gets in.
+  const config = JSON.parse(
+    await readFile(`shells/hello/dist/${SHELL_CONFIG}`, 'utf8')
+  )
+  const declares = (capability: string) =>
+    config.capabilities?.[capability] != null
+  // iCloud's key-value store only works with its entitlement. A Simulator build takes
+  // entitlements from a section of the binary; signing them in (codesign --entitlements)
+  // with an ad hoc signature stops the app launching at all. A device or store build
+  // signs them with a real identity and a provisioning profile instead.
+  const entitled: string[] = []
+  if (declares('cloudSaves')) {
+    const entitlements = join(
+      mkdtempSync(join(tmpdir(), 'entitlements-')),
+      'simulator.entitlements'
+    )
+    await writeFile(
+      entitlements,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.developer.ubiquity-kvstore-identifier</key><string>SIMULATOR00.${BUNDLE_ID}</string>
+</dict>
+</plist>
+`
+    )
+    for (const flag of [
+      '-sectcreate',
+      '__TEXT',
+      '__entitlements',
+      entitlements,
+    ])
+      entitled.push('-Xlinker', flag)
+  }
   run([
     'xcrun',
     '-sdk',
@@ -48,8 +84,11 @@ export async function buildIosApp() {
     '-Onone',
     '-module-name',
     EXECUTABLE,
-    `${DIR}/Sources/TosijsNativeCore/Core.swift`,
+    ...readdirSync(`${DIR}/Sources/TosijsNativeCore`)
+      .filter((file) => file.endsWith('.swift'))
+      .map((file) => `${DIR}/Sources/TosijsNativeCore/${file}`),
     `${DIR}/ios/main.swift`,
+    ...entitled,
     '-o',
     `${APP}/${EXECUTABLE}`,
   ])
@@ -95,7 +134,13 @@ export async function buildIosApp() {
   <key>MinimumOSVersion</key><string>17.0</string>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-  <key>UILaunchScreen</key><dict/>
+  <key>UILaunchScreen</key><dict/>${
+    declares('files')
+      ? `
+  <key>UIFileSharingEnabled</key><true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>`
+      : ''
+  }
   <key>UIApplicationSceneManifest</key>
   <dict>
     <key>UIApplicationSupportsMultipleScenes</key><false/>

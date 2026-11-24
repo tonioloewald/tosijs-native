@@ -67,11 +67,16 @@ function webHarness() {
   }
 }
 
+// What a browser cannot do at all: nothing holds a page awake once its tab is hidden.
+const NOT_ON_THE_WEB = [
+  'the shell holds the app awake until the page has settled, and no longer',
+]
+
 describe('contract: web fallback', () => {
   for (const c of contractCases) {
     test(c.name, async () => {
       const result = await c.run(webHarness())
-      if (result === SKIP)
+      if (result === SKIP && !NOT_ON_THE_WEB.includes(c.name))
         throw new Error('skipped: the web harness should support every case')
     })
   }

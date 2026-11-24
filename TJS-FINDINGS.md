@@ -96,6 +96,14 @@ typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`
     so `src/native.tjs` reads the wall clock as `wallClock.now()` (`const wallClock =
     globalThis.Date`), with a comment pointing here.
 
+20. **`await` on the right of `&&` or `||` emits JavaScript that does not parse, and `tjs
+    check` passes it.** [#4238] `return (await a()) && (await b())` in an `async` function
+    becomes `((__tjs__t)=>__tjs.toBool(__tjs__t)?(await b()):__tjs__t)(await a())`: the
+    truthiness wrapper is a plain arrow function, so the `await` inside it is a syntax error
+    (`Expected ":" but found ")"`), reported against generated code when the file is first
+    imported. `tjs check` prints `✓`. The same happens in a loop condition. Workaround: take
+    the awaited value into a variable first.
+
 ## Not tjs-lang (tosijs-ui)
 
 14. **`buildSite` needs `happy-dom`, which tosijs-ui declares as an *optional* peer.** [#3600] The

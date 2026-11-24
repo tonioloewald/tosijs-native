@@ -69,6 +69,13 @@ const report = await runContract({
       capabilities: capabilities ?? CONTRACT_CONFIG.capabilities,
     })
   },
+  // The Swift shells hold the app awake while the page pauses, and can say so.
+  ...(native.shell === 'swift'
+    ? {
+        holding: async () =>
+          (await bridge.call('debug.holding', {})).holding === true,
+      }
+    : {}),
   ...(inShell
     ? {
         reopen: async (b: unknown) => b,

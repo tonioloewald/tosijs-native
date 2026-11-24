@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Closed by default: no permissions at all (the page is served from the APK in-process,
+     so not even INTERNET), no backup unless the app's config declares cloudSaves, and then
+     only the save file (res/xml/saves_*.xml). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:allowBackup="${allowBackup}"
+        android:dataExtractionRules="${extractionRules}"
+        android:fullBackupContent="@xml/saves_backup"
+        android:icon="@mipmap/ic_launcher"
+        android:label="${appName}"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Shell"
+        android:usesCleartextTraffic="false"
+        tools:targetApi="31">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale|layoutDirection|navigation"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Shares a file the page supplied: only cache/share/, only to the app the player picks. -->
+        <provider
+            android:name=".ShareFiles"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
+        <!-- Hears which share target the player picked (nothing arrives when they dismiss). -->
+        <receiver
+            android:name=".ShareChoice"
+            android:exported="false" />
+    </application>
+</manifest>

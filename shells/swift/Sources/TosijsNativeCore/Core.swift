@@ -1,18 +1,21 @@
 // The Swift shells' shared core: the bridge protocol (src/bridge.tjs) in Swift, the save
 // file, and the tosijs:// scheme the page is served from. The macOS app
 // (Sources/TosijsNativeShell) and the iOS app (ios/) are each a window around
-// `makeWebView()`. The iOS build compiles this file into the app directly (bin/ios.ts),
+// `makeWebView()`. The iOS build compiles this folder into the app directly (bin/ios.ts),
 // so nothing here may depend on AppKit or UIKit: what only the app around the web view can
 // do (the share sheet, the idle timer) reaches this file through `Platform`.
 //
 // The shell is built with the app's config (`tosijs-native.config.json` in the web root,
 // written at build time). It reads what it may do from that file and never from the page:
-// the page is on the other side of a trust boundary.
+// the page is on the other side of a trust boundary. The same boundary is why the bridge
+// answers only the main frame of the app's own origin, and why the web view may not leave it.
 
 import Foundation
 import WebKit
 
 public let appId = "net.tosijs.native-hello"
+let appOrigin = (scheme: "tosijs", host: "app")
+let startURL = URL(string: "tosijs://app/index.html")!
 
 // What only the app around the web view can do. Each app supplies one.
 @MainActor
@@ -23,8 +26,8 @@ public protocol Platform: AnyObject {
     func open(_ url: URL) async -> Bool
     /// Presents the share sheet. Answers "shared", "cancelled" or "unavailable".
     func share(title: String?, items: [Any]) async -> String
-    /// Buys time while the page finishes its pause work. Returns what ends the hold, or nil
-    /// where the platform sells no time.
+    /// Keeps the app itself running while the page finishes its pause work. Returns what
+    /// ends the hold, or nil where the platform has nothing to hold.
     func holdAwake() -> (@MainActor () -> Void)?
 }
 
@@ -43,12 +46,18 @@ let methodCapability = [
     "awake.set": "keepAwake",
     "links.open": "openExternal",
     "share.open": "share",
+    "files.info": "files",
+    "files.list": "files",
+    "files.read": "files",
+    "files.write": "files",
+    "files.remove": "files",
 ]
 
 // The link if the config's openExternal entries allow it. The page sends a link as a
 // browser writes it, so anything that would resolve somewhere other than it reads is
 // refused rather than normalised: a backslash, a user name, a `.` or `..` segment
 // (percent-encoded or not), anything outside printable ASCII. Only https and mailto.
+// The same rule, line for line, as allowedLink in src/config.tjs.
 func allowedLink(_ link: String, entries: [String]) -> URL? {
     guard link.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7f }), !link.contains("\\") else {
         return nil
@@ -69,6 +78,30 @@ func allowedLink(_ link: String, entries: [String]) -> URL? {
     return URL(string: link)
 }
 
+#if DEBUG
+// A cloud that lives for one launch, for the contract suite and for a debug build with no
+// iCloud entitlement: the save store then runs its real merge against something. It claims a
+// new account each launch, so the store never mistakes its emptiness for "removed elsewhere".
+@MainActor
+final class MemoryCloud: CloudKeyValueStore {
+    private var values: [String: Data] = [:]
+    private let token = Data(UUID().uuidString.utf8)
+    var onChange: ((CloudChangeReason, [String]) -> Void)?
+    func synchronize() -> Bool { true }
+    var account: Data? { token }
+    var keys: [String] { Array(values.keys) }
+    func data(forKey key: String) -> Data? { values[key] }
+    func set(_ data: Data, forKey key: String) { values[key] = data }
+    func removeValue(forKey key: String) { values.removeValue(forKey: key) }
+    // Another device saved this (nil: removed it there), and the cloud delivered it here.
+    func deliver(_ key: String, _ value: String?) {
+        let time = Int64(Date().timeIntervalSince1970 * 1000) + 1
+        values[key] = value.map { SaveEnvelope.encode($0, time: time) }
+        onChange?(.server, [key])
+    }
+}
+#endif
+
 @MainActor
 final class Shell {
     let url: URL
@@ -79,7 +112,18 @@ final class Shell {
     var capabilities: [String: Any]
     weak var platform: Platform?
     var emit: (String, [String: Any]) -> Void = { _, _ in }
-    private var hold: (@MainActor () -> Void)?
+    // The app is being paused by the shell itself (set by Bridge): the real path, hold and all.
+    var pause: () -> Void = {}
+    var holding: () -> Bool = { false }
+
+    // Saves mirrored to iCloud's key-value store: only with cloudSaves declared.
+    private var store: SaveStore?
+    private var cloudIsReal = false
+    private var reported = ""
+    #if DEBUG
+    private var memory: MemoryCloud?
+    #endif
+    private var folder: AppFolder?
 
     init(root: URL) {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -91,6 +135,7 @@ final class Shell {
             .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         bundled = config?["capabilities"] as? [String: Any] ?? [:]
         capabilities = bundled
+        configure()
     }
 
     // True when nobody is there to answer a sheet: a contract run (debug builds only).
@@ -102,6 +147,84 @@ final class Shell {
         #endif
     }
 
+    // Builds what the declared capabilities need: the cloud save store, the app's folder.
+    private func configure() {
+        store = nil
+        cloudIsReal = false
+        if capabilities["cloudSaves"] != nil {
+            var cloud: (any CloudKeyValueStore)?
+            let real = UbiquitousCloud()
+            // Without the iCloud entitlement the real store is inert, and says so here.
+            if !unattended, real.synchronize() {
+                cloud = real
+                cloudIsReal = true
+            }
+            #if DEBUG
+            memory = nil
+            if cloud == nil {
+                memory = MemoryCloud()
+                cloud = memory
+            }
+            #endif
+            let made = SaveStore(
+                local: LocalSaves(
+                    load: { [unowned self] in self.data.saves },
+                    store: { [unowned self] saves in
+                        self.data.saves = saves
+                        try self.persist()
+                    }),
+                // Beside the save file, and separate from it: the Tauri shell shares that
+                // file and would drop a field it does not know.
+                shadow: url.deletingLastPathComponent().appendingPathComponent("tosijs-native.cloud.json"),
+                cloud: cloud)
+            made.onExternalChange = { [weak self] keys in self?.savesChanged(keys) }
+            store = made
+        }
+        reported = durability
+
+        folder?.close()
+        folder = nil
+        if capabilities["files"] != nil {
+            #if os(macOS)
+            // Private for now. A folder the player can see (iCloud Drive, or Documents) needs
+            // an entitlement or raises a consent prompt: see CAPABILITIES.md.
+            let made = AppFolder(
+                url: url.deletingLastPathComponent().appendingPathComponent("files", isDirectory: true),
+                kind: "private", visible: false)
+            #else
+            // The app's Documents: shown in the Files app when the build says so (bin/ios.ts
+            // writes UIFileSharingEnabled when the config declares files).
+            let shared = Bundle.main.object(forInfoDictionaryKey: "UIFileSharingEnabled") as? Bool == true
+            let made = AppFolder(
+                url: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
+                kind: shared ? "folder" : "private", visible: shared)
+            #endif
+            made.onChange = { [weak self] in self?.emit("files.changed", [:]) }
+            folder = made
+        }
+    }
+
+    // What saves survive, now.
+    var durability: String {
+        if let store, cloudIsReal, store.durability == "reinstall" { return "reinstall" }
+        #if os(macOS)
+        return "device"
+        #else
+        // The app's container is in the device's backup (iCloud or a computer).
+        return "backup"
+        #endif
+    }
+
+    // Saves changed from outside this run, or what survives changed: tell the page.
+    private func savesChanged(_ keys: [String]) {
+        reported = durability
+        emit("store.changed", ["keys": keys, "durability": reported])
+    }
+
+    private func noteDurability() {
+        if durability != reported { savesChanged([]) }
+    }
+
     func persist() throws {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -109,31 +232,15 @@ final class Shell {
         try JSONEncoder().encode(data).write(to: url, options: .atomic)
     }
 
-    // Saves changed from outside this run (another device, through the cloud store): take
-    // them, nil meaning removed there, and tell the page which keys.
-    func external(_ changes: [String: String?]) {
-        for (key, value) in changes {
-            data.saves[key] = value
-        }
-        try? persist()
-        emit("store.changed", ["keys": changes.keys.sorted()])
+    // The app is back: catch up with the cloud.
+    func resumed() {
+        store?.reconcile()
+        noteDurability()
     }
 
-    // The app is leaving the foreground or the machine is going to sleep: buy time (where
-    // the platform sells it) until the page says it has finished, then tell the page.
-    func pause() {
-        if hold == nil { hold = platform?.holdAwake() }
-        emit("pause", [:])
-    }
-
-    func resume() {
-        settled()
-        emit("resume", [:])
-    }
-
-    func settled() {
-        hold?()
-        hold = nil
+    private func files(_ method: String) throws -> AppFolder {
+        guard let folder else { throw BridgeError(message: "\(method): this app has no files folder") }
+        return folder
     }
 
     func call(_ method: String, _ args: [String: Any]) async throws -> [String: Any] {
@@ -155,11 +262,11 @@ final class Shell {
             #else
             let target = "ios"
             #endif
-            // Every capability this shell knows is available on both platforms, so what it
-            // has is what the config declares.
-            let has = ["keepAwake", "openExternal", "share"].filter { capabilities[$0] != nil }
-            // An uninstall deletes the app's container on both, so saves are `device`.
-            return ["target": target, "shell": "swift", "durability": "device", "capabilities": has]
+            // The declared capabilities this install really has. cloudSaves needs a real
+            // iCloud store and a signed-in account; the rest exist on both platforms.
+            var has = ["files", "keepAwake", "openExternal", "share"].filter { capabilities[$0] != nil }
+            if cloudIsReal, store?.syncing == true { has.insert("cloudSaves", at: 0) }
+            return ["target": target, "shell": "swift", "durability": durability, "capabilities": has]
         case "products.owned", "products.restore":
             return ["owned": data.owned]
         case "products.purchase":
@@ -177,19 +284,35 @@ final class Shell {
         case "store.get":
             return ["value": data.saves[try arg("key")] ?? NSNull()]
         case "store.set":
-            data.saves[try arg("key")] = try arg("value")
-            try persist()
+            let key = try arg("key"), value = try arg("value")
+            if let store {
+                do {
+                    try store.set(key, value)
+                } catch let error as SaveError {
+                    throw BridgeError(message: "store.set: \(error.message)")
+                }
+                noteDurability()
+            } else {
+                data.saves[key] = value
+                try persist()
+            }
             return [:]
         case "store.remove":
-            data.saves.removeValue(forKey: try arg("key"))
-            try persist()
+            let key = try arg("key")
+            if let store {
+                try store.remove(key)
+                noteDurability()
+            } else {
+                data.saves.removeValue(forKey: key)
+                try persist()
+            }
             return [:]
         case "store.keys":
             return ["keys": data.saves.keys.sorted()]
         case "splash.hide":
             return [:]
         case "lifecycle.settled":
-            settled()
+            // The page's own half already let the shell's pending pause call return.
             return [:]
         case "awake.set":
             guard let on = args["on"] as? Bool else {
@@ -208,6 +331,24 @@ final class Shell {
             return [:]
         case "share.open":
             return ["status": try await share(args)]
+        case "files.info":
+            let folder = try files(method)
+            return ["kind": folder.kind, "visible": folder.visible, "synced": false]
+        case "files.list":
+            return ["files": try files(method).list()]
+        case "files.read":
+            let data = try files(method).read(try arg("name"))
+            return ["base64": data?.base64EncodedString() ?? NSNull()]
+        case "files.write":
+            let name = try arg("name")
+            guard let data = Data(base64Encoded: try arg("base64")) else {
+                throw BridgeError(message: "files.write: \"\(name)\" is not base64")
+            }
+            try files(method).write(name, data)
+            return [:]
+        case "files.remove":
+            try files(method).remove(try arg("name"))
+            return [:]
         #if DEBUG
         case "debug.mode":
             // `try` names a button of the hello page to press at launch, so a capability
@@ -219,22 +360,36 @@ final class Shell {
         case "debug.reset":
             data = Persisted()
             try persist()
+            try? FileManager.default.removeItem(
+                at: url.deletingLastPathComponent().appendingPathComponent("tosijs-native.cloud.json"))
             capabilities = args["capabilities"] as? [String: Any] ?? bundled
+            configure()
+            folder?.removeContractFiles()
             _ = platform?.keepAwake(false)
-            settled()
             return [:]
         case "debug.external":
-            // A save arrives as the cloud store would deliver it from another device.
-            external([try arg("key"): args["value"] as? String])
+            // A save arrives as the cloud would deliver it from another device, through the
+            // save store's own merge.
+            guard let memory else {
+                throw BridgeError(message: "debug.external: this run has no stand-in cloud")
+            }
+            memory.deliver(try arg("key"), args["value"] as? String)
+            return [:]
+        case "debug.file":
+            // A file arrives in the folder from outside the app; the folder's watcher notices.
+            let name = try arg("name")
+            guard let data = Data(base64Encoded: try arg("base64")) else {
+                throw BridgeError(message: "debug.file: not base64")
+            }
+            try files(method).writeFromOutside(name, data)
             return [:]
         case "debug.emit":
             // Sends an event to the page the way the shell's own lifecycle does.
-            switch try arg("event") {
-            case "pause": pause()
-            case "resume": resume()
-            case let event: emit(event, args["payload"] as? [String: Any] ?? [:])
-            }
+            let event = try arg("event")
+            if event == "pause" { pause() } else { emit(event, args["payload"] as? [String: Any] ?? [:]) }
             return [:]
+        case "debug.holding":
+            return ["holding": holding()]
         case "debug.report":
             let report = args["report"] ?? NSNull()
             let json = (try? JSONSerialization.data(withJSONObject: report, options: [.fragmentsAllowed]))
@@ -262,10 +417,7 @@ final class Shell {
         }
         var files: [(name: String, data: Data)] = []
         for file in args["files"] as? [[String: Any]] ?? [] {
-            guard let name = file["name"] as? String, !name.isEmpty, !name.hasPrefix("."),
-                  !name.contains("/"), !name.contains("\\"),
-                  name.unicodeScalars.allSatisfy({ $0.value >= 0x20 })
-            else {
+            guard let name = file["name"] as? String, AppFolder.plain(name) else {
                 throw BridgeError(message: "share.open: a file name must be a plain name, not a path")
             }
             guard let data = (file["base64"] as? String).flatMap({ Data(base64Encoded: $0) }) else {
@@ -278,36 +430,99 @@ final class Shell {
         }
         if unattended { return "cancelled" }
         guard let platform else { return "unavailable" }
+        var folder: URL?
         if !files.isEmpty {
             // A fresh folder per share, so a name cannot land on anything that exists.
-            let folder = FileManager.default.temporaryDirectory
+            let made = FileManager.default.temporaryDirectory
                 .appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: made, withIntermediateDirectories: true)
             for file in files {
-                let url = folder.appendingPathComponent(file.name)
+                let url = made.appendingPathComponent(file.name)
                 try file.data.write(to: url)
                 items.append(url)
             }
+            folder = made
         }
-        return await platform.share(title: args["title"] as? String, items: items)
+        let status = await platform.share(title: args["title"] as? String, items: items)
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+        return status
+    }
+}
+
+// The web view shows the app and nothing else. A link, a script or a redirect cannot take it
+// to another site (which would then be talking to the bridge), nothing opens a second
+// window, and if the system kills the page's process the page is loaded again rather than
+// left as a blank screen.
+@MainActor
+final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
+    func webView(
+        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
+    ) async -> WKNavigationActionPolicy {
+        guard let url = action.request.url else { return .cancel }
+        if url.scheme == appOrigin.scheme, url.host == appOrigin.host { return .allow }
+        // A frame inside the page may hold what the page itself made (srcdoc, a blob).
+        let inFrame = action.targetFrame.map { !$0.isMainFrame } ?? false
+        if inFrame, ["about", "blob", "data"].contains(url.scheme ?? "") { return .allow }
+        return .cancel
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView.url != nil { webView.reload() } else { webView.load(URLRequest(url: startURL)) }
+    }
+
+    func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        nil
     }
 }
 
 @MainActor
 public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     let shell = Shell(root: webRoot())
+    let guardian = Guard()
     weak var webView: WKWebView?
+    private var holds = 0
 
     public init(platform: Platform) {
         super.init()
         shell.platform = platform
         shell.emit = { [weak self] event, payload in self?.emit(event, payload) }
+        shell.pause = { [weak self] in self?.pause() }
+        shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
     }
 
-    /// The app is leaving the foreground, or the machine is going to sleep.
-    public func pause() { shell.pause() }
+    /// The app is leaving the foreground, quitting, or the machine is going to sleep. Asks
+    /// the page to pause and waits for its answer; `done` runs when the page has finished
+    /// (its pause listeners and its saves), or gave up waiting.
+    ///
+    /// The pending call is the hold: WebKit keeps a page running only while it owes the app
+    /// an answer, so this is what lets a save finish after the app is backgrounded. The
+    /// platform's own hold keeps the app process alive beside it.
+    public func pause(then done: (@MainActor () -> Void)? = nil) {
+        guard let webView else {
+            done?()
+            return
+        }
+        let release = shell.platform?.holdAwake()
+        holds += 1
+        webView.callAsyncJavaScript(
+            "return await globalThis.__tosijsNative?.pause()", arguments: [:], in: nil, in: .page
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.holds -= 1
+                release?()
+                done?()
+            }
+        }
+    }
+
     /// The app is back.
-    public func resume() { shell.resume() }
+    public func resume() {
+        shell.resumed()
+        emit("resume", [:])
+    }
 
     // An event for the page: a CustomEvent on window named tosijs-native:<event>, which
     // src/swift.tjs listens for.
@@ -324,6 +539,13 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         _ controller: WKUserContentController, didReceive message: WKScriptMessage,
         replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
     ) {
+        // Only the app's own page, in the main frame. A frame from anywhere else gets nothing.
+        let origin = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, origin.protocol == appOrigin.scheme, origin.host == appOrigin.host
+        else {
+            replyHandler(nil, "the bridge only answers the app's own page")
+            return
+        }
         guard let body = message.body as? [String: Any], let method = body["method"] as? String else {
             replyHandler(nil, "a bridge call is { method, args }")
             return
@@ -352,7 +574,9 @@ final class Files: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         let path = task.request.url?.path ?? "/"
         let file = root.appendingPathComponent(path == "/" ? "index.html" : path).standardizedFileURL
-        guard file.path.hasPrefix(root.path + "/"), let body = try? Data(contentsOf: file) else {
+        guard task.request.url?.host == appOrigin.host, file.path.hasPrefix(root.path + "/"),
+              let body = try? Data(contentsOf: file)
+        else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
@@ -381,19 +605,23 @@ func webRoot() -> URL {
 }
 
 // The configured web view both apps put in their window: the bridge handler, the scheme,
-// and the page.
+// the guard, and the page.
 @MainActor
 public func makeWebView(bridge: Bridge) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "tosijsNative")
-    config.setURLSchemeHandler(Files(root: webRoot()), forURLScheme: "tosijs")
+    config.setURLSchemeHandler(Files(root: webRoot()), forURLScheme: appOrigin.scheme)
     // Without this the page has no Fullscreen API at all, and a game wants one.
     config.preferences.isElementFullscreenEnabled = true
+    // The same on both platforms: a script cannot open a window by itself (macOS would let it).
+    config.preferences.javaScriptCanOpenWindowsAutomatically = false
     let webView = WKWebView(frame: .zero, configuration: config)
     #if DEBUG
     webView.isInspectable = true
     #endif
+    webView.navigationDelegate = bridge.guardian
+    webView.uiDelegate = bridge.guardian
     bridge.webView = webView
-    webView.load(URLRequest(url: URL(string: "tosijs://app/index.html")!))
+    webView.load(URLRequest(url: startURL))
     return webView
 }

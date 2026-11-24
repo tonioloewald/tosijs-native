@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup, Android 6 to 11: the save file and nothing else. Used only when
+     android:allowBackup is true, which is only when the config declares cloudSaves. -->
+<full-backup-content>
+    <include domain="root" path="tosijs-native.json" />
+</full-backup-content>
