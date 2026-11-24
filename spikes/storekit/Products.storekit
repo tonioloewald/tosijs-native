@@ -1,0 +1,42 @@
+{
+  "identifier" : "5D1E7A10",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : true,
+      "internalID" : "6F3A0001",
+      "localizations" : [
+        {
+          "description" : "Every level, forever",
+          "displayName" : "Full Game",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "full_game",
+      "referenceName" : "Full Game",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "6F3A0002",
+      "localizations" : [
+        {
+          "description" : "A second non-consumable",
+          "displayName" : "Extra Pack",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "extra_pack",
+      "referenceName" : "Extra Pack",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {},
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

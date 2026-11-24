@@ -1,0 +1,398 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>storekit spike</title>
+<body style="font: 14px system-ui; padding: 60px 16px">
+  <h3>storekit spike</h3>
+  <pre id="log"></pre>
+  <script type="module">
+    // Plays the part of the contract suite: every call goes through the same script message
+    // handler the real shell registers (webkit.messageHandlers.tosijsNative), and the
+    // `owned` event arrives as the CustomEvent src/swift.tjs listens for.
+    const handler = webkit.messageHandlers.tosijsNative
+    const call = (method, args = {}) => handler.postMessage({ method, args })
+    const logEl = document.getElementById('log')
+    const started = performance.now()
+    const log = async (line) => {
+      logEl.textContent += line + '\n'
+      await call('debug.log', { line: `${line}  [t+${((performance.now() - started) / 1000).toFixed(1)}s]` })
+    }
+
+    const ownedEvents = []
+    let ownedWaiters = []
+    addEventListener('tosijs-native:owned', (e) => {
+      ownedEvents.push(e.detail.owned)
+      for (const w of ownedWaiters) w(e.detail.owned)
+    })
+    // Resolves with the first `owned` event whose payload satisfies `want`, or rejects.
+    const nextOwned = (want, ms = 15000) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          ownedWaiters = ownedWaiters.filter((w) => w !== waiter)
+          reject(new Error(`no matching owned event within ${ms} ms (saw ${JSON.stringify(ownedEvents)})`))
+        }, ms)
+        const waiter = (owned) => {
+          if (!want(owned)) return
+          clearTimeout(timer)
+          ownedWaiters = ownedWaiters.filter((w) => w !== waiter)
+          resolve(owned)
+        }
+        ownedWaiters.push(waiter)
+      })
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+    const expect = (actual, wanted, what) => {
+      if (!same(actual, wanted))
+        throw new Error(`${what}: wanted ${JSON.stringify(wanted)}, got ${JSON.stringify(actual)}`)
+    }
+    const expectStatus = (result, wanted) => {
+      if (result.status !== wanted)
+        throw new Error(`status: wanted "${wanted}", got "${result.status}" (${result.detail})`)
+    }
+    const owned = async () => (await call('products.owned')).owned
+    const reset = () => call('debug.store.reset')
+    // SPIKE_ACTIVATE: after something happens outside the app, pretend the player came back
+    // to it (the shell asks StoreKit again on activation). Used where the app cannot be
+    // made active for real.
+    const outside = async (method, args) => {
+      const result = await call(method, args)
+      if (mode.activate) {
+        await sleep(1500) // currentEntitlements lags a change by about a second
+        await call('debug.activate')
+      }
+      return result
+    }
+    const FULL = 'full_game'
+
+    const mode = await call('debug.mode')
+    const cases = []
+    const test = (name, fn) => cases.push({ name, fn })
+
+    if (mode.phase === '1') {
+      test('the test session started', async () => {
+        if (!mode.storeTest) throw new Error(`no session: ${mode.storeTestError}`)
+        return mode
+      })
+      test('reset gives a clean state', async () => {
+        await reset()
+        expect(await owned(), [], 'owned')
+      })
+      test('products load from the .storekit file', async () => {
+        const { products } = await call('debug.products')
+        expect(products.map((p) => p.id), ['extra_pack', FULL], 'ids')
+        return products
+      })
+      test('purchase: purchased, and owned', async () => {
+        const before = ownedEvents.length
+        const t0 = performance.now()
+        const result = await call('products.purchase', { productId: FULL })
+        const ms = Math.round(performance.now() - t0)
+        expectStatus(result, 'purchased')
+        expect(result.owned, [FULL], 'owned in the result')
+        expect(await owned(), [FULL], 'products.owned')
+        await sleep(1500)
+        return { ms, ownedEventsDuringPurchase: ownedEvents.length - before }
+      })
+      test('purchasing what is already owned', async () => {
+        const result = await call('products.purchase', { productId: FULL })
+        return result
+      })
+      test('restore: AppStore.sync() then owned', async () => {
+        const t0 = performance.now()
+        const result = await call('products.restore')
+        expect(result.owned, [FULL], 'owned')
+        return { ms: Math.round(performance.now() - t0) }
+      })
+      test('a second product is independent', async () => {
+        const result = await call('products.purchase', { productId: 'extra_pack' })
+        expectStatus(result, 'purchased')
+        expect(result.owned, ['extra_pack', FULL], 'owned')
+      })
+      test('reset clears purchases', async () => {
+        await reset()
+        expect(await owned(), [], 'owned')
+        await sleep(1000)
+        return { ownedEventsSoFar: ownedEvents.length }
+      })
+      test('cancelled: simulated StoreKitError.userCancelled', async () => {
+        await call('debug.store.failPurchase', { with: 'userCancelled' })
+        const result = await call('products.purchase', { productId: FULL })
+        await call('debug.store.failPurchase', { with: 'none' })
+        expectStatus(result, 'cancelled')
+        expect(result.owned, [], 'owned')
+        return result.detail
+      })
+      for (const failure of ['networkError', 'purchaseNotAllowed', 'productUnavailable', 'unknown', 'notAvailableInStorefront']) {
+        test(`failed: simulated ${failure}`, async () => {
+          await call('debug.store.failPurchase', { with: failure })
+          const result = await call('products.purchase', { productId: FULL })
+          await call('debug.store.failPurchase', { with: 'none' })
+          expectStatus(result, 'failed')
+          expect(result.owned, [], 'owned')
+          return result.detail
+        })
+      }
+      test('failed: products cannot be loaded', async () => {
+        await reset() // also empties the shell's Product cache
+        await call('debug.store.failLoad', { with: 'networkError' })
+        const result = await call('products.purchase', { productId: FULL })
+        await call('debug.store.failLoad', { with: 'none' })
+        expectStatus(result, 'failed')
+        return result.detail
+      })
+      test('Ask to Buy: pending, then approved through Transaction.updates', async () => {
+        await reset()
+        await call('debug.store.askToBuy', { enabled: true })
+        const result = await call('products.purchase', { productId: FULL })
+        expectStatus(result, 'pending')
+        expect(result.owned, [], 'owned while pending')
+        const transactions = (await call('debug.store.transactions')).transactions
+        const event = nextOwned((o) => o.includes(FULL))
+        const t0 = performance.now()
+        await outside('debug.store.approve')
+        const payload = await event
+        expect(payload, [FULL], 'owned event payload')
+        expect(await owned(), [FULL], 'products.owned after approval')
+        await call('debug.store.askToBuy', { enabled: false })
+        return { detail: result.detail, transactions, eventAfterMs: Math.round(performance.now() - t0) }
+      })
+      test('refund: owned event with the product gone', async () => {
+        const event = nextOwned((o) => !o.includes(FULL))
+        const t0 = performance.now()
+        await outside('debug.store.refund', { productId: FULL })
+        const payload = await event
+        expect(payload, [], 'owned event payload')
+        expect(await owned(), [], 'products.owned after the refund')
+        return { eventAfterMs: Math.round(performance.now() - t0) }
+      })
+      test('buying again after a refund', async () => {
+        await call('debug.store.askToBuy', { enabled: false })
+        const result = await call('products.purchase', { productId: FULL })
+        expectStatus(result, 'purchased')
+        expect(result.owned, [FULL], 'owned')
+      })
+      test('Ask to Buy: declined stays unowned', async () => {
+        await reset()
+        await call('debug.store.askToBuy', { enabled: true })
+        const result = await call('products.purchase', { productId: FULL })
+        expectStatus(result, 'pending')
+        const before = ownedEvents.length
+        await outside('debug.store.decline')
+        await sleep(2500)
+        expect(await owned(), [], 'owned after the decline')
+        await call('debug.store.askToBuy', { enabled: false })
+        return { ownedEventsAfterDecline: ownedEvents.slice(before) }
+      })
+      test('a purchase made outside the app arrives through Transaction.updates', async () => {
+        await reset()
+        const event = nextOwned((o) => o.includes(FULL))
+        await outside('debug.store.buyOutside', { productId: FULL })
+        expect(await event, [FULL], 'owned event payload')
+      })
+      test('interrupted purchase (needs action outside the app)', async () => {
+        await reset()
+        await call('debug.store.interrupted', { enabled: true })
+        const result = await call('products.purchase', { productId: FULL })
+        const transactions = (await call('debug.store.transactions')).transactions
+        let resolved = null
+        try {
+          const event = nextOwned((o) => o.includes(FULL), 6000)
+          await outside('debug.store.resolve')
+          resolved = await event
+        } catch (e) {
+          resolved = String(e.message)
+        }
+        await call('debug.store.interrupted', { enabled: false })
+        return { result, transactions, resolved }
+      })
+      test('restore when AppStore.sync() fails', async () => {
+        await reset()
+        await call('debug.store.failSync', { with: 'networkError' })
+        let outcome
+        try {
+          outcome = { resolved: await call('products.restore') }
+        } catch (e) {
+          outcome = { rejected: String(e.message ?? e) }
+        }
+        await call('debug.store.failSync', { with: 'userCancelled' })
+        try {
+          outcome.cancelled = { resolved: await call('products.restore') }
+        } catch (e) {
+          outcome.cancelled = { rejected: String(e.message ?? e) }
+        }
+        await call('debug.store.failSync', { with: 'none' })
+        return outcome
+      })
+      test('leave the full game bought for the relaunch', async () => {
+        await reset()
+        const result = await call('products.purchase', { productId: FULL })
+        expectStatus(result, 'purchased')
+      })
+    } else if (mode.phase === '2') {
+      test('still owned after a relaunch (no reset, no purchase)', async () => {
+        expect(await owned(), [FULL], 'owned')
+        return mode
+      })
+      test('restore after a relaunch', async () => {
+        expect((await call('products.restore')).owned, [FULL], 'owned')
+      })
+      test('a refund after the relaunch still arrives', async () => {
+        const event = nextOwned((o) => !o.includes(FULL))
+        await outside('debug.store.refund', { productId: FULL })
+        expect(await event, [], 'owned event payload')
+      })
+      test('reset to clean for the next run', async () => {
+        await reset()
+        expect(await owned(), [], 'owned')
+      })
+    } else if (mode.phase === 'nosession') {
+      // No SKTestSession in this process: what does StoreKit say?
+      test('owned without a session', async () => ({ owned: await owned() }))
+      test('products without a session', async () => {
+        try {
+          return await call('debug.products')
+        } catch (e) {
+          return { rejected: String(e.message ?? e) }
+        }
+      })
+      test('purchase without a session', async () => {
+        return await Promise.race([
+          call('products.purchase', { productId: FULL }),
+          sleep(8000).then(() => ({ timedOut: true })),
+        ])
+      })
+    } else if (mode.phase === 'probe') {
+      // Nothing but the safety guard below and the mode: is the local store answering?
+      test('mode', async () => mode)
+      test('AppTransaction.shared environment', async () => await call('debug.environment'))
+    } else if (mode.phase === 'atb') {
+      // Ask to Buy on its own, step by step.
+      test('Ask to Buy, step by step', async () => {
+        await reset()
+        await log('reset done')
+        await call('debug.store.askToBuy', { enabled: true })
+        await log('askToBuy on')
+        const result = await call('products.purchase', { productId: FULL })
+        await log('purchase returned ' + JSON.stringify(result))
+        const { transactions } = await call('debug.store.transactions')
+        await log('transactions ' + JSON.stringify(transactions))
+        const event = nextOwned((o) => o.includes(FULL), 40000)
+        await outside('debug.store.approve')
+        await log('approve returned')
+        let payload
+        try {
+          payload = await event
+        } catch (e) {
+          payload = String(e.message)
+        }
+        await log('owned event ' + JSON.stringify(payload))
+        await log('store says ' + JSON.stringify(await call('debug.store.transactions')))
+        await log('StoreKit says ' + JSON.stringify(await call('debug.transactions')))
+        return result
+      })
+    } else if (mode.phase === 'decline') {
+      // What does StoreKit itself list after an Ask to Buy is declined?
+      test('declined Ask to Buy, as StoreKit lists it', async () => {
+        await reset()
+        await call('debug.store.askToBuy', { enabled: true })
+        const result = await call('products.purchase', { productId: FULL })
+        const pending = await call('debug.transactions')
+        await call('debug.store.decline')
+        await sleep(2500)
+        return { status: result.status, pending, session: (await call('debug.store.transactions')).transactions, after: await call('debug.transactions') }
+      })
+    } else if (mode.phase === 'buy') {
+      // One purchase, nothing else: for looking at one overload of purchase() at a time.
+      test(`one purchase (ui: ${mode.ui})`, async () => {
+        await reset()
+        const result = await call('products.purchase', { productId: FULL })
+        const { transactions } = await call('debug.store.transactions')
+        const now = await call('debug.transactions')
+        await sleep(2000)
+        return { result, transactions, now, later: await call('debug.transactions'), owned: await owned() }
+      })
+    } else if (mode.phase === 'lag') {
+      // How long after purchase() returns does Transaction.currentEntitlements show the
+      // product, before and after finish()? (Measured in Swift, bypassing the shell's wait.)
+      test('lag after a purchase that follows a reset', async () => {
+        await reset()
+        return await call('debug.lag', { productId: FULL })
+      })
+      test('lag after a second purchase, no reset', async () => {
+        await sleep(3000)
+        return await call('debug.lag', { productId: 'extra_pack' })
+      })
+    } else if (mode.phase === 'clear') {
+      // How is a simulated purchase error cleared?
+      test('1. purchase works after reset', async () => {
+        await reset()
+        return { before: (await call('debug.store.purchaseError')).error, result: await call('products.purchase', { productId: 'extra_pack' }) }
+      })
+      test('2. simulated userCancelled', async () => {
+        await call('debug.store.failPurchase', { with: 'userCancelled' })
+        return { error: (await call('debug.store.purchaseError')).error, result: await call('products.purchase', { productId: FULL }) }
+      })
+      test('3. after setSimulatedError(nil, forAPI: .purchase)', async () => {
+        await call('debug.store.failPurchase', { with: 'nil' })
+        return { error: (await call('debug.store.purchaseError')).error, result: await call('products.purchase', { productId: FULL }) }
+      })
+      test('4. after resetToDefaultState()', async () => {
+        await reset()
+        return { error: (await call('debug.store.purchaseError')).error, result: await call('products.purchase', { productId: FULL }) }
+      })
+      test('5. simulated error, then resetToDefaultState()', async () => {
+        await call('debug.store.failPurchase', { with: 'purchaseNotAllowed' })
+        const failed = await call('products.purchase', { productId: 'extra_pack' })
+        await reset()
+        return { failed, error: (await call('debug.store.purchaseError')).error, result: await call('products.purchase', { productId: 'extra_pack' }) }
+      })
+    } else if (mode.phase === 'dialog') {
+      // Dialogs on: does purchase() wait for a person?
+      test('purchase with dialogs enabled', async () => {
+        await reset()
+        await call('debug.store.dialogs', { enabled: true })
+        const result = await Promise.race([
+          call('products.purchase', { productId: FULL }),
+          sleep(10000).then(() => ({ timedOut: 'purchase() still waiting after 10 s' })),
+        ])
+        return result
+      })
+    }
+
+    // Safety: outside the local test store, restore() puts up the real App Store sign-in
+    // sheet and purchase() talks to the real store. Never get that far: unless StoreKit is
+    // serving the two products of Products.storekit from the Xcode environment, stop here.
+    const report = []
+    if (mode.phase !== 'none') {
+      let safe = false
+      try {
+        // Product ids that exist nowhere but in Products.storekit: asking for them shows no UI.
+        const { products } = await call('debug.products')
+        safe = same(products.map((p) => p.id), ['extra_pack', FULL])
+        if (!safe) report.push({ name: 'local test store', outcome: 'failed', error: JSON.stringify({ products }) })
+      } catch (e) {
+        report.push({ name: 'local test store', outcome: 'failed', error: String(e.message ?? e) })
+      }
+      if (!safe) {
+        await log(`FAIL not in the local test store, stopping: ${report[0].error} ${JSON.stringify(mode)}`)
+        cases.length = 0
+      }
+    }
+    for (const { name, fn } of cases) {
+      try {
+        const detail = await Promise.race([
+          fn(),
+          sleep(60000).then(() => {
+            throw new Error('case timed out after 60 s')
+          }),
+        ])
+        report.push({ name, outcome: 'passed', detail: detail ?? null })
+        await log(`ok   ${name}${detail == null ? '' : ' ' + JSON.stringify(detail)}`)
+      } catch (e) {
+        report.push({ name, outcome: 'failed', error: String(e.message ?? e) })
+        await log(`FAIL ${name}: ${e.message ?? e}`)
+      }
+    }
+    if (mode.contract) await call('debug.report', { report })
+  </script>
+</body>
