@@ -396,6 +396,8 @@ export interface ContractHarness {
     filed?(bridge: Bridge, name: string, base64: string): Promise<void>
     /** the player opens the app through that notification */
     opened?(bridge: Bridge, id: string): Promise<void>
+    /** the store takes that purchase back (a refund), outside any call the game made */
+    refunded?(bridge: Bridge, productId: string): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>

@@ -12,6 +12,7 @@
 // `debug.*` methods exist only in debug builds, as in the Tauri shell.
 
 import AppKit
+import StoreKit
 import TosijsNativeCore
 import WebKit
 
@@ -80,6 +81,14 @@ final class MacPlatform: NSObject, Platform, @MainActor NSSharingServicePickerDe
             reason: "tosijs-native: finishing a save")
         return { ProcessInfo.processInfo.endActivity(activity) }
     }
+
+    func purchase(_ product: Product) async throws -> Product.PurchaseResult {
+        // The payment sheet goes over the app's window where the system can put it there.
+        if #available(macOS 15.2, *), let window = view?.window {
+            return try await product.purchase(confirmIn: window)
+        }
+        return try await product.purchase()
+    }
 }
 
 let app = NSApplication.shared
@@ -121,6 +130,12 @@ let observers = [
     },
     workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
         MainActor.assumeIsolated { bridge.resume() }
+    },
+    // A Mac app behind another is not paused, but it does not hear of a refund either.
+    NotificationCenter.default.addObserver(
+        forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+    ) { _ in
+        MainActor.assumeIsolated { bridge.activated() }
     },
 ]
 _ = observers

@@ -3,7 +3,7 @@
 // (Sources/TosijsNativeShell) and the iOS app (ios/) are each a window around
 // `makeWebView()`. The iOS build compiles this folder into the app directly (bin/ios.ts),
 // so nothing here may depend on AppKit or UIKit: what only the app around the web view can
-// do (the share sheet, the idle timer) reaches this file through `Platform`.
+// do (the share sheet, the idle timer, the payment sheet) reaches this file through `Platform`.
 //
 // The shell is built with the app's config (`tosijs-native.config.json` in the web root,
 // written at build time). It reads what it may do from that file and never from the page:
@@ -12,6 +12,7 @@
 
 import AVFoundation
 import Foundation
+import StoreKit
 import WebKit
 
 public let appId = "net.tosijs.native-hello"
@@ -30,6 +31,8 @@ public protocol Platform: AnyObject {
     /// Keeps the app itself running while the page finishes its pause work. Returns what
     /// ends the hold, or nil where the platform has nothing to hold.
     func holdAwake() -> (@MainActor () -> Void)?
+    /// Buys a product, with the system's payment sheet over the app's scene or window.
+    func purchase(_ product: Product) async throws -> Product.PurchaseResult
 }
 
 struct Persisted: Codable {
@@ -115,7 +118,16 @@ final class Shell {
     // contract case (`debug.reset`); nothing else can change it.
     let bundled: [String: Any]
     var capabilities: [String: Any]
-    weak var platform: Platform?
+    weak var platform: Platform? {
+        didSet { appStore.platform = platform }
+    }
+    // The App Store, for the config's products (Store.swift). Where there is no store to
+    // ask (`appStore.enabled` is false), the product methods answer from the save file.
+    // Not to be confused with `store` below, which is the saves.
+    let appStore: Store
+    #if DEBUG && STOREKIT_TEST && canImport(StoreKitTest)
+    private var storeTest: StoreTest?
+    #endif
     var emit: (String, [String: Any]) -> Void = { _, _ in }
     // The app is being paused by the shell itself (set by Bridge): the real path, hold and all.
     var pause: () -> Void = {}
@@ -140,7 +152,18 @@ final class Shell {
             .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         bundled = config?["capabilities"] as? [String: Any] ?? [:]
         capabilities = bundled
+        appStore = Store(productIds: config?["products"] as? [String] ?? [])
         configure()
+        appStore.quiet = unattended
+        appStore.onOwnedChanged = { [weak self] owned in self?.emit("owned", ["owned": owned]) }
+        #if DEBUG && STOREKIT_TEST && canImport(StoreKitTest)
+        // The local test store has to exist before the first thing asks StoreKit anything.
+        if appStore.enabled, let test = StoreTest(quiet: unattended) {
+            storeTest = test
+            appStore.answersItself = test.live
+        }
+        #endif
+        appStore.start()
     }
 
     // True when nobody is there to answer a sheet: a contract run (debug builds only).
@@ -241,7 +264,25 @@ final class Shell {
     func resumed() {
         store?.reconcile()
         noteDurability()
+        activated()
     }
+
+    // The app is in front again: catch up with the App Store.
+    func activated() {
+        Task { await appStore.recheck() }
+    }
+
+    #if DEBUG
+    // True when a purchase completes with nobody there: the local test store is answering.
+    private func storeAnswersItself() async -> Bool {
+        #if STOREKIT_TEST && canImport(StoreKitTest)
+        guard let storeTest, storeTest.live else { return false }
+        return await appStore.served()
+        #else
+        return false
+        #endif
+    }
+    #endif
 
     // The declared capabilities this install really has. cloudSaves needs a real iCloud
     // store and a signed-in account; a capture permission needs its usage string in the
@@ -313,11 +354,15 @@ final class Shell {
             let target = "ios"
             #endif
             return ["target": target, "shell": "swift", "durability": durability, "capabilities": has]
-        case "products.owned", "products.restore":
-            return ["owned": data.owned]
+        case "products.owned":
+            return ["owned": appStore.enabled ? await appStore.owned() : data.owned]
+        case "products.restore":
+            return ["owned": appStore.enabled ? await appStore.restore() : data.owned]
         case "products.purchase":
-            _ = try arg("productId")
-            return ["status": "failed", "owned": data.owned]
+            let productId = try arg("productId")
+            guard appStore.enabled else { return ["status": "failed", "owned": data.owned] }
+            let result = await appStore.purchase(productId)
+            return ["status": result.status, "owned": result.owned]
         case "achievements.unlocked":
             return ["unlocked": data.achievements]
         case "achievements.unlock":
@@ -422,9 +467,11 @@ final class Shell {
         case "debug.mode":
             // `try` names a button of the hello page to press at launch, so a capability
             // can be watched working without anyone tapping.
+            // `store` says a purchase will complete with nobody there (the local test store).
             return [
                 "contract": unattended,
                 "try": ProcessInfo.processInfo.environment["TOSIJS_NATIVE_TRY"] ?? NSNull(),
+                "store": await storeAnswersItself(),
             ]
         case "debug.reset":
             data = Persisted()
@@ -436,7 +483,23 @@ final class Shell {
             folder?.removeContractFiles()
             await Notices.shared.removeContractNotices()
             _ = platform?.keepAwake(false)
+            #if STOREKIT_TEST && canImport(StoreKitTest)
+            // A fresh test store too: nothing owned.
+            await storeTest?.reset(appStore)
+            #endif
             return [:]
+        case "debug.store.refund":
+            // The App Store refunds the purchase; the shell hears of it as it would from
+            // the real store.
+            #if STOREKIT_TEST && canImport(StoreKitTest)
+            guard let storeTest else {
+                throw BridgeError(message: "debug.store.refund: this run has no test store")
+            }
+            try storeTest.refund(try arg("productId"))
+            return [:]
+            #else
+            throw BridgeError(message: "debug.store.refund: this build has no test store")
+            #endif
         case "debug.notification":
             // The player opens the app through this notification.
             Notices.shared.wasOpened(try arg("id"))
@@ -647,6 +710,12 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     public func resume() {
         shell.resumed()
         emit("resume", [:])
+    }
+
+    /// The app is in front again without having been paused (a Mac app that was behind
+    /// another). A refund, or an approved Ask to Buy, may have happened meanwhile.
+    public func activated() {
+        shell.activated()
     }
 
     // An event for the page: a CustomEvent on window named tosijs-native:<event>, which

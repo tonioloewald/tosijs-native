@@ -73,6 +73,16 @@ function broken(
           await new Promise((resolve) => setTimeout(resolve, 5))
         shown.find((n) => n.tag === id)!.onclick!()
       },
+      refunded: async (bridge: unknown, productId: string) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = 'tosijs-native/owned'
+        const owned: string[] = JSON.parse(storage.getItem(stored) ?? '[]')
+        storage.setItem(
+          stored,
+          JSON.stringify(owned.filter((id) => id !== productId))
+        )
+        window.storageEvent(stored)
+      },
     },
   }
 }
@@ -92,6 +102,32 @@ test('a purchase that does not report ownership fails the contract', async () =>
   )
   expect(await failures(harness)).toContain(
     'a purchase grants its entitlements, synchronously afterwards'
+  )
+})
+
+test('a bridge that never says a purchase was refunded fails', async () => {
+  const harness = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) =>
+      event === 'owned' ? () => undefined : real.on(event, listener)
+  )
+  expect(await failures(harness)).toContain(
+    'a refund takes the entitlement away, and the game is told'
+  )
+  // The case waits five seconds for a store before it gives up.
+}, 20_000)
+
+test('a bridge whose restore brings back a refunded purchase fails', async () => {
+  const bought = new WeakMap<Bridge, string[]>()
+  const harness = broken((method, args, real) => {
+    if (method === 'products.purchase')
+      bought.set(real, [...(bought.get(real) ?? []), args.productId])
+    return method === 'products.restore'
+      ? Promise.resolve({ owned: bought.get(real) ?? [] })
+      : undefined
+  })
+  expect(await failures(harness)).toContain(
+    'a refund takes the entitlement away, and the game is told'
   )
 })
 
@@ -455,6 +491,9 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
     .map((r: any) => r.name)
   expect(skipped).toContain(
     'a purchase grants its entitlements, synchronously afterwards'
+  )
+  expect(skipped).toContain(
+    'a refund takes the entitlement away, and the game is told'
   )
   expect(skipped).toContain(
     'pause and resume reach listeners until unsubscribed'

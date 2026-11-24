@@ -5,6 +5,7 @@
 // Scene-based, because iOS 26 warns that the next release will require it. The classes
 // have fixed Objective-C names so Info.plist can name them without the module.
 
+import StoreKit
 import UIKit
 
 @MainActor
@@ -55,6 +56,12 @@ final class PhonePlatform: Platform {
             MainActor.assumeIsolated { end() }
         }
         return task == .invalid ? nil : end
+    }
+
+    func purchase(_ product: Product) async throws -> Product.PurchaseResult {
+        // The payment sheet goes over the app's scene. visionOS has no other way to buy.
+        guard let scene = window?.windowScene else { return try await product.purchase() }
+        return try await product.purchase(confirmIn: scene)
     }
 }
 

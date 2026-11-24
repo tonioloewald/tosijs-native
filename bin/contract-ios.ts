@@ -1,6 +1,12 @@
 // The contract suite inside the Swift shell on the iOS Simulator (see bin/contract-shell.ts
 // and bin/ios.ts). simctl passes SIMCTL_CHILD_* variables to the app without the prefix.
-import { APP, BUNDLE_ID, buildIosApp, simulator } from './ios'
+import {
+  APP,
+  BUNDLE_ID,
+  buildIosApp,
+  simulator,
+  testStoreEnvironment,
+} from './ios'
 import { runShellContract } from './contract-shell'
 
 let udid = ''
@@ -22,5 +28,6 @@ await runShellContract({
       BUNDLE_ID,
     ]
   },
-  env: { SIMCTL_CHILD_TOSIJS_NATIVE_CONTRACT: '1' },
+  // With the test store's environment, the purchase cases run instead of being skipped.
+  env: { SIMCTL_CHILD_TOSIJS_NATIVE_CONTRACT: '1', ...testStoreEnvironment() },
 })

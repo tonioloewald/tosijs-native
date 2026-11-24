@@ -22,6 +22,8 @@ const native = await createNative(config, webBridge())
 - **Saves written in another tab** arrive as `store.changed` (the browser's `storage`
   event), which is the web's version of a save from another device. `cloudSaves` itself is
   never reported: `localStorage` does not leave the browser.
+- **What is owned changing in another tab** arrives as `owned`, by the same event: the
+  web's version of a purchase approved, or refunded, while the game was not looking.
 - **Files** go to the browser's private file store (see Files on the web), or to memory
   where it has none. Pass `files: memoryFiles()` for a bridge that forgets them.
 - **Permissions** are the browser's: `Notification.permission`, the Permissions API, and
@@ -239,10 +241,15 @@ export function webBridge(
     const prefix = saveKey('')
     if (e.storageArea != null && e.storageArea !== storage) return
     if (e.key == null) {
-      // The other tab cleared everything: every save this one knew is gone.
+      // The other tab cleared everything: every save this one knew is gone, and so is
+      // whatever was owned.
       emit('store.changed', { keys: [...known] })
+      emit('owned', { owned: readList('owned') })
     } else if (e.key.startsWith(prefix)) {
       emit('store.changed', { keys: [e.key.slice(prefix.length)] })
+    } else if (e.key == recordKey('owned')) {
+      // The other tab bought something, or lost it: ownership changed outside this one.
+      emit('owned', { owned: readList('owned') })
     }
   })
 

@@ -6,6 +6,7 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { buildHello } from './hello'
 import { ICON_NAME, verifyAppIcon } from './icons'
+import { assertNoTestStore } from './ios'
 
 const dir = 'shells/swift'
 const app = `${dir}/build/tosijs-native hello.app`
@@ -57,4 +58,6 @@ await writeFile(
 )
 run(['codesign', '--force', '--sign', '-', app])
 verifyAppIcon(app)
+// Nothing of the debug test store (StoreKitTest, a .storekit file) may be in here.
+assertNoTestStore(app, `${app}/Contents/MacOS/TosijsNativeShell`)
 console.log(`built ${app}`)

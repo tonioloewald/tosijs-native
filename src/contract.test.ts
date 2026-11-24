@@ -79,6 +79,18 @@ function webHarness() {
           await new Promise((resolve) => setTimeout(resolve, 5))
         shown.find((n) => n.tag === id)!.onclick!()
       },
+      // The store takes the purchase back: here, another tab's stored list loses the
+      // product, and the browser tells this tab.
+      refunded: async (bridge: unknown, productId: string) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = 'tosijs-native/owned'
+        const owned: string[] = JSON.parse(storage.getItem(stored) ?? '[]')
+        storage.setItem(
+          stored,
+          JSON.stringify(owned.filter((id) => id !== productId))
+        )
+        window.storageEvent(stored)
+      },
     },
   }
 }

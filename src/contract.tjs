@@ -30,8 +30,10 @@ A shell under test supplies a **harness**:
 - `simulate`, optionally, has `pause()` and `resume()` functions that make the shell emit
   those events, for the shells that can, and `saved(bridge, key, value)`, which makes a save
   arrive as if another device had written it (`value` is `null` for one removed there),
-  `filed(bridge, name, base64)`, which puts a file in the app's folder from outside, and
-  `opened(bridge, id)`, which is the player opening the app through that notification.
+  `filed(bridge, name, base64)`, which puts a file in the app's folder from outside,
+  `opened(bridge, id)`, which is the player opening the app through that notification, and
+  `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
+  outside any call the game made.
 
 - `holding()`, optionally, answers whether the shell is holding the app awake right now,
   for the shells that hold it while the page pauses.
@@ -138,9 +140,10 @@ const native = async (harness) =>
 
 const completes = (harness, interaction) => (harness.completes ?? []).includes(interaction)
 
-// Waits for something another promise chain is about to do.
-async function until(condition, message) {
-  for (let i = 0; i < 200; i++) {
+// Waits for something another promise chain is about to do: a second by default, and
+// `tries` times 5 ms for what goes through a store.
+async function until(condition, message, tries = 200) {
+  for (let i = 0; i < tries; i++) {
     if (condition()) return
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
@@ -248,6 +251,24 @@ export const contractCases = [
       const n = await native(harness)
       const { status } = await n.purchase('contract_unlock')
       check(PURCHASE_STATUSES.includes(status), `unknown status "${status}"`)
+    },
+  },
+  {
+    name: 'a refund takes the entitlement away, and the game is told',
+    run: async (harness) => {
+      if (harness.purchases != 'approve' || !harness.simulate || !harness.simulate.refunded) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      await n.purchase('contract_unlock')
+      check(n.entitlements.has('full_game'), 'has() is false after purchase')
+      const changes = []
+      n.entitlements.onChange((list) => changes.push(list))
+      await harness.simulate.refunded(bridge, 'contract_unlock')
+      // A store takes its time to say so: up to five seconds.
+      await until(() => changes.length > 0, 'entitlements.onChange was never called', 1000)
+      same(changes, [[]], 'onChange calls')
+      check(!n.entitlements.has('full_game'), 'has() is still true after the refund')
+      same((await n.restore()).entitlements, [], 'restored entitlements')
     },
   },
   {

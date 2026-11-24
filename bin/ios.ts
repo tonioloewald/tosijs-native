@@ -10,6 +10,9 @@
   into one module with swiftc and assembles the bundle: Info.plist, the hello page in
   `web/`, and the layered icon compiled by actool for iOS. Simulator builds are signed ad
   hoc; a device build needs a provisioning profile (Apple Developer account).
+
+  This is a debug build, and when the config names products it carries a local App Store
+  for the contract suite (see TEST STORE below). None of that may reach a release build.
 */
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { mkdtempSync, readdirSync } from 'node:fs'
@@ -30,6 +33,85 @@ const run = (cmd: string[]) => {
   return r.stdout.toString()
 }
 
+// TEST STORE (debug only). Purchases in the Simulator are answered by StoreKitTest's
+// SKTestSession, from a StoreKit configuration file: no App Store Connect, no account, no
+// person. Four things make that work, each found by a failure (spikes/storekit.md):
+//   1. `-D STOREKIT_TEST` and StoreKitTest on the framework path, which compile and link
+//      shells/swift/Sources/TosijsNativeCore/StoreTest.swift (nothing without the flag);
+//   2. `Products.storekit` in the bundle, written here from the config's product ids;
+//   3. `get-task-allow` in the app's entitlements, or the system refuses the session;
+//   4. XCTest loadable when the app starts, which is the launch's job: see
+//      `testStoreEnvironment`, used by bin/contract-ios.ts.
+
+// A StoreKit configuration with each product as a non-consumable. Only the ids matter: the
+// shell asks the store about ids and maps nothing.
+const storeKitConfiguration = (products: string[]) =>
+  JSON.stringify(
+    {
+      identifier: 'TOSIJS00',
+      nonRenewingSubscriptions: [],
+      products: products.map((productID, index) => ({
+        displayPrice: '0.99',
+        familyShareable: false,
+        internalID: `TOSIJS${String(index + 1).padStart(2, '0')}`,
+        localizations: [
+          { description: productID, displayName: productID, locale: 'en_US' },
+        ],
+        productID,
+        referenceName: productID,
+        type: 'NonConsumable',
+      })),
+      settings: {},
+      subscriptionGroups: [],
+      version: { major: 4, minor: 0 },
+    },
+    null,
+    2
+  ) + '\n'
+
+// A release build must carry none of the test store. StoreKitTest and XCTest exist only in
+// Xcode and the Simulator, so an app that links them does not launch anywhere else, and
+// `get-task-allow` is what notarisation and the App Store refuse. Throws, naming what it
+// found. bin/swift-app.ts runs it on the release .app; a release build for iOS must too.
+export function assertNoTestStore(app: string, binary: string) {
+  const out = (cmd: string[]) => {
+    const r = Bun.spawnSync(cmd, { stdout: 'pipe', stderr: 'pipe' })
+    return r.stdout.toString() + r.stderr.toString()
+  }
+  const found: string[] = []
+  if (/StoreKitTest|XCTest/.test(out(['otool', '-L', binary])))
+    found.push('links StoreKitTest or XCTest')
+  if (/SKTestSession|debug\.store\./.test(out(['strings', '-a', binary])))
+    found.push('contains the test store code')
+  if (out(['otool', '-l', binary]).includes('__entitlements'))
+    found.push('has an entitlements section in the binary')
+  if (out(['find', app, '-name', '*.storekit']).trim() !== '')
+    found.push('contains a .storekit file')
+  if (
+    out(['codesign', '-d', '--entitlements', '-', '--xml', app]).includes(
+      'get-task-allow'
+    )
+  )
+    found.push('is signed with get-task-allow')
+  if (found.length > 0)
+    throw new Error(
+      `${app} is a release build but ${found.join(
+        ', '
+      )}: the test store is for debug builds only (bin/ios.ts)`
+    )
+}
+
+// What a launch must set for the test store to start. StoreKitTest loads XCTest by a path
+// only Xcode has, and stops the app when it is missing; simctl hands SIMCTL_CHILD_*
+// variables to the app without the prefix. Launched without this (a tap on the icon), the
+// app runs with no test session.
+export function testStoreEnvironment(): Record<string, string> {
+  const developer = run(['xcode-select', '-p']).trim()
+  return {
+    SIMCTL_CHILD_DYLD_FRAMEWORK_PATH: `${developer}/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks`,
+  }
+}
+
 export async function buildIosApp() {
   await rm(APP, { recursive: true, force: true })
   await mkdir(APP, { recursive: true })
@@ -40,33 +122,48 @@ export async function buildIosApp() {
   )
   const declares = (capability: string) =>
     config.capabilities?.[capability] != null
-  // iCloud's key-value store only works with its entitlement. A Simulator build takes
-  // entitlements from a section of the binary; signing them in (codesign --entitlements)
-  // with an ad hoc signature stops the app launching at all. A device or store build
-  // signs them with a real identity and a provisioning profile instead.
+  // A Simulator build takes entitlements from a section of the binary; signing them in
+  // (codesign --entitlements) with an ad hoc signature stops the app launching at all. A
+  // device or store build signs them with a real identity and a provisioning profile
+  // instead. One section holds them all.
+  const entitlements: string[] = []
+  // iCloud's key-value store only works with its entitlement.
+  if (declares('cloudSaves'))
+    entitlements.push(
+      `<key>com.apple.developer.ubiquity-kvstore-identifier</key><string>SIMULATOR00.${BUNDLE_ID}</string>`
+    )
+  // The test store (see TEST STORE above): only for an app with products.
+  const products: string[] = config.products ?? []
+  const testStore: string[] = []
+  if (products.length > 0) {
+    entitlements.push('<key>get-task-allow</key><true/>')
+    const sdk = run(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-path'])
+    testStore.push(
+      '-D',
+      'STOREKIT_TEST',
+      '-F',
+      `${sdk.trim()}/Developer/Library/Frameworks`
+    )
+    await writeFile(`${APP}/Products.storekit`, storeKitConfiguration(products))
+  }
   const entitled: string[] = []
-  if (declares('cloudSaves')) {
-    const entitlements = join(
+  if (entitlements.length > 0) {
+    const file = join(
       mkdtempSync(join(tmpdir(), 'entitlements-')),
       'simulator.entitlements'
     )
     await writeFile(
-      entitlements,
+      file,
       `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>com.apple.developer.ubiquity-kvstore-identifier</key><string>SIMULATOR00.${BUNDLE_ID}</string>
+  ${entitlements.join('\n  ')}
 </dict>
 </plist>
 `
     )
-    for (const flag of [
-      '-sectcreate',
-      '__TEXT',
-      '__entitlements',
-      entitlements,
-    ])
+    for (const flag of ['-sectcreate', '__TEXT', '__entitlements', file])
       entitled.push('-Xlinker', flag)
   }
   run([
@@ -81,6 +178,7 @@ export async function buildIosApp() {
     '-parse-as-library',
     '-D',
     'DEBUG',
+    ...testStore,
     '-Onone',
     '-module-name',
     EXECUTABLE,

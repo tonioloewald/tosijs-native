@@ -22,6 +22,9 @@ $('shell').textContent = `${where.shell} (${where.target})`
 const inShell = where.shell !== 'web'
 const mode = inShell ? await bridge.call('debug.mode', {}) : {}
 const unattended = mode.contract === true
+// A shell with a local test store (the Swift shell in the Simulator) completes a purchase,
+// and can refund one, with nobody there. Any other shell needs a person at its payment sheet.
+const testStore = unattended && mode.store === true
 
 // What each shell in this repo must be able to do for the contract config. A shell that
 // loses one fails the contract instead of quietly skipping its cases.
@@ -72,7 +75,7 @@ const freshView = () => {
 }
 
 const report = await runContract({
-  purchases: inShell ? 'manual' : 'approve',
+  purchases: !inShell || testStore ? 'approve' : 'manual',
   expects: EXPECTS[`${where.shell}/${where.target}`] ?? [],
   // Unattended, a shell checks a link or a share and answers without showing anything.
   // With a person watching, or in a browser, the real thing would open: skip those.
@@ -116,6 +119,13 @@ const report = await runContract({
           // The player opens the app through a notification.
           opened: (_: unknown, id: string) =>
             bridge.call('debug.notification', { id }),
+          // The store refunds a purchase, and the shell hears of it as it would in the wild.
+          ...(testStore
+            ? {
+                refunded: (_: unknown, productId: string) =>
+                  bridge.call('debug.store.refund', { productId }),
+              }
+            : {}),
         },
       }
     : {}),
