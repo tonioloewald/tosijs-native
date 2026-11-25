@@ -1,0 +1,265 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>background spike</title>
+<style>
+  body { font: 13px ui-monospace, monospace; background: #214; color: #edf; margin: 0;
+         padding: env(safe-area-inset-top) 8px 8px; }
+  #n { font-size: 28px; }
+</style>
+</head>
+<body>
+<div>background spike <span id="id"></span></div>
+<div id="n">0</div>
+<pre id="last"></pre>
+<audio id="a" preload="auto"></audio>
+<script>
+// Every entry carries the page's own clocks, so it is valid even when the message reaches
+// the native log late.
+const config = window.__config || {}
+const handlers = window.webkit.messageHandlers
+const pageId = Math.random().toString(36).slice(2, 8)
+document.getElementById('id').textContent = pageId
+const audio = document.getElementById('a')
+let seq = 0
+let ctx = null
+function audioState() {
+  return {
+    paused: audio.paused, ct: Math.round(audio.currentTime * 1000) / 1000, ended: audio.ended,
+    rs: audio.readyState, ctx: ctx ? ctx.state : null,
+    ctxT: ctx ? Math.round(ctx.currentTime * 1000) / 1000 : null,
+  }
+}
+function log(ev, extra) {
+  const e = Object.assign({
+    seq: seq++, page: pageId, ev, wall: Date.now(), perf: Math.round(performance.now()),
+    vis: document.visibilityState, hidden: document.hidden, foc: document.hasFocus(),
+  }, extra || {})
+  try { handlers.log.postMessage(e) } catch (err) {}
+  return e
+}
+const call = (cmd, args) => handlers.call.postMessage(Object.assign({ cmd }, args || {}))
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+log('load', { config, ua: navigator.userAgent,
+  has: { mediaSession: 'mediaSession' in navigator, audioSession: 'audioSession' in navigator,
+         wakeLock: 'wakeLock' in navigator, serviceWorker: 'serviceWorker' in navigator,
+         periodicSync: 'PeriodicSyncManager' in window, backgroundFetch: 'BackgroundFetchManager' in window,
+         Notification: 'Notification' in window } })
+
+// ---- what the page is told -------------------------------------------------------------
+document.addEventListener('visibilitychange', () => log('visibilitychange', audioState()))
+for (const ev of ['freeze', 'resume']) {
+  document.addEventListener(ev, () => log('document:' + ev))
+  window.addEventListener(ev, () => log('window:' + ev))
+}
+for (const ev of ['pagehide', 'pageshow']) {
+  window.addEventListener(ev, (e) => log(ev, { persisted: e.persisted }))
+}
+for (const ev of ['blur', 'focus', 'online', 'offline']) window.addEventListener(ev, () => log(ev))
+
+let fastCount = 0
+setInterval(() => { fastCount++ }, 50)
+let rafCount = 0
+const raf = () => { rafCount++; requestAnimationFrame(raf) }
+requestAnimationFrame(raf)
+
+// The heartbeat: `dWall` is how late the timer really was.
+let n = 0
+let lastWall = Date.now()
+const tickMs = config.tickMs || 500
+setInterval(() => {
+  const wall = Date.now()
+  log('tick', Object.assign({ n: n++, dWall: wall - lastWall, raf: rafCount, fast: fastCount }, audioState()))
+  rafCount = 0
+  fastCount = 0
+  lastWall = wall
+  document.getElementById('n').textContent = n
+}, tickMs)
+
+// ---- A: the periodic task ("check for new mail") -----------------------------------------
+// fetch from the server, ten 100 ms timers, a bridge round trip that ends in a local
+// notification. Returns what it measured.
+window.__task = async (id) => {
+  const t0 = Date.now()
+  log('task:start', { id })
+  const out = { id, ok: false }
+  try {
+    const mail = await fetch(config.server + '/mail?id=' + encodeURIComponent(id)).then((r) => r.json())
+    out.fetchMs = Date.now() - t0
+    out.mail = mail.subject
+    log('task:fetched', { id, ms: out.fetchMs, mail })
+    const delays = []
+    for (let i = 0; i < 10; i++) {
+      const t = Date.now()
+      await sleep(100)
+      delays.push(Date.now() - t)
+    }
+    out.timers = delays
+    log('task:timers', { id, delays })
+    const local = await fetch('data.json').then((r) => r.json())
+    out.local = local.ok
+    const noted = await call('notify', { id, title: 'New mail', body: mail.subject })
+    out.notify = noted.status
+    out.pending = noted.pending
+    out.ok = true
+  } catch (err) {
+    out.error = String(err)
+  }
+  out.ms = Date.now() - t0
+  log('task:done', out)
+  return JSON.stringify(out)
+}
+
+// Works until told to stop (window.__stop = true) or forever: one server fetch, one bridge
+// round trip and a 200 ms timer per step. For "how long does the page get".
+window.__stop = false
+window.__taskLong = async (id) => {
+  const t0 = Date.now()
+  let i = 0, last = t0, maxGap = 0
+  window.__stop = false
+  log('long:start', { id })
+  while (!window.__stop) {
+    try {
+      await fetch(config.server + '/ping?i=' + i + '&id=' + encodeURIComponent(id)).then((r) => r.text())
+      await call('ping', { i })
+    } catch (err) { log('long:error', { i, error: String(err) }) }
+    await sleep(200)
+    const now = Date.now()
+    maxGap = Math.max(maxGap, now - last)
+    if (now - last > 1500) log('long:gap', { i, gap: now - last, ms: now - t0 })
+    last = now
+    if (i % 10 == 0) log('long:step', { id, i, ms: now - t0 })
+    i++
+  }
+  const out = { id, steps: i, ms: Date.now() - t0, maxGap }
+  log('long:done', out)
+  return JSON.stringify(out)
+}
+
+// ---- B: audio ---------------------------------------------------------------------------
+for (const ev of ['play', 'playing', 'pause', 'ended', 'stalled', 'suspend', 'waiting', 'error',
+  'emptied', 'abort', 'canplaythrough', 'loadedmetadata', 'volumechange', 'ratechange']) {
+  audio.addEventListener(ev, () => log('audio:' + ev, Object.assign(audioState(),
+    audio.error ? { code: audio.error.code, message: audio.error.message } : {})))
+}
+
+let track = 0
+function setMediaSession() {
+  if (!('mediaSession' in navigator) || config.mediaSession == 'off') return
+  const ms = navigator.mediaSession
+  ms.metadata = new MediaMetadata({
+    title: 'Spike track ' + track, artist: 'tosijs-native', album: 'background spike',
+    artwork: [{ src: 'art.png', sizes: '256x256', type: 'image/png' }],
+  })
+  const actions = {
+    play: () => audio.play(),
+    pause: () => audio.pause(),
+    nexttrack: () => window.__audio('next'),
+    previoustrack: () => { audio.currentTime = 0 },
+    seekto: (d) => { audio.currentTime = d.seekTime },
+    seekforward: (d) => { audio.currentTime += d.seekOffset || 10 },
+    seekbackward: (d) => { audio.currentTime -= d.seekOffset || 10 },
+    stop: () => audio.pause(),
+  }
+  const set = []
+  for (const [name, action] of Object.entries(actions)) {
+    try {
+      ms.setActionHandler(name, (details) => {
+        log('ms:' + name, { details: JSON.parse(JSON.stringify(details)), before: audioState() })
+        const r = action(details)
+        if (r && r.catch) r.catch((err) => log('ms:error', { name, error: String(err) }))
+      })
+      set.push(name)
+    } catch (err) { log('ms:unsupported', { name, error: String(err) }) }
+  }
+  log('ms:set', { handlers: set, title: ms.metadata.title, playbackState: ms.playbackState })
+}
+
+window.__audio = async (cmd, arg) => {
+  log('audio:cmd', { cmd, arg })
+  try {
+    if (cmd == 'play') {
+      if (!audio.src || arg) audio.src = arg || (config.onEnded == 'next' ? 'short.wav' : config.onEnded == 'loop' ? 'tone.wav' : 'long.wav')
+      audio.loop = config.onEnded == 'loop'
+      setMediaSession()
+      await audio.play()
+    } else if (cmd == 'pause') {
+      audio.pause()
+    } else if (cmd == 'resume') {
+      await audio.play()
+    } else if (cmd == 'next') {
+      // "the next track": ask the server what it is, then play it
+      const next = await fetch(config.server + '/next?track=' + track).then((r) => r.json())
+      track++
+      audio.src = next.src
+      setMediaSession()
+      await audio.play()
+      log('audio:next', Object.assign({ track, src: next.src }, audioState()))
+    } else if (cmd == 'webaudio') {
+      // A 25 Hz sine at -74 dBFS: not silence to WebKit (it tracks silent output), and
+      // not something a speaker can make audible.
+      ctx = ctx || new AudioContext()
+      ctx.addEventListener('statechange', () => log('ctx:statechange', audioState()))
+      const osc = ctx.createOscillator()
+      osc.frequency.value = 25
+      const gain = ctx.createGain()
+      gain.gain.value = 0.0002
+      osc.connect(gain).connect(ctx.destination)
+      osc.start()
+      await ctx.resume()
+    } else if (cmd == 'stream') {
+      // The same tone, but out through an <audio> element: Web Audio into a MediaStream.
+      ctx = ctx || new AudioContext()
+      ctx.addEventListener('statechange', () => log('ctx:statechange', audioState()))
+      const osc = ctx.createOscillator()
+      osc.frequency.value = 25
+      const gain = ctx.createGain()
+      gain.gain.value = 0.0002
+      const dest = ctx.createMediaStreamDestination()
+      osc.connect(gain).connect(dest)
+      osc.start()
+      audio.srcObject = dest.stream
+      setMediaSession()
+      await ctx.resume()
+      await audio.play()
+    } else if (cmd == 'webaudio-suspend') {
+      await ctx.suspend()
+    } else if (cmd == 'webaudio-resume') {
+      await ctx.resume()
+    } else if (cmd == 'sessionType') {
+      navigator.audioSession.type = arg
+    }
+    const state = Object.assign({ cmd, ok: true,
+      sessionType: navigator.audioSession ? navigator.audioSession.type : null,
+      sessionState: navigator.audioSession ? navigator.audioSession.state : null }, audioState())
+    log('audio:cmd:done', state)
+    return JSON.stringify(state)
+  } catch (err) {
+    log('audio:cmd:error', { cmd, error: String(err), name: err && err.name })
+    return JSON.stringify({ cmd, ok: false, error: String(err) })
+  }
+}
+if (navigator.audioSession) {
+  navigator.audioSession.addEventListener('statechange', () =>
+    log('audioSession:statechange', { asState: String(navigator.audioSession.state), type: navigator.audioSession.type }))
+}
+audio.addEventListener('ended', () => {
+  if (config.onEnded == 'next') window.__audio('next')
+})
+
+call('ready').then(async () => {
+  if (config.sessionType && navigator.audioSession) {
+    navigator.audioSession.type = config.sessionType
+    log('audioSession:type', { type: navigator.audioSession.type })
+  }
+  if (config.autoplay == 'stream') window.__audio('stream')
+  if (config.autoplay == 'audio') window.__audio('play')
+  if (config.autoplay == 'webaudio') window.__audio('webaudio')
+  if (config.autoplay == 'both') window.__audio('play').then(() => window.__audio('webaudio'))
+})
+</script>
+</body>
+</html>
