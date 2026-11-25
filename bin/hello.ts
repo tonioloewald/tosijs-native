@@ -35,6 +35,30 @@ export async function buildHello() {
       join(HELLO, `dist/_types/sample.${extension}`),
       new Uint8Array(bytes)
     )
+  // Half a second of silence, for the page to load as a sound and to ask for in pieces.
+  await writeFile(join(HELLO, 'dist/_types/silence.wav'), silence(0.5))
+}
+
+// A WAV of silence: 8 kHz, mono, 8 bits.
+function silence(seconds: number): Uint8Array {
+  const samples = Math.round(8000 * seconds)
+  const wav = new DataView(new ArrayBuffer(44 + samples))
+  const ascii = (at: number, s: string) =>
+    [...s].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)))
+  ascii(0, 'RIFF')
+  wav.setUint32(4, 36 + samples, true)
+  ascii(8, 'WAVEfmt ')
+  wav.setUint32(16, 16, true)
+  wav.setUint16(20, 1, true) // PCM
+  wav.setUint16(22, 1, true) // mono
+  wav.setUint32(24, 8000, true)
+  wav.setUint32(28, 8000, true)
+  wav.setUint16(32, 1, true)
+  wav.setUint16(34, 8, true)
+  ascii(36, 'data')
+  wav.setUint32(40, samples, true)
+  for (let i = 0; i < samples; i++) wav.setUint8(44 + i, 128)
+  return new Uint8Array(wav.buffer)
 }
 
 // The start of a real file of each kind (shells/hello/hello.ts has what each must be served

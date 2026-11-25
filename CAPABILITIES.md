@@ -195,6 +195,19 @@ shell check or a test.
   builds' do, so the page got a 404 for its own files. Tauri calls any file it does not
   recognise an HTML page, so a `.mjs` script would not run. One check in the hello page
   (a sample of each kind, in a `_` folder) found all three; all three are fixed.
+- **The Swift shell could not play a sound from the app's own files at all.** Apple's media
+  stack reads audio and video in pieces (Range requests), and the shell answered every
+  request with the whole file, so a sound failed to load (MediaError 4) on macOS and iOS.
+  All three shells now answer ranges, by the same plain rule, and the hello page checks a
+  range, a sound loading, and a sound looping. Two gaps remain, each skipped with its reason
+  rather than passed: on the Android emulator a loop stalls after its first time round
+  (#4304), and on Linux WebKitGTK does not load media from the app at all (#4305).
+- **The app's own sound plays without a tap first** in every shell (iOS required one), as a
+  native app's does. A game that should go quiet with the ring/silent switch sets
+  `navigator.audioSession.type = 'ambient'`.
+- **On the Mac, WebKit suspends a hidden page once it stops talking to the shell**, after a
+  few seconds, and silent audio does not keep it awake (`spikes/background-apple.md`). A
+  check that waited on the page's own timers hung the run.
 - **The Linux Tauri shell cannot start inside Steam's Linux runtimes** (no WebKitGTK), which
   is a question for spike 1, not for this work.
 
@@ -220,9 +233,9 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-The numbers, on the final tree: Swift on iOS 57 passed and none skipped; Swift on macOS 50
-passed, 7 skipped; Kotlin on Android 51 passed, 6 skipped; Tauri on macOS 49 passed, 8
-skipped, and on Linux 48 passed, 9 skipped; none failed. Each run is two launches of the
+The numbers, on the final tree: Swift on iOS 60 passed and none skipped; Swift on macOS 53
+passed, 7 skipped; Kotlin on Android 53 passed, 7 skipped; Tauri on macOS 52 passed, 8
+skipped, and on Linux 49 passed, 11 skipped; none failed. Each run is two launches of the
 app: the second checks that a save, a file and an achievement the first left are still
 there, so a shell that kept them only in memory would fail. A skip is a case the shell cannot
 run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a

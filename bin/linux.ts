@@ -14,7 +14,10 @@ const NAME = 'tosijs-linux'
 const ENV =
   '. $HOME/.cargo/env && export PATH=$HOME/.bun/bin:$PATH CARGO_TARGET_DIR=/root/target && cd /src'
 const TASKS: Record<string, string> = {
-  contract: 'xvfb-run -a dbus-run-session bun run contract:tauri',
+  // A sound server with nowhere to play, so the page's audio is tested as on a desktop (a
+  // container has no sound device, and WebKitGTK cannot load a sound without an output).
+  contract:
+    '(pulseaudio --check || pulseaudio -D --exit-idle-time=-1 2>/dev/null || true) && xvfb-run -a dbus-run-session bun run contract:tauri',
   // bin/tauri-config.ts builds and stages the hello app, and prints what Tauri is compiled with.
   deb: `export TAURI_CONFIG="$(bun bin/tauri-config.ts)" && (cd shells/tauri && cargo tauri build --bundles deb) && mkdir -p shells/linux/out && cp /root/target/release/bundle/deb/*.deb shells/linux/out/`,
 }

@@ -106,6 +106,46 @@ private val TYPES = mapOf(
 )
 private val TEXT = setOf("html", "js", "mjs", "css", "json", "svg", "txt")
 
+// A stream that ends after `left` bytes of another.
+internal class Bounded(private val inner: java.io.InputStream, private var left: Long) : java.io.InputStream() {
+    override fun read(): Int {
+        if (left <= 0) return -1
+        return inner.read().also { if (it >= 0) left-- }
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (left <= 0) return -1
+        val n = inner.read(b, off, minOf(len.toLong(), left).toInt())
+        if (n > 0) left -= n
+        return n
+    }
+
+    override fun skip(n: Long): Long = inner.skip(minOf(n, left)).also { left -= it }
+
+    override fun close() = inner.close()
+}
+
+// What part of a file a Range header asks for: null for the whole file, LongRange.EMPTY when
+// it cannot be satisfied. One range, in bytes, as browsers send it (`bytes=0-99`,
+// `bytes=100-`, `bytes=-100`); anything else is answered with the whole file, which a server
+// may always do. The same rule as the Swift and Tauri shells'.
+internal fun byteRange(header: String, size: Long): LongRange? {
+    if (!header.startsWith("bytes=") || header.contains(',')) return null
+    val spec = header.removePrefix("bytes=").split('-')
+    if (spec.size != 2) return null
+    val (from, to) = spec[0].toLongOrNull() to spec[1].toLongOrNull()
+    if (spec[0].isEmpty()) {
+        val suffix = to ?: return LongRange.EMPTY
+        if (suffix <= 0 || size == 0L) return LongRange.EMPTY
+        return maxOf(0, size - suffix)..(size - 1)
+    }
+    val first = from ?: return null
+    if (spec[1].isNotEmpty() && to == null) return null
+    if (first >= size) return LongRange.EMPTY
+    val last = minOf(to ?: (size - 1), size - 1)
+    return if (last < first) null else first..last
+}
+
 // A subclass, so this provider cannot collide with any other FileProvider in a merged manifest.
 class ShareFiles : FileProvider()
 
@@ -180,7 +220,7 @@ class MainActivity : Activity(), Platform {
             // permission to use.
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 when {
-                    own(request.url) -> serve(request.url)
+                    own(request.url) -> serve(request.url, request.requestHeaders["Range"] ?: request.requestHeaders["range"])
                     request.isForMainFrame -> refusal(403, "Forbidden")
                     else -> null
                 }
@@ -298,19 +338,46 @@ class MainActivity : Activity(), Platform {
         WebResourceResponse("text/plain", "utf-8", status, reason, emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
     // Serves the web build, which is the APK's assets, and nothing outside it.
-    private fun serve(url: Uri): WebResourceResponse {
+    private fun serve(url: Uri, range: String?): WebResourceResponse {
         val path = (url.path ?: "/").let { if (it.endsWith("/")) it + "index.html" else it }
         if (path.split('/').any { it == ".." }) return refusal(404, "Not Found")
         val extension = path.substringAfterLast('.', "").lowercase()
+        val asset = path.removePrefix("/")
+        val headers = mutableMapOf("Accept-Ranges" to "bytes")
+        if (extension == "html") headers["Content-Security-Policy"] = shell.policy
+        fun response(status: Int, reason: String, body: java.io.InputStream) = WebResourceResponse(
+            TYPES[extension] ?: "application/octet-stream",
+            if (extension in TEXT) "utf-8" else null,
+            status,
+            reason,
+            headers,
+            body,
+        )
         return try {
-            WebResourceResponse(
-                TYPES[extension] ?: "application/octet-stream",
-                if (extension in TEXT) "utf-8" else null,
-                200,
-                "OK",
-                if (extension == "html") mapOf("Content-Security-Policy" to shell.policy) else emptyMap(),
-                assets.open(path.removePrefix("/")),
-            )
+            if (range == null) return response(200, "OK", assets.open(asset))
+            // Audio and video are read in pieces (a Range request). A media file is stored
+            // uncompressed, so its size is known without reading it; anything else is small.
+            val size = try {
+                assets.openFd(asset).use { it.length }
+            } catch (e: IOException) {
+                assets.open(asset).use { it.readBytes().size.toLong() }
+            }
+            when (val piece = byteRange(range, size)) {
+                null -> response(200, "OK", assets.open(asset))
+                LongRange.EMPTY -> {
+                    headers["Content-Range"] = "bytes */$size"
+                    response(416, "Range Not Satisfiable", ByteArrayInputStream(ByteArray(0)))
+                }
+                else -> {
+                    // The WebView skips to the start of the range itself, then reads to the end
+                    // of the stream (seen on the Android 16 emulator's WebView): so it is given
+                    // the file from its start, ending where the range ends. A stream that
+                    // started at the range would be cut twice. The hello page checks this.
+                    headers["Content-Range"] = "bytes ${piece.first}-${piece.last}/$size"
+                    headers["Content-Length"] = (piece.last - piece.first + 1).toString()
+                    response(206, "Partial Content", Bounded(assets.open(asset), piece.last + 1))
+                }
+            }
         } catch (e: IOException) {
             refusal(404, "Not Found")
         }

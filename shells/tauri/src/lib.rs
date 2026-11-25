@@ -594,6 +594,75 @@ fn media_type(path: &str) -> Option<&'static str> {
     })
 }
 
+// What part of a file a Range header asks for: None for the whole file, Some(None) when it
+// cannot be satisfied. One range, in bytes, as browsers send it (`bytes=0-99`, `bytes=100-`,
+// `bytes=-100`); anything else is answered with the whole file, which a server may always
+// do. The same rule as the Swift and Kotlin shells'.
+fn byte_range(header: &str, size: usize) -> Option<Option<(usize, usize)>> {
+    let spec = header.strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None;
+    }
+    let (from, to) = spec.split_once('-')?;
+    if from.is_empty() {
+        return match to.parse::<usize>() {
+            Ok(suffix) if suffix > 0 && size > 0 => {
+                Some(Some((size.saturating_sub(suffix), size - 1)))
+            }
+            _ => Some(None),
+        };
+    }
+    let first = from.parse::<usize>().ok()?;
+    let last = if to.is_empty() { None } else { Some(to.parse::<usize>().ok()?) };
+    if first >= size {
+        return Some(None);
+    }
+    let last = last.unwrap_or(size - 1).min(size - 1);
+    if last < first {
+        None
+    } else {
+        Some(Some((first, last)))
+    }
+}
+
+// Audio and video are read in pieces (a Range request): Tauri answers with the whole
+// embedded file, so the piece asked for is cut from it here.
+fn serve_range(
+    request: &tauri::http::Request<Vec<u8>>,
+    response: &mut tauri::http::Response<std::borrow::Cow<'static, [u8]>>,
+) {
+    use tauri::http::{header, HeaderValue, StatusCode};
+    response
+        .headers_mut()
+        .insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    let Some(range) = request.headers().get(header::RANGE).and_then(|v| v.to_str().ok()) else {
+        return;
+    };
+    if response.status() != StatusCode::OK {
+        return;
+    }
+    let size = response.body().len();
+    match byte_range(range, size) {
+        None => {}
+        Some(None) => {
+            *response.status_mut() = StatusCode::RANGE_NOT_SATISFIABLE;
+            *response.body_mut() = std::borrow::Cow::Owned(Vec::new());
+            if let Ok(value) = HeaderValue::from_str(&format!("bytes */{size}")) {
+                response.headers_mut().insert(header::CONTENT_RANGE, value);
+            }
+        }
+        Some(Some((first, last))) => {
+            let piece = response.body()[first..=last].to_vec();
+            *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+            *response.body_mut() = std::borrow::Cow::Owned(piece);
+            if let Ok(value) = HeaderValue::from_str(&format!("bytes {first}-{last}/{size}")) {
+                response.headers_mut().insert(header::CONTENT_RANGE, value);
+            }
+            response.headers_mut().remove(header::CONTENT_LENGTH);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -639,6 +708,7 @@ pub fn run() {
                             tauri::http::HeaderValue::from_static(kind),
                         );
                     }
+                    serve_range(&request, response);
                 })
                 .build()?;
             Ok(())

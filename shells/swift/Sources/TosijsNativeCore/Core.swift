@@ -818,22 +818,68 @@ final class Files: NSObject, WKURLSchemeHandler {
         let path = task.request.url?.path ?? "/"
         let file = root.appendingPathComponent(path == "/" ? "index.html" : path).standardizedFileURL
         guard task.request.url?.host == appOrigin.host, file.path.hasPrefix(root.path + "/"),
-              let body = try? Data(contentsOf: file)
+              let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int,
+              let handle = try? FileHandle(forReadingFrom: file)
         else {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
+        defer { try? handle.close() }
         let kind = file.pathExtension.lowercased()
-        var headers = ["Content-Type": mediaTypes[kind] ?? "application/octet-stream"]
+        var headers = [
+            "Content-Type": mediaTypes[kind] ?? "application/octet-stream",
+            "Accept-Ranges": "bytes",
+        ]
         if kind == "html" { headers["Content-Security-Policy"] = policy }
+        // Audio and video are read in pieces (a Range request), and Apple's media stack will
+        // not play a file served any other way.
+        var status = 200
+        var body = Data()
+        switch byteRange(task.request.value(forHTTPHeaderField: "Range"), size: size) {
+        case .whole:
+            body = (try? handle.readToEnd()) ?? Data()
+        case .piece(let first, let last):
+            try? handle.seek(toOffset: UInt64(first))
+            body = (try? handle.read(upToCount: last - first + 1)) ?? Data()
+            status = 206
+            headers["Content-Range"] = "bytes \(first)-\(last)/\(size)"
+        case .unsatisfiable:
+            status = 416
+            headers["Content-Range"] = "bytes */\(size)"
+        }
+        headers["Content-Length"] = String(body.count)
         let response = HTTPURLResponse(
-            url: task.request.url!, statusCode: 200, httpVersion: nil, headerFields: headers)!
+            url: task.request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
         task.didReceive(response)
         task.didReceive(body)
         task.didFinish()
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+}
+
+// What part of a file a Range header asks for. One range, in bytes, as browsers send it
+// (`bytes=0-99`, `bytes=100-`, `bytes=-100`); anything else is answered with the whole
+// file, which a server may always do. The same rule as the Kotlin and Tauri shells'.
+enum ByteRange: Equatable {
+    case whole
+    case piece(Int, Int)
+    case unsatisfiable
+}
+
+func byteRange(_ header: String?, size: Int) -> ByteRange {
+    guard let header, header.hasPrefix("bytes="), !header.contains(",") else { return .whole }
+    let spec = header.dropFirst("bytes=".count).split(separator: "-", omittingEmptySubsequences: false)
+    guard spec.count == 2 else { return .whole }
+    let (from, to) = (Int(spec[0]), Int(spec[1]))
+    if spec[0].isEmpty {
+        guard let suffix = to, suffix > 0 else { return .unsatisfiable }
+        return size == 0 ? .unsatisfiable : .piece(max(0, size - suffix), size - 1)
+    }
+    guard let first = from, spec[1].isEmpty || to != nil else { return .whole }
+    guard first < size else { return .unsatisfiable }
+    let last = min(to ?? size - 1, size - 1)
+    return last < first ? .whole : .piece(first, last)
 }
 
 // The shell's copy of the app's config, written into the web root when the app is built.
@@ -867,6 +913,14 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
     config.setURLSchemeHandler(Files(root: webRoot()), forURLScheme: appOrigin.scheme)
     // Without this the page has no Fullscreen API at all, and a game wants one.
     config.preferences.isElementFullscreenEnabled = true
+    // The app's own sound plays as a native app's does, without a tap first (the Kotlin shell
+    // does the same). The page is only ever the app's own files. A game that should go quiet
+    // with the ring/silent switch says so itself: navigator.audioSession.type = 'ambient'.
+    config.mediaTypesRequiringUserActionForPlayback = []
+    #if os(iOS)
+    // Video plays in the page, not taken over full screen.
+    config.allowsInlineMediaPlayback = true
+    #endif
     // The same on both platforms: a script cannot open a window by itself (macOS would let it).
     config.preferences.javaScriptCanOpenWindowsAutomatically = false
     // With only one of camera and microphone declared, a page asking for the other would

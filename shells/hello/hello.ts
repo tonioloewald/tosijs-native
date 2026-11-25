@@ -207,7 +207,8 @@ if (release) {
 // page is closed in. Each check is reported like a contract case.
 if (inShell && phase !== 'second') {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-  const shellChecks: Array<[string, () => Promise<void>]> = [
+  // A check that returns a reason was skipped: never counted as passed.
+  const shellChecks: Array<[string, () => Promise<void | string>]> = [
     [
       'shell: a frame inside the page cannot reach the bridge',
       async () => {
@@ -292,6 +293,102 @@ if (inShell && phase !== 'second') {
       },
     ],
     [
+      'shell: a file can be read in pieces, as audio and video are (a range request)',
+      async () => {
+        const whole = await (await fetch('_types/silence.wav')).arrayBuffer()
+        const response = await fetch('_types/silence.wav', {
+          headers: { Range: 'bytes=4-11' },
+        })
+        if (response.status !== 206)
+          throw new Error(`a range was answered ${response.status}, not 206`)
+        const piece = new Uint8Array(await response.arrayBuffer())
+        const expected = new Uint8Array(whole.slice(4, 12))
+        if (piece.join() !== expected.join())
+          throw new Error(`bytes 4-11 came back as ${piece.length} wrong bytes`)
+        const range = response.headers.get('content-range')
+        if (range !== `bytes 4-11/${whole.byteLength}`)
+          throw new Error(`Content-Range is ${JSON.stringify(range)}`)
+      },
+    ],
+    [
+      "shell: a sound from the app's own files loads",
+      async () => {
+        // WebKitGTK does not load media from Tauri's scheme yet (#4305). A skip, never a pass.
+        if (where.shell === 'tauri' && where.target === 'linux')
+          return 'skipped on Linux: WebKitGTK does not load media from the app (#4305)'
+        const sound = new Audio('_types/silence.wav')
+        sound.muted = true
+        sound.preload = 'auto'
+        const loaded = await new Promise<string>((done) => {
+          sound.addEventListener('loadedmetadata', () => done('loaded'))
+          sound.addEventListener('error', () =>
+            done(`error ${sound.error?.code}: ${sound.error?.message ?? ''}`)
+          )
+          setTimeout(() => done('nothing after 5 s'), 5000)
+          sound.load()
+        })
+        if (loaded !== 'loaded') throw new Error(loaded)
+        if (Math.abs(sound.duration - 0.5) > 0.05)
+          throw new Error(`its duration is ${sound.duration} s, not 0.5`)
+      },
+    ],
+    [
+      'shell: a looping sound keeps looping, with no tap first',
+      async () => {
+        // On the Android 16 emulator a loop stalls after its first time round, in the
+        // WebView's player, not the shell (#4304). A skip, never a pass.
+        if (where.shell === 'kotlin')
+          return 'skipped on Android: a loop stalls after its first round (#4304)'
+        if (where.shell === 'tauri' && where.target === 'linux')
+          return 'skipped on Linux: WebKitGTK does not load media from the app (#4305)'
+        // The file is silence, so it is not muted: a muted element is a different path in
+        // some players.
+        const sound = new Audio('_types/silence.wav')
+        sound.loop = true
+        const seen: string[] = []
+        for (const event of [
+          'ended',
+          'seeking',
+          'seeked',
+          'error',
+          'stalled',
+          'waiting',
+        ])
+          sound.addEventListener(event, () => seen.push(event))
+        // A refused play() rejects; a play() that waits for something that never comes would
+        // hang the whole run, so it gets three seconds.
+        const started = await Promise.race([
+          sound.play().then(
+            () => 'playing',
+            (e: Error) => `refused: ${e.name} ${e.message}`
+          ),
+          wait(3000).then(() => 'play() had not settled after 3 s'),
+        ])
+        if (started !== 'playing') throw new Error(started as string)
+        // Half a second long, so in 2.5 s it should come round about four times. Timed by the
+        // shell, not by the page's timers: on the Mac, WebKit suspends a hidden page (this run's
+        // window may be behind others, or the display asleep) once it stops talking to the
+        // shell, and silent audio does not keep it awake; a call to the shell does.
+        let rounds = 0
+        let last = 0
+        const until = Date.now() + 2500
+        while (Date.now() < until) {
+          await bridge.call('info', {})
+          if (sound.currentTime < last) rounds++
+          last = sound.currentTime
+        }
+        sound.pause()
+        if (rounds < 2)
+          throw new Error(
+            `it came round ${rounds} times in 2.5 s (currentTime ${
+              sound.currentTime
+            }, paused ${sound.paused}, seekable ${
+              sound.seekable.length ? sound.seekable.end(0) : 'none'
+            }, events ${seen.join(' ') || 'none'})`
+          )
+      },
+    ],
+    [
       'shell: the window cannot be sent to another site, nor open one',
       async () => {
         const opened = window.open('https://example.com/')
@@ -310,8 +407,12 @@ if (inShell && phase !== 'second') {
   ]
   for (const [name, check] of shellChecks) {
     try {
-      await check()
-      report.push({ name, outcome: 'passed' })
+      const skipped = await check()
+      report.push(
+        typeof skipped === 'string'
+          ? { name, outcome: 'skipped', error: skipped }
+          : { name, outcome: 'passed' }
+      )
     } catch (e) {
       report.push({ name, outcome: 'failed', error: (e as Error).message })
     }
