@@ -175,6 +175,9 @@ const report = release
             simulate: {
               pause: () => shellSends('pause'),
               resume: () => shellSends('resume'),
+              // The system wakes the app for a background run of its task.
+              woken: (_: unknown, deadline: number) =>
+                bridge.call('debug.task', { deadline }),
               // The shell takes the save as its cloud store would deliver it.
               saved: (_: unknown, key: string, value: string | null) =>
                 bridge.call('debug.external', { key, value }),

@@ -1,0 +1,94 @@
+// A feed checker, written as an app using tosijs-native would be: it checks a site every
+// 15 minutes and tells the player when it has changed. The same handler runs when the app
+// starts overdue, while it is open, and in the background where the platform allows.
+import { createNative, nativeBridge, type TaskRun } from 'tosijs-native'
+import config from '../tosijs-native.config'
+import { checkShell } from './check'
+
+const FEED = 'https://tosijs.net/'
+const $ = (id: string) => document.getElementById(id)!
+
+const bridge = nativeBridge({ capabilities: config.capabilities })
+const native = await createNative(config, bridge)
+
+// The runs so far, newest first: kept in the saves, so a run in the background shows here.
+type Run = {
+  reason: TaskRun['reason']
+  at: number
+  headless: boolean
+  status: string
+}
+const runs = (): Run[] =>
+  JSON.parse(native.saves.storage().getItem('runs') ?? '[]')
+
+function show() {
+  $('runs').replaceChildren(
+    ...runs().map((run) => {
+      const item = document.createElement('li')
+      item.textContent = `${new Date(run.at).toLocaleTimeString()}: ${
+        run.reason
+      }${run.headless ? ', with no window' : ''}, ${run.status}`
+      return item
+    })
+  )
+}
+
+// One check: fetch the feed, compare it with the last, and tell the player if it changed.
+native.tasks.onRun(async (run) => {
+  let status: string
+  try {
+    const response = await fetch(FEED, { cache: 'no-store' })
+    const stamp =
+      response.headers.get('etag') ??
+      response.headers.get('last-modified') ??
+      String((await response.text()).length)
+    const before = native.saves.storage().getItem('stamp')
+    native.saves.storage().setItem('stamp', stamp)
+    status = before == null || before === stamp ? 'no change' : 'changed'
+    if (status === 'changed')
+      await native.notifications.schedule({
+        id: 'feed',
+        title: 'The feed has changed',
+        at: Date.now() + 1000,
+      })
+  } catch (e) {
+    status = `could not check (${(e as Error).message})`
+  }
+  const entry: Run = {
+    reason: run.reason,
+    at: Date.now(),
+    headless: native.headless,
+    status,
+  }
+  native.saves
+    .storage()
+    .setItem('runs', JSON.stringify([entry, ...runs()].slice(0, 20)))
+  await native.saves.flush()
+  show()
+})
+
+const { status } = await native.tasks.schedule({
+  every: 15 * 60 * 1000,
+  network: true,
+})
+$('status').textContent =
+  status === 'background'
+    ? 'Checks every 15 minutes, also while the app is closed, when the system allows.'
+    : status === 'foreground'
+    ? 'Checks every 15 minutes while the app is open, and when it is opened.'
+    : 'This device cannot check on its own.'
+$('notify').onclick = async () => {
+  $('notify').textContent = `Notifications: ${await native.permissions.request(
+    'notifications'
+  )}`
+}
+show()
+native.saves.onChange(show)
+await native.ready()
+
+// A debug shell launched for a check run says so; the page checks the shell it was built into.
+const mode = await bridge.call('debug.mode', {}).catch(() => null)
+if (mode?.contract)
+  await bridge.call('debug.report', {
+    report: await checkShell(config, bridge, native),
+  })

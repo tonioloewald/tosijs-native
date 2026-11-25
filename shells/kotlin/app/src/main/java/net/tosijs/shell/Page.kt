@@ -1,0 +1,278 @@
+// One page: a web view serving the app's web build, with its bridge (Shell.kt). The activity
+// shows one (MainActivity); a task run with no activity starts one headless, with the
+// application's context and no window (TaskJob). Only one exists at a time, because each
+// has a shell over the same save file.
+
+package net.tosijs.shell
+
+import android.content.Context
+import android.net.Uri
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import org.json.JSONException
+import org.json.JSONObject
+
+private const val HOST = "appassets.androidplatform.net"
+private const val ORIGIN = "https://$HOST"
+
+// The page's half of the transport, run before any of the page's own script: a promise per
+// call, matched to the shell's reply by id. It gives the page the message handler WebKit
+// gives it in the Swift shell.
+private const val SHIM = """(() => {
+  const pending = new Map()
+  let next = 0
+  tosijsNativePort.onmessage = (e) => {
+    const m = JSON.parse(e.data)
+    const p = pending.get(m.id)
+    if (!p) return
+    pending.delete(m.id)
+    'error' in m ? p[1](new Error(m.error)) : p[0](m.result)
+  }
+  const postMessage = (body) => new Promise((ok, fail) => {
+    const id = next++
+    pending.set(id, [ok, fail])
+    tosijsNativePort.postMessage(JSON.stringify({ id, method: body.method, args: body.args }))
+  })
+  window.webkit = { messageHandlers: { tosijsNative: { postMessage } } }
+})()"""
+
+// What the page may load, as a Content-Security-Policy on every page the shell serves. The
+// policy is made when the app is built, from its config (`contentSecurityPolicy` in
+// src/config.tjs: the app's own files, and its `network` entries for data), and is in the
+// bundled config as `csp` (Shell.policy). This is what an app with no config gets: the
+// app's own files, and nothing from the network.
+internal val CLOSED_CONTENT_SECURITY_POLICY = listOf(
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "worker-src 'self' blob:",
+    "connect-src 'self'",
+    "frame-src 'self' blob: data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+).joinToString("; ")
+
+// The media type a file is served with, by its extension. The same table as the Swift
+// shell's (mediaTypes in Core.swift): keep the two in step; the hello page checks a sample.
+private val TYPES = mapOf(
+    "html" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript", "css" to "text/css",
+    "json" to "application/json", "svg" to "image/svg+xml", "txt" to "text/plain", "wasm" to "application/wasm",
+    "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "webp" to "image/webp",
+    "avif" to "image/avif", "gif" to "image/gif", "ico" to "image/x-icon", "mp3" to "audio/mpeg",
+    "ogg" to "audio/ogg", "wav" to "audio/wav", "m4a" to "audio/mp4", "mp4" to "video/mp4",
+    "webm" to "video/webm", "woff2" to "font/woff2", "woff" to "font/woff", "ttf" to "font/ttf",
+    "otf" to "font/otf", "glb" to "model/gltf-binary", "gltf" to "model/gltf+json",
+)
+private val TEXT = setOf("html", "js", "mjs", "css", "json", "svg", "txt")
+
+// A stream that ends after `left` bytes of another.
+internal class Bounded(private val inner: java.io.InputStream, private var left: Long) : java.io.InputStream() {
+    override fun read(): Int {
+        if (left <= 0) return -1
+        return inner.read().also { if (it >= 0) left-- }
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (left <= 0) return -1
+        val n = inner.read(b, off, minOf(len.toLong(), left).toInt())
+        if (n > 0) left -= n
+        return n
+    }
+
+    override fun skip(n: Long): Long = inner.skip(minOf(n, left)).also { left -= it }
+
+    override fun close() = inner.close()
+}
+
+// What part of a file a Range header asks for: null for the whole file, LongRange.EMPTY when
+// it cannot be satisfied. One range, in bytes, as browsers send it (`bytes=0-99`,
+// `bytes=100-`, `bytes=-100`); anything else is answered with the whole file, which a server
+// may always do. The same rule as the Swift and Tauri shells'.
+internal fun byteRange(header: String, size: Long): LongRange? {
+    if (!header.startsWith("bytes=") || header.contains(',')) return null
+    val spec = header.removePrefix("bytes=").split('-')
+    if (spec.size != 2) return null
+    val (from, to) = spec[0].toLongOrNull() to spec[1].toLongOrNull()
+    if (spec[0].isEmpty()) {
+        val suffix = to ?: return LongRange.EMPTY
+        if (suffix <= 0 || size == 0L) return LongRange.EMPTY
+        return maxOf(0, size - suffix)..(size - 1)
+    }
+    val first = from ?: return null
+    if (spec[1].isNotEmpty() && to == null) return null
+    if (first >= size) return LongRange.EMPTY
+    val last = minOf(to ?: (size - 1), size - 1)
+    return if (last < first) null else first..last
+}
+
+// The app's own origin, where the web build is served.
+internal fun ownOrigin(url: Uri) = url.scheme == "https" && url.host == HOST && url.port == -1
+
+class Page(
+    context: Context,
+    platform: Platform,
+    headless: Boolean,
+    // The page's process is gone, and this page with it.
+    private val onGone: (Page) -> Unit,
+) {
+    val view = WebView(context)
+    val shell = Shell(context, platform, ::emit, headless)
+    private val assets = context.assets
+
+    // False on a System WebView too old for the bridge: the page says so instead.
+    val ready = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
+    init {
+        if (!ready) {
+            view.loadData("This app needs a newer Android System WebView.", "text/plain", null)
+        } else {
+            view.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                allowFileAccess = false
+                allowContentAccess = false
+                setGeolocationEnabled(false)
+            }
+            view.webViewClient = object : WebViewClient() {
+                // The app's own origin is the web build in the APK. A top-level load of anything
+                // else gets an empty refusal; other requests go to a network the app has no
+                // permission to use, unless its config declares `network`.
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                    when {
+                        ownOrigin(request.url) -> serve(request.url, request.requestHeaders["Range"] ?: request.requestHeaders["range"])
+                        request.isForMainFrame -> refusal(403, "Forbidden")
+                        else -> null
+                    }
+
+                // The window never leaves the app: a link goes out only through `links.open`.
+                // A frame inside the page may hold what the page itself made (srcdoc, a blob).
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                    !ownOrigin(request.url) && (request.isForMainFrame || request.url.scheme !in setOf("about", "blob", "data"))
+
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    onGone(this@Page)
+                    return true
+                }
+            }
+            // Only the app's own page, in the main frame. A frame inside it, even one of the
+            // app's own files, is refused: the origin rule keeps every other origin out, and
+            // `receive` turns away what is not the main frame.
+            WebViewCompat.addDocumentStartJavaScript(view, SHIM, setOf(ORIGIN))
+            WebViewCompat.addWebMessageListener(view, "tosijsNativePort", setOf(ORIGIN)) { _, message, _, isMainFrame, reply ->
+                receive(message.data, isMainFrame, reply)
+            }
+        }
+    }
+
+    fun load() {
+        if (ready) view.loadUrl("$ORIGIN/index.html")
+    }
+
+    fun close() {
+        shell.close()
+        view.destroy()
+    }
+
+    private fun refusal(status: Int, reason: String) =
+        WebResourceResponse("text/plain", "utf-8", status, reason, emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    // Serves the web build, which is the APK's assets, and nothing outside it.
+    private fun serve(url: Uri, range: String?): WebResourceResponse {
+        val path = (url.path ?: "/").let { if (it.endsWith("/")) it + "index.html" else it }
+        if (path.split('/').any { it == ".." }) return refusal(404, "Not Found")
+        val extension = path.substringAfterLast('.', "").lowercase()
+        val asset = path.removePrefix("/")
+        val headers = mutableMapOf("Accept-Ranges" to "bytes")
+        if (extension == "html") headers["Content-Security-Policy"] = shell.policy
+        fun response(status: Int, reason: String, body: java.io.InputStream) = WebResourceResponse(
+            TYPES[extension] ?: "application/octet-stream",
+            if (extension in TEXT) "utf-8" else null,
+            status,
+            reason,
+            headers,
+            body,
+        )
+        return try {
+            if (range == null) return response(200, "OK", assets.open(asset))
+            // Audio and video are read in pieces (a Range request). A media file is stored
+            // uncompressed, so its size is known without reading it; anything else is small.
+            val size = try {
+                assets.openFd(asset).use { it.length }
+            } catch (e: IOException) {
+                assets.open(asset).use { it.readBytes().size.toLong() }
+            }
+            when (val piece = byteRange(range, size)) {
+                null -> response(200, "OK", assets.open(asset))
+                LongRange.EMPTY -> {
+                    headers["Content-Range"] = "bytes */$size"
+                    response(416, "Range Not Satisfiable", ByteArrayInputStream(ByteArray(0)))
+                }
+                else -> {
+                    // The WebView skips to the start of the range itself, then reads to the end
+                    // of the stream (seen on the Android 16 emulator's WebView): so it is given
+                    // the file from its start, ending where the range ends. A stream that
+                    // started at the range would be cut twice. The hello page checks this.
+                    headers["Content-Range"] = "bytes ${piece.first}-${piece.last}/$size"
+                    headers["Content-Length"] = (piece.last - piece.first + 1).toString()
+                    response(206, "Partial Content", Bounded(assets.open(asset), piece.last + 1))
+                }
+            }
+        } catch (e: IOException) {
+            refusal(404, "Not Found")
+        }
+    }
+
+    // An event for the page: a CustomEvent on window named tosijs-native:<event>, which
+    // src/swift.tjs listens for.
+    fun emit(event: String, payload: JSONObject) {
+        if (!event.all { it.isLetter() || it == '.' }) return
+        view.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('tosijs-native:$event', { detail: $payload }))", null
+        )
+    }
+
+    // A bridge call from the page: { id, method, args }, answered with { id, result } or
+    // { id, error }. An answer may come later (a share sheet, a permission dialog), and other
+    // calls go on meanwhile.
+    private fun receive(data: String?, isMainFrame: Boolean, reply: JavaScriptReplyProxy) {
+        val request = try {
+            JSONObject(data ?: "")
+        } catch (e: JSONException) {
+            return
+        }
+        val id = request.opt("id")
+        fun send(message: JSONObject) {
+            try {
+                reply.postMessage(message.put("id", id).toString())
+            } catch (e: Exception) {
+                // The page that asked has gone.
+            }
+        }
+        if (!isMainFrame) return send(JSONObject().put("error", "the bridge only answers the app's own page"))
+        val method = request.opt("method") as? String
+            ?: return send(JSONObject().put("error", "a bridge call is { method, args }"))
+        try {
+            shell.call(method, request.optJSONObject("args") ?: JSONObject()) { result ->
+                send(JSONObject().put("result", result))
+            }
+        } catch (e: BridgeError) {
+            send(JSONObject().put("error", e.message ?: "failed"))
+        } catch (e: Exception) {
+            send(JSONObject().put("error", "$method: $e"))
+        }
+    }
+}

@@ -50,6 +50,14 @@
             android:name=".ShareChoice"
             android:exported="false" />
 
+        <!-- Runs the app's task in the background (TaskJob). Only in an app whose config
+             declares tasks; only the system can bind it. -->
+        <service
+            android:name=".TaskJob"
+            android:enabled="${tasks}"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Shows a scheduled notification, and arms the alarms again after a reboot. Only in
              an app whose config declares notifications; never reachable by another app. -->
         <receiver

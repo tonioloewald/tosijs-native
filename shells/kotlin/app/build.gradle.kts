@@ -38,7 +38,8 @@ val reviews = declared["reviews"] != null
 
 // What the manifest asks for: only what a declared capability needs. `required="false"`
 // keeps the app installable on a device without the hardware, where it answers `unavailable`.
-val manifestLines = buildList {
+val declaresTasks = declared["tasks"] != null
+val manifestLines = buildSet {
     fun permission(name: String) = add("<uses-permission android:name=\"android.permission.$name\" />")
     fun optional(feature: String) = add("<uses-feature android:name=\"android.hardware.$feature\" android:required=\"false\" />")
     // The page is served from the APK in-process, so only an app that declares somewhere to
@@ -49,6 +50,10 @@ val manifestLines = buildList {
     if (declared["notifications"] != null) {
         permission("POST_NOTIFICATIONS")
         permission("RECEIVE_BOOT_COMPLETED") // to arm the alarms again after a reboot
+    }
+    if (declaresTasks) {
+        permission("RECEIVE_BOOT_COMPLETED") // the job is kept across a reboot
+        permission("ACCESS_NETWORK_STATE") // a run that needs the network waits for one
     }
     if (declared["camera"] != null) {
         permission("CAMERA")
@@ -80,6 +85,8 @@ android {
         manifestPlaceholders["extractionRules"] = if (cloudSaves) "@xml/saves_extraction" else "@xml/nothing_extraction"
         // The receiver behind notifications exists only where they are declared.
         manifestPlaceholders["notifications"] = (declared["notifications"] != null).toString()
+        // The job that runs the app's task, likewise.
+        manifestPlaceholders["tasks"] = declaresTasks.toString()
     }
     val keystore = optional("keystore")
     if (keystore != null) {

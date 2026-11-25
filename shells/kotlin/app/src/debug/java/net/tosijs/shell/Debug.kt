@@ -41,6 +41,9 @@ object Debug {
                 shell.saves = JSONObject()
                 shell.owned = JSONArray()
                 shell.achievements = JSONArray()
+                shell.tasks = JSONObject()
+                shell.abandonRun()
+                TaskJob.cancel(shell.context)
                 shell.persist()
                 // Only the suite's own files: never one the player made.
                 shell.listing().filter { it.name.startsWith("contract-") }.forEach { it.delete() }
@@ -66,6 +69,12 @@ object Debug {
                 val bytes = base64(args.opt("base64")) ?: throw BridgeError("debug.file: not base64")
                 shell.writeFile(File(shell.folder, name), bytes)
                 shell.noticeFiles()
+                answer(JSONObject())
+            }
+            "debug.task" -> {
+                // The system wakes the app for a background run, as TaskJob does.
+                val deadline = (args.opt("deadline") as? Number)?.toLong() ?: throw BridgeError("debug.task: deadline")
+                shell.wake(deadline) { }
                 answer(JSONObject())
             }
             "debug.notification" -> {

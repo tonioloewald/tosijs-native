@@ -58,6 +58,11 @@ val methodCapability = mapOf(
     "share.open" to "share",
     "reviews.request" to "reviews",
     "reviews.open" to "reviews",
+    "tasks.schedule" to "tasks",
+    "tasks.cancel" to "tasks",
+    "tasks.info" to "tasks",
+    "tasks.due" to "tasks",
+    "tasks.done" to "tasks",
     "notifications.schedule" to "notifications",
     "notifications.cancel" to "notifications",
     "notifications.pending" to "notifications",
@@ -117,6 +122,8 @@ class Shell(
     internal val context: Context,
     internal val platform: Platform,
     internal val emit: (String, JSONObject) -> Unit,
+    // Started only to run the app's task, with no window (TaskJob).
+    internal val headless: Boolean = false,
 ) {
     // The same file, at the same path and in the same shape, as the Tauri shell's: a player
     // who gets the other shell in an update keeps their saves. It is also the one file the
@@ -125,6 +132,12 @@ class Shell(
     internal var saves = JSONObject()
     internal var owned = JSONArray()
     internal var achievements = JSONArray()
+    // The app's task: { every, lastRun } in ms, kept with the saves in the same file.
+    internal var tasks = JSONObject()
+    // A run the system woke the app for, waiting for the page: its deadline, and who to tell
+    // when the page says it is done.
+    private var due: Long? = null
+    private var whenDone: ((Boolean) -> Unit)? = null
 
     // What the app's config declares, from the APK. Debug builds may swap it per contract
     // case (`debug.reset`); nothing else can change it. No config means nothing declared.
@@ -161,6 +174,33 @@ class Shell(
         }
     }
 
+    // The job that runs the app's task is enabled only in a build that declares tasks.
+    private val tasksBuilt: Boolean by lazy {
+        try {
+            context.packageManager.getServiceInfo(ComponentName(context, TaskJob::class.java), 0).enabled
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    // The system woke the app for a run: the page is told, and the run waits for it in
+    // `tasks.due` if it has no handler yet. `done` hears when the page says it is over.
+    fun wake(deadline: Long, done: (Boolean) -> Unit) {
+        due = deadline
+        whenDone = done
+        emit("task", JSONObject().put("deadline", deadline))
+    }
+
+    // The run was cut off (the system stopped the job, or the deadline passed).
+    fun abandonRun() {
+        due = null
+        whenDone = null
+    }
+
+    internal fun taskEvery(): Long? = if (tasks.has("every") && !tasks.isNull("every")) tasks.optLong("every") else null
+
+    internal fun taskLastRun(): Long? = if (tasks.has("lastRun") && !tasks.isNull("lastRun")) tasks.optLong("lastRun") else null
+
     // The receiver that shows a notification is enabled only in a build that declares them.
     private val noticesBuilt: Boolean by lazy {
         try {
@@ -176,6 +216,7 @@ class Shell(
             saves = data.optJSONObject("saves") ?: JSONObject()
             owned = data.optJSONArray("owned") ?: JSONArray()
             achievements = data.optJSONArray("achievements") ?: JSONArray()
+            tasks = data.optJSONObject("tasks") ?: JSONObject()
         } catch (e: Exception) {
             // No save file yet, or one that cannot be read: start empty.
         }
@@ -206,6 +247,7 @@ class Shell(
         "camera" -> Manifest.permission.CAMERA in requested
         "microphone" -> Manifest.permission.RECORD_AUDIO in requested
         "notifications" -> noticesBuilt
+        "tasks" -> tasksBuilt
         // An app whose config declares no network is not given the permission to use one.
         "network" -> Manifest.permission.INTERNET in requested
         else -> true
@@ -230,6 +272,7 @@ class Shell(
         if (feature(PackageManager.FEATURE_SENSOR_ACCELEROMETER, PackageManager.FEATURE_SENSOR_GYROSCOPE)) has.add("motion")
         if (built("notifications")) has.add("notifications")
         if (built("network")) has.add("network")
+        if (built("tasks")) has.add("tasks")
         if (Reviews.BUILT && playStore()) has.add("reviews")
         return has.filter { declares(it) }.sorted()
     }
@@ -257,7 +300,10 @@ class Shell(
     internal fun persist() {
         val tmp = File(file.path + ".tmp")
         try {
-            tmp.writeText(JSONObject().put("saves", saves).put("owned", owned).put("achievements", achievements).toString())
+            tmp.writeText(
+                JSONObject().put("saves", saves).put("owned", owned).put("achievements", achievements)
+                    .put("tasks", tasks).toString(),
+            )
             if (!tmp.renameTo(file)) throw IOException("rename failed")
         } catch (e: IOException) {
             throw BridgeError("could not write the save file: ${e.message}")
@@ -318,6 +364,7 @@ class Shell(
                 answer(
                     JSONObject().put("target", "android").put("shell", "kotlin")
                         .put("durability", if (backedUp) "backup" else "device")
+                        .put("headless", headless)
                         .put("capabilities", JSONArray(has()))
                 )
             }
@@ -363,6 +410,40 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
+            "tasks.schedule" -> {
+                val every = (args.opt("every") as? Number)?.toLong()
+                    ?: throw BridgeError("tasks.schedule: every is a number of ms")
+                if (every < TaskJob.MIN_INTERVAL) throw BridgeError("tasks.schedule: every is at least 15 minutes")
+                tasks.put("every", every)
+                persist()
+                answer(JSONObject().put("status", if (TaskJob.schedule(context, every, args.optBoolean("network"))) "background" else "foreground"))
+            }
+            "tasks.cancel" -> {
+                tasks.put("every", JSONObject.NULL)
+                persist()
+                TaskJob.cancel(context)
+                answer(JSONObject())
+            }
+            "tasks.info" -> answer(
+                JSONObject().put("every", taskEvery() ?: JSONObject.NULL).put("lastRun", taskLastRun() ?: JSONObject.NULL),
+            )
+            "tasks.due" -> {
+                val deadline = due
+                due = null
+                answer(
+                    if (deadline == null) JSONObject().put("due", false).put("deadline", JSONObject.NULL)
+                    else JSONObject().put("due", true).put("deadline", deadline),
+                )
+            }
+            "tasks.done" -> {
+                due = null
+                tasks.put("lastRun", System.currentTimeMillis())
+                persist()
+                val tell = whenDone
+                whenDone = null
+                tell?.invoke(args.optBoolean("ok", true))
+                answer(JSONObject())
+            }
             "reviews.request" -> when {
                 "reviews" !in has() -> answer(JSONObject().put("status", "unavailable"))
                 // Unattended, nobody would see the card: the shell answers as Play would.

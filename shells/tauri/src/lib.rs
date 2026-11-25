@@ -35,11 +35,30 @@ struct Persisted {
     saves: BTreeMap<String, String>,
     owned: Vec<String>,
     achievements: Vec<String>,
+    // The app's task: its interval and last run, in ms. Absent in a save file from before.
+    #[serde(default)]
+    tasks: TaskRecord,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct TaskRecord {
+    every: Option<u64>,
+    #[serde(rename = "lastRun")]
+    last_run: Option<u64>,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 struct Shell {
     path: PathBuf,
     data: Persisted,
+    // A background run the app was woken for, waiting for the page: its deadline.
+    due: Option<u64>,
     // What the app's config declares, from the bundle. Debug builds may swap it per contract
     // case (`debug.reset`); nothing else can change it.
     bundled: Value,
@@ -56,6 +75,9 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "links.open" => Some("openExternal"),
         "share.open" => Some("share"),
         "reviews.request" | "reviews.open" => Some("reviews"),
+        "tasks.schedule" | "tasks.cancel" | "tasks.info" | "tasks.due" | "tasks.done" => {
+            Some("tasks")
+        }
         "files.info" | "files.list" | "files.read" | "files.write" | "files.remove" => {
             Some("files")
         }
@@ -191,6 +213,7 @@ impl Shell {
         Shell {
             path,
             data,
+            due: None,
             capabilities: bundled.clone(),
             bundled,
             #[cfg(desktop)]
@@ -297,6 +320,11 @@ impl Shell {
                 self.keep_awake(false);
             }
         }
+        // No background runs on the desktop yet: the task runs while the app is open (catch-up
+        // and the timer, in the page's API), which is the promise.
+        if self.declares("tasks") {
+            has.push("tasks");
+        }
         // What the page may reach is the policy this shell was compiled with (tauri.conf.json's
         // csp, made from the config's `network` when the app is built).
         if self.declares("network") {
@@ -369,7 +397,37 @@ fn bridge(
             "shell": "tauri",
             "durability": "device",
             "capabilities": shell.has(),
+            "headless": false,
         })),
+        "tasks.schedule" => {
+            let every = args
+                .get("every")
+                .and_then(Value::as_u64)
+                .filter(|every| *every >= 15 * 60 * 1000)
+                .ok_or("tasks.schedule: every is at least 15 minutes, in ms")?;
+            shell.data.tasks.every = Some(every);
+            shell.persist()?;
+            Ok(json!({ "status": "foreground" }))
+        }
+        "tasks.cancel" => {
+            shell.data.tasks.every = None;
+            shell.persist()?;
+            Ok(json!({}))
+        }
+        "tasks.info" => Ok(json!({
+            "every": shell.data.tasks.every,
+            "lastRun": shell.data.tasks.last_run,
+        })),
+        "tasks.due" => Ok(match shell.due.take() {
+            Some(deadline) => json!({ "due": true, "deadline": deadline }),
+            None => json!({ "due": false, "deadline": null }),
+        }),
+        "tasks.done" => {
+            shell.due = None;
+            shell.data.tasks.last_run = Some(now_ms());
+            shell.persist()?;
+            Ok(json!({}))
+        }
         "products.owned" | "products.restore" => Ok(json!({ "owned": shell.data.owned })),
         "products.purchase" => {
             arg(&args, "productId")?;
@@ -508,6 +566,7 @@ fn bridge(
         #[cfg(debug_assertions)]
         "debug.reset" => {
             shell.data = Persisted::default();
+            shell.due = None;
             shell.persist()?;
             shell.capabilities = match args.get("capabilities") {
                 Some(capabilities) if capabilities.is_object() => capabilities.clone(),
@@ -540,6 +599,15 @@ fn bridge(
         "debug.emit" => {
             let event = arg(&args, "event")?;
             send(&app, event, args.get("payload").cloned().unwrap_or(json!({})))?;
+            Ok(json!({}))
+        }
+        #[cfg(debug_assertions)]
+        "debug.task" => {
+            // The system wakes the app for a background run: the run waits for the page, and
+            // the page is told.
+            let deadline = args.get("deadline").and_then(Value::as_u64).ok_or("debug.task: deadline")?;
+            shell.due = Some(deadline);
+            send(&app, "task", json!({ "deadline": deadline }))?;
             Ok(json!({}))
         }
         #[cfg(debug_assertions)]
