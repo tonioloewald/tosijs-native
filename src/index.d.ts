@@ -470,4 +470,3 @@ export declare function swiftBridge(options?: {
 }): Bridge
 /** The bridge of the shell the page runs in (Swift, Tauri), the web fallback elsewhere. */
 export declare function nativeBridge(options?: WebBridgeOptions): Bridge
-

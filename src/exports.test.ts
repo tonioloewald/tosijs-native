@@ -19,10 +19,17 @@ test('src/index.d.ts declares every runtime export, and nothing else', async () 
 })
 
 test('src/contract.d.ts declares every export of the contract entry, and nothing else', async () => {
-  expect(await declared('./contract.d.ts')).toEqual(Object.keys(contract).sort())
+  expect(await declared('./contract.d.ts')).toEqual(
+    Object.keys(contract).sort()
+  )
 })
 
 test('the package entry carries no contract suite', () => {
-  for (const name of ['runContract', 'contractCases', 'CONTRACT_CONFIG', 'SKIP'])
+  for (const name of [
+    'runContract',
+    'contractCases',
+    'CONTRACT_CONFIG',
+    'SKIP',
+  ])
     expect(Object.keys(runtime)).not.toContain(name)
 })
