@@ -122,3 +122,12 @@ typecheck; it then checks the generated file). 5–7 fixed: per-file emit instea
 and no local build plugin. Also related upstream: tjs-lang #1795 (imported Types as
 annotations), #2749 (`.d.ts` specifiers under nodenext), tosijs-ui #1549 (bundled library
 emit).
+
+## 21. The runtime is about 38 KB of every app's bundle, before minifying
+
+**Measured 2026-11-25** (#4272), bundling `src/index.tjs` with Bun and the tjs plugin, by
+module: the TJS runtime that `tjs` emits at the top (`__tjs_rt`: monadic errors, type
+checks, value descriptions) is 37,991 bytes of a 200,908-byte bundle, and the `__tjs`
+metadata on functions another 11,195. That is a quarter of what an app ships for this
+package's API, which is itself small. Not a blocker; a cost to weigh against the checks it
+buys, and worth asking tjs-lang for a production emit without the descriptive parts.

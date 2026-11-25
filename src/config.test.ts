@@ -7,8 +7,8 @@ import {
   allowedLink,
   shellConfig,
   contentSecurityPolicy,
-  CONTRACT_CONFIG,
 } from './index.tjs'
+import { CONTRACT_CONFIG } from './contract.tjs'
 
 const base = {
   appId: 'net.tosijs.game',

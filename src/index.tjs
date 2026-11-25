@@ -37,4 +37,5 @@ export { memoryFiles } from './web-files.tjs'
 export { tauriBridge, isTauri } from './tauri.tjs'
 export { swiftBridge, isSwift } from './swift.tjs'
 export { nativeBridge } from './shells.tjs'
-export { contractCases, runContract, CONTRACT_CONFIG, SKIP } from './contract.tjs'
+// The contract suite is its own entry, `tosijs-native/contract` (src/contract.tjs): only a
+// shell's author runs it, and an app should not carry it.

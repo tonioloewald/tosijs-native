@@ -72,9 +72,11 @@ reads): don't ask in chat and don't call it verified. Post a test checklist on t
 (`tosijs-checklist post checks.json`, then `tosijs-checklist wait --timeout=3600`; see
 tosijs-ui's test-checklists docs) and wait on it like CI.
 
-**`src/index.d.ts` is hand-written** (tjs emit can't generate it yet, see TJS-FINDINGS.md).
-Change it with the API: `exports.test.ts` fails on a missing or extra export, and
-`typecheck` fails when a consumer would notice the drift.
+**`src/index.d.ts` and `src/contract.d.ts` are hand-written** (tjs emit can't generate them
+yet, see TJS-FINDINGS.md). Change them with the API: `exports.test.ts` fails on a missing or
+extra export, and `typecheck` fails when a consumer would notice the drift. The package has
+two entry points: `tosijs-native` (the API) and `tosijs-native/contract` (the suite, which
+only a shell's author needs: an app must not carry it).
 
 ## Architecture
 
@@ -131,7 +133,8 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
   hello app when compiled (`tauri.conf.json`). What the CLI imports must not need the tjs
   plugin (it runs from `node_modules`, on `dist/index.js`): import `./hello` dynamically.
 - **Build**: `tjs emit` output can't be shipped per-file (it keeps `./x.tjs` imports), so
-  `bin/build.ts` bundles `src/index.tjs` with `bin/tjs-build-plugin.ts`. tosijs-ui's
+  `bin/build.ts` bundles `src/index.tjs` and `src/contract.tjs` with
+  `bin/tjs-build-plugin.ts`, sharing one chunk. tosijs-ui's
   `libraryBuild` hook calls it. `bunfig.toml` preloads `tjs-lang/bun-plugin` for tests
   and the dev server.
 - **Docs**: `/*# … */` blocks in `.tjs` become site pages. TJS's own `/# … #/` blocks are

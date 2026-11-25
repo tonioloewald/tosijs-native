@@ -8,10 +8,10 @@ import {
   memoryStorage,
   nativeBridge,
   isSwift,
-  runContract,
   type Native,
   type PurchaseStatus,
 } from 'tosijs-native'
+import { runContract } from 'tosijs-native/contract'
 
 const config = defineConfig({
   appId: 'net.tosijs.manta',

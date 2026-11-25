@@ -6,10 +6,9 @@
 import {
   createNative,
   nativeBridge,
-  runContract,
   CAPABILITIES,
-  CONTRACT_CONFIG,
 } from '../../src/index.tjs'
+import { runContract, CONTRACT_CONFIG } from '../../src/contract.tjs'
 
 const $ = (id: string) => document.getElementById(id)!
 

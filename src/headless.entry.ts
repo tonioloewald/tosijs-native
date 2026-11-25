@@ -2,4 +2,5 @@
 // JavaScript engine (JavaScriptCore on a platform with no web view). Built as a classic
 // script by src/headless.test.ts.
 import * as lib from './index.tjs'
-;(globalThis as any).tosijsNative = lib
+import * as contract from './contract.tjs'
+;(globalThis as any).tosijsNative = { ...lib, ...contract }
