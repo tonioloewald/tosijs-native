@@ -114,6 +114,54 @@ Tauri each one crossed Rust only to come back, at twenty times the size and four
 build time. `shells/kotlin` is to Android what `shells/swift` is to Apple platforms. Tauri
 stays for the desktop. ([`spikes/android.md`](spikes/android.md))
 
+### 10. Background tasks: one task per app, promised only "by the next time the app is open"
+
+An email client checking for mail, a feed refreshing, polling that ends in a notification:
+the app gives one handler, `native.tasks.onRun`, and an interval of at least 15 minutes, and
+the handler runs **at most once per interval**:
+
+- **when the app starts or comes back** and the last run is older than the interval
+  (catch-up), on every target;
+- **while the app is open**, when the interval passes;
+- **in the background**, where the platform allows it, at a time the system chooses:
+  iOS (a refresh task), Android (a JobScheduler job), and macOS while the app is running.
+
+Only the first is a promise. The spikes found no platform that promises when, or whether, a
+background run happens: iOS decides by how the player uses the app, Android defers to Doze
+and standby buckets (once a day in the lowest), and a force-quit stops both until the next
+launch ([`spikes/background-apple.md`](spikes/background-apple.md),
+[`spikes/background-android.md`](spikes/background-android.md)). A run has a deadline
+(`run.deadline`), and on iOS a background run is short: plan to finish in 15 seconds.
+Results reach the player through `notifications`; push, which needs a server, is a
+separate question.
+
+One task, not many, because that is what iOS gives an app (one refresh request), and an app
+can do several things in one run. Its handler gets the page's whole API, so a run is the
+app's own code, not a second, smaller program. In the background the shell runs the page
+**headless**: Android starts a web view with no window from the job, and iOS a web view in
+no window from a background launch (one put in a window is suspended), which the scene then
+adopts if the player opens the app. `native.headless` says so, so a game does not start its
+music for nobody. Where the page is already alive, the run is sent to it instead.
+
+What it costs: iOS needs the background fetch mode and a registered task identifier;
+Android a job service and two permissions (boot, network state), and no library (WorkManager
+would add 226 KB and 50 ms to every launch). The web and the Tauri desktop get the catch-up
+and the timer, which is the promise.
+
+### 11. Background audio: a separate capability, for players the player started
+
+A media player that keeps playing with the screen locked is a different mechanism from a
+task: the page keeps running while hidden. `backgroundAudio` (not built yet) declares it.
+Android needs a `mediaPlayback` foreground service, which the system lets the app start only
+from the foreground or from its own media buttons, and Play allows only for playback the
+player started ("background game soundtracks" do not qualify). iOS needs the audio
+background mode, and whether page audio keeps a third-party app's page alive on a device is
+the open question (WebKit's own playback assertion needs an Apple-only entitlement). Media
+controls are native on both: the WebView on Android has no `navigator.mediaSession`, and on
+iOS the lock screen's buttons did not reach the page's handlers. So the page will report
+what is playing and hear the system's buttons through the bridge. A game's music is not
+background audio: it stops on `pause`, as it should.
+
 ## The config
 
 ```typescript
@@ -220,7 +268,7 @@ watched it work in a screenshot. Nothing here has run on a real device.
 |---|---|---|---|---|---|
 | declared-or-refused gate | contract | contract | contract | contract | contract |
 | pause, resume, time away, heartbeat | contract | contract | contract | contract | contract |
-| pause held until the page settles | contract (also on quit and before sleep) | contract | not held (the page runs on for about a minute) | not held | cannot |
+| pause held until the page settles | contract (also on quit and before sleep) | contract | not held (a silent page runs on for 60 s at best, 21 s if the player opens another app, with no warning) | not held | cannot |
 | `keepAwake` | contract; checked from outside with `pmset` | contract | contract; checked from outside with `dumpsys` | contract on macOS; needs a session service on Linux | contract (the wake lock) |
 | `openExternal` | contract | contract; seen opening Safari | contract; seen opening Chrome | contract | contract |
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
@@ -249,8 +297,7 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
 - **A files folder the player can see on the Mac**, and the iCloud Drive folder on both
   Apple platforms: they need a consent prompt or an entitlement and a profile. Open and save
   dialogs, and bundled assets served at the URLs an app already uses. (#3741)
-- **`tasks`**: periodic work that runs by the next time the app is in front, and may run in
-  the background.
+- **`backgroundAudio`** (decision 11), and the device checks it needs first.
 - **Location**: the system web views cannot gate it per request before OS 27.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
 - **The Tauri shell from an app's own config.** `tosijs-native build` makes the Swift and
