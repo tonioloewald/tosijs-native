@@ -37,6 +37,11 @@ is the only place the protocol is written down.
 | `share.open` | `{ title?, text?, url?, files?: [{ name, type, base64 }] }` | `{ status }` |
 | `reviews.request` | `{}` | `{ status }`: `requested` (the store was asked, and decides whether to show its prompt) or `unavailable` |
 | `reviews.open` | `{}` | `{ opened }`: whether the store's write-a-review page for this app was opened |
+| `tasks.schedule` | `{ every, network }`, `every` in ms (at least 15 minutes) | `{ status }`: `background`, `foreground` or `unavailable` |
+| `tasks.cancel` | `{}` | `{}` |
+| `tasks.info` | `{}` | `{ every, lastRun }`, ms, `null` when not scheduled or never run |
+| `tasks.due` | `{}` | `{ due, deadline }`: a run the system woke the app for, waiting for the page; asking takes it |
+| `tasks.done` | `{ ok }` | `{}`: the run is over; the shell records it and tells the system |
 | `permissions.query` | `{ name }` | `{ state }` |
 | `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform still allows asking |
 | `notifications.schedule` | `{ id, title, body, at }`, `at` in ms since 1970 | `{ status }` |
@@ -143,6 +148,11 @@ export const BRIDGE_METHODS = [
   'share.open',
   'reviews.request',
   'reviews.open',
+  'tasks.schedule',
+  'tasks.cancel',
+  'tasks.info',
+  'tasks.due',
+  'tasks.done',
   'permissions.query',
   'permissions.request',
   'notifications.schedule',
@@ -162,6 +172,11 @@ export const METHOD_CAPABILITY = {
   'share.open': 'share',
   'reviews.request': 'reviews',
   'reviews.open': 'reviews',
+  'tasks.schedule': 'tasks',
+  'tasks.cancel': 'tasks',
+  'tasks.info': 'tasks',
+  'tasks.due': 'tasks',
+  'tasks.done': 'tasks',
   'notifications.schedule': 'notifications',
   'notifications.cancel': 'notifications',
   'notifications.pending': 'notifications',
@@ -183,6 +198,7 @@ export const BRIDGE_EVENTS = [
   'store.changed',
   'notification',
   'files.changed',
+  'task',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']
@@ -198,6 +214,13 @@ export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
 // What asking for a review can answer. Never whether the prompt was shown, or what the
 // player chose: no store says.
 export const REVIEW_STATUSES = ['requested', 'unavailable']
+
+// Where a scheduled task can run: also in the background, or only while the app is open
+// (and in catch-up when it starts or comes back).
+export const TASK_STATUSES = ['background', 'foreground', 'unavailable']
+
+// The shortest interval a task may ask for, everywhere: Android's minimum.
+export const TASK_MIN_INTERVAL = 15 * 60 * 1000
 
 export const DURABILITIES = ['reinstall', 'backup', 'device', 'session']
 
@@ -220,10 +243,14 @@ export function bridgeEvents(name: 'webBridge', doc):! {} {
   const listeners = new Map()
   for (const event of BRIDGE_EVENTS) listeners.set(event, new Set())
   const emit = (event, payload) => [...listeners.get(event)].map((listener) => listener(payload))
-  const pausing = (limit) => {
-    const timeout = new Promise((done) => setTimeout(done, limit))
-    return Promise.race([Promise.allSettled(emit('pause', {})), timeout])
+  // Tells the listeners and waits for their work, or `limit` ms: what a shell that holds the
+  // page awake for it waits on. Resolves with how many were listening.
+  const waiting = (event, payload, limit) => {
+    const work = emit(event, payload)
+    const timeout = new Promise((done) => setTimeout(done, Math.max(0, limit)))
+    return Promise.race([Promise.allSettled(work), timeout]).then(() => work.length)
   }
+  const pausing = (limit) => waiting('pause', {}, limit)
   if (doc && typeof doc.addEventListener == 'function') {
     doc.addEventListener('visibilitychange', () => {
       emit(doc.visibilityState == 'hidden' ? 'pause' : 'resume', {})
@@ -237,5 +264,5 @@ export function bridgeEvents(name: 'webBridge', doc):! {} {
       set.delete(listener)
     }
   }
-  return { emit, on, pausing }
+  return { emit, on, pausing, waiting }
 }

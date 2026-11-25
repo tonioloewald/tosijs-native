@@ -21,6 +21,8 @@ export interface ContractHarness {
     opened?(bridge: Bridge, id: string): Promise<void>
     /** the store takes that purchase back (a refund), outside any call the game made */
     refunded?(bridge: Bridge, productId: string): Promise<void>
+    /** the system wakes the app for a background run of its task, with that deadline */
+    woken?(bridge: Bridge, deadline: number): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>

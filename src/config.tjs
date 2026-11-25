@@ -53,6 +53,7 @@ capabilities: {
 | `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
 | `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
 | `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
+| `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -167,13 +168,14 @@ export const CAPABILITIES = [
   'openExternal',
   'reviews',
   'share',
+  'tasks',
 ]
 
 // The capabilities the player grants or refuses: `native.permissions` asks about these.
 export const PERMISSIONS = ['camera', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'notifications', 'reviews', 'share']
+const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
 
 // Device permissions, whose config value is the reason the player is shown.
 const REASONED = ['camera', 'microphone', 'motion']

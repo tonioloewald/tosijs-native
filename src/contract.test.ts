@@ -54,6 +54,9 @@ function webHarness() {
     simulate: {
       pause: async () => documents.at(-1)!.setVisibility('hidden'),
       resume: async () => documents.at(-1)!.setVisibility('visible'),
+      woken: async (bridge: any, deadline: number) => {
+        await bridge.wake(deadline)
+      },
       // Another tab writes the same storage, and the browser tells this one.
       saved: async (bridge: unknown, key: string, value: string | null) => {
         const { storage, window } = made.get(bridge)!

@@ -83,7 +83,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: camera, cloudSaves, files, keepAwake, microphone, motion, network, notifications, openExternal, reviews, share',
+    'capability "teleport" is not one of: camera, cloudSaves, files, keepAwake, microphone, motion, network, notifications, openExternal, reviews, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -166,6 +166,7 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       openExternal: ['https://tosijs.net/native/', 'mailto:'],
       network: ['https://allowed.invalid/'],
       reviews: true,
+      tasks: true,
     },
     appStoreId: null,
     csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://allowed.invalid/; media-src 'self' data: blob: https://allowed.invalid/; font-src 'self' data: https://allowed.invalid/; worker-src 'self' blob:; connect-src 'self' https://allowed.invalid/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",

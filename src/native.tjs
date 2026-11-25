@@ -82,6 +82,31 @@ So game code needs no platform checks.
   `{ status }`: `shared`, `cancelled` or `unavailable`. A file is `{ name, type, data }`,
   where `data` is a `Blob`, an `ArrayBuffer`, a typed array or a base64 string.
 
+## Tasks
+
+An app that checks for mail, refreshes a feed or polls for something to tell the player
+has one task: a handler and an interval of at least 15 minutes.
+
+```typescript
+native.tasks.onRun(async (run) => {
+  const fresh = await checkMail()        // the app's own code, with the whole API
+  if (fresh > 0) await native.notifications.schedule({
+    id: 'mail', title: `${fresh} new messages`, at: Date.now() + 1000,
+  })
+})
+await native.tasks.schedule({ every: 30 * 60 * 1000, network: true })
+```
+
+The handler runs at most once per interval: when the app starts or comes back and the last
+run is older than the interval (`run.reason` is `'catch-up'`), while the app is open when
+the interval passes, and in the background where the platform allows it (`'background'`),
+at a time the system chooses, or never. Only the first is a promise. `schedule` resolves
+`{ status }`: `'background'` (it may also run with the app closed), `'foreground'` (only while
+the app is open) or `'unavailable'`. The handler must settle before `run.deadline` (ms since
+1970); a background run on iOS is short, so plan to finish in 15 seconds, and make the work
+safe to cut off. `native.headless` is true when the shell started the page just to run the
+task, with no window: don't start music, and don't wait for the player.
+
 ## Reviews
 
 `native.reviews.request()` asks the store to show its own rating prompt, the one with the
@@ -176,6 +201,8 @@ import {
   PURCHASE_STATUSES,
   SHARE_STATUSES,
   REVIEW_STATUSES,
+  TASK_STATUSES,
+  TASK_MIN_INTERVAL,
   FILE_KINDS,
   DURABILITIES,
   PERMISSION_STATES,
@@ -514,8 +541,71 @@ export async function createNative(
         pauseAt(before)
         resumeNow()
       }
+      // While the app is open, a task runs when its interval passes (a cheap comparison).
+      catchUp()
     })
   }
+
+  // Tasks: one per app. The shell keeps the schedule and the last run, and wakes the page
+  // where the platform can; catch-up and the timer while the app is open are done here, once.
+  const CATCH_UP_TIME = 10 * 60 * 1000
+  const headless = info.headless === true
+  let taskHandler = null
+  let taskEvery = null
+  let taskLastRun = null
+  let taskRun = null
+  if (has('tasks')) {
+    const record = await bridge.call('tasks.info', {})
+    taskEvery = typeof record.every == 'number' ? record.every : null
+    taskLastRun = typeof record.lastRun == 'number' ? record.lastRun : null
+  }
+  // Runs the handler once, and tells the shell it is over. Resolves false when there is no
+  // handler, or a run is already going.
+  const runTask = async (reason, deadline) => {
+    if (taskHandler == null || taskRun != null) return false
+    const handler = taskHandler
+    taskRun = (async () => {
+      let ok = true
+      try {
+        await handler({ reason, deadline })
+      } catch (e) {
+        ok = false
+        logError(e)
+      }
+      taskLastRun = clock.now()
+      await bridge.call('tasks.done', { ok })
+    })()
+    try {
+      await taskRun
+    } finally {
+      taskRun = null
+    }
+    return true
+  }
+  const taskDue = () =>
+    taskEvery != null && (taskLastRun == null || clock.now() - taskLastRun >= taskEvery)
+  const catchUp = () => {
+    if (!has('tasks') || paused || !taskDue()) return
+    runTask('catch-up', clock.now() + CATCH_UP_TIME).then(
+      () => undefined,
+      (e) => logError(e)
+    )
+  }
+  // A run the system woke the app for before the page had a handler: the page asks for it.
+  const takeDue = async () => {
+    if (!has('tasks') || taskHandler == null) return false
+    const due = await bridge.call('tasks.due', {})
+    if (due.due !== true) return false
+    return runTask('background', typeof due.deadline == 'number' ? due.deadline : clock.now() + CATCH_UP_TIME)
+  }
+  // The system woke the app while the page was alive. What this returns is what a shell that
+  // holds the page for the run waits on.
+  bridge.on('task', (payload) => {
+    if (taskHandler == null) return undefined
+    const deadline = typeof payload?.deadline == 'number' ? payload.deadline : clock.now() + CATCH_UP_TIME
+    return runTask('background', deadline)
+  })
+  listeners.resume.add(() => catchUp())
 
   const knownProduct = (productId) => {
     if (!productIds.includes(productId)) {
@@ -538,6 +628,57 @@ export async function createNative(
     // What saves survive, now: it changes if, say, the player signs in to iCloud.
     get durability() {
       return durability
+    },
+
+    get headless() {
+      return headless
+    },
+
+    tasks: {
+      schedule: async (options) => {
+        need('tasks')
+        const { every, network } = options ?? {}
+        if (typeof every != 'number' || !(every >= TASK_MIN_INTERVAL)) {
+          throw new Error(
+            `tosijs-native: tasks.schedule(): every is at least 15 minutes (${TASK_MIN_INTERVAL} ms), got ${every}`
+          )
+        }
+        if (!has('tasks')) return { status: 'unavailable' }
+        const result = await bridge.call('tasks.schedule', { every: Math.round(every), network: network === true })
+        if (!TASK_STATUSES.includes(result.status)) {
+          throw new Error(`tosijs-native: tasks.schedule: the shell answered "${result.status}"`)
+        }
+        if (result.status != 'unavailable') taskEvery = Math.round(every)
+        catchUp()
+        return { status: result.status }
+      },
+      cancel: async () => {
+        need('tasks')
+        taskEvery = null
+        if (!has('tasks')) return
+        await bridge.call('tasks.cancel', {})
+      },
+      info: async () => {
+        need('tasks')
+        return { every: taskEvery, lastRun: taskLastRun }
+      },
+      onRun: (handler) => {
+        need('tasks')
+        if (typeof handler != 'function') {
+          throw new Error('tosijs-native: tasks.onRun() takes a function')
+        }
+        taskHandler = handler
+        // A run the system woke the app for comes first; otherwise one that is overdue.
+        takeDue().then(
+          (ran) => {
+            if (!ran) catchUp()
+          },
+          (e) => logError(e)
+        )
+        return () => {
+          if (taskHandler === handler) taskHandler = null
+        }
+      },
     },
 
     entitlements: {

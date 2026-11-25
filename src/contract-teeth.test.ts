@@ -17,7 +17,12 @@ function broken(
   const documents: Array<ReturnType<typeof fakeDocument>> = []
   const made = new Map<
     unknown,
-    { storage: any; files: any; window: ReturnType<typeof fakeWindow> }
+    {
+      storage: any
+      files: any
+      window: ReturnType<typeof fakeWindow>
+      real: any
+    }
   >()
   return {
     purchases: 'approve',
@@ -42,7 +47,7 @@ function broken(
         call: (method: string, args: any) =>
           patch(method, args, real) ?? real.call(method, args),
       }
-      made.set(bridge, { storage, files, window })
+      made.set(bridge, { storage, files, window, real })
       return bridge
     },
     // The same bridge over the same memory storage, as hello.ts does in a shell.
@@ -50,6 +55,9 @@ function broken(
     simulate: {
       pause: async () => documents.at(-1)!.setVisibility('hidden'),
       resume: async () => documents.at(-1)!.setVisibility('visible'),
+      woken: async (bridge: unknown, deadline: number) => {
+        await made.get(bridge)!.real.wake(deadline)
+      },
       saved: async (bridge: unknown, key: string, value: string | null) => {
         const { storage, window } = made.get(bridge)!
         const stored = `tosijs-native:${key}`
@@ -381,6 +389,45 @@ test('a review request that answers a status of its own, or disagrees with can()
     method === 'reviews.open' ? Promise.resolve({ opened: true }) : undefined
   )
   expect(await failures(answersUndeclared, gate)).toContain(gate)
+})
+
+test('a shell that forgets a task ran, or loses or keeps the run it was woken for, fails', async () => {
+  const RECORDED =
+    'an overdue task runs once when its handler is given, and the run is recorded'
+  const forgets = broken((method) =>
+    method === 'tasks.info'
+      ? Promise.resolve({ every: 15 * 60 * 1000, lastRun: null })
+      : method === 'tasks.done'
+      ? Promise.resolve({})
+      : undefined
+  )
+  expect(await failures(forgets, RECORDED)).toContain(RECORDED)
+  const WOKEN =
+    'a background run reaches the page, whether or not it had a handler yet, and is finished'
+  const loses = broken((method) =>
+    method === 'tasks.due'
+      ? Promise.resolve({ due: false, deadline: null })
+      : undefined
+  )
+  expect(await failures(loses, WOKEN)).toContain(WOKEN)
+  const keeps = broken((method) =>
+    method === 'tasks.due'
+      ? Promise.resolve({ due: true, deadline: Date.now() + 20000 })
+      : undefined
+  )
+  expect(await failures(keeps, WOKEN)).toContain(WOKEN)
+  expect(
+    await failures(
+      broken(() => undefined),
+      WOKEN
+    )
+  ).toEqual([])
+  expect(
+    await failures(
+      broken(() => undefined),
+      RECORDED
+    )
+  ).toEqual([])
 })
 
 test('a file store that damages bytes fails the round trip', async () => {

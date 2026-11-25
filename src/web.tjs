@@ -137,6 +137,8 @@ export function webBridge(
     share: () => typeof nav?.share == 'function',
     // A web page is in no store.
     reviews: () => false,
+    // While the page is open: catch-up and the timer, which the API runs.
+    tasks: () => true,
   }
   const capabilities = () =>
     Object.keys(supported).filter((name) => declares(name) && supported[name]())
@@ -166,6 +168,19 @@ export function webBridge(
     storage.setItem(recordKey(name), JSON.stringify(list))
     return list
   }
+
+  // The task's schedule and last run, as the shell's own record.
+  const readTasks = () => {
+    try {
+      const record = JSON.parse(storage.getItem(recordKey('tasks')) ?? 'null')
+      return record != null && typeof record == 'object' ? record : {}
+    } catch (e) {
+      return {}
+    }
+  }
+  const writeTasks = (record) => storage.setItem(recordKey('tasks'), JSON.stringify(record))
+  // A run something woke the page for (`wake`), waiting for the page's handler.
+  let dueRun = null
 
   const { emit, on } = bridgeEvents('webBridge', doc)
 
@@ -372,6 +387,28 @@ export function webBridge(
       win.open(href, '_blank', 'noopener,noreferrer')
       return {}
     },
+    'tasks.schedule': ({ every }) => {
+      writeTasks({ ...readTasks(), every })
+      return { status: 'foreground' }
+    },
+    'tasks.cancel': () => {
+      writeTasks({ ...readTasks(), every: null })
+      return {}
+    },
+    'tasks.info': () => {
+      const { every, lastRun } = readTasks()
+      return { every: every ?? null, lastRun: lastRun ?? null }
+    },
+    'tasks.due': () => {
+      const run = dueRun
+      dueRun = null
+      return run == null ? { due: false, deadline: null } : { due: true, deadline: run.deadline }
+    },
+    'tasks.done': () => {
+      dueRun = null
+      writeTasks({ ...readTasks(), lastRun: wallClock.now() })
+      return {}
+    },
     'reviews.request': () => ({ status: 'unavailable' }),
     'reviews.open': () => ({ opened: false }),
     'share.open': async ({ title, text, url, files }) => {
@@ -426,5 +463,12 @@ export function webBridge(
       return handler(args ?? {})
     },
     on,
+    // Not protocol: what wakes a page for a background run, here (a test, or a host that can
+    // run a page in the background). Delivered as a shell delivers one: the event, and the
+    // run waiting in `tasks.due` for a page that has no handler yet.
+    wake: (deadline) => {
+      dueRun = { deadline }
+      return Promise.allSettled(emit('task', { deadline }))
+    },
   }
 }

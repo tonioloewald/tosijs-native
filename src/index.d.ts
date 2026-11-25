@@ -50,6 +50,8 @@ export interface Capabilities {
   share?: boolean
   /** `native.reviews`: the store's own rating prompt, and its write-a-review page */
   reviews?: boolean
+  /** `native.tasks`: the app's one background task, run at most once per interval */
+  tasks?: boolean
   /**
    * Links the app may open outside itself: `'mailto:'`, `'https://'` (any https link), or
    * an https prefix that ends its host with `/`, e.g. `'https://example.com/'`.
@@ -156,6 +158,11 @@ export type BridgeMethod =
   | 'share.open'
   | 'reviews.request'
   | 'reviews.open'
+  | 'tasks.schedule'
+  | 'tasks.cancel'
+  | 'tasks.info'
+  | 'tasks.due'
+  | 'tasks.done'
   | 'permissions.query'
   | 'permissions.request'
   | 'notifications.schedule'
@@ -174,6 +181,7 @@ export type BridgeEvent =
   | 'store.changed'
   | 'notification'
   | 'files.changed'
+  | 'task'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
@@ -194,6 +202,17 @@ export declare const NAMED_CAPABILITY: BridgeMethod[]
 export declare const SHARE_STATUSES: ShareStatus[]
 export type ReviewStatus = 'requested' | 'unavailable'
 export declare const REVIEW_STATUSES: ReviewStatus[]
+/** Where a scheduled task can run: also in the background, or only while the app is open. */
+export type TaskStatus = 'background' | 'foreground' | 'unavailable'
+export declare const TASK_STATUSES: TaskStatus[]
+/** The shortest task interval, everywhere: 15 minutes, in ms. */
+export declare const TASK_MIN_INTERVAL: number
+export interface TaskRun {
+  /** `catch-up`: the app started or came back and the run was overdue; `background`: the system woke the app */
+  reason: 'catch-up' | 'background'
+  /** ms since 1970 by which the handler must settle */
+  deadline: number
+}
 export declare const PERMISSION_STATES: PermissionState[]
 export declare const NOTIFICATION_STATUSES: NotificationStatus[]
 export declare const FILE_KINDS: FileKind[]
@@ -269,6 +288,24 @@ export interface Native {
     request(): Promise<{ status: ReviewStatus }>
     /** Opens the store's write-a-review page, for a button the player presses. */
     open(): Promise<boolean>
+  }
+  /** True when the shell started this page only to run a task, with no window. */
+  readonly headless: boolean
+  /**
+   * The app's one task, run at most once per `every`: on start or resume when overdue (a
+   * promise), while open, and in the background where the platform allows (never promised).
+   */
+  tasks: {
+    schedule(options: {
+      /** ms, at least TASK_MIN_INTERVAL */
+      every: number
+      /** the run needs the network: the system waits for one */
+      network?: boolean
+    }): Promise<{ status: TaskStatus }>
+    cancel(): Promise<void>
+    info(): Promise<{ every: number | null; lastRun: number | null }>
+    /** The one handler; giving another replaces it. Settle before `run.deadline`. */
+    onRun(handler: (run: TaskRun) => Promise<void> | void): () => void
   }
   /** What the player has granted, for a permission the config declares. */
   permissions: {
@@ -411,7 +448,10 @@ export interface FileStore {
   watch?(listener: () => void): void
 }
 
-export declare function webBridge(options?: WebBridgeOptions): Bridge
+export declare function webBridge(options?: WebBridgeOptions): Bridge & {
+  /** Not protocol: wakes the page for a background run of its task (for tests and hosts that can). */
+  wake(deadline: number): Promise<unknown>
+}
 export declare function memoryStorage(): StorageLike
 /** Files in memory, gone when the page closes. `notify()` says they changed from outside. */
 export declare function memoryFiles(): FileStore & { notify(): void }
