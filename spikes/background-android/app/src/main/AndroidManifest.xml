@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The background spike. Every line below the application's own activity is something a
+     `tasks` or background-audio capability would add to the shell's manifest. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- the page's fetch reaches a server -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- the job's result is a notification -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- JobInfo.setPersisted(true): the job survives a reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- the playback service -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <application
+        android:allowBackup="false"
+        android:label="spike background"
+        android:networkSecurityConfig="@xml/network"
+        android:theme="@style/Shell"
+        tools:targetApi="31">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale|layoutDirection|navigation"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- A.1: the platform's own scheduler. Only the system may bind it. -->
+        <service
+            android:name=".PollJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- B.1(c): keeps the process (and so the page) running while it plays. -->
+        <service
+            android:name=".Playback"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>
+</manifest>
