@@ -290,6 +290,12 @@ export async function buildIosApp(
   <key>${key}</key><string>${xml(app.shell.capabilities[capability])}</string>`
     )
     .join('')
+  // What the app may do in the background: fetch for its task, audio for background audio.
+  const backgroundModes = [
+    ...(declares(app, 'tasks') ? ['fetch'] : []),
+    ...(pushRuns ? ['remote-notification'] : []),
+    ...(declares(app, 'backgroundAudio') ? ['audio'] : []),
+  ]
   const plist = `${bundle}/Info.plist`
   await writeFile(
     plist,
@@ -311,14 +317,16 @@ export async function buildIosApp(
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
   <key>UILaunchScreen</key><dict/>${usageStrings}${
+      backgroundModes.length > 0
+        ? `
+  <key>UIBackgroundModes</key><array>${backgroundModes
+    .map((mode) => `<string>${mode}</string>`)
+    .join('')}</array>`
+        : ''
+    }${
       declares(app, 'tasks')
         ? `
-  <key>UIBackgroundModes</key><array><string>fetch</string>${
-    pushRuns ? '<string>remote-notification</string>' : ''
-  }</array>
-  <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>${
-    app.id
-  }.task</string></array>`
+  <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>${app.id}.task</string></array>`
         : ''
     }${
       declares(app, 'files')

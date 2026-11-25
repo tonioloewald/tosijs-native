@@ -25,6 +25,25 @@ const targets = ['mac', 'ios', 'android'].filter(
 )
 const SHELL = { mac: SHELLS.swift, ios: SHELLS.ios, android: SHELLS.android }
 
+// What each capability makes a build ask the system for: Android's manifest permissions, and
+// Apple's usage strings (the reasons shown to the player).
+const ANDROID_NEEDS = {
+  backgroundAudio: [
+    'FOREGROUND_SERVICE',
+    'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+    'POST_NOTIFICATIONS',
+  ],
+  camera: ['CAMERA'],
+  microphone: ['MODIFY_AUDIO_SETTINGS', 'RECORD_AUDIO'],
+  network: ['INTERNET'],
+  notifications: ['POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED'],
+  tasks: ['ACCESS_NETWORK_STATE', 'RECEIVE_BOOT_COMPLETED'],
+}
+const APPLE_NEEDS = {
+  camera: ['NSCameraUsageDescription'],
+  microphone: ['NSMicrophoneUsageDescription'],
+}
+
 let failed = 0
 const check = (ok: boolean, what: string) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`)
@@ -129,15 +148,19 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         made.shortName === app.shortName,
         `under its icon it says "${app.shortName}"`
       )
-    // An app that declares no device permission asks the system for none.
-    const asks = ['camera', 'microphone', 'notifications'].filter((name) =>
-      declared.includes(name)
+    // It asks the system for exactly what its capabilities need, and nothing more.
+    const needs = (
+      target === 'android' ? ANDROID_NEEDS : APPLE_NEEDS
+    ) as Record<string, string[]>
+    const expected = [
+      ...new Set(declared.flatMap((name) => needs[name] ?? [])),
+    ].sort()
+    check(
+      made.permissions.join() === expected.join(),
+      `it asks for ${expected.join(', ') || 'no permission'} (it asks for ${
+        made.permissions.join(', ') || 'none'
+      })`
     )
-    if (asks.length === 0)
-      check(
-        made.permissions.length === 0,
-        `it asks for no permission (${made.permissions.join(', ') || 'none'})`
-      )
     if (target === 'android') {
       check(
         made.backup === declared.includes('cloudSaves'),

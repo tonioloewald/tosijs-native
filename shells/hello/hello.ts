@@ -40,6 +40,7 @@ const RELAUNCH =
 // loses one fails the contract instead of quietly skipping its cases.
 const EXPECTS: Record<string, string[]> = {
   'swift/mac-direct': [
+    'backgroundAudio',
     'files',
     'keepAwake',
     'network',
@@ -47,6 +48,7 @@ const EXPECTS: Record<string, string[]> = {
     'share',
   ],
   'swift/ios': [
+    'backgroundAudio',
     'files',
     'keepAwake',
     'microphone',
@@ -58,6 +60,7 @@ const EXPECTS: Record<string, string[]> = {
     'share',
   ],
   'kotlin/android': [
+    'backgroundAudio',
     'files',
     'keepAwake',
     'microphone',
@@ -175,6 +178,9 @@ const report = release
             simulate: {
               pause: () => shellSends('pause'),
               resume: () => shellSends('resume'),
+              // The player presses one of the system's media buttons.
+              media: (_: unknown, command: string, position?: number) =>
+                bridge.call('debug.media', { command, position }),
               // The system wakes the app for a background run of its task.
               woken: (_: unknown, deadline: number) =>
                 bridge.call('debug.task', { deadline }),

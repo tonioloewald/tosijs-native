@@ -50,6 +50,14 @@
             android:name=".ShareChoice"
             android:exported="false" />
 
+        <!-- Keeps audio the player started playing on in the background (Media.kt). Only in an
+             app whose config declares backgroundAudio. -->
+        <service
+            android:name=".MediaService"
+            android:enabled="${backgroundAudio}"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Runs the app's task in the background (TaskJob). Only in an app whose config
              declares tasks; only the system can bind it. -->
         <service

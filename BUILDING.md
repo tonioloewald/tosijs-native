@@ -35,8 +35,9 @@ bunx tosijs-native build --target ios
 bunx tosijs-native run --target ios # build, install and open it in the Simulator
 ```
 
-`examples/notes` is this app, whole, and `examples/feed` is a second (a site checked every
-15 minutes in the background, with a notification on a change). The config's fields are on
+`examples/notes` is this app, whole. `examples/feed` checks a site every 15 minutes in the
+background and notifies on a change, and `examples/radio` plays on in the background with
+the system's media controls. The config's fields are on
 the Config page.
 
 ## What it makes

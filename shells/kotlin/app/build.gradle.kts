@@ -39,6 +39,7 @@ val reviews = declared["reviews"] != null
 // What the manifest asks for: only what a declared capability needs. `required="false"`
 // keeps the app installable on a device without the hardware, where it answers `unavailable`.
 val declaresTasks = declared["tasks"] != null
+val declaresAudio = declared["backgroundAudio"] != null
 val manifestLines = buildSet {
     fun permission(name: String) = add("<uses-permission android:name=\"android.permission.$name\" />")
     fun optional(feature: String) = add("<uses-feature android:name=\"android.hardware.$feature\" android:required=\"false\" />")
@@ -50,6 +51,11 @@ val manifestLines = buildSet {
     if (declared["notifications"] != null) {
         permission("POST_NOTIFICATIONS")
         permission("RECEIVE_BOOT_COMPLETED") // to arm the alarms again after a reboot
+    }
+    if (declaresAudio) {
+        permission("FOREGROUND_SERVICE")
+        permission("FOREGROUND_SERVICE_MEDIA_PLAYBACK")
+        permission("POST_NOTIFICATIONS") // the media notification, on Android 13 and later
     }
     if (declaresTasks) {
         permission("RECEIVE_BOOT_COMPLETED") // the job is kept across a reboot
@@ -87,6 +93,8 @@ android {
         manifestPlaceholders["notifications"] = (declared["notifications"] != null).toString()
         // The job that runs the app's task, likewise.
         manifestPlaceholders["tasks"] = declaresTasks.toString()
+        // And the service that keeps audio the player started playing on.
+        manifestPlaceholders["backgroundAudio"] = declaresAudio.toString()
     }
     val keystore = optional("keystore")
     if (keystore != null) {

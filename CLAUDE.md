@@ -61,6 +61,8 @@ bun bin/tasks-android.ts       # the background task end to end: a forced JobSch
                                #   the feed example's page headless, its process killed
 bun bin/tasks-ios.ts           # the same in the Simulator, by a silent push (debug builds take
                                #   one as a run: the Simulator cannot run refresh tasks)
+bun bin/media-android.ts       # background audio end to end: the radio example plays on 90 s
+                               #   after leaving the app, and the system's pause reaches it
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
                                #   every shell's contract first. Builds only, never publishes
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)

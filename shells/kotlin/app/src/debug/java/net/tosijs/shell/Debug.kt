@@ -43,6 +43,7 @@ object Debug {
                 shell.achievements = JSONArray()
                 shell.tasks = JSONObject()
                 shell.abandonRun()
+                Media.stop(shell.context)
                 TaskJob.cancel(shell.context)
                 shell.persist()
                 // Only the suite's own files: never one the player made.
@@ -69,6 +70,13 @@ object Debug {
                 val bytes = base64(args.opt("base64")) ?: throw BridgeError("debug.file: not base64")
                 shell.writeFile(File(shell.folder, name), bytes)
                 shell.noticeFiles()
+                answer(JSONObject())
+            }
+            "debug.media" -> {
+                // The player presses one of the system's media buttons.
+                val payload = JSONObject().put("command", arg("command"))
+                (args.opt("position") as? Number)?.let { payload.put("position", it.toDouble()) }
+                shell.emit("media", payload)
                 answer(JSONObject())
             }
             "debug.task" -> {

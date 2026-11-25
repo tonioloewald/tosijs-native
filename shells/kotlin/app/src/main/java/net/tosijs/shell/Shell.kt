@@ -63,6 +63,8 @@ val methodCapability = mapOf(
     "tasks.info" to "tasks",
     "tasks.due" to "tasks",
     "tasks.done" to "tasks",
+    "media.update" to "backgroundAudio",
+    "media.stop" to "backgroundAudio",
     "notifications.schedule" to "notifications",
     "notifications.cancel" to "notifications",
     "notifications.pending" to "notifications",
@@ -273,6 +275,7 @@ class Shell(
         if (built("notifications")) has.add("notifications")
         if (built("network")) has.add("network")
         if (built("tasks")) has.add("tasks")
+        if (Media.built(context)) has.add("backgroundAudio")
         if (Reviews.BUILT && playStore()) has.add("reviews")
         return has.filter { declares(it) }.sorted()
     }
@@ -410,6 +413,16 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
+            "media.update" -> {
+                if (arg("title").isEmpty() || args.opt("playing") !is Boolean) {
+                    throw BridgeError("media.update: a title, and playing true or false")
+                }
+                answer(JSONObject().put("status", Media.update(context, args, emit)))
+            }
+            "media.stop" -> {
+                Media.stop(context)
+                answer(JSONObject())
+            }
             "tasks.schedule" -> {
                 val every = (args.opt("every") as? Number)?.toLong()
                     ?: throw BridgeError("tasks.schedule: every is a number of ms")

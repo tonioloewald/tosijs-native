@@ -73,6 +73,8 @@ let methodCapability = [
     "tasks.info": "tasks",
     "tasks.due": "tasks",
     "tasks.done": "tasks",
+    "media.update": "backgroundAudio",
+    "media.stop": "backgroundAudio",
     "notifications.schedule": "notifications",
     "notifications.cancel": "notifications",
     "notifications.pending": "notifications",
@@ -333,7 +335,8 @@ final class Shell {
     // store and a signed-in account; a capture permission needs its usage string in the
     // build (asking without one terminates the app); notifications need a bundle.
     var has: [String] {
-        var has = ["files", "keepAwake", "network", "openExternal", "share", "tasks"].filter { capabilities[$0] != nil }
+        var has = ["backgroundAudio", "files", "keepAwake", "network", "openExternal", "share", "tasks"]
+            .filter { capabilities[$0] != nil }
         if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
         if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
         if capabilities["microphone"] != nil, usage("NSMicrophoneUsageDescription") { has.append("microphone") }
@@ -471,6 +474,15 @@ final class Shell {
             return [:]
         case "share.open":
             return ["status": try await share(args)]
+        case "media.update":
+            guard let title = args["title"] as? String, !title.isEmpty, args["playing"] is Bool else {
+                throw BridgeError(message: "media.update: a title, and playing true or false")
+            }
+            NowPlaying.shared.update(args)
+            return ["status": mediaStatus()]
+        case "media.stop":
+            NowPlaying.shared.stop()
+            return [:]
         case "tasks.schedule":
             guard let every = args["every"] as? Double, every >= 15 * 60 * 1000 else {
                 throw BridgeError(message: "tasks.schedule: every is at least 15 minutes, in ms")
@@ -566,6 +578,7 @@ final class Shell {
             ]
         case "debug.reset":
             data = Persisted()
+            NowPlaying.shared.stop()
             due = nil
             whenDone = nil
             platform?.cancelTask()
@@ -621,6 +634,12 @@ final class Shell {
             return [:]
         case "debug.holding":
             return ["holding": holding()]
+        case "debug.media":
+            // The player presses one of the system's media buttons.
+            var payload: [String: Any] = ["command": try arg("command")]
+            if let position = args["position"] as? Double { payload["position"] = position }
+            emit("media", payload)
+            return [:]
         case "debug.task":
             // The system wakes the app for a background run, as the platform's scheduler does.
             guard let deadline = args["deadline"] as? Double else { throw BridgeError(message: "debug.task: deadline") }
@@ -779,6 +798,7 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         shell.emit = { [weak self] event, payload in self?.emit(event, payload) }
         shell.pause = { [weak self] in self?.pause() }
         shell.deliverTask = { [weak self] deadline in self?.deliverTask(deadline) }
+        if !headless { NowPlaying.shared.emit = { [weak self] event, payload in self?.emit(event, payload) } }
         shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
         guardian.declares = { [weak self] name in self?.shell.capabilities[name] != nil }
         Notices.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
@@ -814,6 +834,14 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// handler yet. `done` hears when the page says the run is over.
     public func wake(deadline: Date, done: @escaping (Bool) -> Void) {
         shell.wake(deadline.timeIntervalSince1970 * 1000, done)
+    }
+
+    /// Whether the task ran within half its interval: then the system's run is skipped, so
+    /// it runs at most about once per interval (a run the page did itself, catch-up or its
+    /// timer, counts). The Kotlin shell's job does the same.
+    public var taskRanRecently: Bool {
+        guard let every = shell.data.tasks?.every, let last = shell.data.tasks?.lastRun else { return false }
+        return Date().timeIntervalSince1970 * 1000 - last < every / 2
     }
 
     // The run was cut off (its time ran out, or the player opened the app).

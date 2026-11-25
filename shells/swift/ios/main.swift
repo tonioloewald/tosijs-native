@@ -128,6 +128,8 @@ enum Tasks {
 
     static func run(_ task: BGTask) {
         if every != nil { submit() }
+        // At most about once per interval: a run the page did itself counts.
+        if let live, live.taskRanRecently { return task.setTaskCompleted(success: true) }
         start(seconds: live == nil ? 20 : 12) { ok in task.setTaskCompleted(success: ok) }
         task.expirationHandler = { MainActor.assumeIsolated { cutOff?() } }
     }

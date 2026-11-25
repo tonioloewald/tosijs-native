@@ -120,7 +120,7 @@ final class MacPlatform: NSObject, Platform, @MainActor NSSharingServicePickerDe
         activity.qualityOfService = .utility
         activity.schedule { [weak self] completion in
             DispatchQueue.main.async {
-                guard let bridge = self?.bridge else { return completion(.finished) }
+                guard let bridge = self?.bridge, !bridge.taskRanRecently else { return completion(.finished) }
                 var finished = false
                 let finish = {
                     guard !finished else { return }

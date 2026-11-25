@@ -78,6 +78,7 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "tasks.schedule" | "tasks.cancel" | "tasks.info" | "tasks.due" | "tasks.done" => {
             Some("tasks")
         }
+        "media.update" | "media.stop" => Some("backgroundAudio"),
         "files.info" | "files.list" | "files.read" | "files.write" | "files.remove" => {
             Some("files")
         }
@@ -399,6 +400,9 @@ fn bridge(
             "capabilities": shell.has(),
             "headless": false,
         })),
+        // No background audio or system media controls in this shell yet.
+        "media.update" => Ok(json!({ "status": "unavailable" })),
+        "media.stop" => Ok(json!({})),
         "tasks.schedule" => {
             let every = args
                 .get("every")
