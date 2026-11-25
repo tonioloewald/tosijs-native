@@ -54,6 +54,7 @@ capabilities: {
 | `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
 | `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
+| `backgroundAudio` | `true` | `native.media`: audio the player started keeps playing in the background, with the system's media controls |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -157,6 +158,7 @@ export Type Target {
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
 export const CAPABILITIES = [
+  'backgroundAudio',
   'camera',
   'cloudSaves',
   'files',
@@ -175,7 +177,7 @@ export const CAPABILITIES = [
 export const PERMISSIONS = ['camera', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
+const FLAGS = ['backgroundAudio', 'cloudSaves', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
 
 // Device permissions, whose config value is the reason the player is shown.
 const REASONED = ['camera', 'microphone', 'motion']

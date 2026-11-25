@@ -139,6 +139,7 @@ export function webBridge(
     reviews: () => false,
     // While the page is open: catch-up and the timer, which the API runs.
     tasks: () => true,
+    backgroundAudio: () => nav?.mediaSession != null,
   }
   const capabilities = () =>
     Object.keys(supported).filter((name) => declares(name) && supported[name]())
@@ -181,6 +182,8 @@ export function webBridge(
   const writeTasks = (record) => storage.setItem(recordKey('tasks'), JSON.stringify(record))
   // A run something woke the page for (`wake`), waiting for the page's handler.
   let dueRun = null
+  // The system's media buttons are hooked up on the first update.
+  let mediaHandlers = false
 
   const { emit, on } = bridgeEvents('webBridge', doc)
 
@@ -407,6 +410,45 @@ export function webBridge(
     'tasks.done': () => {
       dueRun = null
       writeTasks({ ...readTasks(), lastRun: wallClock.now() })
+      return {}
+    },
+    'media.update': ({ title, artist, album, duration, position, playing }) => {
+      const session = nav?.mediaSession
+      if (session == null) return { status: 'unavailable' }
+      const Metadata = win?.MediaMetadata ?? globalThis.MediaMetadata
+      session.metadata = typeof Metadata == 'function'
+        ? new Metadata({ title, artist: artist ?? '', album: album ?? '' })
+        : { title, artist: artist ?? '', album: album ?? '' }
+      session.playbackState = playing ? 'playing' : 'paused'
+      if (duration != null && typeof session.setPositionState == 'function') {
+        try {
+          session.setPositionState({ duration, position: Math.min(position ?? 0, duration) })
+        } catch (e) {
+          // A position the browser will not take is not worth refusing the update over.
+        }
+      }
+      if (!mediaHandlers) {
+        mediaHandlers = true
+        const actions = { play: 'play', pause: 'pause', nexttrack: 'next', previoustrack: 'previous', seekto: 'seek', stop: 'stop' }
+        for (const action of Object.keys(actions)) {
+          try {
+            session.setActionHandler(action, (details) =>
+              emit('media', { command: actions[action], position: details?.seekTime })
+            )
+          } catch (e) {
+            // A browser that does not know an action leaves it out.
+          }
+        }
+      }
+      // A browser tab may play on in the background, or may not: nothing promises it.
+      return { status: 'foreground' }
+    },
+    'media.stop': () => {
+      const session = nav?.mediaSession
+      if (session != null) {
+        session.metadata = null
+        session.playbackState = 'none'
+      }
       return {}
     },
     'reviews.request': () => ({ status: 'unavailable' }),

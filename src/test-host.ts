@@ -23,9 +23,22 @@ export function fakeNavigator(
 ) {
   const shared: unknown[] = []
   const locks: Array<{ released: boolean }> = []
+  const mediaHandlers = new Map<string, (details: any) => void>()
   return {
     shared,
     locks,
+    // The browser's media session: what the page says is playing, and the system's buttons.
+    mediaSession: {
+      metadata: null as unknown,
+      playbackState: 'none',
+      setPositionState: () => undefined,
+      setActionHandler: (action: string, handler: (details: any) => void) => {
+        mediaHandlers.set(action, handler)
+      },
+      // Not the browser's: what pressing a system button does, for tests.
+      press: (action: string, details: any = {}) =>
+        mediaHandlers.get(action)?.({ action, ...details }),
+    },
     wakeLock: {
       request: async () => {
         const lock = {

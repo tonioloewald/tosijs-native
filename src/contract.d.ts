@@ -23,6 +23,8 @@ export interface ContractHarness {
     refunded?(bridge: Bridge, productId: string): Promise<void>
     /** the system wakes the app for a background run of its task, with that deadline */
     woken?(bridge: Bridge, deadline: number): Promise<void>
+    /** the player presses one of the system's media buttons (`seek` has a position in seconds) */
+    media?(bridge: Bridge, command: string, position?: number): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>

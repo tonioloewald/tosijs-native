@@ -22,6 +22,7 @@ function broken(
       files: any
       window: ReturnType<typeof fakeWindow>
       real: any
+      navigator: ReturnType<typeof fakeNavigator>
     }
   >()
   return {
@@ -33,12 +34,13 @@ function broken(
       const storage = memoryStorage()
       const files = memoryFiles()
       const window = fakeWindow()
+      const navigator = fakeNavigator()
       const real = webBridge({
         purchases: 'approve',
         storage,
         files,
         document,
-        navigator: fakeNavigator(),
+        navigator,
         window,
         capabilities,
       }) as Bridge
@@ -47,7 +49,7 @@ function broken(
         call: (method: string, args: any) =>
           patch(method, args, real) ?? real.call(method, args),
       }
-      made.set(bridge, { storage, files, window, real })
+      made.set(bridge, { storage, files, window, real, navigator })
       return bridge
     },
     // The same bridge over the same memory storage, as hello.ts does in a shell.
@@ -57,6 +59,19 @@ function broken(
       resume: async () => documents.at(-1)!.setVisibility('visible'),
       woken: async (bridge: unknown, deadline: number) => {
         await made.get(bridge)!.real.wake(deadline)
+      },
+      media: async (bridge: unknown, command: string, position?: number) => {
+        const actions: Record<string, string> = {
+          play: 'play',
+          pause: 'pause',
+          next: 'nexttrack',
+          previous: 'previoustrack',
+          seek: 'seekto',
+          stop: 'stop',
+        }
+        made.get(bridge)!.navigator.mediaSession.press(actions[command], {
+          seekTime: position,
+        })
       },
       saved: async (bridge: unknown, key: string, value: string | null) => {
         const { storage, window } = made.get(bridge)!
@@ -430,6 +445,37 @@ test('a shell that forgets a task ran, or loses or keeps the run it was woken fo
   ).toEqual([])
 })
 
+test('a media update with a status of its own, or media buttons that never arrive, fail', async () => {
+  const UPDATE =
+    'a media update is checked, answers a known status that agrees with can(), and stop is accepted'
+  const ownStatus = broken((method) =>
+    method === 'media.update'
+      ? Promise.resolve({ status: 'playing' })
+      : undefined
+  )
+  expect(await failures(ownStatus, UPDATE)).toContain(UPDATE)
+  const BUTTONS =
+    "the system's media buttons reach onCommand, with the position for a seek"
+  const deaf = broken(
+    () => undefined,
+    (real) => (event: string, listener: any) =>
+      event === 'media' ? () => undefined : real.on(event, listener)
+  )
+  expect(await failures(deaf, BUTTONS)).toContain(BUTTONS)
+  expect(
+    await failures(
+      broken(() => undefined),
+      BUTTONS
+    )
+  ).toEqual([])
+  expect(
+    await failures(
+      broken(() => undefined),
+      UPDATE
+    )
+  ).toEqual([])
+})
+
 test('a file store that damages bytes fails the round trip', async () => {
   // Bytes above 127 are what a store that treats files as text gets wrong.
   const harness = broken((method, args, real) =>
@@ -648,10 +694,12 @@ test('a bridge that reports every pause twice still gives the game one', async (
   const harness = broken(
     () => undefined,
     (real) => (event: string, listener: (payload: unknown) => void) =>
-      real.on(event, (payload: unknown) => {
-        listener(payload)
-        listener(payload)
-      })
+      event === 'pause' || event === 'resume'
+        ? real.on(event, (payload: unknown) => {
+            listener(payload)
+            listener(payload)
+          })
+        : real.on(event, listener)
   )
   expect(await failures(harness)).toEqual([])
 })

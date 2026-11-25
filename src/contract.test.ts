@@ -15,22 +15,24 @@ function webHarness() {
       files: any
       capabilities: unknown
       window: ReturnType<typeof fakeWindow>
+      navigator: ReturnType<typeof fakeNavigator>
     }
   >()
   const open = (storage: unknown, files: unknown, capabilities: unknown) => {
     const document = fakeDocument()
     documents.push(document)
     const window = fakeWindow()
+    const navigator = fakeNavigator()
     const bridge = webBridge({
       purchases: 'approve',
       storage,
       files,
       document,
-      navigator: fakeNavigator(),
+      navigator,
       window,
       capabilities,
     })
-    made.set(bridge, { storage, files, capabilities, window })
+    made.set(bridge, { storage, files, capabilities, window, navigator })
     return bridge
   }
   return {
@@ -43,6 +45,7 @@ function webHarness() {
       'notifications',
       'openExternal',
       'share',
+      'backgroundAudio',
     ],
     completes: ['links', 'share', 'prompts', 'reviews'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
@@ -56,6 +59,20 @@ function webHarness() {
       resume: async () => documents.at(-1)!.setVisibility('visible'),
       woken: async (bridge: any, deadline: number) => {
         await bridge.wake(deadline)
+      },
+      // The player presses a system media button: the browser calls the page's handler.
+      media: async (bridge: unknown, command: string, position?: number) => {
+        const actions: Record<string, string> = {
+          play: 'play',
+          pause: 'pause',
+          next: 'nexttrack',
+          previous: 'previoustrack',
+          seek: 'seekto',
+          stop: 'stop',
+        }
+        made.get(bridge)!.navigator.mediaSession.press(actions[command], {
+          seekTime: position,
+        })
       },
       // Another tab writes the same storage, and the browser tells this one.
       saved: async (bridge: unknown, key: string, value: string | null) => {

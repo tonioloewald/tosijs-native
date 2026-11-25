@@ -42,6 +42,8 @@ is the only place the protocol is written down.
 | `tasks.info` | `{}` | `{ every, lastRun }`, ms, `null` when not scheduled or never run |
 | `tasks.due` | `{}` | `{ due, deadline }`: a run the system woke the app for, waiting for the page; asking takes it |
 | `tasks.done` | `{ ok }` | `{}`: the run is over; the shell records it and tells the system |
+| `media.update` | `{ title, artist?, album?, duration?, position?, playing }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
+| `media.stop` | `{}` | `{}`: nothing is playing; the system's controls go away |
 | `permissions.query` | `{ name }` | `{ state }` |
 | `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform still allows asking |
 | `notifications.schedule` | `{ id, title, body, at }`, `at` in ms since 1970 | `{ status }` |
@@ -153,6 +155,8 @@ export const BRIDGE_METHODS = [
   'tasks.info',
   'tasks.due',
   'tasks.done',
+  'media.update',
+  'media.stop',
   'permissions.query',
   'permissions.request',
   'notifications.schedule',
@@ -177,6 +181,8 @@ export const METHOD_CAPABILITY = {
   'tasks.info': 'tasks',
   'tasks.due': 'tasks',
   'tasks.done': 'tasks',
+  'media.update': 'backgroundAudio',
+  'media.stop': 'backgroundAudio',
   'notifications.schedule': 'notifications',
   'notifications.cancel': 'notifications',
   'notifications.pending': 'notifications',
@@ -199,6 +205,7 @@ export const BRIDGE_EVENTS = [
   'notification',
   'files.changed',
   'task',
+  'media',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']
@@ -221,6 +228,13 @@ export const TASK_STATUSES = ['background', 'foreground', 'unavailable']
 
 // The shortest interval a task may ask for, everywhere: Android's minimum.
 export const TASK_MIN_INTERVAL = 15 * 60 * 1000
+
+// Where audio the player started can play: on in the background, or only while the app is
+// in front.
+export const MEDIA_STATUSES = ['background', 'foreground', 'unavailable']
+
+// The system's media buttons (lock screen, notification, headset, keyboard), as the page hears them.
+export const MEDIA_COMMANDS = ['play', 'pause', 'next', 'previous', 'seek', 'stop']
 
 export const DURABILITIES = ['reinstall', 'backup', 'device', 'session']
 

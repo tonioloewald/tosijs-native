@@ -107,6 +107,33 @@ the app is open) or `'unavailable'`. The handler must settle before `run.deadlin
 safe to cut off. `native.headless` is true when the shell started the page just to run the
 task, with no window: don't start music, and don't wait for the player.
 
+## Background audio
+
+A media player (music, a podcast, an audiobook) tells the system what is playing, and hears
+the system's buttons: the lock screen, the notification, a headset, the keyboard's keys.
+
+```typescript
+playButton.onclick = async () => {
+  await audio.play()
+  await native.media.update({ title: track.title, artist: track.artist,
+    duration: audio.duration, position: audio.currentTime, playing: true })
+}
+native.media.onCommand((command, position) => {
+  if (command == 'pause') audio.pause()
+  if (command == 'play') audio.play()
+  if (command == 'seek') audio.currentTime = position
+})
+```
+
+With `backgroundAudio` declared, audio the player started keeps playing when they leave the
+app or lock the screen, where the platform allows it: `update` resolves `{ status }`,
+`'background'`, `'foreground'` (it stops with the app) or `'unavailable'`. Call it when the
+player presses play, and again when the track, the position or the state changes; `stop()`
+when nothing is playing. On Android the app may only start background playback while it is
+in front (call `update` from the play button), and Play allows it only for playback the
+player started: a game's soundtrack is not background audio, and stops on `pause` as it
+should.
+
 ## Reviews
 
 `native.reviews.request()` asks the store to show its own rating prompt, the one with the
@@ -203,6 +230,8 @@ import {
   REVIEW_STATUSES,
   TASK_STATUSES,
   TASK_MIN_INTERVAL,
+  MEDIA_STATUSES,
+  MEDIA_COMMANDS,
   FILE_KINDS,
   DURABILITIES,
   PERMISSION_STATES,
@@ -607,6 +636,21 @@ export async function createNative(
   })
   listeners.resume.add(() => catchUp())
 
+  // Background audio: the page plays; the shell tells the system and carries its buttons back.
+  const mediaListeners = new Set()
+  bridge.on('media', (payload) => {
+    const command = payload?.command
+    if (!MEDIA_COMMANDS.includes(command)) return
+    const position = typeof payload.position == 'number' ? payload.position : undefined
+    for (const listener of [...mediaListeners]) {
+      try {
+        listener(command, position)
+      } catch (e) {
+        logError(e)
+      }
+    }
+  })
+
   const knownProduct = (productId) => {
     if (!productIds.includes(productId)) {
       throw new Error(
@@ -632,6 +676,59 @@ export async function createNative(
 
     get headless() {
       return headless
+    },
+
+    media: {
+      update: async (state) => {
+        need('backgroundAudio')
+        const { title, artist, album, duration, position, playing } = state ?? {}
+        if (typeof title != 'string' || title.trim() == '') {
+          throw new Error('tosijs-native: media.update(): title is the name of what is playing')
+        }
+        if (typeof playing != 'boolean') {
+          throw new Error(`tosijs-native: media.update(): playing is true or false (got ${typeof playing})`)
+        }
+        const args = { title, playing }
+        for (const [name, value] of [['artist', artist], ['album', album]]) {
+          if (value == null) continue
+          if (typeof value != 'string') throw new Error(`tosijs-native: media.update(): ${name} is a string`)
+          args[name] = value
+        }
+        for (const [name, value] of [['duration', duration], ['position', position]]) {
+          if (value == null || (typeof value == 'number' && !Number.isFinite(value))) continue
+          if (typeof value != 'number' || value < 0) {
+            throw new Error(`tosijs-native: media.update(): ${name} is a number of seconds`)
+          }
+          args[name] = value
+        }
+        if (!has('backgroundAudio')) return { status: 'unavailable' }
+        // WebKit plays Web Audio in the background only for a playback session.
+        const session = globalThis.navigator?.audioSession
+        if (playing && session != null && session.type != 'playback') {
+          try {
+            session.type = 'playback'
+          } catch (e) {
+            logError(e)
+          }
+        }
+        const result = await bridge.call('media.update', args)
+        if (!MEDIA_STATUSES.includes(result.status)) {
+          throw new Error(`tosijs-native: media.update: the shell answered "${result.status}"`)
+        }
+        return { status: result.status }
+      },
+      stop: async () => {
+        need('backgroundAudio')
+        if (!has('backgroundAudio')) return
+        await bridge.call('media.stop', {})
+      },
+      onCommand: (listener) => {
+        need('backgroundAudio')
+        mediaListeners.add(listener)
+        return () => {
+          mediaListeners.delete(listener)
+        }
+      },
     },
 
     tasks: {

@@ -55,6 +55,8 @@ import {
   REVIEW_STATUSES,
   TASK_STATUSES,
   TASK_MIN_INTERVAL,
+  MEDIA_STATUSES,
+  MEDIA_COMMANDS,
   PERMISSION_STATES,
   NOTIFICATION_STATUSES,
   FILE_KINDS,
@@ -92,6 +94,7 @@ export const CONTRACT_CONFIG = defineConfig({
     network: ['https://allowed.invalid/'],
     reviews: true,
     tasks: true,
+    backgroundAudio: true,
   },
 })
 
@@ -183,6 +186,7 @@ export const contractCases = [
         'notifications.cancel': { id: 'contract-any' },
         'tasks.schedule': { every: TASK_MIN_INTERVAL, network: false },
         'tasks.done': { ok: true },
+        'media.update': { title: 'Contract', playing: false },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
@@ -817,6 +821,8 @@ export const contractCases = [
         'tasks.info': {},
         'tasks.due': {},
         'tasks.done': { ok: true },
+        'media.update': { title: 'Contract', playing: false },
+        'media.stop': {},
         'files.info': {},
         'files.list': {},
         'files.read': { name: 'contract-none.txt' },
@@ -860,6 +866,8 @@ export const contractCases = [
         refused = /tasks/.test(e.message)
       }
       check(refused, 'tasks.onRun accepted a handler with tasks undeclared')
+      check(!n.can('backgroundAudio'), "can('backgroundAudio') said yes")
+      await rejects(n.media.update({ title: 'x', playing: true }), /backgroundAudio/, 'media.update')
       let threw = false
       try {
         n.can('contract_typo')
@@ -1045,6 +1053,44 @@ export const contractCases = [
       await harness.simulate.woken(live, wallClock.now() + 20000)
       await until(() => liveRuns.length > 1, 'a background run did not reach a live page')
       same(liveRuns[1].reason, 'background', 'why the second run ran')
+    },
+  },
+  {
+    name: 'a media update is checked, answers a known status that agrees with can(), and stop is accepted',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.media.update({ playing: true }), /title/, 'an update with no title')
+      await rejects(n.media.update({ title: 'Song', playing: 'yes' }), /playing/, 'playing that is not a boolean')
+      await rejects(n.media.update({ title: 'Song', playing: true, duration: -1 }), /duration/, 'a negative duration')
+      const { status } = await n.media.update({
+        title: 'Contract track',
+        artist: 'tosijs-native',
+        duration: 120,
+        position: 3,
+        playing: true,
+      })
+      check(MEDIA_STATUSES.includes(status), `unknown status "${status}"`)
+      check((status == 'unavailable') != n.can('backgroundAudio'), `status "${status}" with can('backgroundAudio') ${n.can('backgroundAudio')}`)
+      await n.media.update({ title: 'Contract track', playing: false, position: 4 })
+      await n.media.stop()
+    },
+  },
+  {
+    name: "the system's media buttons reach onCommand, with the position for a seek",
+    run: async (harness) => {
+      if (!harness.simulate?.media) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('backgroundAudio')) return SKIP
+      const heard = []
+      n.media.onCommand((command, position) => heard.push(position == null ? command : `${command} ${position}`))
+      await n.media.update({ title: 'Contract track', duration: 120, position: 0, playing: true })
+      await harness.simulate.media(bridge, 'pause')
+      await harness.simulate.media(bridge, 'seek', 42)
+      await harness.simulate.media(bridge, 'next')
+      await until(() => heard.length >= 3, `heard only ${JSON.stringify(heard)}`)
+      same(heard, ['pause', 'seek 42', 'next'], 'what the page heard')
+      await n.media.stop()
     },
   },
   {

@@ -52,6 +52,8 @@ export interface Capabilities {
   reviews?: boolean
   /** `native.tasks`: the app's one background task, run at most once per interval */
   tasks?: boolean
+  /** `native.media`: audio the player started plays on in the background, with system controls */
+  backgroundAudio?: boolean
   /**
    * Links the app may open outside itself: `'mailto:'`, `'https://'` (any https link), or
    * an https prefix that ends its host with `/`, e.g. `'https://example.com/'`.
@@ -163,6 +165,8 @@ export type BridgeMethod =
   | 'tasks.info'
   | 'tasks.due'
   | 'tasks.done'
+  | 'media.update'
+  | 'media.stop'
   | 'permissions.query'
   | 'permissions.request'
   | 'notifications.schedule'
@@ -182,6 +186,7 @@ export type BridgeEvent =
   | 'notification'
   | 'files.changed'
   | 'task'
+  | 'media'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
@@ -207,6 +212,18 @@ export type TaskStatus = 'background' | 'foreground' | 'unavailable'
 export declare const TASK_STATUSES: TaskStatus[]
 /** The shortest task interval, everywhere: 15 minutes, in ms. */
 export declare const TASK_MIN_INTERVAL: number
+/** Where audio the player started can play: on in the background, or only in front. */
+export type MediaStatus = 'background' | 'foreground' | 'unavailable'
+export declare const MEDIA_STATUSES: MediaStatus[]
+/** The system's media buttons, as the page hears them. */
+export type MediaCommand =
+  | 'play'
+  | 'pause'
+  | 'next'
+  | 'previous'
+  | 'seek'
+  | 'stop'
+export declare const MEDIA_COMMANDS: MediaCommand[]
 export interface TaskRun {
   /** `catch-up`: the app started or came back and the run was overdue; `background`: the system woke the app */
   reason: 'catch-up' | 'background'
@@ -291,6 +308,24 @@ export interface Native {
   }
   /** True when the shell started this page only to run a task, with no window. */
   readonly headless: boolean
+  /** What is playing, told to the system; and the system's media buttons. */
+  media: {
+    /** Call when the player presses play, and when the track, position or state changes. Times in seconds. */
+    update(state: {
+      title: string
+      artist?: string
+      album?: string
+      duration?: number
+      position?: number
+      playing: boolean
+    }): Promise<{ status: MediaStatus }>
+    /** Nothing is playing: the system's controls go away. */
+    stop(): Promise<void>
+    /** A system media button; `position` (seconds) comes with `seek`. */
+    onCommand(
+      listener: (command: MediaCommand, position?: number) => void
+    ): () => void
+  }
   /**
    * The app's one task, run at most once per `every`: on start or resume when overdue (a
    * promise), while open, and in the background where the platform allows (never promised).
