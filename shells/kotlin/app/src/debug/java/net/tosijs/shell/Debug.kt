@@ -30,7 +30,12 @@ object Debug {
                 // `try` names a button of the hello page to press at launch, so a capability
                 // can be watched working without anyone tapping.
                 val button = File(dataDir, "try").takeIf { it.isFile }?.readText()?.trim()
-                answer(JSONObject().put("contract", unattended(shell.context)).put("try", button ?: JSONObject.NULL))
+                // Which launch of a contract run this is: what the marker file says.
+                val session = File(dataDir, "contract").takeIf { it.isFile }?.readText()?.trim()?.ifEmpty { null }
+                answer(
+                    JSONObject().put("contract", unattended(shell.context)).put("try", button ?: JSONObject.NULL)
+                        .put("session", session ?: JSONObject.NULL),
+                )
             }
             "debug.reset" -> {
                 shell.saves = JSONObject()

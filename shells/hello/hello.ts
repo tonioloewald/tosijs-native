@@ -3,11 +3,7 @@
 // for a contract run (`debug.mode`), it hands the report back to the shell and the shell exits
 // with it, which is how `bun run contract:tauri` reads a result from inside the web view.
 // Opened by a person, it also has a button per capability, for what only a person can check.
-import {
-  createNative,
-  nativeBridge,
-  CAPABILITIES,
-} from '../../src/index.tjs'
+import { createNative, nativeBridge, CAPABILITIES } from '../../src/index.tjs'
 import { runContract, CONTRACT_CONFIG } from '../../src/contract.tjs'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -30,6 +26,15 @@ const unattended = mode.contract === true
 // A shell with a local test store (the Swift shell in the Simulator) completes a purchase,
 // and can refund one, with nobody there. Any other shell needs a person at its payment sheet.
 const testStore = unattended && mode.store === true
+// A contract run is two launches of the app (bin/contract-shell.ts): `first:<token>` runs the
+// suite and leaves marks for the next launch, `second:<token>` checks they are still there,
+// which is the only way to know the shell wrote anything to disk.
+const [phase, token] =
+  unattended && typeof mode.session === 'string'
+    ? mode.session.split(':')
+    : ['', '']
+const RELAUNCH =
+  'a save, a file and an achievement from one launch are there in the next'
 
 // What each shell in this repo must be able to do for the contract config. A shell that
 // loses one fails the contract instead of quietly skipping its cases.
@@ -103,8 +108,37 @@ const openedThrough: string[] =
     ? (await bridge.call('notifications.opened', {})).ids
     : []
 
+// The second launch: before anything resets the shell, what the first one left must be there.
+async function secondLaunch() {
+  const outcome = {
+    name: RELAUNCH,
+    outcome: 'passed',
+    error: undefined as string | undefined,
+  }
+  try {
+    const n = await createNative(CONTRACT_CONFIG, freshView(), { heartbeat: 0 })
+    const saved = n.saves.storage().getItem('contract-relaunch')
+    if (saved !== token) throw new Error(`the save is ${JSON.stringify(saved)}`)
+    if (n.can('files')) {
+      const filed = await n.files.readText('contract-relaunch.txt')
+      if (filed !== token)
+        throw new Error(`the file holds ${JSON.stringify(filed)}`)
+    }
+    const unlocked = await n.achievements.unlocked()
+    if (!unlocked.includes('contract_second'))
+      throw new Error(`unlocked: ${JSON.stringify(unlocked)}`)
+  } catch (e) {
+    outcome.outcome = 'failed'
+    outcome.error = (e as Error).message
+  }
+  await bridge.call('debug.reset', {})
+  return [outcome]
+}
+
 const report = release
   ? []
+  : phase === 'second'
+  ? await secondLaunch()
   : await runContract({
       purchases: !inShell || testStore ? 'approve' : 'manual',
       expects: EXPECTS[`${where.shell}/${where.target}`] ?? [],
@@ -171,7 +205,7 @@ if (release) {
 
 // What the contract cannot see, because it is the shell's window and not its bridge: the
 // page is closed in. Each check is reported like a contract case.
-if (inShell) {
+if (inShell && phase !== 'second') {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const shellChecks: Array<[string, () => Promise<void>]> = [
     [
@@ -281,6 +315,23 @@ if (inShell) {
     } catch (e) {
       report.push({ name, outcome: 'failed', error: (e as Error).message })
     }
+  }
+}
+
+// The first launch leaves its marks last, after everything that resets the shell.
+if (phase === 'first') {
+  try {
+    const n = await createNative(CONTRACT_CONFIG, freshView(), { heartbeat: 0 })
+    await n.saves.set('contract-relaunch', token)
+    if (n.can('files')) await n.files.writeText('contract-relaunch.txt', token)
+    await n.achievements.unlock('contract_second')
+    report.push({ name: `${RELAUNCH}: left by the first`, outcome: 'passed' })
+  } catch (e) {
+    report.push({
+      name: `${RELAUNCH}: left by the first`,
+      outcome: 'failed',
+      error: (e as Error).message,
+    })
   }
 }
 

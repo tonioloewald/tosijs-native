@@ -220,9 +220,11 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-The numbers, on the final tree: Swift on iOS 55 passed and none skipped; Swift on macOS 48
-passed, 7 skipped; Kotlin on Android 49 passed, 6 skipped; Tauri on macOS 47 passed, 8
-skipped, and on Linux 46 passed, 9 skipped; none failed. A skip is a case the shell cannot
+The numbers, on the final tree: Swift on iOS 57 passed and none skipped; Swift on macOS 50
+passed, 7 skipped; Kotlin on Android 51 passed, 6 skipped; Tauri on macOS 49 passed, 8
+skipped, and on Linux 48 passed, 9 skipped; none failed. Each run is two launches of the
+app: the second checks that a save, a file and an achievement the first left are still
+there, so a shell that kept them only in memory would fail. A skip is a case the shell cannot
 run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a
 case I did not catch the name of, on the first launch after a rebuild.
 
@@ -238,8 +240,6 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
   the background.
 - **Location**: the system web views cannot gate it per request before OS 27.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
-- **A second launch in the contract.** In a shell the "new session" cases re-read the same
-  running app; they do not prove the shell wrote anything to disk. (#4255)
 - **The Tauri shell from an app's own config.** `tosijs-native build` makes the Swift and
   Kotlin shells for any app (`BUILDING.md`); the Tauri shell is still built for the hello
   app only.

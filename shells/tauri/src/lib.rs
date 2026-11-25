@@ -501,7 +501,9 @@ fn bridge(
                 .ok()
                 .or_else(|| fs::read_to_string(shell.path.with_file_name("try")).ok())
                 .map(|name| name.trim().to_string());
-            Ok(json!({ "contract": shell.unattended(), "try": tried }))
+            // Which launch of a contract run this is (bin/contract-shell.ts).
+            let session = std::env::var("TOSIJS_NATIVE_SESSION").ok();
+            Ok(json!({ "contract": shell.unattended(), "try": tried, "session": session }))
         }
         #[cfg(debug_assertions)]
         "debug.reset" => {

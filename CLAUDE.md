@@ -117,7 +117,10 @@ only a shell's author needs: an app must not carry it).
   with `adb run-as` and the report comes back through logcat. Each has a JS half
   (`src/tauri.tjs`, `src/swift.tjs`). `nativeBridge()` (`src/shells.tjs`) picks the one the
   page runs in. `debug.*` methods exist only in debug builds; `bin/contract-shell.ts`
-  launches a debug shell and reads the report the page hands back via `debug.report`.
+  launches a debug shell and reads the report the page hands back via `debug.report`. A
+  contract run launches the app twice (`debug.mode`'s `session`: `first:<token>`, then
+  `second:<token>`): the first runs the suite and leaves a save, a file and an achievement,
+  the second checks they survived, which is what proves a shell writes to disk.
 - **`src/contract.tjs`**: the contract suite, with **no test-runner dependency**, so it can
   run inside a shell's web view. Cases return `SKIP` when the harness can't support them,
   and are never counted as passed. `contract.test.ts` runs it on the web harness;

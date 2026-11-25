@@ -112,12 +112,19 @@ export const launch = (serial: string, id: string) =>
 // report line from logcat, then stop the app. A long report arrives in numbered parts (one
 // logcat entry holds about 4000 bytes) and is joined here. It exits when the report is
 // whole; the runner's timeout covers an app that never sends one.
-export async function reportFromLogcat(serial: string, id: string) {
+export async function reportFromLogcat(
+  serial: string,
+  id: string,
+  session = ''
+) {
   const s = ['-s', serial]
   adb(...s, 'shell', 'am', 'force-stop', id)
   adb(...s, 'logcat', '-c')
   adb(...s, 'shell', 'run-as', id, 'rm', '-f', 'try')
-  adb(...s, 'shell', 'run-as', id, 'touch', 'contract')
+  // The marker's content is which launch of a contract run this is (bin/contract-shell.ts).
+  if (/^[a-z]+:[0-9a-f]+$/.test(session))
+    adb(...s, 'shell', `run-as ${id} sh -c 'echo ${session} > contract'`)
+  else adb(...s, 'shell', 'run-as', id, 'touch', 'contract')
   const logcat = Bun.spawn(
     [
       join(androidEnv().ANDROID_HOME, 'platform-tools/adb'),
@@ -164,9 +171,9 @@ export async function launchOnDevice(apk: string, id: string) {
 }
 
 if (import.meta.main) {
-  const [verb, value, id] = process.argv.slice(2)
+  const [verb, value, id, session] = process.argv.slice(2)
   if (verb === 'report') {
-    await reportFromLogcat(value, id)
+    await reportFromLogcat(value, id, session)
   } else {
     const { helloApp } = await import('./hello')
     const app = await helloApp()

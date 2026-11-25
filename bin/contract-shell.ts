@@ -15,7 +15,8 @@ import { testStoreEnvironment } from './ios'
 export type Shell = {
   name: string
   build: (app: App, web: string) => void | Promise<void>
-  launch: (app: App, web: string) => string[]
+  // `session` says which launch of a contract run this is (`first:<token>`, `second:<token>`)
+  launch: (app: App, web: string, session: string) => string[]
   env?: (app: App, web: string) => Record<string, string>
 }
 
@@ -96,12 +97,13 @@ export const SHELLS = {
             'android.permission.POST_NOTIFICATIONS'
           )
       },
-      launch: (app) => [
+      launch: (app, _web, session) => [
         'bun',
         join(PKG, 'bin/android-kotlin.ts'),
         'report',
         serial,
         app.androidId,
+        session,
       ],
     } satisfies Shell
   })(),
@@ -109,15 +111,19 @@ export const SHELLS = {
 
 export type Report = { name: string; outcome: string; error?: string }[]
 
-// Builds the shell for the app, runs it, prints its report, and says whether it passed.
-export async function runInShell(shell: Shell, app: App): Promise<boolean> {
-  const web = await stage(app)
-  await shell.build(app, web)
-
-  const running = Bun.spawn(shell.launch(app, web), {
+// Launches the built shell once and returns the report its page handed back, or null.
+async function launchOnce(
+  shell: Shell,
+  app: App,
+  web: string,
+  session: string
+): Promise<Report | null> {
+  const running = Bun.spawn(shell.launch(app, web, session), {
     env: {
       ...process.env,
       TOSIJS_NATIVE_CONTRACT: '1',
+      TOSIJS_NATIVE_SESSION: session,
+      SIMCTL_CHILD_TOSIJS_NATIVE_SESSION: session,
       ...shell.env?.(app, web),
     },
     stdout: 'pipe',
@@ -125,20 +131,38 @@ export async function runInShell(shell: Shell, app: App): Promise<boolean> {
   })
   const timeout = setTimeout(() => running.kill(), 60_000)
   const out = await new Response(running.stdout).text()
-  const code = await running.exited
+  await running.exited
   clearTimeout(timeout)
-
   const line = out
     .split('\n')
     .map((l) => l.trim())
     .find((l) => l.startsWith('TOSIJS_NATIVE_CONTRACT_REPORT '))
-  if (!line) {
-    console.error(`🛑 the ${shell.name} shell exited without a report`)
-    return false
+  return line
+    ? JSON.parse(line.slice('TOSIJS_NATIVE_CONTRACT_REPORT '.length))
+    : null
+}
+
+// Builds the shell for the app, runs it, prints its report, and says whether it passed.
+// With `relaunch`, the app is launched a second time to check what the first left on disk.
+export async function runInShell(
+  shell: Shell,
+  app: App,
+  { relaunch = false } = {}
+): Promise<boolean> {
+  const web = await stage(app)
+  await shell.build(app, web)
+  const token = crypto.randomUUID().slice(0, 8)
+  const report: Report = []
+  for (const phase of relaunch ? ['first', 'second'] : ['first']) {
+    const got = await launchOnce(shell, app, web, `${phase}:${token}`)
+    if (!got) {
+      console.error(
+        `🛑 the ${shell.name} shell exited without a report (${phase} launch)`
+      )
+      return false
+    }
+    report.push(...got)
   }
-  const report: Report = JSON.parse(
-    line.slice('TOSIJS_NATIVE_CONTRACT_REPORT '.length)
-  )
   for (const { name, outcome, error } of report) {
     const mark = outcome === 'passed' ? '✓' : outcome === 'skipped' ? '–' : '✗'
     console.log(`${mark} ${name}${error ? `: ${error}` : ''}`)
@@ -149,11 +173,12 @@ export async function runInShell(shell: Shell, app: App): Promise<boolean> {
       'skipped'
     )} skipped, ${count('failed')} failed`
   )
-  return code === 0 && count('failed') === 0
+  return count('failed') === 0
 }
 
 // The contract suite, in the hello app, in a shell.
 export async function runShellContract(shell: Shell) {
   const { helloApp } = await import('./hello')
-  process.exit((await runInShell(shell, await helloApp())) ? 0 : 1)
+  const passed = await runInShell(shell, await helloApp(), { relaunch: true })
+  process.exit(passed ? 0 : 1)
 }

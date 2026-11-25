@@ -501,6 +501,8 @@ final class Shell {
                 "contract": unattended,
                 "try": ProcessInfo.processInfo.environment["TOSIJS_NATIVE_TRY"] ?? NSNull(),
                 "store": await storeAnswersItself(),
+                // Which launch of a contract run this is (bin/contract-shell.ts).
+                "session": ProcessInfo.processInfo.environment["TOSIJS_NATIVE_SESSION"] ?? NSNull(),
             ]
         case "debug.reset":
             data = Persisted()
