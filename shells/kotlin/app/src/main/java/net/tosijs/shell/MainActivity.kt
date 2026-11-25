@@ -73,11 +73,12 @@ private const val SHIM = """(() => {
   window.webkit = { messageHandlers: { tosijsNative: { postMessage } } }
 })()"""
 
-// What the page may load, as a Content-Security-Policy on every page the shell serves: the
-// app's own files, and nothing from the network. The same policy as the Swift shell's
-// (`contentSecurityPolicy` in Core.swift): keep the two in step. Scripts are never remote,
-// because a remote script would run with the bridge.
-private val CONTENT_SECURITY_POLICY = listOf(
+// What the page may load, as a Content-Security-Policy on every page the shell serves. The
+// policy is made when the app is built, from its config (`contentSecurityPolicy` in
+// src/config.tjs: the app's own files, and its `network` entries for data), and is in the
+// bundled config as `csp` (Shell.policy). This is what an app with no config gets: the
+// app's own files, and nothing from the network.
+internal val CLOSED_CONTENT_SECURITY_POLICY = listOf(
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
@@ -304,7 +305,7 @@ class MainActivity : Activity(), Platform {
                 if (extension in TEXT) "utf-8" else null,
                 200,
                 "OK",
-                if (extension == "html") mapOf("Content-Security-Policy" to CONTENT_SECURITY_POLICY) else emptyMap(),
+                if (extension == "html") mapOf("Content-Security-Policy" to shell.policy) else emptyMap(),
                 assets.open(path.removePrefix("/")),
             )
         } catch (e: IOException) {

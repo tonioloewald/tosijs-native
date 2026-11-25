@@ -40,6 +40,9 @@ val cloudSaves = declared["cloudSaves"] != null
 val manifestLines = buildList {
     fun permission(name: String) = add("<uses-permission android:name=\"android.permission.$name\" />")
     fun optional(feature: String) = add("<uses-feature android:name=\"android.hardware.$feature\" android:required=\"false\" />")
+    // The page is served from the APK in-process, so only an app that declares somewhere to
+    // reach is given the network at all.
+    if (declared["network"] != null) permission("INTERNET")
     if (declared["notifications"] != null) {
         permission("POST_NOTIFICATIONS")
         permission("RECEIVE_BOOT_COMPLETED") // to arm the alarms again after a reboot

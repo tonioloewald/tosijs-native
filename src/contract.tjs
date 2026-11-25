@@ -84,6 +84,9 @@ export const CONTRACT_CONFIG = defineConfig({
     notifications: true,
     share: true,
     openExternal: ['https://tosijs.net/native/', 'mailto:'],
+    // A host that can never exist (the .invalid domain), so a shell's check that it is
+    // allowed sends nothing anywhere.
+    network: ['https://allowed.invalid/'],
   },
 })
 

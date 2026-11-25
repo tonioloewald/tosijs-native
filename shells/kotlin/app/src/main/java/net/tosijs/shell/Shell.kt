@@ -123,13 +123,16 @@ class Shell(
 
     // What the app's config declares, from the APK. Debug builds may swap it per contract
     // case (`debug.reset`); nothing else can change it. No config means nothing declared.
-    internal val bundled: JSONObject = try {
-        val text = context.assets.open("tosijs-native.config.json").bufferedReader().use { it.readText() }
-        JSONObject(text).optJSONObject("capabilities") ?: JSONObject()
+    private val config: JSONObject = try {
+        JSONObject(context.assets.open("tosijs-native.config.json").bufferedReader().use { it.readText() })
     } catch (e: Exception) {
         JSONObject()
     }
+    internal val bundled: JSONObject = config.optJSONObject("capabilities") ?: JSONObject()
     internal var capabilities = bundled
+
+    // What the page may load: the policy the app was built with, served with every page.
+    internal val policy: String = config.optString("csp").ifEmpty { CLOSED_CONTENT_SECURITY_POLICY }
 
     // The app's folder for `files.*`: private storage, one flat folder.
     internal val folder = File(context.filesDir, "files")
@@ -198,6 +201,8 @@ class Shell(
         "camera" -> Manifest.permission.CAMERA in requested
         "microphone" -> Manifest.permission.RECORD_AUDIO in requested
         "notifications" -> noticesBuilt
+        // An app whose config declares no network is not given the permission to use one.
+        "network" -> Manifest.permission.INTERNET in requested
         else -> true
     }
 
@@ -211,6 +216,7 @@ class Shell(
         if (built("microphone") && feature(PackageManager.FEATURE_MICROPHONE)) has.add("microphone")
         if (feature(PackageManager.FEATURE_SENSOR_ACCELEROMETER, PackageManager.FEATURE_SENSOR_GYROSCOPE)) has.add("motion")
         if (built("notifications")) has.add("notifications")
+        if (built("network")) has.add("network")
         return has.filter { declares(it) }.sorted()
     }
 

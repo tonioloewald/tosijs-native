@@ -98,7 +98,20 @@ export function buildAndroidApk() {
       'aarch64',
       '--apk',
     ],
-    { cwd: SHELL, env: androidEnv(), stdout: 'inherit', stderr: 'inherit' }
+    {
+      cwd: SHELL,
+      // The policy the shell's pages are served with, from the hello app's config.
+      env: {
+        ...androidEnv(),
+        TAURI_CONFIG: Bun.spawnSync(['bun', 'bin/tauri-config.ts'], {
+          cwd: PKG,
+        })
+          .stdout.toString()
+          .trim(),
+      },
+      stdout: 'inherit',
+      stderr: 'inherit',
+    }
   )
   if (r.exitCode !== 0 || !existsSync(APK))
     throw new Error('tauri android build failed')

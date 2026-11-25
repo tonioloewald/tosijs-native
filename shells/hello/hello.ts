@@ -35,12 +35,19 @@ const testStore = unattended && mode.store === true
 // What each shell in this repo must be able to do for the contract config. A shell that
 // loses one fails the contract instead of quietly skipping its cases.
 const EXPECTS: Record<string, string[]> = {
-  'swift/mac-direct': ['files', 'keepAwake', 'openExternal', 'share'],
+  'swift/mac-direct': [
+    'files',
+    'keepAwake',
+    'network',
+    'openExternal',
+    'share',
+  ],
   'swift/ios': [
     'files',
     'keepAwake',
     'microphone',
     'motion',
+    'network',
     'notifications',
     'openExternal',
     'share',
@@ -50,14 +57,15 @@ const EXPECTS: Record<string, string[]> = {
     'keepAwake',
     'microphone',
     'motion',
+    'network',
     'notifications',
     'openExternal',
     'share',
   ],
-  'tauri/mac-direct': ['files', 'keepAwake', 'openExternal'],
-  'tauri/android': ['files', 'openExternal'],
-  'tauri/linux': ['files', 'openExternal'],
-  'tauri/windows': ['files', 'openExternal'],
+  'tauri/mac-direct': ['files', 'keepAwake', 'network', 'openExternal'],
+  'tauri/android': ['files', 'network', 'openExternal'],
+  'tauri/linux': ['files', 'network', 'openExternal'],
+  'tauri/windows': ['files', 'network', 'openExternal'],
 }
 
 // The shell sends the event itself, as it would for the app switcher or a sleep; resolved
@@ -189,24 +197,37 @@ if (inShell) {
       },
     ],
     [
-      'shell: the page cannot fetch from the network (nothing is declared)',
+      'shell: the page can reach only where the config says (a policy refuses the rest)',
       async () => {
-        let blocked = false
-        const seen = () => {
-          blocked = true
+        // Fetches, and says whether a policy refused it (the violation names what it blocked).
+        const reach = async (url: string) => {
+          let refused = false
+          const seen = (event: SecurityPolicyViolationEvent) => {
+            if (event.blockedURI.startsWith(new URL(url).origin)) refused = true
+          }
+          document.addEventListener('securitypolicyviolation', seen)
+          const outcome = await fetch(url).then(
+            () => 'fetched',
+            () => 'failed'
+          )
+          await wait(50)
+          document.removeEventListener('securitypolicyviolation', seen)
+          return { refused, outcome }
         }
-        document.addEventListener('securitypolicyviolation', seen)
-        const outcome = await fetch('https://example.com/').then(
-          () => 'fetched',
-          () => 'failed'
-        )
-        await wait(50)
-        document.removeEventListener('securitypolicyviolation', seen)
-        if (outcome === 'fetched') throw new Error('the fetch went through')
-        if (!blocked)
+        const elsewhere = await reach('https://example.com/')
+        if (elsewhere.outcome === 'fetched')
+          throw new Error(
+            'a fetch to a site the config does not name went through'
+          )
+        if (!elsewhere.refused)
           throw new Error(
             'the fetch failed, but not because a policy refused it'
           )
+        // The config names https://allowed.invalid/, a host that cannot exist: the fetch
+        // fails for want of the host, and no policy stands in its way.
+        const named = await reach('https://allowed.invalid/hello')
+        if (named.refused)
+          throw new Error('a policy refused a site the config names')
       },
     ],
     [

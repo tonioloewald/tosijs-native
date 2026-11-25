@@ -38,6 +38,7 @@ capabilities: {
   keepAwake: true,                               // the screen stays on during play
   share: true,                                   // the system share sheet
   openExternal: ['https://tosijs.net/', 'mailto:'],  // links the app may open outside itself
+  network: ['https://cdn.tosijs.net/'],          // where the page may load data from
 }
 ```
 
@@ -50,6 +51,7 @@ capabilities: {
 | `share` | `true` | `native.share(content)` |
 | `notifications` | `true` | `native.notifications`: a local notification at a time the app chooses |
 | `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
+| `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -61,6 +63,29 @@ An `openExternal` entry is `'mailto:'`, an https prefix that ends its host with 
 (`'https://tosijs.net/'`, `'https://tosijs.net/docs/'`), or `'https://'` alone, which allows
 any https link and says so. The `/` is required because `'https://tosijs.net'` would also
 match `https://tosijs.net.example.com`.
+
+## The network is closed until the config opens it
+
+A page in a shell is served from the app itself, and by default that is all it can reach:
+a `fetch` to anywhere else is refused, and so is an image or a stream from another site. An
+app that needs the network says where:
+
+```typescript
+capabilities: {
+  network: ['https://api.example.com/', 'https://cdn.example.com/assets/'],
+}
+```
+
+An entry is written as an `openExternal` entry is: an https prefix that ends its host with
+a `/`, or `'https://'` alone for any https address, which says so. An entry also allows a
+WebSocket to the same host (`wss:`). Plain `http:` is never allowed.
+
+What an entry opens is **data**: `fetch`, `XMLHttpRequest`, WebSocket, images, audio and
+video, fonts. It never opens code. Scripts, stylesheets and frames come from the app's own
+files whatever the config says, because a remote script would run with the bridge: bundle
+them. On the web the page is the app and nothing enforces this; in a shell the policy is
+served with every page (`contentSecurityPolicy`), and an Android app that declares no
+network is not given the permission to use one at all.
 
 ## What the build needs
 
@@ -135,6 +160,7 @@ export const CAPABILITIES = [
   'keepAwake',
   'microphone',
   'motion',
+  'network',
   'notifications',
   'openExternal',
   'share',
@@ -240,7 +266,9 @@ export function configProblems(config: NativeConfig):! [''] {
         )
       }
     } else if (name == 'openExternal') {
-      for (const problem of linkEntryProblems(value)) problems.push(problem)
+      for (const problem of linkEntryProblems(value, name, true)) problems.push(problem)
+    } else if (name == 'network') {
+      for (const problem of linkEntryProblems(value, name, false)) problems.push(problem)
     }
   }
   return problems
@@ -268,19 +296,24 @@ function iconProblems(icon) {
   return problems
 }
 
-function linkEntryProblems(entries) {
+// The entries of `openExternal` or `network`: https prefixes, and for links `mailto:` too.
+function linkEntryProblems(entries, name, mail) {
+  const also = mail ? '"mailto:", ' : ''
   if (!Array.isArray(entries) || entries.length == 0) {
-    return ['capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]']
+    return [
+      `capability "${name}" is a list of ${mail ? 'link' : 'https'} prefixes, e.g. ["https://example.com/"${mail ? ', "mailto:"' : ''}]`,
+    ]
   }
   const problems = []
   for (const entry of entries) {
-    if (entry == 'mailto:' || entry == 'https://') continue
+    if ((mail && entry == 'mailto:') || entry == 'https://') continue
     // A lower-case host, an optional port, a path, and nothing after it; and a link that
     // is exactly the entry must itself be allowed (no `..`, no backslash).
     const shaped = typeof entry == 'string' && /^https:\/\/[a-z0-9.-]+(:[0-9]+)?\/[^?#]*$/.test(entry)
-    if (!shaped || allowedLink([entry], entry) != entry) {
+    // A policy is written with spaces and semicolons between its parts: neither may be in one.
+    if (!shaped || /[\s;,'"]/.test(entry) || allowedLink([entry], entry) != entry) {
       problems.push(
-        `openExternal entry ${JSON.stringify(entry)} must be "mailto:", "https://" or an https prefix that ends its host with "/" (e.g. "https://example.com/"), written as the browser would write it`
+        `${name} entry ${JSON.stringify(entry)} must be ${also}"https://" or an https prefix that ends its host with "/" (e.g. "https://example.com/"), written as the browser would write it`
       )
     }
   }
@@ -334,6 +367,36 @@ export function allowedLink(entries: [''], url: 'https://tosijs.net/'):! '' | nu
 }
 
 /*#
+## What the page may load
+
+`contentSecurityPolicy(config)` is the policy a shell serves with every page: the app's own
+files, and the config's `network` entries for data. It is made here, once, and each shell
+serves the string it is given, so three shells cannot hold three policies. `shell.connect`
+adds what a shell's own bridge needs (Tauri's talks to the page over a local address).
+*/
+export function contentSecurityPolicy(config: NativeConfig, shell = { connect: '' }):! '' {
+  const network = declaredCapabilities(config).network ?? []
+  // 'https://' alone is any https address, which a policy writes `https:`.
+  const opened = network.map((entry) => (entry == 'https://' ? 'https:' : entry))
+  const sources = (...parts) => parts.concat(opened).filter((part) => part != '').join(' ')
+  return [
+    "default-src 'self'",
+    // Never remote, whatever else is: a remote script would run with the bridge.
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src ${sources("'self' data: blob:")}`,
+    `media-src ${sources("'self' data: blob:")}`,
+    `font-src ${sources("'self' data:")}`,
+    "worker-src 'self' blob:",
+    `connect-src ${sources("'self'", shell.connect ?? '')}`,
+    "frame-src 'self' blob: data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ')
+}
+
+/*#
 ## The shell's copy of the config
 
 `shellConfig(config)` is what a shell is built with: a JSON file in the app bundle
@@ -348,6 +411,8 @@ export function shellConfig(config: NativeConfig):! {} {
     products: config.products.map((product) => product.id),
     achievements: config.achievements.map((achievement) => achievement.id),
     capabilities: declaredCapabilities(config),
+    // What the page may load: the shell serves this with every page.
+    csp: contentSecurityPolicy(config),
   }
 }
 

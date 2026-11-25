@@ -20,9 +20,14 @@ export type Shell = {
 }
 
 // A shell's build command, run in its directory; exits on failure.
-export function build(cmd: string[], cwd: string) {
+export function build(
+  cmd: string[],
+  cwd: string,
+  env: Record<string, string> = {}
+) {
   const result = Bun.spawnSync(cmd, {
     cwd,
+    env: { ...process.env, ...env },
     stdout: 'inherit',
     stderr: 'inherit',
   })

@@ -12,6 +12,7 @@ export {
   declaredCapabilities,
   allowedLink,
   shellConfig,
+  contentSecurityPolicy,
   TARGETS,
   CAPABILITIES,
   PERMISSIONS,

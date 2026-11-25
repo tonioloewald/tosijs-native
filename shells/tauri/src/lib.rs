@@ -296,6 +296,11 @@ impl Shell {
                 self.keep_awake(false);
             }
         }
+        // What the page may reach is the policy this shell was compiled with (tauri.conf.json's
+        // csp, made from the config's `network` when the app is built).
+        if self.declares("network") {
+            has.push("network");
+        }
         if self.declares("openExternal") {
             has.push("openExternal");
         }

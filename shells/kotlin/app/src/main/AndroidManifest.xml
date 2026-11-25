@@ -2,7 +2,8 @@
 <!-- Closed by default. This file is a template: the build writes the manifest from it
      (app/build.gradle.kts), putting a permission where PERMISSIONS is only when the app's
      config declares the capability that needs it. An app that declares none has no
-     permissions at all: the page is served from the APK in-process, so not even INTERNET.
+     permissions at all: the page is served from the APK in-process, so not even INTERNET
+     (that comes with the `network` capability).
      No backup unless the config declares cloudSaves, and then only the save file
      (res/xml/saves_*.xml). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"

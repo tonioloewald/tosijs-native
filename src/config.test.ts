@@ -6,6 +6,7 @@ import {
   declaredCapabilities,
   allowedLink,
   shellConfig,
+  contentSecurityPolicy,
   CONTRACT_CONFIG,
 } from './index.tjs'
 
@@ -82,7 +83,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: camera, cloudSaves, files, keepAwake, microphone, motion, notifications, openExternal, share',
+    'capability "teleport" is not one of: camera, cloudSaves, files, keepAwake, microphone, motion, network, notifications, openExternal, share',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -163,8 +164,74 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       notifications: true,
       share: true,
       openExternal: ['https://tosijs.net/native/', 'mailto:'],
+      network: ['https://allowed.invalid/'],
+    },
+    csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://allowed.invalid/; media-src 'self' data: blob: https://allowed.invalid/; font-src 'self' data: https://allowed.invalid/; worker-src 'self' blob:; connect-src 'self' https://allowed.invalid/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",
+  })
+})
+
+test('the page may load nothing from the network unless the config says where', () => {
+  const closed = contentSecurityPolicy(base)
+  expect(closed).toContain("connect-src 'self';")
+  expect(closed).toContain("img-src 'self' data: blob:;")
+  expect(closed).not.toContain('https')
+  const open = contentSecurityPolicy({
+    ...base,
+    capabilities: {
+      network: ['https://api.example.com/', 'https://cdn.example.com/a/'],
     },
   })
+  expect(open).toContain(
+    "connect-src 'self' https://api.example.com/ https://cdn.example.com/a/;"
+  )
+  expect(open).toContain(
+    "media-src 'self' data: blob: https://api.example.com/ https://cdn.example.com/a/;"
+  )
+  // Data, never code: scripts, styles and frames stay the app's own.
+  expect(open).toContain("script-src 'self' 'wasm-unsafe-eval';")
+  expect(open).toContain("style-src 'self' 'unsafe-inline';")
+  expect(open).toContain("frame-src 'self' blob: data:;")
+  // Any https address is written as the scheme; a shell's own bridge address is added.
+  expect(
+    contentSecurityPolicy(
+      { ...base, capabilities: { network: ['https://'] } },
+      { connect: 'ipc: http://ipc.localhost' }
+    )
+  ).toContain("connect-src 'self' ipc: http://ipc.localhost https:;")
+  // Switched off is not declared.
+  expect(
+    contentSecurityPolicy({ ...base, capabilities: { network: false } })
+  ).toBe(closed)
+})
+
+test('a network entry that could say more than it reads is refused', () => {
+  const problem = (entry: unknown) =>
+    `network entry ${JSON.stringify(
+      entry
+    )} must be "https://" or an https prefix that ends its host with "/" (e.g. "https://example.com/"), written as the browser would write it`
+  for (const entry of [
+    'https://example.com',
+    'http://example.com/',
+    'mailto:',
+    "https://example.com/ 'unsafe-inline'",
+    'https://example.com/;script-src *',
+    'https://*.example.com/',
+    'wss://example.com/',
+    7,
+  ]) {
+    expect(
+      configProblems({ ...base, capabilities: { network: [entry] } })
+    ).toEqual([problem(entry)])
+  }
+  expect(configProblems({ ...base, capabilities: { network: [] } })).toEqual([
+    'capability "network" is a list of https prefixes, e.g. ["https://example.com/"]',
+  ])
+  expect(
+    configProblems({
+      ...base,
+      capabilities: { network: ['https://', 'https://example.com:8443/api/'] },
+    })
+  ).toEqual([])
 })
 
 test('a device permission is declared by its reason', () => {

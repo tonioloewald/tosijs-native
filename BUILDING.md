@@ -66,8 +66,10 @@ the app with only what the config declares:
 - **Apple:** a usage string for each declared device permission and no others, the iCloud
   entitlement only with `cloudSaves`, the Files-app keys only with `files`.
 - **Android:** a manifest permission only for a declared capability (an app that declares
-  none has no permissions at all, not even the internet), backup only with `cloudSaves`.
-- **Every shell:** the bridge refuses the methods of an undeclared capability.
+  none has no permissions at all, not even the internet, which comes with `network`),
+  backup only with `cloudSaves`.
+- **Every shell:** the bridge refuses the methods of an undeclared capability, and the
+  page can load data only from the app itself and the addresses `network` lists.
 
 `bun run examples` checks this from both sides for each example: inside a debug shell the
 example's page asks for what it did not declare and must be refused, and the release build

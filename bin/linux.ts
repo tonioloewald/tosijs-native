@@ -15,7 +15,8 @@ const ENV =
   '. $HOME/.cargo/env && export PATH=$HOME/.bun/bin:$PATH CARGO_TARGET_DIR=/root/target && cd /src'
 const TASKS: Record<string, string> = {
   contract: 'xvfb-run -a dbus-run-session bun run contract:tauri',
-  deb: `bun bin/hello.ts && (cd shells/tauri && cargo tauri build --bundles deb) && mkdir -p shells/linux/out && cp /root/target/release/bundle/deb/*.deb shells/linux/out/`,
+  // bin/tauri-config.ts builds and stages the hello app, and prints what Tauri is compiled with.
+  deb: `export TAURI_CONFIG="$(bun bin/tauri-config.ts)" && (cd shells/tauri && cargo tauri build --bundles deb) && mkdir -p shells/linux/out && cp /root/target/release/bundle/deb/*.deb shells/linux/out/`,
 }
 
 const task = process.argv[2]

@@ -289,7 +289,7 @@ final class Shell {
     // store and a signed-in account; a capture permission needs its usage string in the
     // build (asking without one terminates the app); notifications need a bundle.
     var has: [String] {
-        var has = ["files", "keepAwake", "openExternal", "share"].filter { capabilities[$0] != nil }
+        var has = ["files", "keepAwake", "network", "openExternal", "share"].filter { capabilities[$0] != nil }
         if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
         if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
         if capabilities["microphone"] != nil, usage("NSMicrophoneUsageDescription") { has.append("microphone") }
@@ -595,9 +595,11 @@ func isAppFrame(_ frame: WKFrameInfo) -> Bool {
 }
 
 // What the page may load, as a Content-Security-Policy on every page the shell serves. The
-// app's own files, and nothing from the network: closed by default. Scripts are never
-// remote, whatever else is allowed, because a remote script would run with the bridge.
-let contentSecurityPolicy = [
+// policy is made when the app is built, from its config (`contentSecurityPolicy` in
+// src/config.tjs: the app's own files, and its `network` entries for data), and is in the
+// bundled config as `csp`. This is what an app with no config gets: the app's own files,
+// and nothing from the network.
+let closedContentSecurityPolicy = [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
@@ -761,9 +763,12 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 // Serves the web build from `root` at tosijs://app/, and nothing outside it.
 final class Files: NSObject, WKURLSchemeHandler {
     let root: URL
+    // The policy served with every page: the bundled config's, or closed.
+    let policy: String
 
     init(root: URL) {
         self.root = root.standardizedFileURL
+        policy = bundledConfig(root)?["csp"] as? String ?? closedContentSecurityPolicy
     }
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
@@ -779,7 +784,7 @@ final class Files: NSObject, WKURLSchemeHandler {
                      "json": "application/json", "svg": "image/svg+xml", "png": "image/png",
                      "wasm": "application/wasm"]
         var headers = ["Content-Type": types[file.pathExtension] ?? "application/octet-stream"]
-        if file.pathExtension == "html" { headers["Content-Security-Policy"] = contentSecurityPolicy }
+        if file.pathExtension == "html" { headers["Content-Security-Policy"] = policy }
         let response = HTTPURLResponse(
             url: task.request.url!, statusCode: 200, httpVersion: nil, headerFields: headers)!
         task.didReceive(response)

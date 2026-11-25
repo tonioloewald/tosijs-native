@@ -53,6 +53,11 @@ export interface Capabilities {
    * an https prefix that ends its host with `/`, e.g. `'https://example.com/'`.
    */
   openExternal?: string[] | false
+  /**
+   * Where the page may load data from (fetch, WebSocket, images, media, fonts): `'https://'`
+   * (anywhere), or an https prefix that ends its host with `/`. Never scripts or frames.
+   */
+  network?: string[] | false
 }
 export type Capability = keyof Capabilities
 /** The capabilities the player grants or refuses. */
@@ -118,7 +123,14 @@ export declare function shellConfig(config: NativeConfig): {
   /** achievement ids */
   achievements: string[]
   capabilities: Capabilities
+  /** the Content-Security-Policy the shell serves with every page */
+  csp: string
 }
+/** The policy a shell serves with every page: the app's files, and `network` for data. */
+export declare function contentSecurityPolicy(
+  config: NativeConfig,
+  shell?: { connect?: string }
+): string
 
 export type BridgeMethod =
   | 'info'

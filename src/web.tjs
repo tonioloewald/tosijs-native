@@ -130,6 +130,8 @@ export function webBridge(
     keepAwake: () => typeof nav?.wakeLock?.request == 'function',
     microphone: () => typeof nav?.mediaDevices?.getUserMedia == 'function',
     motion: () => win?.DeviceMotionEvent != null,
+    // The page is the app, and a browser lets it reach what it likes.
+    network: () => true,
     notifications: () => typeof Notify == 'function',
     openExternal: () => typeof win?.open == 'function',
     share: () => typeof nav?.share == 'function',

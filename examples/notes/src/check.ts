@@ -58,6 +58,22 @@ export async function checkShell(
       },
     ],
     [
+      'the page cannot reach the network, which this app does not declare',
+      async () => {
+        let refused = false
+        const seen = () => (refused = true)
+        document.addEventListener('securitypolicyviolation', seen)
+        const outcome = await fetch('https://example.com/').then(
+          () => 'fetched',
+          () => 'failed'
+        )
+        await new Promise((done) => setTimeout(done, 50))
+        document.removeEventListener('securitypolicyviolation', seen)
+        if (outcome === 'fetched' || !refused)
+          throw new Error(`the fetch ${outcome}, and no policy refused it`)
+      },
+    ],
+    [
       'an app with no products owns nothing',
       async () => {
         const { owned } = await bridge.call('products.owned', {})

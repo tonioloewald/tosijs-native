@@ -30,8 +30,13 @@ const { version } = JSON.parse(await readFile('package.json', 'utf8'))
 const OUT = resolve(`release/${version}${unsigned ? '-unsigned' : ''}`)
 export const CDN = `https://cdn.tosijs.net/tosijs-native/hello/${version}`
 
-const run = (cmd: string[], cwd = '.') => {
-  const r = Bun.spawnSync(cmd, { cwd, stdout: 'pipe', stderr: 'pipe' })
+const run = (cmd: string[], cwd = '.', env: Record<string, string> = {}) => {
+  const r = Bun.spawnSync(cmd, {
+    cwd,
+    env: { ...process.env, ...env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
   if (r.exitCode !== 0) {
     throw new Error(`${cmd.join(' ')}\n${r.stdout}${r.stderr}`)
   }
@@ -159,7 +164,9 @@ run(
     'app',
     ...(unsigned ? ['--no-sign'] : []),
   ],
-  'shells/tauri'
+  'shells/tauri',
+  // The policy the shell's pages are served with, from the hello app's config.
+  { TAURI_CONFIG: run(['bun', 'bin/tauri-config.ts']).trim() }
 )
 const tauriApp =
   'shells/tauri/target/release/bundle/macos/tosijs-native hello.app'

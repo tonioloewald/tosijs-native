@@ -18,6 +18,7 @@ citizen of its platform:
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
+| `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts |
 | purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
@@ -85,7 +86,17 @@ target (256 keys, 64-byte keys, 1,000,000 bytes in all), so a game that saves on
 saves on the phone and would on a TV. A file name follows the strictest platform's rule on
 all of them. Bigger, user-visible data goes in `files`.
 
-### 7. Android gets its own Kotlin shell
+### 7. One policy for what the page may load, made once
+
+The page is served from the app, and what else it may reach is a Content-Security-Policy
+served with every page. The policy is made from the config in one place
+(`contentSecurityPolicy`, in JS) and each shell serves the string it was built with, so
+three shells cannot hold three policies. `network` entries open data (`fetch`, WebSocket,
+images, media, fonts) and never code: scripts, stylesheets and frames are always the app's
+own, because a remote script would run with the bridge. Android adds a second lock: an app
+that declares no network is not given the `INTERNET` permission.
+
+### 8. Android gets its own Kotlin shell
 
 Decided by a spike that built both: every Android feature here is a Kotlin API, so under
 Tauri each one crossed Rust only to come back, at twenty times the size and four times the
@@ -109,6 +120,8 @@ export default defineConfig({
     share: true,
     // links the app may open outside itself: 'mailto:' or an https prefix with a path
     openExternal: ['https://tosijs.net/', 'mailto:'],
+    // where the page may load data from; without it, only the app's own files
+    network: ['https://cdn.tosijs.net/'],
     // a device permission is declared by the reason the player is shown
     microphone: 'Talk to your wingman.',
   },
@@ -185,6 +198,7 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
 | purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store) | contract: buy, restore, refund, against a local test store | needs a Play Console app | no store | approve, cancel or fail |
+| `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
 The numbers, on the final tree: Swift on iOS 52 passed and none skipped; Swift on macOS 45
@@ -203,8 +217,6 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
   dialogs, and bundled assets served at the URLs an app already uses. (#3741)
 - **`tasks`**: periodic work that runs by the next time the app is in front, and may run in
   the background.
-- **A `network` capability**: today the page may reach nothing but its own files, with no
-  way to declare an origin it needs.
 - **Location**: the system web views cannot gate it per request before OS 27.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
 - **A second launch in the contract.** In a shell the "new session" cases re-read the same

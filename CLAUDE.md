@@ -90,7 +90,10 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
   undeclared capability (`METHOD_CAPABILITY`), and reports what the install really has in
   `info.capabilities`. Calling an undeclared one throws; a declared one the install lacks
   answers `unavailable`. What a hostile page could abuse (links, file names) is checked
-  again natively, by the same plain string rule in every language.
+  again natively, by the same plain string rule in every language. What the page may load
+  is one Content-Security-Policy, made from the config's `network` in `src/config.tjs` and
+  served by every shell as the string it was built with (`csp` in the bundled config; Tauri
+  through `TAURI_CONFIG`, `bin/tauri-config.ts`): never write a policy in a shell.
 - **Nothing in `src/` may need a browser** (no `URL`, `btoa`, `TextEncoder`, DOM):
   `src/headless.test.ts` runs the suite in a bare context, as a host with no web view would.
 - **One API per bridge.** The API answers the shell's events and empties its lists, so two
