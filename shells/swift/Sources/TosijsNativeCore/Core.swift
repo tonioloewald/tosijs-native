@@ -37,12 +37,24 @@ public protocol Platform: AnyObject {
     /// Asks the store for its rating prompt. True when the store was asked (it decides
     /// whether to show anything, and never says).
     func requestReview() -> Bool
+    /// Asks the system to wake the app for its task about every `every` seconds. Answers
+    /// "background" when it may (also with the app closed), or "foreground" when only the
+    /// page's own catch-up and timer will run it.
+    func scheduleTask(every: TimeInterval, network: Bool) -> String
+    func cancelTask()
 }
 
 struct Persisted: Codable {
     var saves: [String: String] = [:]
     var owned: [String] = []
     var achievements: [String] = []
+    // The app's task: its interval and last run, in ms. Absent in a save file from before.
+    var tasks: TaskRecord?
+}
+
+struct TaskRecord: Codable {
+    var every: Double?
+    var lastRun: Double?
 }
 
 struct BridgeError: Error {
@@ -56,6 +68,11 @@ let methodCapability = [
     "share.open": "share",
     "reviews.request": "reviews",
     "reviews.open": "reviews",
+    "tasks.schedule": "tasks",
+    "tasks.cancel": "tasks",
+    "tasks.info": "tasks",
+    "tasks.due": "tasks",
+    "tasks.done": "tasks",
     "notifications.schedule": "notifications",
     "notifications.cancel": "notifications",
     "notifications.pending": "notifications",
@@ -126,6 +143,12 @@ final class Shell {
     var capabilities: [String: Any]
     // The app's number in the App Store, from the config: where its review page is.
     let appStoreId: String?
+    // Started only to run the app's task, with no window.
+    var headless = false
+    // A run the system woke the app for, waiting for the page: its deadline (ms), and who
+    // to tell when the page says it is over.
+    var due: Double?
+    var whenDone: ((Bool) -> Void)?
     weak var platform: Platform? {
         didSet { appStore.platform = platform }
     }
@@ -139,6 +162,14 @@ final class Shell {
     var emit: (String, [String: Any]) -> Void = { _, _ in }
     // The app is being paused by the shell itself (set by Bridge): the real path, hold and all.
     var pause: () -> Void = {}
+    // A task run is sent to the page, held while it runs (set by Bridge).
+    var deliverTask: (Double) -> Void = { _ in }
+
+    func wake(_ deadline: Double, _ done: @escaping (Bool) -> Void) {
+        due = deadline
+        whenDone = done
+        deliverTask(deadline)
+    }
     var holding: () -> Bool = { false }
 
     // Saves mirrored to iCloud's key-value store: only with cloudSaves declared.
@@ -302,7 +333,7 @@ final class Shell {
     // store and a signed-in account; a capture permission needs its usage string in the
     // build (asking without one terminates the app); notifications need a bundle.
     var has: [String] {
-        var has = ["files", "keepAwake", "network", "openExternal", "share"].filter { capabilities[$0] != nil }
+        var has = ["files", "keepAwake", "network", "openExternal", "share", "tasks"].filter { capabilities[$0] != nil }
         if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
         if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
         if capabilities["microphone"] != nil, usage("NSMicrophoneUsageDescription") { has.append("microphone") }
@@ -368,7 +399,10 @@ final class Shell {
             #else
             let target = "ios"
             #endif
-            return ["target": target, "shell": "swift", "durability": durability, "capabilities": has]
+            return [
+                "target": target, "shell": "swift", "durability": durability, "capabilities": has,
+                "headless": headless,
+            ]
         case "products.owned":
             return ["owned": appStore.enabled ? await appStore.owned() : data.owned]
         case "products.restore":
@@ -437,6 +471,32 @@ final class Shell {
             return [:]
         case "share.open":
             return ["status": try await share(args)]
+        case "tasks.schedule":
+            guard let every = args["every"] as? Double, every >= 15 * 60 * 1000 else {
+                throw BridgeError(message: "tasks.schedule: every is at least 15 minutes, in ms")
+            }
+            data.tasks = TaskRecord(every: every, lastRun: data.tasks?.lastRun)
+            try persist()
+            let status = platform?.scheduleTask(every: every / 1000, network: args["network"] as? Bool ?? false)
+            return ["status": status ?? "foreground"]
+        case "tasks.cancel":
+            data.tasks?.every = nil
+            try persist()
+            platform?.cancelTask()
+            return [:]
+        case "tasks.info":
+            return ["every": data.tasks?.every ?? NSNull(), "lastRun": data.tasks?.lastRun ?? NSNull()]
+        case "tasks.due":
+            defer { due = nil }
+            return due.map { ["due": true, "deadline": $0] } ?? ["due": false, "deadline": NSNull()]
+        case "tasks.done":
+            due = nil
+            data.tasks = TaskRecord(every: data.tasks?.every, lastRun: Date().timeIntervalSince1970 * 1000)
+            try persist()
+            let tell = whenDone
+            whenDone = nil
+            tell?(args["ok"] as? Bool ?? true)
+            return [:]
         case "reviews.request":
             guard has.contains("reviews"), let platform else { return ["status": "unavailable"] }
             // Unattended, nobody would see the prompt: the shell answers as the store would.
@@ -506,6 +566,9 @@ final class Shell {
             ]
         case "debug.reset":
             data = Persisted()
+            due = nil
+            whenDone = nil
+            platform?.cancelTask()
             try persist()
             try? FileManager.default.removeItem(
                 at: url.deletingLastPathComponent().appendingPathComponent("tosijs-native.cloud.json"))
@@ -558,6 +621,11 @@ final class Shell {
             return [:]
         case "debug.holding":
             return ["holding": holding()]
+        case "debug.task":
+            // The system wakes the app for a background run, as the platform's scheduler does.
+            guard let deadline = args["deadline"] as? Double else { throw BridgeError(message: "debug.task: deadline") }
+            wake(deadline, { _ in })
+            return [:]
         case "debug.report":
             let report = args["report"] ?? NSNull()
             let json = (try? JSONSerialization.data(withJSONObject: report, options: [.fragmentsAllowed]))
@@ -704,11 +772,13 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var webView: WKWebView?
     private var holds = 0
 
-    public init(platform: Platform) {
+    public init(platform: Platform, headless: Bool = false) {
         super.init()
         shell.platform = platform
+        shell.headless = headless
         shell.emit = { [weak self] event, payload in self?.emit(event, payload) }
         shell.pause = { [weak self] in self?.pause() }
+        shell.deliverTask = { [weak self] deadline in self?.deliverTask(deadline) }
         shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
         guardian.declares = { [weak self] name in self?.shell.capabilities[name] != nil }
         Notices.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
@@ -737,6 +807,27 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 done?()
             }
         }
+    }
+
+    /// The system woke the app for a run of its task: the page runs it while this call is
+    /// pending (the same hold as the pause), or asks for it in `tasks.due` if it has no
+    /// handler yet. `done` hears when the page says the run is over.
+    public func wake(deadline: Date, done: @escaping (Bool) -> Void) {
+        shell.wake(deadline.timeIntervalSince1970 * 1000, done)
+    }
+
+    // The run was cut off (its time ran out, or the player opened the app).
+    public func abandonRun() {
+        shell.due = nil
+        shell.whenDone = nil
+    }
+
+    func deliverTask(_ deadline: Double) {
+        guard let webView else { return }
+        webView.callAsyncJavaScript(
+            "return await globalThis.__tosijsNative?.task(deadline)", arguments: ["deadline": deadline], in: nil,
+            in: .page
+        ) { _ in }
     }
 
     /// The app is back.
@@ -888,6 +979,11 @@ func bundledConfig(_ root: URL) -> [String: Any]? {
         .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
 }
 
+/// Whether the app's config declares tasks: the app registers its background task only then.
+public func declaresTasks() -> Bool {
+    (bundledConfig(webRoot())?["capabilities"] as? [String: Any])?["tasks"] != nil
+}
+
 /// The app's name, as its config gives it: what a window is titled.
 public func appName() -> String {
     bundledConfig(webRoot())?["name"] as? String
@@ -944,6 +1040,13 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
             """
         config.userContentController.addUserScript(
             WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    }
+    // An app with a task: a suspended page cannot run when the system wakes the app for it
+    // (WebKit refuses the shell's call), so the page is throttled instead of suspended in the
+    // background (spikes/background-apple.md). Seen to work in the Simulator's RunningBoard
+    // log; not yet on a device.
+    if bridge.shell.bundled["tasks"] != nil {
+        config.preferences.inactiveSchedulingPolicy = .throttle
     }
     let webView = WKWebView(frame: .zero, configuration: config)
     #if DEBUG

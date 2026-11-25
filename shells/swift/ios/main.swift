@@ -5,8 +5,10 @@
 // Scene-based, because iOS 26 warns that the next release will require it. The classes
 // have fixed Objective-C names so Info.plist can name them without the module.
 
+import BackgroundTasks
 import StoreKit
 import UIKit
+import WebKit
 
 @MainActor
 final class PhonePlatform: Platform {
@@ -74,6 +76,109 @@ final class PhonePlatform: Platform {
         AppStore.requestReview(in: scene)
         return true
     }
+
+    func scheduleTask(every: TimeInterval, network: Bool) -> String {
+        Tasks.every = every
+        return Tasks.submit() ? "background" : "foreground"
+    }
+
+    func cancelTask() {
+        Tasks.every = nil
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Tasks.identifier)
+    }
+}
+
+// The app's task in the background: one refresh task, which iOS runs when it chooses, or
+// never (spikes/background-apple.md). A run goes to the page: the scene's, if the app is
+// running, or a page started in a web view in no window (one in a window would be suspended)
+// when the system launched the app just for the run. Opening the app cuts a headless run off,
+// which a run must allow: if it was overdue, the scene's page runs it as catch-up.
+@MainActor
+enum Tasks {
+    static let identifier = (Bundle.main.bundleIdentifier ?? "net.tosijs.native") + ".task"
+    // The interval the page asked for, while the app runs: each run asks for the next.
+    static var every: TimeInterval?
+    // The scene's bridge while there is one.
+    static weak var live: Bridge?
+    // The headless page while a run has one, and how to cut its run off.
+    static var headless: (bridge: Bridge, view: WKWebView)?
+    static var cutOff: (() -> Void)?
+
+    // Registered before the app finishes launching, as iOS requires.
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
+            MainActor.assumeIsolated { run(task) }
+        }
+    }
+
+    // Asks for the next run. False where none will come: the player switched background
+    // refresh off, or this is the Simulator, which cannot run them.
+    @discardableResult
+    static func submit() -> Bool {
+        guard UIApplication.shared.backgroundRefreshStatus == .available else { return false }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = Date().addingTimeInterval(every ?? 15 * 60)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func run(_ task: BGTask) {
+        if every != nil { submit() }
+        start(seconds: live == nil ? 20 : 12) { ok in task.setTaskCompleted(success: ok) }
+        task.expirationHandler = { MainActor.assumeIsolated { cutOff?() } }
+    }
+
+    // A run, with `seconds` for the page to finish it in. A page in a window is cut 15 s
+    // before the system's end of a run; a headless one has longer.
+    static func start(seconds: TimeInterval, completed: @escaping (Bool) -> Void) {
+        var finished = false
+        let deadline = Date().addingTimeInterval(seconds)
+        func finish(_ ok: Bool) {
+            guard !finished else { return }
+            finished = true
+            cutOff = nil
+            if let page = headless {
+                page.bridge.abandonRun()
+                page.view.stopLoading()
+                headless = nil
+            } else {
+                live?.abandonRun()
+            }
+            completed(ok)
+        }
+        cutOff = { finish(false) }
+        if let live {
+            live.wake(deadline: deadline) { ok in finish(ok) }
+        } else {
+            let bridge = Bridge(platform: HeadlessPlatform(), headless: true)
+            let view = makeWebView(bridge: bridge)
+            headless = (bridge, view)
+            // The page has no handler yet: the run waits in `tasks.due` until it asks.
+            bridge.wake(deadline: deadline) { ok in finish(ok) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { finish(false) }
+    }
+}
+
+// What a page with no window can do: run, and nothing that needs the player.
+@MainActor
+final class HeadlessPlatform: Platform {
+    func keepAwake(_ on: Bool) -> Bool { false }
+    func open(_ url: URL) async -> Bool { false }
+    func share(title: String?, items: [Any]) async -> String { "unavailable" }
+    func holdAwake() -> (@MainActor () -> Void)? { nil }
+    func purchase(_ product: Product) async throws -> Product.PurchaseResult { try await product.purchase() }
+    var reviewable: Bool { false }
+    func requestReview() -> Bool { false }
+    func scheduleTask(every: TimeInterval, network: Bool) -> String {
+        Tasks.every = every
+        return Tasks.submit() ? "background" : "foreground"
+    }
+    func cancelTask() {}
 }
 
 @objc(SceneDelegate)
@@ -81,6 +186,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     let platform = PhonePlatform()
     lazy var bridge = Bridge(platform: platform)
+    private var controller: UIViewController?
+    private var attached = false
 
     func scene(
         _ scene: UIScene, willConnectTo session: UISceneSession,
@@ -88,19 +195,36 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let scene = scene as? UIWindowScene else { return }
         let controller = UIViewController()
-        let webView = makeWebView(bridge: bridge)
-        webView.frame = controller.view.bounds
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        controller.view.addSubview(webView)
+        self.controller = controller
         let window = UIWindow(windowScene: scene)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         self.window = window
         platform.window = window
+        // A scene can connect while the app is in the background (the system launched it for
+        // a task run): a page in a window there would only be suspended, so the scene's page
+        // waits for the player, and a run meanwhile gets a headless page.
+        if UIApplication.shared.applicationState != .background { attach() }
+    }
+
+    // The scene's page. A page started headless for a task gives way first: one page, and
+    // one shell, at a time.
+    private func attach() {
+        guard !attached, let controller else { return }
+        attached = true
+        Tasks.cutOff?()
+        Tasks.live = bridge
+        let webView = makeWebView(bridge: bridge)
+        webView.frame = controller.view.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        controller.view.addSubview(webView)
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) { bridge.pause() }
-    func sceneWillEnterForeground(_ scene: UIScene) { bridge.resume() }
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        attach()
+        bridge.resume()
+    }
 }
 
 @main
@@ -112,6 +236,38 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         // Before the app finishes launching, so a notification that started it is not lost.
         installNotices()
+        if declaresTasks() {
+            Tasks.register()
+            #if DEBUG
+            // The Simulator cannot run a refresh task. A silent push (`simctl push`) launches
+            // the app in the background the same way, so a debug build takes one as a run
+            // (bin/tasks-ios.ts). Never in a release build.
+            application.registerForRemoteNotifications()
+            #endif
+        }
         return true
     }
+
+    #if DEBUG
+    // The Simulator delivers a silent push as an old-style background fetch (or, sometimes,
+    // as a remote notification): either is taken as a run, in a debug build only.
+    func application(
+        _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        debugRun(completionHandler)
+    }
+
+    func application(
+        _ application: UIApplication,
+        performFetchWithCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        debugRun(completionHandler)
+    }
+
+    private func debugRun(_ completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard declaresTasks() else { return completionHandler(.noData) }
+        Tasks.start(seconds: Tasks.live == nil ? 20 : 12) { ok in completionHandler(ok ? .newData : .failed) }
+    }
+    #endif
 }

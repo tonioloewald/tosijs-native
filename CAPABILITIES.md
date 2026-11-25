@@ -15,6 +15,7 @@ citizen of its platform:
 | `files` | a folder of the player's own documents |
 | `share` | the system share sheet |
 | `reviews` | the store's own rating prompt, and its write-a-review page |
+| `tasks` | one background task (a mail check, a feed refresh), run at most once per interval: certainly when the app is next open, and in the background where the platform allows |
 | `openExternal` | opening a link in the system browser or mail app |
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
@@ -203,6 +204,7 @@ full table is on the bridge page; these are the additions.
 | `links.open` | `{}`, or refuses a link the config does not allow |
 | `share.open` | `{ status }`: `shared`, `cancelled`, `unavailable` |
 | `reviews.request`, `reviews.open` | `{ status }`: `requested` or `unavailable`, never whether the prompt showed; `{ opened }` |
+| `tasks.schedule`, `.cancel`, `.info`, `.due`, `.done` | `{ status }`: `background`, `foreground` or `unavailable`; the record (`every`, `lastRun`); a run waiting for the page; the run is over |
 | `permissions.query`, `permissions.request` | `{ state }`: `granted`, `denied`, `prompt`, `unavailable` |
 | `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
 | `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
@@ -213,6 +215,7 @@ full table is on the bridge page; these are the additions.
 | `store.changed` | saves changed from outside this run, or what survives changed |
 | `notification` | the player opened the app through a notification |
 | `files.changed` | the app's folder changed from outside |
+| `task` | the system woke the app for a run of its task (`deadline`); a pending call holds the page on Apple platforms |
 
 ## What was learned the hard way
 
@@ -273,6 +276,7 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `openExternal` | contract | contract; seen opening Safari | contract; seen opening Chrome | contract | contract |
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
+| `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `files` | contract, a private folder | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
@@ -281,9 +285,9 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-The numbers, on the final tree: Swift on iOS 60 passed and none skipped; Swift on macOS 53
-passed, 7 skipped; Kotlin on Android 53 passed, 7 skipped; Tauri on macOS 52 passed, 8
-skipped, and on Linux 49 passed, 11 skipped; none failed. Each run is two launches of the
+The numbers, on the final tree: Swift on iOS 63 passed and none skipped; Swift on macOS 56
+passed, 7 skipped; Kotlin on Android 56 passed, 7 skipped; Tauri on macOS 55 passed, 8
+skipped, and on Linux 52 passed, 11 skipped; none failed. Each run is two launches of the
 app: the second checks that a save, a file and an achievement the first left are still
 there, so a shell that kept them only in memory would fail. A skip is a case the shell cannot
 run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a
@@ -312,12 +316,17 @@ an account, a device or a decision:
 1. **iCloud saves syncing for real.** Enable iCloud key-value storage on the App IDs and
    make the profiles; sign two Simulators in to one Apple account and run
    `spikes/icloud/owner-sync-test.sh`. Nobody has seen a save cross devices yet.
-2. **The pause hold on an iPhone.** Background the app during a save and see that it
+2. **Background tasks on an iPhone.** Schedule the feed example's task, leave it, and
+   trigger a run with lldb's `_simulateLaunchForTaskWithIdentifier:`, once with the app
+   suspended and once with it killed: does the page run (the suspended case rests on
+   throttling instead of suspending, seen only in the Simulator's log)? Then leave it a day:
+   does iOS run it by itself?
+3. **The pause hold on an iPhone.** Background the app during a save and see that it
    finishes. Every device claim about the hold rests on the Simulator and WebKit's source.
-3. **A real purchase.** An app record and one product in App Store Connect, a signed build on
+4. **A real purchase.** An app record and one product in App Store Connect, a signed build on
    a device and a sandbox account. For Android, a Play Console app and a licence tester.
-4. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
+5. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
    iCloud~net~tosijs~spike~files`, in the iCloud account: keep or remove.
-5. **Decisions:** whether the Mac files folder should be `~/Documents/<App name>/` (the
+6. **Decisions:** whether the Mac files folder should be `~/Documents/<App name>/` (the
    first write raises the system's Documents prompt) and whether to wait for OS 27 for
    location.

@@ -57,6 +57,10 @@ bun bin/cli.ts build --dir examples/notes   # the `tosijs-native` command, on an
                                #   (build | run | doctor; --target ios|mac|android)
 bun run examples [mac ios android]   # builds each example with that command and checks it,
                                #   inside a debug shell and by reading the release build back
+bun bin/tasks-android.ts       # the background task end to end: a forced JobScheduler job runs
+                               #   the feed example's page headless, its process killed
+bun bin/tasks-ios.ts           # the same in the Simulator, by a silent push (debug builds take
+                               #   one as a run: the Simulator cannot run refresh tasks)
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
                                #   every shell's contract first. Builds only, never publishes
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)

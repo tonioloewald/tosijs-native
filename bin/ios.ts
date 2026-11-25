@@ -170,6 +170,11 @@ export async function buildIosApp(
       storeKitConfiguration(app.shell.products)
     )
   }
+  // A debug Simulator build of an app with a task takes a silent push as a run, because the
+  // Simulator cannot run a refresh task (bin/tasks-ios.ts); the push needs this entitlement.
+  const pushRuns = debug && !device && declares(app, 'tasks')
+  if (pushRuns)
+    entitlements.push('<key>aps-environment</key><string>development</string>')
   // A debugger may attach to a debug build; the test store needs that too.
   if (debug && (testStore.length > 0 || sign))
     entitlements.push('<key>get-task-allow</key><true/>')
@@ -306,6 +311,16 @@ export async function buildIosApp(
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
   <key>UILaunchScreen</key><dict/>${usageStrings}${
+      declares(app, 'tasks')
+        ? `
+  <key>UIBackgroundModes</key><array><string>fetch</string>${
+    pushRuns ? '<string>remote-notification</string>' : ''
+  }</array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>${
+    app.id
+  }.task</string></array>`
+        : ''
+    }${
       declares(app, 'files')
         ? `
   <key>UIFileSharingEnabled</key><true/>

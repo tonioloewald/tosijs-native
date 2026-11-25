@@ -103,6 +103,43 @@ final class MacPlatform: NSObject, Platform, @MainActor NSSharingServicePickerDe
         AppStore.requestReview(in: controller)
         return true
     }
+
+    // The task, while the app runs (also hidden or minimised, when WebKit has suspended the
+    // page: the pause hold's pending call wakes it). Nothing runs a Mac app's page when the
+    // app is not running (spikes/background-apple.md).
+    weak var bridge: Bridge?
+    private var scheduler: NSBackgroundActivityScheduler?
+
+    func scheduleTask(every: TimeInterval, network: Bool) -> String {
+        cancelTask()
+        let id = (Bundle.main.bundleIdentifier ?? "net.tosijs.native") + ".task"
+        let activity = NSBackgroundActivityScheduler(identifier: id)
+        activity.repeats = true
+        activity.interval = every
+        activity.tolerance = every / 3
+        activity.qualityOfService = .utility
+        activity.schedule { [weak self] completion in
+            DispatchQueue.main.async {
+                guard let bridge = self?.bridge else { return completion(.finished) }
+                var finished = false
+                let finish = {
+                    guard !finished else { return }
+                    finished = true
+                    bridge.abandonRun()
+                    completion(.finished)
+                }
+                bridge.wake(deadline: Date().addingTimeInterval(60)) { _ in finish() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 60) { finish() }
+            }
+        }
+        scheduler = activity
+        return "background"
+    }
+
+    func cancelTask() {
+        scheduler?.invalidate()
+        scheduler = nil
+    }
 }
 
 let app = NSApplication.shared
@@ -114,6 +151,7 @@ app.setActivationPolicy(.regular)
 installNotices()
 let platform = MacPlatform()
 let bridge = Bridge(platform: platform)
+platform.bridge = bridge
 delegate.bridge = bridge
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
