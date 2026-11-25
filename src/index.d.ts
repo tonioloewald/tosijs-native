@@ -48,6 +48,8 @@ export interface Capabilities {
   keepAwake?: boolean
   /** the system share sheet */
   share?: boolean
+  /** `native.reviews`: the store's own rating prompt, and its write-a-review page */
+  reviews?: boolean
   /**
    * Links the app may open outside itself: `'mailto:'`, `'https://'` (any https link), or
    * an https prefix that ends its host with `/`, e.g. `'https://example.com/'`.
@@ -90,6 +92,8 @@ export interface NativeConfig {
   web?: string
   /** a square image's path, or the square with a layered icon and a background colour */
   icon?: string | AppIcon
+  /** the app's number in the App Store, as digits: where `reviews.open()` goes on Apple platforms */
+  appStoreId?: string
 }
 
 export declare const TARGETS: Target[]
@@ -123,6 +127,8 @@ export declare function shellConfig(config: NativeConfig): {
   /** achievement ids */
   achievements: string[]
   capabilities: Capabilities
+  /** where the store's write-a-review page is on Apple platforms */
+  appStoreId: string | null
   /** the Content-Security-Policy the shell serves with every page */
   csp: string
 }
@@ -148,6 +154,8 @@ export type BridgeMethod =
   | 'awake.set'
   | 'links.open'
   | 'share.open'
+  | 'reviews.request'
+  | 'reviews.open'
   | 'permissions.query'
   | 'permissions.request'
   | 'notifications.schedule'
@@ -184,6 +192,8 @@ export declare const METHOD_CAPABILITY: Partial<
 /** The methods gated by the permission their `name` argument names. */
 export declare const NAMED_CAPABILITY: BridgeMethod[]
 export declare const SHARE_STATUSES: ShareStatus[]
+export type ReviewStatus = 'requested' | 'unavailable'
+export declare const REVIEW_STATUSES: ReviewStatus[]
 export declare const PERMISSION_STATES: PermissionState[]
 export declare const NOTIFICATION_STATUSES: NotificationStatus[]
 export declare const FILE_KINDS: FileKind[]
@@ -247,6 +257,19 @@ export interface Native {
   openExternal(url: string): Promise<boolean>
   /** Opens the system share sheet. */
   share(content: ShareContent): Promise<{ status: ShareStatus }>
+  /**
+   * The store's own review prompt. Ask everyone or no one: both stores forbid asking the
+   * player's opinion first and sending only the happy ones to the store.
+   */
+  reviews: {
+    /**
+     * Asks the store to show its rating prompt; the store decides whether it does, and
+     * never says. Call at a natural pause after a success, not at launch.
+     */
+    request(): Promise<{ status: ReviewStatus }>
+    /** Opens the store's write-a-review page, for a button the player presses. */
+    open(): Promise<boolean>
+  }
   /** What the player has granted, for a permission the config declares. */
   permissions: {
     query(name: Permission): Promise<PermissionState>
@@ -415,7 +438,7 @@ export interface ContractHarness {
   /** capabilities this shell must report for CONTRACT_CONFIG */
   expects?: Capability[]
   /** interactions that finish with no person present */
-  completes?: Array<'links' | 'share' | 'prompts'>
+  completes?: Array<'links' | 'share' | 'prompts' | 'reviews'>
   reopen?(bridge: Bridge): Promise<Bridge>
   simulate?: {
     pause(): Promise<void>

@@ -55,6 +55,7 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "awake.set" => Some("keepAwake"),
         "links.open" => Some("openExternal"),
         "share.open" => Some("share"),
+        "reviews.request" | "reviews.open" => Some("reviews"),
         "files.info" | "files.list" | "files.read" | "files.write" | "files.remove" => {
             Some("files")
         }
@@ -427,6 +428,10 @@ fn bridge(
             }
             Ok(json!({}))
         }
+        // No store to ask: an app sold directly has nowhere to be reviewed. Steam's own
+        // review page is for a later shell.
+        "reviews.request" => Ok(json!({ "status": "unavailable" })),
+        "reviews.open" => Ok(json!({ "opened": false })),
         "share.open" => {
             check_share(&args)?;
             // No share sheet in this shell yet. Unattended, the checks are the answer.

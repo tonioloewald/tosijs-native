@@ -60,6 +60,8 @@ function inspect(app: App, target: string): Record<string, any> {
         .filter((p) => !p.includes('DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'))
         .sort(),
       backup: /allowBackup\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
+      // Play's review library brings its own activity with it.
+      playLibrary: tree.includes('com.google.android.play'),
       debuggable: /debuggable\([^)]*\)=true/.test(tree),
       bundle: existsSync(apk.replace(/\.apk$/, '.aab')),
     }
@@ -142,6 +144,12 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         `backup is ${declared.includes('cloudSaves') ? 'on' : 'off'}`
       )
       check(!made.debuggable, 'it is not debuggable')
+      check(
+        made.playLibrary === declared.includes('reviews'),
+        `Play's review library is ${
+          declared.includes('reviews') ? 'in' : 'not in'
+        } it`
+      )
       check(made.bundle, 'there is a bundle for the store (.aab) beside it')
     } else {
       check(made.configId === app.id, "the config inside it is this app's")

@@ -35,6 +35,8 @@ is the only place the protocol is written down.
 | `awake.set` | `{ on }` | `{ on }`, the state the system is really in |
 | `links.open` | `{ url }` | `{}` |
 | `share.open` | `{ title?, text?, url?, files?: [{ name, type, base64 }] }` | `{ status }` |
+| `reviews.request` | `{}` | `{ status }`: `requested` (the store was asked, and decides whether to show its prompt) or `unavailable` |
+| `reviews.open` | `{}` | `{ opened }`: whether the store's write-a-review page for this app was opened |
 | `permissions.query` | `{ name }` | `{ state }` |
 | `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform still allows asking |
 | `notifications.schedule` | `{ id, title, body, at }`, `at` in ms since 1970 | `{ status }` |
@@ -72,7 +74,8 @@ with an error naming the capability. That check is the shell's own: the page is 
 side of a trust boundary, so a shell never takes the page's word for what is declared.
 
 A declared capability the target lacks is not an error. The method answers anyway:
-`awake.set` with `{ on: false }`, `share.open` with `{ status: 'unavailable' }`. `links.open`
+`awake.set` with `{ on: false }`, `share.open` and `reviews.request` with
+`{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`. `links.open`
 rejects a URL the config's `openExternal` list does not allow, and anything that is not an
 `https:` or `mailto:` link.
 
@@ -138,6 +141,8 @@ export const BRIDGE_METHODS = [
   'awake.set',
   'links.open',
   'share.open',
+  'reviews.request',
+  'reviews.open',
   'permissions.query',
   'permissions.request',
   'notifications.schedule',
@@ -155,6 +160,8 @@ export const METHOD_CAPABILITY = {
   'awake.set': 'keepAwake',
   'links.open': 'openExternal',
   'share.open': 'share',
+  'reviews.request': 'reviews',
+  'reviews.open': 'reviews',
   'notifications.schedule': 'notifications',
   'notifications.cancel': 'notifications',
   'notifications.pending': 'notifications',
@@ -187,6 +194,10 @@ export const FILE_KINDS = ['icloud', 'folder', 'private']
 export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
 
 export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
+
+// What asking for a review can answer. Never whether the prompt was shown, or what the
+// player chose: no store says.
+export const REVIEW_STATUSES = ['requested', 'unavailable']
 
 export const DURABILITIES = ['reinstall', 'backup', 'device', 'session']
 

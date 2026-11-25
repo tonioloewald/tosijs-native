@@ -34,6 +34,7 @@ val declared: Map<*, *> =
     if (configFile.exists()) (JsonSlurper().parse(configFile) as? Map<*, *>)?.get("capabilities") as? Map<*, *> ?: emptyMap<Any, Any>()
     else emptyMap<Any, Any>()
 val cloudSaves = declared["cloudSaves"] != null
+val reviews = declared["reviews"] != null
 
 // What the manifest asks for: only what a declared capability needs. `required="false"`
 // keeps the app installable on a device without the hardware, where it answers `unavailable`.
@@ -43,6 +44,8 @@ val manifestLines = buildList {
     // The page is served from the APK in-process, so only an app that declares somewhere to
     // reach is given the network at all.
     if (declared["network"] != null) permission("INTERNET")
+    // To see whether the Play Store is here, which the review card needs.
+    if (reviews) add("<queries><package android:name=\"com.android.vending\" /></queries>")
     if (declared["notifications"] != null) {
         permission("POST_NOTIFICATIONS")
         permission("RECEIVE_BOOT_COMPLETED") // to arm the alarms again after a reboot
@@ -110,6 +113,8 @@ android {
         res.directories.add(given("icons"))
         // The web build is the APK's assets, as it stands: no copy step.
         assets.directories.add(web.path)
+        // Play's review card, or nothing, as the config says (src/reviews, src/noreviews).
+        kotlin.directories.add(if (reviews) "src/reviews/java" else "src/noreviews/java")
     }
 }
 
@@ -134,4 +139,6 @@ dependencies {
     // addWebMessageListener and addDocumentStartJavaScript (the bridge), and through it
     // androidx.core's FileProvider (sharing a file).
     implementation("androidx.webkit:webkit:1.14.0")
+    // Only in an app that declares reviews.
+    if (reviews) implementation("com.google.android.play:review:2.0.2")
 }

@@ -394,6 +394,8 @@ class MainActivity : Activity(), Platform {
         return window.attributes.flags and flag != 0
     }
 
+    override fun requestReview(done: (Boolean) -> Unit) = Reviews.request(this, done)
+
     override fun open(link: String): Boolean {
         val view = Intent(Intent.ACTION_VIEW, Uri.parse(link))
         if (link.startsWith("https://")) view.addCategory(Intent.CATEGORY_BROWSABLE)

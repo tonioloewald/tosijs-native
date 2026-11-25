@@ -32,6 +32,11 @@ public protocol Platform: AnyObject {
     func holdAwake() -> (@MainActor () -> Void)?
     /// Buys a product, with the system's payment sheet over the app's scene or window.
     func purchase(_ product: Product) async throws -> Product.PurchaseResult
+    /// Whether this install came from a store that takes reviews in the app.
+    var reviewable: Bool { get }
+    /// Asks the store for its rating prompt. True when the store was asked (it decides
+    /// whether to show anything, and never says).
+    func requestReview() -> Bool
 }
 
 struct Persisted: Codable {
@@ -49,6 +54,8 @@ let methodCapability = [
     "awake.set": "keepAwake",
     "links.open": "openExternal",
     "share.open": "share",
+    "reviews.request": "reviews",
+    "reviews.open": "reviews",
     "notifications.schedule": "notifications",
     "notifications.cancel": "notifications",
     "notifications.pending": "notifications",
@@ -117,6 +124,8 @@ final class Shell {
     // contract case (`debug.reset`); nothing else can change it.
     let bundled: [String: Any]
     var capabilities: [String: Any]
+    // The app's number in the App Store, from the config: where its review page is.
+    let appStoreId: String?
     weak var platform: Platform? {
         didSet { appStore.platform = platform }
     }
@@ -152,6 +161,10 @@ final class Shell {
         data = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Persisted.self, from: $0) }
             ?? Persisted()
         bundled = config?["capabilities"] as? [String: Any] ?? [:]
+        // Digits only: it goes into a URL the shell opens.
+        appStoreId = (config?["appStoreId"] as? String).flatMap {
+            $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) && !$0.isEmpty ? $0 : nil
+        }
         capabilities = bundled
         appStore = Store(productIds: config?["products"] as? [String] ?? [])
         configure()
@@ -294,6 +307,7 @@ final class Shell {
         if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
         if capabilities["microphone"] != nil, usage("NSMicrophoneUsageDescription") { has.append("microphone") }
         if capabilities["notifications"] != nil, Notices.shared.available { has.append("notifications") }
+        if capabilities["reviews"] != nil, platform?.reviewable == true { has.append("reviews") }
         #if os(iOS)
         if capabilities["motion"] != nil { has.append("motion") }
         #endif
@@ -423,6 +437,20 @@ final class Shell {
             return [:]
         case "share.open":
             return ["status": try await share(args)]
+        case "reviews.request":
+            guard has.contains("reviews"), let platform else { return ["status": "unavailable"] }
+            // Unattended, nobody would see the prompt: the shell answers as the store would.
+            if unattended { return ["status": "requested"] }
+            return ["status": platform.requestReview() ? "requested" : "unavailable"]
+        case "reviews.open":
+            guard has.contains("reviews"), let platform, let id = appStoreId else { return ["opened": false] }
+            #if os(macOS)
+            let page = URL(string: "macappstore://apps.apple.com/app/id\(id)?action=write-review")!
+            #else
+            let page = URL(string: "https://apps.apple.com/app/id\(id)?action=write-review")!
+            #endif
+            if unattended { return ["opened": true] }
+            return ["opened": await platform.open(page)]
         case "permissions.query", "permissions.request":
             let name = try arg("name")
             guard ["camera", "microphone", "motion", "notifications"].contains(name) else {

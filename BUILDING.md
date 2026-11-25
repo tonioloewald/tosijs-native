@@ -65,7 +65,7 @@ the app with only what the config declares:
 
 - **Apple:** a usage string for each declared device permission and no others, the iCloud
   entitlement only with `cloudSaves`, the Files-app keys only with `files`.
-- **Android:** a manifest permission only for a declared capability (an app that declares
+- **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`),
   backup only with `cloudSaves`.
 - **Every shell:** the bridge refuses the methods of an undeclared capability, and the

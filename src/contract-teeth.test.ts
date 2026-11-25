@@ -21,7 +21,7 @@ function broken(
   >()
   return {
     purchases: 'approve',
-    completes: ['links', 'share', 'prompts'],
+    completes: ['links', 'share', 'prompts', 'reviews'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) => {
       const document = fakeDocument()
       documents.push(document)
@@ -353,6 +353,34 @@ test('a bridge that shares a path, or an unknown status, fails', async () => {
       'share reports a known status that agrees with can()'
     )
   ).toContain('share reports a known status that agrees with can()')
+})
+
+test('a review request that answers a status of its own, or disagrees with can(), fails', async () => {
+  const CASE =
+    'asking for a review answers a known status that agrees with can(), and says nothing more'
+  // A shell that says it has reviews (the web fallback has none), answering `answer`.
+  const answering = (answer: object) =>
+    broken((method, args, real) => {
+      if (method === 'info')
+        return real.call(method, args).then((info) => ({
+          ...info,
+          capabilities: [...info.capabilities, 'reviews'],
+        }))
+      if (method === 'reviews.request') return Promise.resolve(answer)
+      return undefined
+    })
+  // Whether the prompt was shown is something no store says: a shell must not invent it.
+  expect(await failures(answering({ status: 'shown' }), CASE)).toContain(CASE)
+  expect(await failures(answering({ status: 'unavailable' }), CASE)).toContain(
+    CASE
+  )
+  expect(await failures(answering({ status: 'requested' }), CASE)).toEqual([])
+  const gate =
+    'the bridge refuses a capability the config does not declare, naming it'
+  const answersUndeclared = broken((method) =>
+    method === 'reviews.open' ? Promise.resolve({ opened: true }) : undefined
+  )
+  expect(await failures(answersUndeclared, gate)).toContain(gate)
 })
 
 test('a file store that damages bytes fails the round trip', async () => {

@@ -40,7 +40,30 @@
         {
           "id": "notes-share",
           "text": "Share in the example opens the system share sheet with the note's text, on iPhone and Android",
-          "steps": ["Type some text and tap Share on each."]
+          "steps": [
+            "Type some text and tap Share on each."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Reviews (needs a real device, a store install, or both)",
+      "items": [
+        {
+          "id": "review-ios-device",
+          "text": "On an iPhone with a development build, 'Ask for a review' shows Apple's star prompt, and after a star it offers to write a review",
+          "steps": [
+            "Install the hello app on a phone (a signed device build: BUILDING.md, Signing).",
+            "Tap 'Ask for a review'. The prompt shows every time in a development build; in TestFlight it never shows, which is expected."
+          ]
+        },
+        {
+          "id": "review-android-play",
+          "text": "On an Android phone with the Play Store, an app installed from Play (an internal testing track) shows Play's review card",
+          "steps": [
+            "Play shows the card only to an app installed from Play, so this needs a Play Console app (#4249).",
+            "Tap 'Ask for a review'. The card may not show if Play's quota is used up: that is not a failure."
+          ]
         }
       ]
     }

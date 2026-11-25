@@ -50,6 +50,7 @@ const EXPECTS: Record<string, string[]> = {
     'network',
     'notifications',
     'openExternal',
+    'reviews',
     'share',
   ],
   'kotlin/android': [
@@ -112,7 +113,7 @@ const report = release
       // With a person watching, or in a browser, the real thing would open: skip those.
       // Asked for a permission, it answers what is already so (in the Swift shells, quiet
       // notifications are allowed without asking).
-      completes: unattended ? ['links', 'share', 'prompts'] : [],
+      completes: unattended ? ['links', 'share', 'prompts', 'reviews'] : [],
       make: async (capabilities?: unknown) => {
         if (inShell) {
           await bridge.call(
@@ -327,6 +328,7 @@ const tries: Record<string, () => Promise<unknown>> = {
   },
   'awake-on': () => native.keepAwake(true),
   'awake-off': () => native.keepAwake(false),
+  review: () => native.reviews.request(),
 }
 for (const [id, run] of Object.entries(tries)) {
   $(id).addEventListener('click', async () => {

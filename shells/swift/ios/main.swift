@@ -63,6 +63,17 @@ final class PhonePlatform: Platform {
         guard let scene = window?.windowScene else { return try await product.purchase() }
         return try await product.purchase(confirmIn: scene)
     }
+
+    // Every iOS app comes from the App Store, TestFlight or a developer's own build. The
+    // prompt shows every time in a developer's build, never in TestFlight, and in the App
+    // Store as Apple decides (at most three times a year).
+    var reviewable: Bool { true }
+
+    func requestReview() -> Bool {
+        guard let scene = window?.windowScene else { return false }
+        AppStore.requestReview(in: scene)
+        return true
+    }
 }
 
 @objc(SceneDelegate)

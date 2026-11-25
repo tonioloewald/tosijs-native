@@ -52,6 +52,7 @@ capabilities: {
 | `notifications` | `true` | `native.notifications`: a local notification at a time the app chooses |
 | `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
 | `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
+| `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -110,6 +111,7 @@ export default defineConfig({
 | `version` | three numbers, `1.2.3`: the stores accept nothing else | the `package.json` beside the config |
 | `web` | the folder with the web build's `index.html` | `dist` |
 | `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
+| `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
 
 In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
 `background` is the colour behind the square in Android's adaptive icon (`#rrggbb`, white
@@ -163,6 +165,7 @@ export const CAPABILITIES = [
   'network',
   'notifications',
   'openExternal',
+  'reviews',
   'share',
 ]
 
@@ -170,7 +173,7 @@ export const CAPABILITIES = [
 export const PERMISSIONS = ['camera', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'notifications', 'share']
+const FLAGS = ['cloudSaves', 'files', 'keepAwake', 'notifications', 'reviews', 'share']
 
 // Device permissions, whose config value is the reason the player is shown.
 const REASONED = ['camera', 'microphone', 'motion']
@@ -242,6 +245,12 @@ export function configProblems(config: NativeConfig):! [''] {
   }
   if (config.version != null && !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(config.version)) {
     problems.push(`version ${JSON.stringify(config.version)} must be three numbers (e.g. "1.2.3"): the stores accept nothing else`)
+  }
+  // A string: a number this long could lose digits, and the regex alone would accept one.
+  if (config.appStoreId != null && (typeof config.appStoreId != 'string' || !/^[0-9]{6,12}$/.test(config.appStoreId))) {
+    problems.push(
+      `appStoreId ${JSON.stringify(config.appStoreId)} is the app's number in the App Store, written as a string of digits (e.g. "1234567890")`
+    )
   }
   for (const field of ['shortName', 'web']) {
     const value = config[field]
@@ -411,6 +420,8 @@ export function shellConfig(config: NativeConfig):! {} {
     products: config.products.map((product) => product.id),
     achievements: config.achievements.map((achievement) => achievement.id),
     capabilities: declaredCapabilities(config),
+    // Where the store's write-a-review page is, on Apple platforms.
+    appStoreId: config.appStoreId ?? null,
     // What the page may load: the shell serves this with every page.
     csp: contentSecurityPolicy(config),
   }

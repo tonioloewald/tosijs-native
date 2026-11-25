@@ -46,6 +46,7 @@ export async function checkShell(
           ['links.open', { url: 'https://tosijs.net/' }, 'openExternal'],
           ['notifications.pending', {}, 'notifications'],
           ['permissions.query', { name: 'microphone' }, 'microphone'],
+          ['reviews.request', {}, 'reviews'],
         ]
         for (const [method, args, capability] of undeclared) {
           const answer = await bridge.call(method, args).then(

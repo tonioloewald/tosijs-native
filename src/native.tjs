@@ -82,6 +82,26 @@ So game code needs no platform checks.
   `{ status }`: `shared`, `cancelled` or `unavailable`. A file is `{ name, type, data }`,
   where `data` is a `Blob`, an `ArrayBuffer`, a typed array or a base64 string.
 
+## Reviews
+
+`native.reviews.request()` asks the store to show its own rating prompt, the one with the
+stars, without leaving the app. The store decides whether to show it (Apple shows it at
+most three times a year; Google keeps its own quota) and never says whether it did or what
+the player chose, so it resolves `{ status: 'requested' }` or `{ status: 'unavailable' }`
+and nothing more. Call it at a natural pause after the player has done well: a level
+finished, a puzzle solved. Never at launch, in the middle of play, or in onboarding.
+
+`native.reviews.open()` opens the store's write-a-review page for this app, for a button
+the player presses themselves ("Rate this app" in the settings). It resolves `true` when the
+page opened. On Apple platforms it needs the config's `appStoreId`.
+
+**Ask everyone, or no one.** Both stores forbid choosing who sees the prompt by what they
+think: no "Do you like the game?" or "How many stars would you give us?" first, sending
+only the happy ones to the store. Apple allows no rating prompt but its own, and Google
+says an app should not ask the player anything before or while it shows the review card.
+Breaking it can get an app rejected, or removed. A "Send feedback" button the player can
+always reach is fine, so long as it is not a gate in front of the review prompt.
+
 ## Permissions and notifications
 
 `native.permissions.query(name)` and `.request(name)` answer `'granted'`, `'denied'`,
@@ -155,6 +175,7 @@ import {
   Bridge,
   PURCHASE_STATUSES,
   SHARE_STATUSES,
+  REVIEW_STATUSES,
   FILE_KINDS,
   DURABILITIES,
   PERMISSION_STATES,
@@ -620,6 +641,23 @@ export async function createNative(
       if (!has('openExternal')) return false
       await bridge.call('links.open', { url: href })
       return true
+    },
+
+    reviews: {
+      request: async () => {
+        need('reviews')
+        if (!has('reviews')) return { status: 'unavailable' }
+        const result = await bridge.call('reviews.request', {})
+        if (!REVIEW_STATUSES.includes(result.status)) {
+          throw new Error(`tosijs-native: reviews.request: the shell answered "${result.status}"`)
+        }
+        return { status: result.status }
+      },
+      open: async () => {
+        need('reviews')
+        if (!has('reviews')) return false
+        return (await bridge.call('reviews.open', {})).opened === true
+      },
     },
 
     share: async (content) => {

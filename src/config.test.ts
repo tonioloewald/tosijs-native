@@ -83,7 +83,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: camera, cloudSaves, files, keepAwake, microphone, motion, network, notifications, openExternal, share',
+    'capability "teleport" is not one of: camera, cloudSaves, files, keepAwake, microphone, motion, network, notifications, openExternal, reviews, share',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -165,7 +165,9 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       share: true,
       openExternal: ['https://tosijs.net/native/', 'mailto:'],
       network: ['https://allowed.invalid/'],
+      reviews: true,
     },
+    appStoreId: null,
     csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://allowed.invalid/; media-src 'self' data: blob: https://allowed.invalid/; font-src 'self' data: https://allowed.invalid/; worker-src 'self' blob:; connect-src 'self' https://allowed.invalid/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",
   })
 })
@@ -293,4 +295,18 @@ test('an app id Android cannot use is named, for an app that targets Android', (
   expect(configProblems({ ...config, targets: ['web', 'android'] })).toEqual([
     'appId part "2048" starts with a digit, which Android does not allow',
   ])
+})
+
+test('appStoreId is the App Store number of the app, as digits', () => {
+  expect(configProblems({ ...base, appStoreId: '1234567890' })).toEqual([])
+  for (const id of ['id1234567890', '12', 1234567890]) {
+    expect(configProblems({ ...base, appStoreId: id as any })).toEqual([
+      `appStoreId ${JSON.stringify(
+        id
+      )} is the app's number in the App Store, written as a string of digits (e.g. "1234567890")`,
+    ])
+  }
+  expect(shellConfig({ ...base, appStoreId: '1234567890' }).appStoreId).toBe(
+    '1234567890'
+  )
 })

@@ -135,6 +135,8 @@ export function webBridge(
     notifications: () => typeof Notify == 'function',
     openExternal: () => typeof win?.open == 'function',
     share: () => typeof nav?.share == 'function',
+    // A web page is in no store.
+    reviews: () => false,
   }
   const capabilities = () =>
     Object.keys(supported).filter((name) => declares(name) && supported[name]())
@@ -370,6 +372,8 @@ export function webBridge(
       win.open(href, '_blank', 'noopener,noreferrer')
       return {}
     },
+    'reviews.request': () => ({ status: 'unavailable' }),
+    'reviews.open': () => ({ opened: false }),
     'share.open': async ({ title, text, url, files }) => {
       for (const file of files ?? []) {
         if (typeof file.name != 'string' || /[\/\\]/.test(file.name)) {

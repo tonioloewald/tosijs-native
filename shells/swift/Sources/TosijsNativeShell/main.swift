@@ -89,6 +89,20 @@ final class MacPlatform: NSObject, Platform, @MainActor NSSharingServicePickerDe
         }
         return try await product.purchase()
     }
+
+    // Only an app from the Mac App Store has anywhere to be reviewed: one sold directly has
+    // no store page, and its prompt would never show. The Mac App Store puts a receipt in
+    // every app it installs.
+    var reviewable: Bool {
+        FileManager.default.fileExists(
+            atPath: Bundle.main.bundleURL.appendingPathComponent("Contents/_MASReceipt/receipt").path)
+    }
+
+    func requestReview() -> Bool {
+        guard let controller = view?.window?.contentViewController else { return false }
+        AppStore.requestReview(in: controller)
+        return true
+    }
 }
 
 let app = NSApplication.shared
@@ -106,9 +120,11 @@ let window = NSWindow(
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
 window.title = appName()
 let webView = makeWebView(bridge: bridge)
-webView.frame = window.contentView!.bounds
-webView.autoresizingMask = [.width, .height]
-window.contentView = webView
+// In a view controller, because the App Store's review prompt is presented from one.
+let controller = NSViewController()
+controller.view = webView
+window.contentViewController = controller
+window.setContentSize(NSSize(width: 800, height: 600))
 platform.view = webView
 window.center()
 window.makeKeyAndOrderFront(nil)

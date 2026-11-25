@@ -44,7 +44,7 @@ function webHarness() {
       'openExternal',
       'share',
     ],
-    completes: ['links', 'share', 'prompts'],
+    completes: ['links', 'share', 'prompts', 'reviews'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
       open(memoryStorage(), memoryFiles(), capabilities),
     reopen: async (bridge: unknown) => {

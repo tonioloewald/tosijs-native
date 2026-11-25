@@ -14,6 +14,7 @@ citizen of its platform:
 | `cloudSaves` | saves that survive a reinstall and follow the player to their other devices |
 | `files` | a folder of the player's own documents |
 | `share` | the system share sheet |
+| `reviews` | the store's own rating prompt, and its write-a-review page |
 | `openExternal` | opening a link in the system browser or mail app |
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
@@ -96,7 +97,17 @@ images, media, fonts) and never code: scripts, stylesheets and frames are always
 own, because a remote script would run with the bridge. Android adds a second lock: an app
 that declares no network is not given the `INTERNET` permission.
 
-### 8. Android gets its own Kotlin shell
+### 8. Reviews: the store's prompt, asked of everyone or no one
+
+`native.reviews.request()` asks the store for its own rating prompt, and the store decides
+whether to show it and never says. There is no way to ask the player's opinion first and
+send only the happy ones to the store, because both stores forbid exactly that ("review
+gating"): Apple allows no review prompt but its own, and Google says an app should not ask
+the player anything before or while it shows the review card. Apple's prompt already does
+what gating is for: the player taps a star, and can then write a review. Play's review
+library is built only into an Android app that declares `reviews` (12 KB).
+
+### 9. Android gets its own Kotlin shell
 
 Decided by a spike that built both: every Android feature here is a Kotlin API, so under
 Tauri each one crossed Rust only to come back, at twenty times the size and four times the
@@ -143,6 +154,7 @@ full table is on the bridge page; these are the additions.
 | `awake.set` | `{ on }`, the state the system is really in |
 | `links.open` | `{}`, or refuses a link the config does not allow |
 | `share.open` | `{ status }`: `shared`, `cancelled`, `unavailable` |
+| `reviews.request`, `reviews.open` | `{ status }`: `requested` or `unavailable`, never whether the prompt showed; `{ opened }` |
 | `permissions.query`, `permissions.request` | `{ state }`: `granted`, `denied`, `prompt`, `unavailable` |
 | `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
 | `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
@@ -199,6 +211,7 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `keepAwake` | contract; checked from outside with `pmset` | contract | contract; checked from outside with `dumpsys` | contract on macOS; needs a session service on Linux | contract (the wake lock) |
 | `openExternal` | contract | contract; seen opening Safari | contract; seen opening Chrome | contract | contract |
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
+| `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
 | `files` | contract, a private folder | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
@@ -207,9 +220,9 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-The numbers, on the final tree: Swift on iOS 53 passed and none skipped; Swift on macOS 46
-passed, 7 skipped; Kotlin on Android 47 passed, 6 skipped; Tauri on macOS 45 passed, 8
-skipped, and on Linux 44 passed, 9 skipped; none failed. A skip is a case the shell cannot
+The numbers, on the final tree: Swift on iOS 55 passed and none skipped; Swift on macOS 48
+passed, 7 skipped; Kotlin on Android 49 passed, 6 skipped; Tauri on macOS 47 passed, 8
+skipped, and on Linux 46 passed, 9 skipped; none failed. A skip is a case the shell cannot
 run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a
 case I did not catch the name of, on the first launch after a rebuild.
 

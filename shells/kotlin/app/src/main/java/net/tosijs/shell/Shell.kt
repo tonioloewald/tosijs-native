@@ -46,6 +46,9 @@ interface Platform {
 
     /** Shows the system's dialog for an Android permission; `done` hears when it has closed. */
     fun ask(permission: String, done: () -> Unit)
+
+    /** Asks Play for its review card; `done` hears whether Play was asked at all. */
+    fun requestReview(done: (Boolean) -> Unit)
 }
 
 // The capability each gated method belongs to: METHOD_CAPABILITY in src/bridge.tjs.
@@ -53,6 +56,8 @@ val methodCapability = mapOf(
     "awake.set" to "keepAwake",
     "links.open" to "openExternal",
     "share.open" to "share",
+    "reviews.request" to "reviews",
+    "reviews.open" to "reviews",
     "notifications.schedule" to "notifications",
     "notifications.cancel" to "notifications",
     "notifications.pending" to "notifications",
@@ -206,6 +211,14 @@ class Shell(
         else -> true
     }
 
+    // The review card comes from the Play Store, so an install without it has no reviews.
+    private fun playStore(): Boolean = try {
+        context.packageManager.getPackageInfo("com.android.vending", 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
     private fun feature(vararg names: String) = names.any { context.packageManager.hasSystemFeature(it) }
 
     // The declared capabilities this install really has. Never cloudSaves: Android does not
@@ -217,6 +230,7 @@ class Shell(
         if (feature(PackageManager.FEATURE_SENSOR_ACCELEROMETER, PackageManager.FEATURE_SENSOR_GYROSCOPE)) has.add("motion")
         if (built("notifications")) has.add("notifications")
         if (built("network")) has.add("network")
+        if (Reviews.BUILT && playStore()) has.add("reviews")
         return has.filter { declares(it) }.sorted()
     }
 
@@ -349,6 +363,19 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
+            "reviews.request" -> when {
+                "reviews" !in has() -> answer(JSONObject().put("status", "unavailable"))
+                // Unattended, nobody would see the card: the shell answers as Play would.
+                Debug.unattended(context) -> answer(JSONObject().put("status", "requested"))
+                else -> platform.requestReview { asked ->
+                    answer(JSONObject().put("status", if (asked) "requested" else "unavailable"))
+                }
+            }
+            "reviews.open" -> {
+                val opened = "reviews" in has() &&
+                    (Debug.unattended(context) || platform.open("market://details?id=${context.packageName}"))
+                answer(JSONObject().put("opened", opened))
+            }
             "permissions.query", "permissions.request" -> {
                 val name = arg("name")
                 if (name !in permissionNames) throw BridgeError("$method: \"$name\" is not a permission")

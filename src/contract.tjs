@@ -52,6 +52,7 @@ import {
   PURCHASE_STATUSES,
   NAMED_CAPABILITY,
   SHARE_STATUSES,
+  REVIEW_STATUSES,
   PERMISSION_STATES,
   NOTIFICATION_STATUSES,
   FILE_KINDS,
@@ -87,6 +88,7 @@ export const CONTRACT_CONFIG = defineConfig({
     // A host that can never exist (the .invalid domain), so a shell's check that it is
     // allowed sends nothing anywhere.
     network: ['https://allowed.invalid/'],
+    reviews: true,
   },
 })
 
@@ -182,6 +184,7 @@ export const contractCases = [
         if (method == 'links.open' && !completes(harness, 'links')) continue
         if (method == 'share.open' && !completes(harness, 'share')) continue
         if (method == 'permissions.request' && !completes(harness, 'prompts')) continue
+        if (method.startsWith('reviews.') && !completes(harness, 'reviews')) continue
         const result = await bridge.call(method, args[method] ?? {})
         check(result != null && typeof result == 'object', `${method} returned ${JSON.stringify(result)}`)
       }
@@ -802,6 +805,8 @@ export const contractCases = [
         'awake.set': { on: true },
         'links.open': { url: 'https://tosijs.net/native/' },
         'share.open': { text: 'hello' },
+        'reviews.request': {},
+        'reviews.open': {},
         'files.info': {},
         'files.list': {},
         'files.read': { name: 'contract-none.txt' },
@@ -833,6 +838,9 @@ export const contractCases = [
       await rejects(n.keepAwake(true), /keepAwake/, 'keepAwake')
       await rejects(n.openExternal('https://tosijs.net/native/'), /openExternal/, 'openExternal')
       await rejects(n.share({ text: 'hello' }), /share/, 'share')
+      check(!n.can('reviews'), "can('reviews') said yes")
+      await rejects(n.reviews.request(), /reviews/, 'reviews.request')
+      await rejects(n.reviews.open(), /reviews/, 'reviews.open')
       let threw = false
       try {
         n.can('contract_typo')
@@ -930,6 +938,34 @@ export const contractCases = [
       })
       check(SHARE_STATUSES.includes(status), `unknown status "${status}"`)
       check((status == 'unavailable') != n.can('share'), `status "${status}" with can('share') ${n.can('share')}`)
+    },
+  },
+  {
+    name: 'asking for a review answers a known status that agrees with can(), and says nothing more',
+    run: async (harness) => {
+      if (!completes(harness, 'reviews')) return SKIP
+      const n = await native(harness)
+      const answer = await n.reviews.request()
+      same(Object.keys(answer), ['status'], 'what reviews.request() resolved with')
+      check(REVIEW_STATUSES.includes(answer.status), `unknown status "${answer.status}"`)
+      check(
+        (answer.status == 'unavailable') != n.can('reviews'),
+        `status "${answer.status}" with can('reviews') ${n.can('reviews')}`
+      )
+      // Asked again straight away: the store may decline to show anything, which is still
+      // an answer, never an error.
+      const again = await n.reviews.request()
+      check(REVIEW_STATUSES.includes(again.status), `asked again, unknown status "${again.status}"`)
+    },
+  },
+  {
+    name: 'the write-a-review page opens only where this install has a store',
+    run: async (harness) => {
+      if (!completes(harness, 'reviews')) return SKIP
+      const n = await native(harness)
+      const opened = await n.reviews.open()
+      check(typeof opened == 'boolean', `reviews.open() resolved ${JSON.stringify(opened)}`)
+      if (!n.can('reviews')) check(opened === false, 'opened a store page on an install with no store')
     },
   },
 ]
