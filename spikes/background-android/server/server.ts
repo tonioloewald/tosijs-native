@@ -11,9 +11,20 @@ Bun.serve({
   port: 8757,
   fetch(request) {
     unread++
-    appendFileSync(logFile, `${new Date().toISOString()} ${request.method} ${new URL(request.url).pathname} origin=${request.headers.get('origin')} ua=${request.headers.get('user-agent')}\n`)
+    appendFileSync(
+      logFile,
+      `${new Date().toISOString()} ${request.method} ${
+        new URL(request.url).pathname
+      } origin=${request.headers.get('origin')} ua=${request.headers.get(
+        'user-agent'
+      )}\n`
+    )
     return new Response(JSON.stringify({ unread, at: Date.now() }), {
-      headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
+      headers: {
+        'content-type': 'application/json',
+        'access-control-allow-origin': '*',
+        'cache-control': 'no-store',
+      },
     })
   },
 })
