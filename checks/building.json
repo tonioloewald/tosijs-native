@@ -1,0 +1,48 @@
+{
+  "title": "tosijs-native build: what only a person can check",
+  "sections": [
+    {
+      "title": "The notes example, built by the command",
+      "items": [
+        {
+          "id": "notes-ios-icon",
+          "text": "On the iPhone home screen the example has its own icon (a note on dark blue) and is named Notes",
+          "steps": [
+            "Run: bun examples/notes/build.ts && bun bin/cli.ts run --target ios --dir examples/notes",
+            "Go to the home screen (Shift+Cmd+H) and find Notes."
+          ]
+        },
+        {
+          "id": "notes-ios-files",
+          "text": "A note saved in the example is a text file in the Files app, under On My iPhone, Notes",
+          "steps": [
+            "In the app, type a name and some text and tap Save.",
+            "Open the Files app, Browse, On My iPhone, Notes. The note should be there as <name>.txt."
+          ]
+        },
+        {
+          "id": "notes-android-icon",
+          "text": "In the Android app drawer the example's icon is the whole note inside the circle, on dark blue, and is named Notes",
+          "steps": [
+            "Run: bun bin/cli.ts run --target android --dir examples/notes",
+            "Open the app drawer and find Notes. This icon is made from a plain square, with no layers: the square is shrunk to fit the launcher's mask."
+          ]
+        },
+        {
+          "id": "notes-mac",
+          "text": "The Mac app opens titled Notes Example, saves a note, and its Dock icon is the note",
+          "steps": [
+            "Run: bun bin/cli.ts run --target mac --dir examples/notes",
+            "Save a note. It is a file in ~/Library/Application Support/net.tosijs.example-notes/files.",
+            "The icon has no layered version, so macOS 26 shows the plain square its own way: say if that looks wrong."
+          ]
+        },
+        {
+          "id": "notes-share",
+          "text": "Share in the example opens the system share sheet with the note's text, on iPhone and Android",
+          "steps": ["Type some text and tap Share on each."]
+        }
+      ]
+    }
+  ]
+}
