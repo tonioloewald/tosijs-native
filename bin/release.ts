@@ -4,7 +4,8 @@
   DOWNLOADS.md (a doc-site page linking them at their CDN addresses) from the manifest.
 
     bun run release             # Developer ID signed + notarised Mac builds
-    bun run release --unsigned  # a dry run: ad hoc Mac builds, NOT for publishing
+    bun run release --unsigned  # a dry run: ad hoc Mac builds, NOT for publishing, into
+                                #   release/<version>-unsigned/
 
   The version is package.json's; it is synced into tauri.conf.json. Mac builds ship as a
   zip of the notarised, stapled .app (a stapled app inside a zip passes Gatekeeper; a DMG
@@ -25,7 +26,8 @@ import { macEntitlements } from './mac'
 
 const unsigned = process.argv.includes('--unsigned')
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
-const OUT = resolve(`release/${version}`)
+// A dry run has its own folder: it must never replace the signed builds of a version.
+const OUT = resolve(`release/${version}${unsigned ? '-unsigned' : ''}`)
 export const CDN = `https://cdn.tosijs.net/tosijs-native/hello/${version}`
 
 const run = (cmd: string[], cwd = '.') => {
