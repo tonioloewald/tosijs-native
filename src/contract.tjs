@@ -60,9 +60,11 @@ import {
 import { createNative } from './native.tjs'
 import { defineConfig, SAVE_LIMITS } from './config.tjs'
 
+// The hello app's config (shells/hello): the app every shell is built as to run this suite,
+// so a store set up for it uses this id and these products.
 export const CONTRACT_CONFIG = defineConfig({
-  appId: 'net.tosijs.native-contract',
-  name: 'tosijs-native contract',
+  appId: 'net.tosijs.native-hello',
+  name: 'tosijs-native hello',
   products: [
     { id: 'contract_unlock', grants: ['full_game'] },
     { id: 'contract_sale', grants: ['full_game', 'soundtrack'] },

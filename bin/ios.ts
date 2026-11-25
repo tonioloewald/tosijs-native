@@ -1,5 +1,5 @@
 /*
-  The Swift shell on iOS / iPadOS, in the Simulator.
+  The Swift shell on iOS / iPadOS: any app, from its config (bin/app.ts).
 
     bun run ios            # build, install and open the hello app in a Simulator
     bun run contract:ios   # the same, running the contract inside it (exits with the result)
@@ -7,30 +7,40 @@
     SIMULATOR_UDID=<udid> bun run contract:ios   # on exactly that booted simulator
 
   SwiftPM can't make an iOS .app, so this compiles TosijsNativeCore and ios/main.swift
-  into one module with swiftc and assembles the bundle: Info.plist, the hello page in
-  `web/`, and the layered icon compiled by actool for iOS. Simulator builds are signed ad
-  hoc; a device build needs a provisioning profile (Apple Developer account).
+  into one module with swiftc and assembles the bundle: Info.plist, the web build in
+  `web/`, and the icon compiled by actool. Simulator builds are signed ad hoc. A device
+  build is signed only with an identity and a provisioning profile the caller names
+  (`sign`): this script never looks for one.
 
-  This is a debug build, and when the config names products it carries a local App Store
-  for the contract suite (see TEST STORE below). None of that may reach a release build.
+  A debug build carries the bridge's debug.* methods and, when the config names products, a
+  local App Store for the contract suite (see TEST STORE below). None of that may reach a
+  release build, and `assertNoTestStore` checks every release build made here.
 */
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { buildHello, SHELL_CONFIG } from './hello'
-import { ICON_NAME } from './icons'
+import { join } from 'node:path'
+import {
+  PKG,
+  copyFolder,
+  declares,
+  fileName,
+  run,
+  stage,
+  xml,
+  type App,
+} from './app'
+import { appIcons } from './icons'
 
-export const BUNDLE_ID = 'net.tosijs.native-hello'
-const DIR = resolve('shells/swift')
-export const APP = resolve(DIR, 'build/ios-sim/tosijs-native hello.app')
-const EXECUTABLE = 'TosijsNativeHello'
+const DIR = join(PKG, 'shells/swift')
 
-const run = (cmd: string[]) => {
-  const r = Bun.spawnSync(cmd, { stdout: 'pipe', stderr: 'pipe' })
-  if (r.exitCode !== 0)
-    throw new Error(`${cmd.join(' ')}\n${r.stdout}${r.stderr}`)
-  return r.stdout.toString()
+export type IosOptions = {
+  /** the bridge's debug.* methods, and the test store where there are products */
+  debug?: boolean
+  /** for a device, not the Simulator */
+  device?: boolean
+  /** a device build is signed with these, when all three are given */
+  sign?: { identity: string; profile: string; team: string }
 }
 
 // TEST STORE (debug only). Purchases in the Simulator are answered by StoreKitTest's
@@ -112,49 +122,64 @@ export function testStoreEnvironment(): Record<string, string> {
   }
 }
 
-export async function buildIosApp() {
-  await rm(APP, { recursive: true, force: true })
-  await mkdir(APP, { recursive: true })
+// Builds the app and returns the .app's path.
+export async function buildIosApp(
+  app: App,
+  { debug = false, device = false, sign }: IosOptions = {}
+): Promise<string> {
+  const staged = await stage(app)
+  const bundle = join(
+    app.out,
+    device ? 'ios' : 'ios-simulator',
+    `${fileName(app.name)}.app`
+  )
+  // The executable's name is the process's: the app's name, as far as a file name allows.
+  const executable = app.name.replace(/[^A-Za-z0-9]/g, '') || 'App'
+  const sdk = device ? 'iphoneos' : 'iphonesimulator'
+  await rm(bundle, { recursive: true, force: true })
+  await mkdir(bundle, { recursive: true })
+
   // The app is built for its config: what the config declares decides the entitlements and
   // Info.plist keys, and nothing else gets in.
-  const config = JSON.parse(
-    await readFile(`shells/hello/dist/${SHELL_CONFIG}`, 'utf8')
-  )
-  const declares = (capability: string) =>
-    config.capabilities?.[capability] != null
-  // A Simulator build takes entitlements from a section of the binary; signing them in
-  // (codesign --entitlements) with an ad hoc signature stops the app launching at all. A
-  // device or store build signs them with a real identity and a provisioning profile
-  // instead. One section holds them all.
   const entitlements: string[] = []
-  // iCloud's key-value store only works with its entitlement.
-  if (declares('cloudSaves'))
+  // iCloud's key-value store only works with its entitlement, under the team's prefix.
+  if (declares(app, 'cloudSaves') && (!device || sign))
     entitlements.push(
-      `<key>com.apple.developer.ubiquity-kvstore-identifier</key><string>SIMULATOR00.${BUNDLE_ID}</string>`
+      `<key>com.apple.developer.ubiquity-kvstore-identifier</key><string>${
+        sign?.team ?? 'SIMULATOR00'
+      }.${app.id}</string>`
     )
-  // The test store (see TEST STORE above): only for an app with products.
-  const products: string[] = config.products ?? []
+  if (sign)
+    entitlements.push(
+      `<key>application-identifier</key><string>${sign.team}.${app.id}</string>`,
+      `<key>com.apple.developer.team-identifier</key><string>${sign.team}</string>`
+    )
+  // The test store (see TEST STORE above): only a debug Simulator build of an app with
+  // products. StoreKitTest does not exist on a device.
   const testStore: string[] = []
-  if (products.length > 0) {
-    entitlements.push('<key>get-task-allow</key><true/>')
-    const sdk = run(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-path'])
+  if (debug && !device && app.shell.products.length > 0) {
+    const sdkPath = run(['xcrun', '--sdk', sdk, '--show-sdk-path'])
     testStore.push(
       '-D',
       'STOREKIT_TEST',
       '-F',
-      `${sdk.trim()}/Developer/Library/Frameworks`
-    )
-    await writeFile(`${APP}/Products.storekit`, storeKitConfiguration(products))
-  }
-  const entitled: string[] = []
-  if (entitlements.length > 0) {
-    const file = join(
-      mkdtempSync(join(tmpdir(), 'entitlements-')),
-      'simulator.entitlements'
+      `${sdkPath.trim()}/Developer/Library/Frameworks`
     )
     await writeFile(
-      file,
-      `<?xml version="1.0" encoding="UTF-8"?>
+      `${bundle}/Products.storekit`,
+      storeKitConfiguration(app.shell.products)
+    )
+  }
+  // A debugger may attach to a debug build; the test store needs that too.
+  if (debug && (testStore.length > 0 || sign))
+    entitlements.push('<key>get-task-allow</key><true/>')
+  const entitlementsFile = join(
+    mkdtempSync(join(tmpdir(), 'entitlements-')),
+    'app.entitlements'
+  )
+  await writeFile(
+    entitlementsFile,
+    `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -162,50 +187,81 @@ export async function buildIosApp() {
 </dict>
 </plist>
 `
-    )
-    for (const flag of ['-sectcreate', '__TEXT', '__entitlements', file])
-      entitled.push('-Xlinker', flag)
-  }
+  )
+  // A Simulator build takes entitlements from a section of the binary; signing them in
+  // (codesign --entitlements) with an ad hoc signature stops the app launching at all. A
+  // device build signs them with a real identity and a provisioning profile instead.
+  const inBinary: string[] = []
+  if (!device && entitlements.length > 0)
+    for (const flag of [
+      '-sectcreate',
+      '__TEXT',
+      '__entitlements',
+      entitlementsFile,
+    ])
+      inBinary.push('-Xlinker', flag)
   run([
     'xcrun',
     '-sdk',
-    'iphonesimulator',
+    sdk,
     'swiftc',
     '-target',
-    'arm64-apple-ios17.0-simulator',
+    `arm64-apple-ios17.0${device ? '' : '-simulator'}`,
     '-swift-version',
     '6',
     '-parse-as-library',
-    '-D',
-    'DEBUG',
+    ...(debug ? ['-D', 'DEBUG', '-Onone'] : ['-O']),
     ...testStore,
-    '-Onone',
     '-module-name',
-    EXECUTABLE,
+    'TosijsNativeApp',
     ...readdirSync(`${DIR}/Sources/TosijsNativeCore`)
       .filter((file) => file.endsWith('.swift'))
       .map((file) => `${DIR}/Sources/TosijsNativeCore/${file}`),
     `${DIR}/ios/main.swift`,
-    ...entitled,
+    ...inBinary,
     '-o',
-    `${APP}/${EXECUTABLE}`,
+    `${bundle}/${executable}`,
   ])
-  await cp('shells/hello/dist', `${APP}/web`, { recursive: true })
+  await copyFolder(staged, `${bundle}/web`)
 
-  // The layered icon, for iPhone and iPad; actool's partial plist names it (CFBundleIcons).
-  const partial = join(mkdtempSync(join(tmpdir(), 'actool-')), 'partial.plist')
+  // The icon, for iPhone and iPad; actool's partial plist names it (CFBundleIcons). The
+  // layered icon when the app has one, otherwise the square as a one-size app icon.
+  const icons = appIcons(app)
+  const tmp = mkdtempSync(join(tmpdir(), 'actool-'))
+  const partial = join(tmp, 'partial.plist')
+  let catalog = icons.layered
+  if (!catalog) {
+    catalog = join(tmp, 'Assets.xcassets')
+    const set = join(catalog, `${icons.name}.appiconset`)
+    await mkdir(set, { recursive: true })
+    await copyFolder(icons.png1024, join(set, 'icon.png'))
+    await writeFile(
+      join(set, 'Contents.json'),
+      JSON.stringify({
+        images: [
+          {
+            filename: 'icon.png',
+            idiom: 'universal',
+            platform: 'ios',
+            size: '1024x1024',
+          },
+        ],
+        info: { author: 'xcode', version: 1 },
+      })
+    )
+  }
   run([
     'xcrun',
     'actool',
-    resolve('shells/icon/AppIcon.icon'),
+    catalog,
     '--compile',
-    APP,
+    bundle,
     '--output-partial-info-plist',
     partial,
     '--app-icon',
-    ICON_NAME,
+    icons.name,
     '--platform',
-    'iphonesimulator',
+    sdk,
     '--target-device',
     'iphone',
     '--target-device',
@@ -217,40 +273,40 @@ export async function buildIosApp() {
   // A usage string for exactly the device permissions the config declares: the reason the
   // player is shown. Without one the system refuses the permission (and terminates an app
   // that asks), which is the gate.
-  const xml = (text: string) =>
-    text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const usageStrings = (
     [
       ['camera', 'NSCameraUsageDescription'],
       ['microphone', 'NSMicrophoneUsageDescription'],
     ] as const
   )
-    .filter(([capability]) => declares(capability))
+    .filter(([capability]) => declares(app, capability))
     .map(
       ([capability, key]) => `
-  <key>${key}</key><string>${xml(config.capabilities[capability])}</string>`
+  <key>${key}</key><string>${xml(app.shell.capabilities[capability])}</string>`
     )
     .join('')
-  const plist = `${APP}/Info.plist`
+  const plist = `${bundle}/Info.plist`
   await writeFile(
     plist,
     `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleExecutable</key><string>${EXECUTABLE}</string>
-  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
-  <key>CFBundleName</key><string>tosijs-native hello</string>
-  <key>CFBundleDisplayName</key><string>tosijs hello</string>
+  <key>CFBundleExecutable</key><string>${executable}</string>
+  <key>CFBundleIdentifier</key><string>${app.id}</string>
+  <key>CFBundleName</key><string>${xml(app.name)}</string>
+  <key>CFBundleDisplayName</key><string>${xml(app.shortName)}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.0.0</string>
-  <key>CFBundleVersion</key><string>0.0.0</string>
-  <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
+  <key>CFBundleShortVersionString</key><string>${app.version}</string>
+  <key>CFBundleVersion</key><string>${app.build}</string>
+  <key>CFBundleSupportedPlatforms</key><array><string>${
+    device ? 'iPhoneOS' : 'iPhoneSimulator'
+  }</string></array>
   <key>MinimumOSVersion</key><string>17.0</string>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
   <key>UILaunchScreen</key><dict/>${usageStrings}${
-      declares('files')
+      declares(app, 'files')
         ? `
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>`
@@ -275,7 +331,22 @@ export async function buildIosApp() {
 `
   )
   run(['/usr/libexec/PlistBuddy', '-c', `Merge ${partial}`, plist])
-  run(['codesign', '--force', '--sign', '-', APP])
+  if (!device) {
+    run(['codesign', '--force', '--sign', '-', bundle])
+  } else if (sign) {
+    await copyFolder(sign.profile, `${bundle}/embedded.mobileprovision`)
+    run([
+      'codesign',
+      '--force',
+      '--sign',
+      sign.identity,
+      '--entitlements',
+      entitlementsFile,
+      bundle,
+    ])
+  }
+  if (!debug) assertNoTestStore(bundle, `${bundle}/${executable}`)
+  return bundle
 }
 
 // A booted simulator's UDID whose name starts with SIMULATOR (default iPhone; e.g. iPad),
@@ -300,19 +371,22 @@ export function simulator(kind = process.env.SIMULATOR ?? 'iPhone'): string {
   return device.udid
 }
 
+// Installs an app on a simulator and opens it there.
+export function launchInSimulator(
+  bundle: string,
+  id: string,
+  udid = simulator()
+) {
+  run(['xcrun', 'simctl', 'install', udid, bundle])
+  run(['xcrun', 'simctl', 'launch', '--terminate-running-process', udid, id])
+  return udid
+}
+
 if (import.meta.main) {
-  await buildHello()
-  await buildIosApp()
-  const udid = simulator()
+  const { helloApp } = await import('./hello')
+  const app = await helloApp()
+  const bundle = await buildIosApp(app, { debug: true })
   run(['open', '-a', 'Simulator'])
-  run(['xcrun', 'simctl', 'install', udid, APP])
-  run([
-    'xcrun',
-    'simctl',
-    'launch',
-    '--terminate-running-process',
-    udid,
-    BUNDLE_ID,
-  ])
-  console.log(`launched ${BUNDLE_ID} on simulator ${udid}`)
+  const udid = launchInSimulator(bundle, app.id)
+  console.log(`launched ${app.id} on simulator ${udid}`)
 }

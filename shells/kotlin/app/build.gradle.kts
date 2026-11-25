@@ -1,10 +1,19 @@
 // One app, generated from what the build is given:
 //
-//   -Ptosijs.appId=…  -Ptosijs.appName=…  -Ptosijs.version=…  -Ptosijs.versionCode=…
+//   -Ptosijs.appId=…  -Ptosijs.appName=…  -Ptosijs.shortName=…
+//   -Ptosijs.version=…  -Ptosijs.versionCode=…
 //   -Ptosijs.web=<the web build, with tosijs-native.config.json beside index.html>
+//   -Ptosijs.icons=<the launcher icons, as Android resources (mipmap-*)>
+//   -Ptosijs.buildDir=<where to build: the app's own work folder, not this package>
 //
-// bin/android-kotlin.ts is the one place those values are written down. The web build's
-// config decides what the manifest opens: backup is on only when it declares `cloudSaves`.
+// bin/android-kotlin.ts passes them from the app's config (bin/app.ts), and nothing about
+// an app is written here. The web build's config decides what the manifest opens: backup
+// is on only when it declares `cloudSaves`.
+//
+// A release build is signed with a keystore when one is named (-Ptosijs.keystore=<file>
+// -Ptosijs.keyAlias=<alias>, the passwords in TOSIJS_KEYSTORE_PASSWORD and
+// TOSIJS_KEY_PASSWORD). Without one it is signed with the debug key, so that it installs
+// on a test device: a store refuses that signature.
 import groovy.json.JsonSlurper
 
 plugins {
@@ -14,6 +23,10 @@ plugins {
 fun given(name: String): String =
     providers.gradleProperty("tosijs.$name").orNull
         ?: error("tosijs-native: missing -Ptosijs.$name (build with `bun run android`)")
+
+fun optional(name: String): String? = providers.gradleProperty("tosijs.$name").orNull
+
+layout.buildDirectory.set(file(given("buildDir")).resolve("app"))
 
 val web = file(given("web"))
 val configFile = web.resolve("tosijs-native.config.json")
@@ -53,6 +66,8 @@ android {
         versionCode = given("versionCode").toInt()
         versionName = given("version")
         manifestPlaceholders["appName"] = given("appName")
+        // The name under the launcher icon, where the full name is too long.
+        manifestPlaceholders["shortName"] = given("shortName")
         // Closed by default: nothing leaves the device unless the app asked for cloud saves,
         // and then only the save file does (res/xml/saves_*.xml).
         manifestPlaceholders["allowBackup"] = cloudSaves.toString()
@@ -60,11 +75,21 @@ android {
         // The receiver behind notifications exists only where they are declared.
         manifestPlaceholders["notifications"] = (declared["notifications"] != null).toString()
     }
+    val keystore = optional("keystore")
+    if (keystore != null) {
+        signingConfigs.create("store") {
+            storeFile = file(keystore)
+            storePassword = providers.environmentVariable("TOSIJS_KEYSTORE_PASSWORD").orNull
+            keyAlias = given("keyAlias")
+            keyPassword = providers.environmentVariable("TOSIJS_KEY_PASSWORD").orNull
+        }
+    }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.getByName(if (keystore != null) "store" else "debug")
         }
     }
     compileOptions {
@@ -72,8 +97,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets["main"].apply {
-        // The launcher icons `bun run icons` makes for Android (adaptive, from the layers).
-        res.directories.add("../../tauri/icons/android")
+        // The app's launcher icons (adaptive: bin/icons.ts).
+        res.directories.add(given("icons"))
         // The web build is the APK's assets, as it stands: no copy step.
         assets.directories.add(web.path)
     }

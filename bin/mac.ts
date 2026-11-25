@@ -1,0 +1,141 @@
+/*
+  The Swift shell on macOS as an .app: any app, from its config (bin/app.ts).
+
+    bun run app:swift    # the hello app, into shells/hello/native/mac/
+
+  A release build of the shell (SwiftPM, compiled into the app's work folder so the package
+  itself is only read), with the web build in Contents/Resources/web. Signed ad hoc, which
+  runs on this Mac. Developer ID signing and notarisation are the release pipeline's job
+  (bin/release.ts; see PLAN.md and deployment.md "Tauri desktop apps"); it signs with the
+  entitlements this writes beside the app, which a hardened runtime needs for the device
+  permissions the config declares.
+*/
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  PKG,
+  copyFolder,
+  declares,
+  fileName,
+  run,
+  stage,
+  xml,
+  type App,
+} from './app'
+import { appIcons, verifyAppIcon } from './icons'
+import { assertNoTestStore } from './ios'
+
+const DIR = join(PKG, 'shells/swift')
+
+// The entitlements a signed build of this app needs: written beside the .app.
+export const macEntitlements = (bundle: string) =>
+  bundle.replace(/\.app$/, '.entitlements')
+
+// Builds the app and returns the .app's path.
+export async function buildMacApp(app: App): Promise<string> {
+  const staged = await stage(app)
+  const bundle = join(app.out, 'mac', `${fileName(app.name)}.app`)
+  const executable = app.name.replace(/[^A-Za-z0-9]/g, '') || 'App'
+  const scratch = join(app.work, 'swift')
+  const swift = [
+    'swift',
+    'build',
+    '-c',
+    'release',
+    '--package-path',
+    DIR,
+    '--scratch-path',
+    scratch,
+    '--product',
+    'TosijsNativeShell',
+  ]
+  run(swift)
+  const built = join(
+    run([...swift, '--show-bin-path']).trim(),
+    'TosijsNativeShell'
+  )
+
+  await rm(bundle, { recursive: true, force: true })
+  await mkdir(`${bundle}/Contents/MacOS`, { recursive: true })
+  await mkdir(`${bundle}/Contents/Resources`, { recursive: true })
+  await cp(built, `${bundle}/Contents/MacOS/${executable}`)
+  await copyFolder(staged, `${bundle}/Contents/Resources/web`)
+
+  // The icon: the .icns for macOS before 26, and the layered one beside it when the app
+  // has one (CFBundleIconName, in Assets.car).
+  const icons = appIcons(app)
+  await cp(icons.icns, `${bundle}/Contents/Resources/icon.icns`)
+  if (icons.car) await cp(icons.car, `${bundle}/Contents/Resources/Assets.car`)
+
+  // A usage string for exactly the device permissions the config declares, and for a
+  // hardened runtime the entitlement that goes with each.
+  const devices = (
+    [
+      [
+        'camera',
+        'NSCameraUsageDescription',
+        'com.apple.security.device.camera',
+      ],
+      [
+        'microphone',
+        'NSMicrophoneUsageDescription',
+        'com.apple.security.device.audio-input',
+      ],
+    ] as const
+  ).filter(([capability]) => declares(app, capability))
+  await writeFile(
+    `${bundle}/Contents/Info.plist`,
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>${executable}</string>
+  <key>CFBundleIdentifier</key><string>${app.id}</string>
+  <key>CFBundleName</key><string>${xml(app.name)}</string>
+  <key>CFBundleDisplayName</key><string>${xml(app.name)}</string>
+  <key>CFBundleIconFile</key><string>icon</string>${
+    icons.car
+      ? `
+  <key>CFBundleIconName</key><string>${icons.name}</string>`
+      : ''
+  }
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${app.version}</string>
+  <key>CFBundleVersion</key><string>${app.build}</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSHighResolutionCapable</key><true/>${devices
+    .map(
+      ([capability, key]) => `
+  <key>${key}</key><string>${xml(app.shell.capabilities[capability])}</string>`
+    )
+    .join('')}
+</dict>
+</plist>
+`
+  )
+  await writeFile(
+    macEntitlements(bundle),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>${devices
+      .map(
+        ([, , entitlement]) => `
+  <key>${entitlement}</key><true/>`
+      )
+      .join('')}
+</dict>
+</plist>
+`
+  )
+  run(['codesign', '--force', '--sign', '-', bundle])
+  if (icons.car) verifyAppIcon(bundle)
+  // Nothing of the debug test store (StoreKitTest, a .storekit file) may be in here.
+  assertNoTestStore(bundle, `${bundle}/Contents/MacOS/${executable}`)
+  return bundle
+}
+
+if (import.meta.main) {
+  const { helloApp } = await import('./hello')
+  console.log(`built ${await buildMacApp(await helloApp())}`)
+}

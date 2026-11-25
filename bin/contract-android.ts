@@ -1,6 +1,6 @@
-// The contract suite inside the Tauri shell on Android (see bin/contract-shell.ts and
-// bin/android.ts): the launch step starts the app in contract mode and prints the report
-// line it reads from logcat.
+// The contract suite inside the superseded Tauri shell on Android (see bin/contract-shell.ts
+// and bin/android.ts): the launch step starts the app in contract mode and prints the
+// report line it reads from logcat.
 import { APK, adb, buildAndroidApk, device } from './android'
 import { runShellContract } from './contract-shell'
 
@@ -12,7 +12,5 @@ await runShellContract({
     serial = await device()
     adb('-s', serial, 'install', '-r', APK)
   },
-  get launch() {
-    return ['bun', 'bin/android.ts', 'report', serial]
-  },
+  launch: () => ['bun', 'bin/android.ts', 'report', serial],
 })

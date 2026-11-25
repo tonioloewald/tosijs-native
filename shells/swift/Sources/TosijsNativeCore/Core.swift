@@ -15,7 +15,6 @@ import Foundation
 import StoreKit
 import WebKit
 
-public let appId = "net.tosijs.native-hello"
 let appOrigin = (scheme: "tosijs", host: "app")
 let startURL = URL(string: "tosijs://app/index.html")!
 
@@ -143,13 +142,15 @@ final class Shell {
     private var folder: AppFolder?
 
     init(root: URL) {
+        // No config in the bundle means nothing is declared: closed by default.
+        let config = bundledConfig(root)
+        // The save file is kept under the app's id: the config's, which is also what the
+        // bundle is built as (an unbundled debug binary has only the config to go by).
+        let id = config?["appId"] as? String ?? Bundle.main.bundleIdentifier ?? "net.tosijs.native"
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        url = support.appendingPathComponent(appId).appendingPathComponent("tosijs-native.json")
+        url = support.appendingPathComponent(id).appendingPathComponent("tosijs-native.json")
         data = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Persisted.self, from: $0) }
             ?? Persisted()
-        // No config in the bundle means nothing is declared: closed by default.
-        let config = (try? Data(contentsOf: root.appendingPathComponent("tosijs-native.config.json")))
-            .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         bundled = config?["capabilities"] as? [String: Any] ?? [:]
         capabilities = bundled
         appStore = Store(productIds: config?["products"] as? [String] ?? [])
@@ -787,6 +788,18 @@ final class Files: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {}
+}
+
+// The shell's copy of the app's config, written into the web root when the app is built.
+func bundledConfig(_ root: URL) -> [String: Any]? {
+    (try? Data(contentsOf: root.appendingPathComponent("tosijs-native.config.json")))
+        .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+}
+
+/// The app's name, as its config gives it: what a window is titled.
+public func appName() -> String {
+    bundledConfig(webRoot())?["name"] as? String
+        ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "tosijs-native"
 }
 
 // The web build: `web` in the app's resources; debug builds may point elsewhere.

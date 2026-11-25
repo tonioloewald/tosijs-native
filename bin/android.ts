@@ -19,13 +19,13 @@
 */
 import { cpSync, existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { buildHello } from './hello'
+import { join } from 'node:path'
+import { PKG } from './app'
 
 // Tauri turns the identifier's '-' into '_' for the Android package.
 export const PACKAGE = 'net.tosijs.native_hello'
 export const AVD = 'tosijs-android'
-const SHELL = resolve('shells/tauri')
+const SHELL = join(PKG, 'shells/tauri')
 export const APK = join(
   SHELL,
   'gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk'
@@ -203,7 +203,8 @@ if (import.meta.main) {
   if (process.argv[2] === 'report') {
     await reportFromLogcat(process.argv[3])
   } else {
-    await buildHello()
+    // tauri.conf.json embeds the hello app's staged web build.
+    await (await import('./hello')).helloApp()
     buildAndroidApk()
     const serial = await device()
     adb('-s', serial, 'install', '-r', APK)

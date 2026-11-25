@@ -3,3 +3,6 @@
 plugins {
     id("com.android.application") version "9.3.1" apply false
 }
+
+// Built in the app's own work folder, so this package is only read.
+providers.gradleProperty("tosijs.buildDir").orNull?.let { layout.buildDirectory.set(file(it).resolve("root")) }

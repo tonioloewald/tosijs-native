@@ -150,8 +150,8 @@ test('allowedLink allows only what starts with an entry and means what it reads'
 
 test('the shell gets the declared capabilities and nothing it does not need', () => {
   expect(shellConfig(CONTRACT_CONFIG)).toEqual({
-    appId: 'net.tosijs.native-contract',
-    name: 'tosijs-native contract',
+    appId: 'net.tosijs.native-hello',
+    name: 'tosijs-native hello',
     products: ['contract_unlock', 'contract_sale'],
     achievements: ['contract_first', 'contract_second'],
     capabilities: {
@@ -177,4 +177,53 @@ test('a device permission is declared by its reason', () => {
   expect(
     configProblems({ ...base, capabilities: { camera: 'Scan a code.' } })
   ).toEqual([])
+})
+
+test('the fields the build reads are optional, and checked when given', () => {
+  expect(
+    configProblems({
+      ...base,
+      shortName: 'Game',
+      version: '1.2.3',
+      web: 'build',
+      icon: {
+        square: 'icon.svg',
+        layered: 'AppIcon.icon',
+        background: '#101820',
+      },
+    })
+  ).toEqual([])
+  expect(configProblems({ ...base, icon: 'icon.png' })).toEqual([])
+  expect(
+    configProblems({
+      ...base,
+      shortName: '',
+      version: '1.2',
+      web: 7,
+      icon: {
+        square: 'icon.svg',
+        layered: 'icon.png',
+        background: 'red',
+        round: 'r.png',
+      },
+    })
+  ).toEqual([
+    'version "1.2" must be three numbers (e.g. "1.2.3"): the stores accept nothing else',
+    'shortName is a string, or left out',
+    'web is a string, or left out',
+    'icon.round is not one of: square, layered, background',
+    'icon.layered is the path of an Icon Composer bundle (.icon)',
+    'icon.background "red" must be a colour written "#rrggbb"',
+  ])
+  expect(configProblems({ ...base, icon: {} })).toEqual([
+    'icon is the path of a square image, or { square, layered, background }',
+  ])
+})
+
+test('an app id Android cannot use is named, for an app that targets Android', () => {
+  const config = { ...base, appId: 'net.tosijs.2048' }
+  expect(configProblems(config)).toEqual([])
+  expect(configProblems({ ...config, targets: ['web', 'android'] })).toEqual([
+    'appId part "2048" starts with a digit, which Android does not allow',
+  ])
 })

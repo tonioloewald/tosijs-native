@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "net.tosijs.native-hello",
   "build": {
-    "frontendDist": "../hello/dist"
+    "frontendDist": "../hello/native/work/web"
   },
   "app": {
     "withGlobalTauri": true,

@@ -1,0 +1,200 @@
+/*
+  One description of an app, read from its `tosijs-native.config.ts`: what every shell's
+  build is given. Nothing about an app is written down anywhere else, so the hello app
+  (shells/hello) is built exactly as a consumer's app is.
+
+  An app's folder holds its config and its web build. Builds go to `native/` beside them:
+
+    native/<target>/…   what was built (an .app, an .apk)
+    native/work/…       intermediates: the staged web build, icons, compiler caches
+
+  The package's own folders are only read, so it builds the same from node_modules.
+*/
+import { existsSync, readFileSync } from 'node:fs'
+import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, relative, resolve } from 'node:path'
+
+// The package's root: the shells and their build scripts are found from here, never from
+// the working directory.
+export const PKG = resolve(import.meta.dir, '..')
+
+// The shell's copy of the app's config: a file in the bundle that the page cannot change,
+// and the only place a shell reads what it may do.
+export const SHELL_CONFIG = 'tosijs-native.config.json'
+
+const CONFIG_FILES = [
+  'tosijs-native.config.ts',
+  'tosijs-native.config.js',
+  'tosijs-native.config.mjs',
+  'tosijs-native.config.tjs',
+]
+
+export type App = {
+  /** the folder holding the config */
+  dir: string
+  /** the config, as `defineConfig` returned it */
+  config: any
+  /** what the shell is given: `shellConfig(config)` */
+  shell: {
+    appId: string
+    name: string
+    products: string[]
+    achievements: string[]
+    capabilities: Record<string, any>
+  }
+  id: string
+  /** the id as Android writes it: no `-` */
+  androidId: string
+  name: string
+  shortName: string
+  /** three numbers */
+  version: string
+  /** one number that only goes up with the version, for the stores' build numbers */
+  build: number
+  /** the web build, absolute */
+  web: string
+  icon: { square: string; layered?: string; background: string }
+  /** true when the config named no icon and the package's placeholder is used */
+  placeholderIcon: boolean
+  work: string
+  out: string
+}
+
+export const run = (
+  cmd: string[],
+  options: { cwd?: string; env?: any } = {}
+) => {
+  const r = Bun.spawnSync(cmd, { ...options, stdout: 'pipe', stderr: 'pipe' })
+  if (r.exitCode !== 0)
+    throw new Error(`${cmd.join(' ')}\n${r.stdout}${r.stderr}`)
+  return r.stdout.toString()
+}
+
+// The package's own API (config checks, `shellConfig`). In a checkout the bundle is built
+// first, so a change in src/ is never missed; an installed package ships it built.
+let loaded: Promise<any> | null = null
+export const api = () =>
+  (loaded ??= (async () => {
+    if (existsSync(join(PKG, '.git')))
+      run(['bun', 'bin/build.ts'], { cwd: PKG })
+    return import(join(PKG, 'dist/index.js'))
+  })())
+
+// The version in the nearest package.json at or above `dir`.
+function packageVersion(dir: string): string | null {
+  for (let at = dir; ; at = dirname(at)) {
+    const file = join(at, 'package.json')
+    if (existsSync(file)) {
+      const { version } = JSON.parse(readFileSync(file, 'utf8'))
+      if (typeof version === 'string') return version
+    }
+    if (dirname(at) === at) return null
+  }
+}
+
+export async function loadApp(dir = '.'): Promise<App> {
+  dir = resolve(dir)
+  const file = CONFIG_FILES.map((name) => join(dir, name)).find(existsSync)
+  if (!file) throw new Error(`no ${CONFIG_FILES[0]} in ${dir}`)
+  const { configProblems, shellConfig } = await api()
+  const config = (await import(file)).default
+  if (config == null || typeof config !== 'object')
+    throw new Error(`${file} must export its config as the default export`)
+  const problems = configProblems(config)
+  if (!Array.isArray(problems))
+    throw new Error(`${file}: ${problems?.message ?? 'not a config'}`)
+  if (problems.length > 0) throw new Error(`${file}: ${problems.join('; ')}`)
+
+  const given = config.version ?? packageVersion(dir)
+  const numbers = /^(\d+)\.(\d+)\.(\d+)/.exec(given ?? '')
+  if (!numbers)
+    throw new Error(
+      `${file}: no version. Give the config one (version: '1.0.0'), or the package.json beside it`
+    )
+  const [major, minor, patch] = numbers.slice(1).map(Number)
+
+  const web = resolve(dir, config.web ?? 'dist')
+  if (!existsSync(join(web, 'index.html')))
+    throw new Error(
+      `${web} has no index.html: build the web app first, or point \`web\` in the config at its folder`
+    )
+  const out = join(dir, 'native')
+  if (!relative(web, out).startsWith('..'))
+    throw new Error(
+      `the web build (${web}) would contain the native builds (${out}): point \`web\` at a folder holding only the web build`
+    )
+
+  const named =
+    typeof config.icon === 'string' ? { square: config.icon } : config.icon
+  const icon = named
+    ? {
+        square: resolve(dir, named.square),
+        layered: named.layered ? resolve(dir, named.layered) : undefined,
+        background: named.background ?? '#ffffff',
+      }
+    : {
+        square: join(PKG, 'shells/icon/app-icon.svg'),
+        layered: join(PKG, 'shells/icon/AppIcon.icon'),
+        background: '#ffffff',
+      }
+  for (const path of [icon.square, icon.layered])
+    if (path && !existsSync(path))
+      throw new Error(`${file}: no icon at ${path}`)
+
+  return {
+    dir,
+    config,
+    shell: shellConfig(config),
+    id: config.appId,
+    androidId: config.appId.replaceAll('-', '_'),
+    name: config.name,
+    shortName: config.shortName ?? config.name,
+    version: `${major}.${minor}.${patch}`,
+    // What Tauri derives from a version, so an update never goes down.
+    build: major * 1_000_000 + minor * 1000 + patch,
+    web,
+    icon,
+    placeholderIcon: !named,
+    work: join(out, 'work'),
+    out,
+  }
+}
+
+// A copy of a folder. On a Mac it is a clone (no bytes are copied until one side changes),
+// so a large web build costs nothing to stage.
+export async function copyFolder(from: string, to: string) {
+  await rm(to, { recursive: true, force: true })
+  await mkdir(dirname(to), { recursive: true })
+  if (process.platform === 'darwin') run(['cp', '-Rc', from, to])
+  else await cp(from, to, { recursive: true })
+}
+
+// The web build as a shell is given it: the app's own files and the shell's copy of the
+// config, in native/work/web. The app's web build itself is never written to.
+export async function stage(app: App): Promise<string> {
+  await mkdir(app.out, { recursive: true })
+  // Builds are products, not source: the folder ignores itself.
+  await writeFile(join(app.out, '.gitignore'), '*\n')
+  const web = join(app.work, 'web')
+  await copyFolder(app.web, web)
+  await writeFile(
+    join(web, SHELL_CONFIG),
+    JSON.stringify(app.shell, null, 2) + '\n'
+  )
+  return web
+}
+
+export const declares = (app: App, capability: string) =>
+  app.shell.capabilities[capability] != null
+
+// Text as it is written inside an XML element or attribute.
+export const xml = (text: string) =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+
+// A name as a file name: what a name may hold that a path may not is dropped.
+export const fileName = (name: string) =>
+  name.replace(/[/\\:*?"<>|\0]/g, '').trim() || 'app'

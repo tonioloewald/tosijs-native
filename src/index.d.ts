@@ -60,6 +60,16 @@ export type Permission = 'camera' | 'microphone' | 'motion' | 'notifications'
 export type PermissionState = 'granted' | 'denied' | 'prompt' | 'unavailable'
 export type NotificationStatus = 'scheduled' | 'denied' | 'unavailable'
 
+/** The app's icon: a full-bleed square, and optionally Apple's layered icon. */
+export interface AppIcon {
+  /** an SVG, or a PNG of 1024 pixels or more; never pre-rounded */
+  square: string
+  /** an Icon Composer bundle (`.icon`) */
+  layered?: string
+  /** the colour behind the square in Android's adaptive icon, `#rrggbb` (default white) */
+  background?: string
+}
+
 export interface NativeConfig {
   appId: string
   name: string
@@ -67,6 +77,14 @@ export interface NativeConfig {
   achievements: Achievement[]
   targets: Target[]
   capabilities?: Capabilities
+  /** the name under the icon, where the full name is too long (default: `name`) */
+  shortName?: string
+  /** three numbers, `1.2.3` (default: the version in the package.json beside the config) */
+  version?: string
+  /** the folder holding the web build, relative to the config (default `dist`) */
+  web?: string
+  /** a square image's path, or the square with a layered icon and a background colour */
+  icon?: string | AppIcon
 }
 
 export declare const TARGETS: Target[]

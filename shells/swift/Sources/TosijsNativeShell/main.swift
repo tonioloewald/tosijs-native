@@ -104,7 +104,7 @@ delegate.bridge = bridge
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-window.title = "tosijs-native hello"
+window.title = appName()
 let webView = makeWebView(bridge: bridge)
 webView.frame = window.contentView!.bounds
 webView.autoresizingMask = [.width, .height]

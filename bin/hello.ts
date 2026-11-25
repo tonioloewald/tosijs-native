@@ -1,18 +1,20 @@
 /*
-  Builds the hello-world page (shells/hello) that every shell loads, into shells/hello/dist.
+  Builds the hello-world page (shells/hello) that every shell loads, into shells/hello/dist,
+  and stages it as an app (shells/hello/native/work/web): the hello app is described by
+  shells/hello/tosijs-native.config.ts and built from it like any other app.
 */
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { PKG, loadApp, stage, type App } from './app'
 import { tjsBuildPlugin } from './tjs-build-plugin'
 
-// The shell's copy of the app's config: a file in the bundle that the page cannot change,
-// and the only place a shell reads what it may do.
-export const SHELL_CONFIG = 'tosijs-native.config.json'
+const HELLO = join(PKG, 'shells/hello')
 
 export async function buildHello() {
-  await mkdir('shells/hello/dist', { recursive: true })
+  await mkdir(join(HELLO, 'dist'), { recursive: true })
   const result = await Bun.build({
-    entrypoints: ['shells/hello/hello.ts'],
-    outdir: 'shells/hello/dist',
+    entrypoints: [join(HELLO, 'hello.ts')],
+    outdir: join(HELLO, 'dist'),
     format: 'esm',
     target: 'browser',
     plugins: [tjsBuildPlugin],
@@ -21,16 +23,19 @@ export async function buildHello() {
     for (const log of result.logs) console.error(log)
     throw new Error('tosijs-native: hello build failed')
   }
-  await copyFile('shells/hello/index.html', 'shells/hello/dist/index.html')
-  // A frame the page loads to check the shell refuses it the bridge.
-  for (const file of ['frame.html', 'frame.js'])
-    await copyFile(`shells/hello/${file}`, `shells/hello/dist/${file}`)
-  // The hello app is the contract's app, so it is built with the contract's config.
-  const { shellConfig, CONTRACT_CONFIG } = await import('../src/index.tjs')
-  await writeFile(
-    `shells/hello/dist/${SHELL_CONFIG}`,
-    JSON.stringify(shellConfig(CONTRACT_CONFIG), null, 2) + '\n'
-  )
+  // frame.html and frame.js: a frame the page loads to check the shell refuses it the bridge.
+  for (const file of ['index.html', 'frame.html', 'frame.js'])
+    await copyFile(join(HELLO, file), join(HELLO, 'dist', file))
 }
 
-if (import.meta.main) await buildHello()
+// The hello app, built and staged: what each shell's build is given.
+export async function helloApp(): Promise<App & { staged: string }> {
+  await buildHello()
+  const app = await loadApp(HELLO)
+  return { ...app, staged: await stage(app) }
+}
+
+if (import.meta.main) {
+  const app = await helloApp()
+  console.log(`hello: ${app.staged}`)
+}

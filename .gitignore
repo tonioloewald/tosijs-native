@@ -4,6 +4,9 @@ docs/
 demo/docs.json
 llms.txt
 shells/hello/dist/
+# what `tosijs-native build` makes, beside any app's config
+native/
+.made-from
 shells/linux/out/
 /release/
 shells/kotlin/.gradle/

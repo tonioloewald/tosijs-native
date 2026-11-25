@@ -62,6 +62,37 @@ An `openExternal` entry is `'mailto:'`, an https prefix that ends its host with 
 any https link and says so. The `/` is required because `'https://tosijs.net'` would also
 match `https://tosijs.net.example.com`.
 
+## What the build needs
+
+`tosijs-native build` makes each target's app from this file and the web build beside it.
+Four optional fields say where things are; each has a default.
+
+```typescript
+export default defineConfig({
+  appId: 'net.tosijs.manta',
+  name: 'Manta Recon',
+  shortName: 'Manta',        // under the icon, where the full name is too long
+  version: '1.2.0',          // default: the version in the package.json beside this file
+  web: 'dist',               // the web build, relative to this file (default 'dist')
+  icon: { square: 'icon.svg', layered: 'AppIcon.icon', background: '#101820' },
+  // …products, achievements, targets, capabilities
+})
+```
+
+| field | value | default |
+| --- | --- | --- |
+| `shortName` | the name under the icon | `name` |
+| `version` | three numbers, `1.2.3`: the stores accept nothing else | the `package.json` beside the config |
+| `web` | the folder with the web build's `index.html` | `dist` |
+| `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
+
+In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
+`background` is the colour behind the square in Android's adaptive icon (`#rrggbb`, white
+if left out). Never give a pre-rounded icon: every system masks it itself.
+
+The app id is used as it is written on Apple platforms. Android does not allow `-` in one,
+so there it becomes `_` (`net.tosijs.native-hello` is `net.tosijs.native_hello`).
+
 ## What the package needs from its host
 
 The language, and nothing else: no DOM, no `URL`, no `fetch`. So the same API and config
@@ -176,6 +207,23 @@ export function configProblems(config: NativeConfig):! [''] {
   if (config.targets.length == 0) {
     problems.push('no targets')
   }
+  if (config.targets.includes('android')) {
+    for (const part of String(config.appId).split('.')) {
+      if (/^[0-9]/.test(part)) {
+        problems.push(`appId part "${part}" starts with a digit, which Android does not allow`)
+      }
+    }
+  }
+  if (config.version != null && !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(config.version)) {
+    problems.push(`version ${JSON.stringify(config.version)} must be three numbers (e.g. "1.2.3"): the stores accept nothing else`)
+  }
+  for (const field of ['shortName', 'web']) {
+    const value = config[field]
+    if (value != null && (typeof value != 'string' || value.trim() == '')) {
+      problems.push(`${field} is a string, or left out`)
+    }
+  }
+  for (const problem of iconProblems(config.icon)) problems.push(problem)
   const capabilities = config.capabilities ?? {}
   for (const name of Object.keys(capabilities)) {
     const value = capabilities[name]
@@ -194,6 +242,28 @@ export function configProblems(config: NativeConfig):! [''] {
     } else if (name == 'openExternal') {
       for (const problem of linkEntryProblems(value)) problems.push(problem)
     }
+  }
+  return problems
+}
+
+function iconProblems(icon) {
+  if (icon == null) return []
+  const path = (value) => typeof value == 'string' && value.trim() != ''
+  if (typeof icon == 'string') return path(icon) ? [] : ['icon is the path of a square image']
+  const problems = []
+  if (typeof icon != 'object' || !path(icon.square)) {
+    return ['icon is the path of a square image, or { square, layered, background }']
+  }
+  for (const key of Object.keys(icon)) {
+    if (!['square', 'layered', 'background'].includes(key)) {
+      problems.push(`icon.${key} is not one of: square, layered, background`)
+    }
+  }
+  if (icon.layered != null && (!path(icon.layered) || !icon.layered.endsWith('.icon'))) {
+    problems.push('icon.layered is the path of an Icon Composer bundle (.icon)')
+  }
+  if (icon.background != null && !/^#[0-9a-f]{6}$/i.test(icon.background)) {
+    problems.push(`icon.background ${JSON.stringify(icon.background)} must be a colour written "#rrggbb"`)
   }
   return problems
 }

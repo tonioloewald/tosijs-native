@@ -4,7 +4,11 @@
   (`debug.report`, printed by the shell). Exits non-zero on any failed case, on a missing
   report, or on a timeout, so a shell that never reports can't pass.
 */
-import { buildHello } from './hello'
+import { helloApp } from './hello'
+import type { App } from './app'
+
+// The hello app as the shells are given it: `staged` is its web build with the config.
+export type Hello = App & { staged: string }
 
 // A shell's build command, run in its directory; exits on failure.
 export function build(cmd: string[], cwd: string) {
@@ -18,17 +22,21 @@ export function build(cmd: string[], cwd: string) {
 
 export async function runShellContract(shell: {
   name: string
-  // builds the debug shell (the hello page is built first)
-  build: () => void | Promise<void>
+  // builds the debug shell for the hello app (its page is built and staged first)
+  build: (hello: Hello) => void | Promise<void>
   // the command that launches it and ends when it exits, its stdout being the app's
-  launch: string[]
-  env?: Record<string, string>
+  launch: (hello: Hello) => string[]
+  env?: (hello: Hello) => Record<string, string>
 }) {
-  await buildHello()
-  await shell.build()
+  const hello = await helloApp()
+  await shell.build(hello)
 
-  const app = Bun.spawn(shell.launch, {
-    env: { ...process.env, TOSIJS_NATIVE_CONTRACT: '1', ...shell.env },
+  const app = Bun.spawn(shell.launch(hello), {
+    env: {
+      ...process.env,
+      TOSIJS_NATIVE_CONTRACT: '1',
+      ...shell.env?.(hello),
+    },
     stdout: 'pipe',
     stderr: 'inherit',
   })
