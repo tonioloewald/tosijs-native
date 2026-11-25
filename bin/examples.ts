@@ -1,0 +1,166 @@
+/*
+  Builds each example app (examples/*) with the `tosijs-native` command, as a consumer
+  would, and checks the result: that proves a shell is made from an app's own config, not
+  from the hello app's.
+
+    bun run examples             # every example, on macOS, the iOS Simulator and Android
+    bun run examples mac ios     # only those
+
+  Two kinds of check, per target:
+  - inside the shell: a debug build is launched for a check run, and the example's page
+    checks the shell it was built into (it has what the config declares, and itself refuses
+    what the config does not) and hands back a report, as the hello app does;
+  - the release build the command makes: its id, name, version, and that it asks the
+    system for nothing the config does not declare.
+*/
+import { existsSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { PKG, fileName, loadApp, run, type App } from './app'
+import { SHELLS, runInShell } from './contract-shell'
+
+const wanted = process.argv.slice(2)
+const targets = ['mac', 'ios', 'android'].filter(
+  (target) => wanted.length === 0 || wanted.includes(target)
+)
+const SHELL = { mac: SHELLS.swift, ios: SHELLS.ios, android: SHELLS.android }
+
+let failed = 0
+const check = (ok: boolean, what: string) => {
+  console.log(`${ok ? '✓' : '✗'} ${what}`)
+  if (!ok) failed++
+}
+
+// What a built app says about itself, read back from the build.
+function inspect(app: App, target: string): Record<string, any> {
+  const name = fileName(app.name)
+  if (target === 'android') {
+    const sdk =
+      process.env.ANDROID_HOME ?? join(homedir(), 'Library/Android/sdk')
+    const tools = join(sdk, 'build-tools')
+    const aapt = join(tools, readdirSync(tools).sort().at(-1)!, 'aapt2')
+    const apk = join(app.out, 'android', `${name}-${app.version}.apk`)
+    const badging = run([aapt, 'dump', 'badging', apk])
+    const tree = run([
+      aapt,
+      'dump',
+      'xmltree',
+      '--file',
+      'AndroidManifest.xml',
+      apk,
+    ])
+    return {
+      id: /package: name='([^']+)'/.exec(badging)?.[1],
+      version: /versionName='([^']+)'/.exec(badging)?.[1],
+      name: /application-label:'([^']+)'/.exec(badging)?.[1],
+      shortName: /launchable-activity:.* label='([^']*)'/.exec(badging)?.[1],
+      permissions: [...badging.matchAll(/uses-permission: name='([^']+)'/g)]
+        .map((m) => m[1].replace('android.permission.', ''))
+        // A provider's own private permission, which AGP adds to every app.
+        .filter((p) => !p.includes('DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'))
+        .sort(),
+      backup: /allowBackup\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
+      debuggable: /debuggable\([^)]*\)=true/.test(tree),
+      bundle: existsSync(apk.replace(/\.apk$/, '.aab')),
+    }
+  }
+  const bundle =
+    target === 'mac'
+      ? join(app.out, 'mac', `${name}.app`, 'Contents')
+      : join(app.out, 'ios-simulator', `${name}.app`)
+  const plist = JSON.parse(
+    run(['plutil', '-convert', 'json', '-o', '-', join(bundle, 'Info.plist')])
+  )
+  const config = JSON.parse(
+    run([
+      'cat',
+      join(
+        bundle,
+        target === 'mac' ? 'Resources/web' : 'web',
+        'tosijs-native.config.json'
+      ),
+    ])
+  )
+  return {
+    id: plist.CFBundleIdentifier,
+    version: plist.CFBundleShortVersionString,
+    name: plist.CFBundleName,
+    shortName: plist.CFBundleDisplayName,
+    permissions: Object.keys(plist)
+      .filter((key) => key.endsWith('UsageDescription'))
+      .sort(),
+    filesApp: plist.UIFileSharingEnabled === true,
+    configId: config.appId,
+    capabilities: Object.keys(config.capabilities).sort(),
+  }
+}
+
+for (const example of readdirSync(join(PKG, 'examples')).sort()) {
+  const dir = join(PKG, 'examples', example)
+  if (!existsSync(join(dir, 'tosijs-native.config.ts'))) continue
+  console.log(`\n${example}: building its web app…`)
+  run(['bun', join(dir, 'build.ts')], { cwd: dir })
+  const app = await loadApp(dir)
+  const declared = Object.keys(app.shell.capabilities).sort()
+
+  for (const target of targets) {
+    console.log(`\n${example}, ${target}: its own checks, inside a debug shell`)
+    if (!(await runInShell(SHELL[target as keyof typeof SHELL], app))) failed++
+
+    console.log(`${example}, ${target}: the release build the command makes`)
+    const built = Bun.spawnSync(
+      ['bun', join(PKG, 'bin/cli.ts'), 'build', '--target', target],
+      { cwd: dir, stdout: 'pipe', stderr: 'pipe' }
+    )
+    check(built.exitCode === 0, `tosijs-native build --target ${target}`)
+    if (built.exitCode !== 0) {
+      console.log(`${built.stdout}${built.stderr}`)
+      continue
+    }
+    const made = inspect(app, target)
+    const id = target === 'android' ? app.androidId : app.id
+    check(made.id === id, `its id is ${id}`)
+    check(made.version === app.version, `its version is ${app.version}`)
+    check(made.name === app.name, `its name is "${app.name}"`)
+    if (target !== 'mac')
+      check(
+        made.shortName === app.shortName,
+        `under its icon it says "${app.shortName}"`
+      )
+    // An app that declares no device permission asks the system for none.
+    const asks = ['camera', 'microphone', 'notifications'].filter((name) =>
+      declared.includes(name)
+    )
+    if (asks.length === 0)
+      check(
+        made.permissions.length === 0,
+        `it asks for no permission (${made.permissions.join(', ') || 'none'})`
+      )
+    if (target === 'android') {
+      check(
+        made.backup === declared.includes('cloudSaves'),
+        `backup is ${declared.includes('cloudSaves') ? 'on' : 'off'}`
+      )
+      check(!made.debuggable, 'it is not debuggable')
+      check(made.bundle, 'there is a bundle for the store (.aab) beside it')
+    } else {
+      check(made.configId === app.id, "the config inside it is this app's")
+      check(
+        made.capabilities.join() === declared.join(),
+        `the config inside it declares ${declared.join(', ')}`
+      )
+    }
+    if (target === 'ios')
+      check(
+        made.filesApp === declared.includes('files'),
+        `its folder ${
+          declared.includes('files') ? 'shows' : 'does not show'
+        } in the Files app`
+      )
+  }
+}
+
+console.log(
+  failed === 0 ? '\nexamples: all passed' : `\nexamples: ${failed} failed`
+)
+process.exit(failed === 0 ? 0 : 1)

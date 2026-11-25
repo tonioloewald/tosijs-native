@@ -21,6 +21,7 @@ export default defineSiteConfig({
   docPaths: [
     'README.md',
     'PLAN.md',
+    'BUILDING.md',
     'SHELLS.md',
     'CAPABILITIES.md',
     'DOWNLOADS.md',

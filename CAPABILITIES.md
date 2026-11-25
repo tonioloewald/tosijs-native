@@ -209,8 +209,9 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
 - **A second launch in the contract.** In a shell the "new session" cases re-read the same
   running app; they do not prove the shell wrote anything to disk. (#4255)
-- **Generating a shell from an app's own config.** The shells are built for the hello app's
-  config; `tosijs-native build` is still to come.
+- **The Tauri shell from an app's own config.** `tosijs-native build` makes the Swift and
+  Kotlin shells for any app (`BUILDING.md`); the Tauri shell is still built for the hello
+  app only.
 
 ## What needs the owner
 

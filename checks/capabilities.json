@@ -8,7 +8,7 @@
           "id": "mac-share",
           "text": "Share opens a menu of services, and the page says what you did",
           "steps": [
-            "Run: bun bin/hello.ts && (cd shells/swift && swift build) && TOSIJS_NATIVE_WEB=$PWD/shells/hello/dist shells/swift/.build/debug/TosijsNativeShell",
+            "Run: bun bin/hello.ts && (cd shells/swift && swift build) && TOSIJS_NATIVE_WEB=$PWD/shells/hello/native/work/web shells/swift/.build/debug/TosijsNativeShell",
             "Click Share. A menu of services should open from the middle of the window.",
             "Pick one (Notes, Messages, Copy). Under the buttons the page should say share: {\"status\":\"shared\"}.",
             "Click Share again and click away from the menu. It should say cancelled."
@@ -51,7 +51,7 @@
           "text": "The release app opens and shows its three window checks passed",
           "steps": [
             "Run: bun run app:swift",
-            "Open shells/swift/build/tosijs-native hello.app",
+            "Open shells/hello/native/mac/tosijs-native hello.app",
             "It should say it is a release build, and list three checks beginning 'shell:' as passed."
           ]
         }
@@ -136,7 +136,7 @@
           "id": "android-icon",
           "text": "The launcher icon reads well (the whole owl inside the circle)",
           "steps": [
-            "Open the app drawer and look at 'tosijs-native hello'."
+            "Open the app drawer and look at 'tosijs hello'."
           ]
         },
         {

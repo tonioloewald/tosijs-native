@@ -22,9 +22,10 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
 - **One contract test suite.** Every shell passes it, and so does the web fallback. That
   suite is what makes "whether it uses Tauri or not" true: swapping a shell is a config
   change backed by a green run.
-- **CLI:** `tosijs-native build --target <t>` and `tosijs-native doctor`. Doctor checks
-  Xcode, signing certificates, notarisation credentials and the Steamworks SDK, and says
-  what is missing.
+- **CLI:** `tosijs-native build --target <t>`, `run` and `doctor` (`BUILDING.md`). They
+  exist for iOS, macOS and Android. Doctor checks the tools a target needs and says what is
+  missing; signing certificates, notarisation credentials and the Steamworks SDK are still
+  to come.
 
 ## Shells are generated and managed
 
@@ -39,7 +40,8 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
 | Target | Starting default | What could change it |
 |---|---|---|
 | iOS / Mac App Store | **Swift WKWebView shell** (decided by spike 3: `spikes/storekit.md`) | — |
-| Mac / Windows direct | Tauri | — |
+| Mac direct | **Swift WKWebView shell**, the same app as the Mac App Store's. It was Tauri; on the Mac the Swift shell has share, notifications, permissions, purchases and the pause hold, where Tauri's answers `unavailable`, at a fifteenth of the size (`CAPABILITIES.md`, `SHELLS.md`) | the owner preferring one desktop shell for all three systems |
+| Windows direct, Linux | Tauri | — |
 | Steam (Windows, Mac, Steam Deck) | Tauri + `steamworks-rs` | The Linux Tauri shell cannot start inside Steam's Linux runtimes (no WebKitGTK: `spikes/platforms-desktop.md`), so a Steam Deck needs bundled WebKitGTK, the Windows build under Proton, or Electron. Spike 1 decides |
 | Android | **Kotlin WebView shell** (decided by the Android spike: `spikes/android.md`) | — |
 | Apple TV | out of scope (no web view on tvOS); the contract stays implementable by a host with none (`spikes/platforms-apple-xr.md`) | — |
@@ -70,7 +72,10 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
    Android first).
 4. **Capabilities** (`CAPABILITIES.md`, #4236): what an app needs beyond a paid game's
    basics, designed for every target and built for Mac, iOS and Android first.
-5. Spikes 1, 2 and 4, then shells that run manta's build. A shell lands when it passes the contract
+5. **Building from an app's own config** (`BUILDING.md`, #4247): one description of an app
+   that every shell's build reads, behind `tosijs-native build`. Done for the Swift and
+   Kotlin shells; the hello app is built this way, and so is `examples/notes`.
+6. Spikes 1, 2 and 4, then shells that run manta's build. A shell lands when it passes the contract
    and manta's build runs in it.
 
 **Fewest viable targets.** Each OS gets the smallest set of distribution formats that

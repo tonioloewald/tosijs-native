@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 tosijs-native: one contract (JS API + config + contract tests) for shipping tosijs-ecosystem
 web builds to the App Store, Steam and direct download, with per-target shells generated
 behind it. **Read `PLAN.md` first**, then `CAPABILITIES.md` for what the contract covers
-and where each shell stands. The contract and its web fallback exist, and hello world runs
+and where each shell stands, and `BUILDING.md` for the `tosijs-native build` command. The contract and its web fallback exist, and hello world runs
 natively on macOS (Swift and Tauri), iOS/iPadOS (Swift), Android (Kotlin) and Linux
 (Tauri), passing the contract in each shell's web view (`SHELLS.md`).
 
@@ -51,7 +51,12 @@ bun run android                # build, install and open the Android app
 bun run contract:android:tauri # ... inside the superseded Tauri Android app (it fails two
                                #   of the window checks: SHELLS.md)
 (cd shells/swift && swift test)  # the cloud save store against a stand-in for iCloud
-bun run app:swift              # release .app of the Swift shell (ad hoc signed)
+bun run app:swift              # release .app of the hello app in the Swift shell (ad hoc
+                               #   signed), into shells/hello/native/mac/
+bun bin/cli.ts build --dir examples/notes   # the `tosijs-native` command, on any app
+                               #   (build | run | doctor; --target ios|mac|android)
+bun run examples [mac ios android]   # builds each example with that command and checks it,
+                               #   inside a debug shell and by reading the release build back
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
                                #   every shell's contract first. Builds only, never publishes
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)
@@ -113,6 +118,15 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
   and are never counted as passed. `contract.test.ts` runs it on the web harness;
   `contract-teeth.test.ts` proves it fails on broken bridges. A new contract case should
   get a teeth test.
+- **An app is one description** (`bin/app.ts`, `loadApp`): its config, version, icon and
+  web build, read from the folder holding `tosijs-native.config.ts`. Every shell's build
+  takes it (`bin/ios.ts`, `bin/mac.ts`, `bin/android-kotlin.ts`), stages the web build with
+  the shell's copy of the config (`native/work/web`), and builds into `native/` beside the
+  config, only reading this package. Nothing about an app is written in a shell or a build
+  script: the hello app is `shells/hello/tosijs-native.config.ts` (the contract's config),
+  built exactly as `examples/notes` is. The Tauri shell is the exception: it embeds the
+  hello app when compiled (`tauri.conf.json`). What the CLI imports must not need the tjs
+  plugin (it runs from `node_modules`, on `dist/index.js`): import `./hello` dynamically.
 - **Build**: `tjs emit` output can't be shipped per-file (it keeps `./x.tjs` imports), so
   `bin/build.ts` bundles `src/index.tjs` with `bin/tjs-build-plugin.ts`. tosijs-ui's
   `libraryBuild` hook calls it. `bunfig.toml` preloads `tjs-lang/bun-plugin` for tests
@@ -128,7 +142,8 @@ Change it with the API: `exports.test.ts` fails on a missing or extra export, an
 - **The contract is the product.** A change that only works in one shell is a contract
   change and needs a contract case.
 - **Shells are generated from config and owned by this package**, with one escape hatch
-  for extra entitlements or custom plugins. Don't add a second.
+  for extra entitlements or custom plugins. Don't add a second. A new thing an app can
+  choose goes in the config and through `bin/app.ts`, and gets a check in `bin/examples.ts`.
 - **The native bridge is a trust boundary.** Declare it in `releaseDoctor.securityEntries`
   and keep shell permissions closed by default.
 - **Per-target shell choices are decided by the spikes in PLAN.md**, not by preference.

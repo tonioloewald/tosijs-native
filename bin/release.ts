@@ -21,6 +21,7 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { verifyAppIcon } from './icons'
+import { macEntitlements } from './mac'
 
 const unsigned = process.argv.includes('--unsigned')
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
@@ -61,7 +62,8 @@ const identity = () =>
   })()
 
 // Signs (hardened runtime), notarises and staples an .app, for the shells Tauri doesn't
-// sign itself.
+// sign itself. Under a hardened runtime a device permission the config declares also needs
+// its entitlement: the ones bin/mac.ts wrote beside the app.
 const notarise = (app: string) => {
   run([
     'codesign',
@@ -69,6 +71,8 @@ const notarise = (app: string) => {
     '--options',
     'runtime',
     '--timestamp',
+    '--entitlements',
+    macEntitlements(app),
     '--sign',
     identity(),
     app,
@@ -169,8 +173,8 @@ builds.push({
 })
 
 console.log('macOS, Swift…')
-run(['bun', 'bin/swift-app.ts'])
-const swiftApp = 'shells/swift/build/tosijs-native hello.app'
+run(['bun', 'bin/mac.ts'])
+const swiftApp = 'shells/hello/native/mac/tosijs-native hello.app'
 if (!unsigned) notarise(swiftApp)
 builds.push({
   file: basename(

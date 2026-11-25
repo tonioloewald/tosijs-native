@@ -58,6 +58,7 @@ export async function buildKotlinApk(
       SHELL,
       '--project-cache-dir',
       join(work, 'gradle'),
+      '--console=plain',
       ...(debug ? ['assembleDebug'] : ['assembleRelease', 'bundleRelease']),
       `-Ptosijs.appId=${app.androidId}`,
       `-Ptosijs.appName=${app.name}`,
@@ -75,11 +76,12 @@ export async function buildKotlinApk(
           ]
         : []),
     ],
-    { env: androidEnv(), stdout: 'inherit', stderr: 'inherit' }
+    { env: androidEnv(), stdout: 'pipe', stderr: 'pipe' }
   )
   const built = join(work, `app/outputs/apk/${kind}/app-${kind}.apk`)
+  // Gradle is quiet unless it fails: then everything it said is the error.
   if (r.exitCode !== 0 || !existsSync(built))
-    throw new Error(`gradlew failed (${kind})`)
+    throw new Error(`gradlew failed (${kind})\n${r.stdout}${r.stderr}`)
   const out = join(app.out, 'android')
   const name = `${fileName(app.name)}-${app.version}${debug ? '-debug' : ''}`
   await mkdir(out, { recursive: true })

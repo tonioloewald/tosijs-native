@@ -82,7 +82,7 @@ const storeKitConfiguration = (products: string[]) =>
 // A release build must carry none of the test store. StoreKitTest and XCTest exist only in
 // Xcode and the Simulator, so an app that links them does not launch anywhere else, and
 // `get-task-allow` is what notarisation and the App Store refuse. Throws, naming what it
-// found. bin/swift-app.ts runs it on the release .app; a release build for iOS must too.
+// found. Run on every build here that is not a debug build, for iOS and for the Mac.
 export function assertNoTestStore(app: string, binary: string) {
   const out = (cmd: string[]) => {
     const r = Bun.spawnSync(cmd, { stdout: 'pipe', stderr: 'pipe' })

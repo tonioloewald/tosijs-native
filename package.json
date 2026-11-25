@@ -3,8 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "tosijs-native": "bin/cli.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/cli": "^2"
+  },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
     "@types/bun": "^1.4.5",
     "chokidar": "^6.0.0",
     "happy-dom": "^21.0.4",
@@ -36,7 +41,8 @@
     "android:tauri": "bun bin/android.ts",
     "contract:android:tauri": "bun bin/contract-android.ts",
     "release": "bun bin/release.ts",
-    "app:swift": "bun bin/swift-app.ts",
+    "examples": "bun bin/examples.ts",
+    "app:swift": "bun bin/mac.ts",
     "linux": "bun bin/linux.ts",
     "icons": "bun bin/icons.ts",
     "tauri": "tauri"
@@ -67,6 +73,25 @@
   },
   "files": [
     "dist/index.js",
-    "dist/index.d.ts"
+    "dist/index.d.ts",
+    "bin/app.ts",
+    "bin/cli.ts",
+    "bin/icons.ts",
+    "bin/ios.ts",
+    "bin/mac.ts",
+    "bin/android.ts",
+    "bin/android-kotlin.ts",
+    "shells/icon",
+    "shells/swift/Package.swift",
+    "shells/swift/Sources",
+    "shells/swift/Tests",
+    "shells/swift/ios",
+    "shells/kotlin/settings.gradle.kts",
+    "shells/kotlin/build.gradle.kts",
+    "shells/kotlin/gradle.properties",
+    "shells/kotlin/gradlew",
+    "shells/kotlin/gradle",
+    "shells/kotlin/app/build.gradle.kts",
+    "shells/kotlin/app/src"
   ]
 }

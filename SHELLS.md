@@ -34,7 +34,7 @@ Rust 1.93, Tauri 2.12).
 | launch to contract report | 0.35 s | 0.33 s |
 | shell code | 150 lines of Rust, plus 55 of config | 196 lines of Swift, plus 11 of package |
 | JS half | `src/tauri.tjs`, 35 lines | `src/swift.tjs`, 42 lines |
-| `.app` bundling, signing, notarisation, DMG, updater | built in (`tauri build`) | ours to write (`bin/swift-app.ts` does bundle + ad hoc sign only) |
+| `.app` bundling, signing, notarisation, DMG, updater | built in (`tauri build`) | ours to write (`bin/mac.ts` does bundle + ad hoc sign only) |
 | reaches | macOS, Windows, Linux, iOS, Android | macOS, iOS, iPadOS, visionOS |
 
 Commands: `bun run contract:tauri`, `bun run contract:swift`, `bun run app:swift`.
@@ -141,7 +141,7 @@ The contract suite makes this a per-target choice rather than a project-wide one
   installers and updates already, kith-email and lukko are prior art, and one Rust shell
   covers all three OSs.
 - **Mac direct: Swift is an option.** Offer it when size matters: it is about 16× smaller,
-  for the cost of owning the bundle, sign and notarise steps (`bin/swift-app.ts` is the
+  for the cost of owning the bundle, sign and notarise steps (`bin/mac.ts` is the
   start of that).
 - **App Store targets (iOS, Mac App Store, visionOS): Swift.** Spike 3 decided it:
   StoreKit 2 is a Swift API, the whole integration is one file of ours, and its purchase

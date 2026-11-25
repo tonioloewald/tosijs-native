@@ -1,0 +1,256 @@
+#!/usr/bin/env bun
+/*
+  The `tosijs-native` command: builds an app's native shells from its config.
+
+    tosijs-native build [--target <target>] [--dir <folder>] [--debug]
+    tosijs-native run --target <ios|mac|android> [--dir <folder>] [--debug]
+    tosijs-native doctor [--dir <folder>]
+
+  The app is the folder holding `tosijs-native.config.ts` (the current one, or --dir) and
+  the web build the config names. Build the web app first: this wraps what is there.
+  Without --target, `build` makes every target the config lists that can be made here.
+
+  What a build is signed with decides where it runs, and this command never looks for a
+  credential: it uses only what it is told.
+    ios      the Simulator. --device builds for a phone, signed when --identity, --profile
+             and --team are given (or APPLE_SIGNING_IDENTITY, APPLE_PROVISIONING_PROFILE,
+             APPLE_TEAM_ID).
+    mac      ad hoc, which runs on this Mac. Signing for others is `bun run release`'s job.
+    android  the debug key, which installs on a test device, unless --keystore and
+             --key-alias are given (passwords in TOSIJS_KEYSTORE_PASSWORD and
+             TOSIJS_KEY_PASSWORD).
+
+  --debug builds the shell with its debug.* bridge methods, which let a page reset the
+  shell's state: for this package's own checks, never for a build anyone else gets.
+*/
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
+import { loadApp, type App } from './app'
+
+// Which shell makes each target. Decided by the spikes in PLAN.md, not chosen per app.
+const BUILDERS: Record<string, string> = {
+  ios: 'the Swift shell',
+  mac: 'the Swift shell',
+  'mac-direct': 'the Swift shell',
+  android: 'the Kotlin shell',
+}
+const NOT_YET: Record<string, string> = {
+  windows: 'the Windows shell is not built yet (#4245)',
+  linux:
+    'Linux builds only for the hello app so far (`bun run linux deb`, in this package)',
+  steam: 'the Steam shell is not built yet (PLAN.md, spikes 1 and 2)',
+}
+
+type Flags = Record<string, string | true>
+
+function parse(argv: string[]): { verb: string; flags: Flags } {
+  const [verb = 'help', ...rest] = argv
+  const flags: Flags = {}
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]
+    if (!arg.startsWith('--')) throw new Error(`unexpected "${arg}"`)
+    const [name, inline] = arg.slice(2).split('=', 2)
+    const next = rest[i + 1]
+    if (inline !== undefined) flags[name] = inline
+    else if (next !== undefined && !next.startsWith('--')) {
+      flags[name] = next
+      i++
+    } else flags[name] = true
+  }
+  return { verb, flags }
+}
+
+const text = (flags: Flags, name: string, env?: string) => {
+  const value = flags[name] ?? (env ? process.env[env] : undefined)
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+// Builds one target and returns what was made, or null for a target with nothing to make.
+async function build(
+  app: App,
+  target: string,
+  flags: Flags
+): Promise<string | null> {
+  const debug = flags.debug === true
+  if (target === 'web') return null
+  if (target === 'ios') {
+    const { buildIosApp } = await import('./ios')
+    const identity = text(flags, 'identity', 'APPLE_SIGNING_IDENTITY')
+    const profile = text(flags, 'profile', 'APPLE_PROVISIONING_PROFILE')
+    const team = text(flags, 'team', 'APPLE_TEAM_ID')
+    const device = flags.device === true
+    const sign =
+      device && identity && profile && team
+        ? { identity, profile: resolve(profile), team }
+        : undefined
+    const bundle = await buildIosApp(app, { debug, device, sign })
+    if (device && !sign)
+      console.log(
+        '  not signed, so it will not install: give --identity, --profile and --team'
+      )
+    return bundle
+  }
+  if (target === 'mac' || target === 'mac-direct') {
+    const { buildMacApp } = await import('./mac')
+    if (debug) throw new Error('--debug is not offered for a Mac app yet')
+    return buildMacApp(app)
+  }
+  if (target === 'android') {
+    const { buildKotlinApk } = await import('./android-kotlin')
+    const file = text(flags, 'keystore', 'TOSIJS_KEYSTORE')
+    const alias = text(flags, 'key-alias', 'TOSIJS_KEY_ALIAS')
+    const keystore = file && alias ? { file: resolve(file), alias } : undefined
+    const apk = await buildKotlinApk(app, { debug, keystore })
+    if (!debug && !keystore)
+      console.log(
+        '  signed with the debug key: it installs on a test device, and a store refuses it'
+      )
+    return apk
+  }
+  throw new Error(NOT_YET[target] ?? `"${target}" is not a target`)
+}
+
+const shown = (path: string) => {
+  const here = relative(process.cwd(), path)
+  return here.startsWith('..') ? path : here
+}
+
+async function buildAll(app: App, flags: Flags) {
+  const one = text(flags, 'target')
+  const targets: string[] = one ? [one] : app.config.targets
+  if (app.placeholderIcon)
+    console.log('no icon in the config: using a placeholder (icon: "icon.svg")')
+  let failed = false
+  for (const target of targets) {
+    if (!one && NOT_YET[target]) {
+      console.log(`– ${target}: ${NOT_YET[target]}`)
+      continue
+    }
+    if (target === 'web') {
+      if (one) console.log('– web: the web build is the app; nothing to make')
+      continue
+    }
+    console.log(`${target}: ${app.name} ${app.version}, ${BUILDERS[target]}…`)
+    try {
+      const made = await build(app, target, flags)
+      if (made) console.log(`✓ ${target}: ${shown(made)}`)
+    } catch (error) {
+      failed = true
+      console.error(`✗ ${target}: ${(error as Error).message}`)
+      // One target given: nothing else to carry on with.
+      if (one) break
+    }
+  }
+  return !failed
+}
+
+async function runApp(app: App, flags: Flags) {
+  const target = text(flags, 'target')
+  if (!target) throw new Error('run needs --target ios, mac or android')
+  const made = await build(app, target, flags)
+  if (target === 'ios') {
+    if (flags.device)
+      throw new Error('run opens the Simulator: leave --device out')
+    const { launchInSimulator } = await import('./ios')
+    const udid = launchInSimulator(made!, app.id)
+    console.log(`${app.name} is open in simulator ${udid}`)
+  } else if (target === 'mac' || target === 'mac-direct') {
+    Bun.spawnSync(['open', made!])
+    console.log(`${app.name} is open (${shown(made!)})`)
+  } else if (target === 'android') {
+    const { launchOnDevice } = await import('./android-kotlin')
+    console.log(
+      `${app.name} is open on ${await launchOnDevice(made!, app.androidId)}`
+    )
+  } else throw new Error(`run does not know how to open "${target}"`)
+}
+
+// What this machine has, for the targets the app lists (all of them with no app). It
+// looks at tools only: never at a keychain, a profile or a key.
+async function doctor(flags: Flags) {
+  let targets = Object.keys(BUILDERS)
+  try {
+    targets = (await loadApp(text(flags, 'dir') ?? '.')).config.targets
+  } catch {
+    console.log('(no app here: checking for every target)')
+  }
+  const has = (cmd: string[]) =>
+    Bun.spawnSync(cmd, { stdout: 'pipe', stderr: 'pipe' })
+  const lines: [boolean, string][] = []
+  const check = (ok: boolean, what: string, fix: string) =>
+    lines.push([ok, ok ? what : `${what}: ${fix}`])
+
+  check(
+    Bun.version >= '1.3',
+    `bun ${Bun.version}`,
+    'tosijs-native needs Bun 1.3 or later'
+  )
+  if (targets.some((t) => ['ios', 'mac', 'mac-direct'].includes(t))) {
+    const xcode = has(['xcode-select', '-p'])
+    check(
+      xcode.exitCode === 0 && xcode.stdout.toString().includes('Xcode'),
+      'Xcode',
+      'install Xcode and run `sudo xcode-select -s /Applications/Xcode.app`'
+    )
+    check(
+      has(['xcrun', '--find', 'actool']).exitCode === 0,
+      'actool (app icons)',
+      'it comes with Xcode, not with the command line tools alone'
+    )
+  }
+  if (targets.includes('ios')) {
+    const runtimes = has(['xcrun', 'simctl', 'list', 'runtimes'])
+    check(
+      /iOS \d/.test(runtimes.stdout.toString()),
+      'an iOS Simulator runtime',
+      'add one in Xcode, Settings, Components'
+    )
+  }
+  if (targets.includes('android')) {
+    const sdk =
+      process.env.ANDROID_HOME ?? join(homedir(), 'Library/Android/sdk')
+    check(
+      existsSync(join(sdk, 'platform-tools/adb')),
+      `the Android SDK (${sdk})`,
+      'install it with Android Studio, or set ANDROID_HOME'
+    )
+    const java = process.env.JAVA_HOME
+      ? { exitCode: 0 }
+      : has(['/usr/libexec/java_home', '-v', '17+'])
+    check(
+      java.exitCode === 0,
+      'a JDK, 17 or later',
+      'install one, or set JAVA_HOME'
+    )
+  }
+  for (const target of targets)
+    if (NOT_YET[target]) lines.push([false, `${target}: ${NOT_YET[target]}`])
+  for (const [ok, line] of lines) console.log(`${ok ? '✓' : '✗'} ${line}`)
+  return lines.every(([ok]) => ok)
+}
+
+const USAGE = `tosijs-native build [--target <target>] [--dir <folder>]
+tosijs-native run --target <ios|mac|android> [--dir <folder>]
+tosijs-native doctor [--dir <folder>]
+
+Run in the folder holding tosijs-native.config.ts, after building the web app.
+Builds go to native/ beside the config.`
+
+try {
+  const { verb, flags } = parse(process.argv.slice(2))
+  if (verb === 'build') {
+    const ok = await buildAll(await loadApp(text(flags, 'dir') ?? '.'), flags)
+    process.exit(ok ? 0 : 1)
+  } else if (verb === 'run') {
+    await runApp(await loadApp(text(flags, 'dir') ?? '.'), flags)
+  } else if (verb === 'doctor') {
+    process.exit((await doctor(flags)) ? 0 : 1)
+  } else {
+    console.log(USAGE)
+    process.exit(verb === 'help' || verb === '--help' ? 0 : 2)
+  }
+} catch (error) {
+  console.error(`tosijs-native: ${(error as Error).message}`)
+  process.exit(1)
+}

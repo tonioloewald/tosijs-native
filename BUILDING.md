@@ -1,0 +1,101 @@
+# Building an app
+
+`tosijs-native build` makes an app's native shells from its config. The app is a folder
+holding `tosijs-native.config.ts` and a web build; the command wraps what is there and
+never edits it.
+
+**Status (2026-11-25, board #4247):** it builds for iOS, macOS and Android. Every build it
+makes has run in the Simulator, in the emulator or on this Mac; none has been signed for a
+store or installed on a real device. The package is not published yet, so an app outside
+this repo installs it from a packed copy.
+
+## The shortest app
+
+```typescript
+// tosijs-native.config.ts
+import { defineConfig } from 'tosijs-native'
+
+export default defineConfig({
+  appId: 'net.example.notes',
+  name: 'Notes Example',
+  shortName: 'Notes',
+  products: [],
+  achievements: [],
+  targets: ['web', 'ios', 'mac-direct', 'android'],
+  capabilities: { files: true, share: true },
+  icon: { square: 'icon.svg', background: '#1d3557' },
+})
+```
+
+```bash
+bun run build                       # your own web build, into dist/
+bunx tosijs-native doctor           # what this machine is missing, for the config's targets
+bunx tosijs-native build            # every target the config lists that can be made here
+bunx tosijs-native build --target ios
+bunx tosijs-native run --target ios # build, install and open it in the Simulator
+```
+
+`examples/notes` is this app, whole. The config's fields are on the Config page.
+
+## What it makes
+
+Builds go to `native/` beside the config. The folder ignores itself in git.
+
+| target | made by | what you get | signed with |
+|---|---|---|---|
+| `ios` | the Swift shell | `native/ios-simulator/<Name>.app` | ad hoc, for the Simulator |
+| `ios --device` | the Swift shell | `native/ios/<Name>.app` | the identity and profile you name, or nothing |
+| `mac`, `mac-direct` | the Swift shell | `native/mac/<Name>.app` | ad hoc: it runs on this Mac |
+| `android` | the Kotlin shell | `native/android/<Name>-<version>.apk` and `.aab` | the keystore you name, or the debug key |
+| `web` | nothing | the web build is the app | |
+| `windows`, `linux`, `steam` | not yet | `build` skips them and says so | |
+
+`native/work/` holds intermediates: the staged web build, the icons, compiler caches. It
+can be deleted at any time. The package's own folder is only read, so it builds the same
+from `node_modules`.
+
+A build compiles the shell for the app. From an empty `native/`, on the Mac this was
+measured on and with the compilers already warm: iOS 6 s, the Mac app 7 s, Android 5 s. The
+first build after a restart is slower (the Mac app took 15 s, all three targets 25 s).
+
+## The config decides what the app may do
+
+The command writes the config into the app as a file the page cannot change, and builds
+the app with only what the config declares:
+
+- **Apple:** a usage string for each declared device permission and no others, the iCloud
+  entitlement only with `cloudSaves`, the Files-app keys only with `files`.
+- **Android:** a manifest permission only for a declared capability (an app that declares
+  none has no permissions at all, not even the internet), backup only with `cloudSaves`.
+- **Every shell:** the bridge refuses the methods of an undeclared capability.
+
+`bun run examples` checks this from both sides for each example: inside a debug shell the
+example's page asks for what it did not declare and must be refused, and the release build
+is read back (its id, name, version, permissions).
+
+## Signing
+
+The command uses only what it is told, and never looks in a keychain.
+
+- **iOS device:** `--device --identity "<name>" --profile <file> --team <id>` (or
+  `APPLE_SIGNING_IDENTITY`, `APPLE_PROVISIONING_PROFILE`, `APPLE_TEAM_ID`). Without all
+  three the app is built unsigned and will not install. **Not yet tried on a phone.**
+- **Android:** `--keystore <file> --key-alias <alias>`, with the passwords in
+  `TOSIJS_KEYSTORE_PASSWORD` and `TOSIJS_KEY_PASSWORD`. Without them the release build is
+  signed with the debug key: it installs on a test device, and a store refuses it.
+- **macOS:** ad hoc. Developer ID signing and notarisation are done for the hello app by
+  `bun run release` in this repo, with the entitlements written beside the `.app`
+  (`<Name>.entitlements`: a hardened runtime needs one for each declared device
+  permission). A signing step in this command is still to come.
+
+## Not built yet
+
+- A Mac App Store build (sandboxed, with a category): the `mac` target makes the same app
+  as `mac-direct` today. PLAN.md, spike 4.
+- Windows, Linux and Steam through this command. Linux builds only for the hello app
+  (`bun run linux deb`).
+- An iOS archive for App Store Connect, and a universal (Intel and Apple silicon) Mac app.
+- `--debug` for anything but this package's own checks, and a way to load the page from a
+  dev server while it is being written.
+- Orientation, a launch screen colour, and the other settings an app will want in its
+  config before it ships.
