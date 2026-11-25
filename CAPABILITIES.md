@@ -177,6 +177,12 @@ shell check or a test.
   keys, and terminates the app on an over-long key. The save store reads back every push.
 - **An unentitled, non-sandboxed Mac app is handed an iCloud Drive container just for
   asking**, and asking creates it. A build that does not want iCloud must never make the call.
+- **Each shell served a web build's files differently, and each was wrong somewhere.** The
+  Swift shell knew seven file types and called the rest unknown (no JPEG, no audio, no
+  fonts). Android's packager left out every folder whose name starts with `_`, as many web
+  builds' do, so the page got a 404 for its own files. Tauri calls any file it does not
+  recognise an HTML page, so a `.mjs` script would not run. One check in the hello page
+  (a sample of each kind, in a `_` folder) found all three; all three are fixed.
 - **The Linux Tauri shell cannot start inside Steam's Linux runtimes** (no WebKitGTK), which
   is a question for spike 1, not for this work.
 
@@ -201,9 +207,9 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-The numbers, on the final tree: Swift on iOS 52 passed and none skipped; Swift on macOS 45
-passed, 7 skipped; Kotlin on Android 46 passed, 6 skipped; Tauri on macOS 44 passed, 8
-skipped, and on Linux 43 passed, 9 skipped; none failed. A skip is a case the shell cannot
+The numbers, on the final tree: Swift on iOS 53 passed and none skipped; Swift on macOS 46
+passed, 7 skipped; Kotlin on Android 47 passed, 6 skipped; Tauri on macOS 45 passed, 8
+skipped, and on Linux 44 passed, 9 skipped; none failed. A skip is a case the shell cannot
 run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a
 case I did not catch the name of, on the first launch after a rebuild.
 

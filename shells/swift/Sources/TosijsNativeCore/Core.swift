@@ -760,6 +760,19 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
+// The media type a file is served with, by its extension. A browser will not play audio,
+// use a font or compile WebAssembly served as the wrong type. The same table as the Kotlin
+// shell's (TYPES in MainActivity.kt): keep the two in step; the hello page checks a sample.
+let mediaTypes = [
+    "html": "text/html", "js": "text/javascript", "mjs": "text/javascript", "css": "text/css",
+    "json": "application/json", "svg": "image/svg+xml", "txt": "text/plain", "wasm": "application/wasm",
+    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp",
+    "avif": "image/avif", "gif": "image/gif", "ico": "image/x-icon", "mp3": "audio/mpeg",
+    "ogg": "audio/ogg", "wav": "audio/wav", "m4a": "audio/mp4", "mp4": "video/mp4",
+    "webm": "video/webm", "woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf",
+    "otf": "font/otf", "glb": "model/gltf-binary", "gltf": "model/gltf+json",
+]
+
 // Serves the web build from `root` at tosijs://app/, and nothing outside it.
 final class Files: NSObject, WKURLSchemeHandler {
     let root: URL
@@ -780,11 +793,9 @@ final class Files: NSObject, WKURLSchemeHandler {
             task.didFailWithError(URLError(.fileDoesNotExist))
             return
         }
-        let types = ["html": "text/html", "js": "text/javascript", "css": "text/css",
-                     "json": "application/json", "svg": "image/svg+xml", "png": "image/png",
-                     "wasm": "application/wasm"]
-        var headers = ["Content-Type": types[file.pathExtension] ?? "application/octet-stream"]
-        if file.pathExtension == "html" { headers["Content-Security-Policy"] = policy }
+        let kind = file.pathExtension.lowercased()
+        var headers = ["Content-Type": mediaTypes[kind] ?? "application/octet-stream"]
+        if kind == "html" { headers["Content-Security-Policy"] = policy }
         let response = HTTPURLResponse(
             url: task.request.url!, statusCode: 200, httpVersion: nil, headerFields: headers)!
         task.didReceive(response)

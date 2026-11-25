@@ -93,13 +93,16 @@ internal val CLOSED_CONTENT_SECURITY_POLICY = listOf(
     "form-action 'self'",
 ).joinToString("; ")
 
+// The media type a file is served with, by its extension. The same table as the Swift
+// shell's (mediaTypes in Core.swift): keep the two in step; the hello page checks a sample.
 private val TYPES = mapOf(
     "html" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript", "css" to "text/css",
     "json" to "application/json", "svg" to "image/svg+xml", "txt" to "text/plain", "wasm" to "application/wasm",
     "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "webp" to "image/webp",
-    "gif" to "image/gif", "ico" to "image/x-icon", "mp3" to "audio/mpeg", "ogg" to "audio/ogg",
-    "wav" to "audio/wav", "m4a" to "audio/mp4", "mp4" to "video/mp4", "webm" to "video/webm",
-    "woff2" to "font/woff2", "woff" to "font/woff", "ttf" to "font/ttf", "otf" to "font/otf",
+    "avif" to "image/avif", "gif" to "image/gif", "ico" to "image/x-icon", "mp3" to "audio/mpeg",
+    "ogg" to "audio/ogg", "wav" to "audio/wav", "m4a" to "audio/mp4", "mp4" to "video/mp4",
+    "webm" to "video/webm", "woff2" to "font/woff2", "woff" to "font/woff", "ttf" to "font/ttf",
+    "otf" to "font/otf", "glb" to "model/gltf-binary", "gltf" to "model/gltf+json",
 )
 private val TEXT = setOf("html", "js", "mjs", "css", "json", "svg", "txt")
 

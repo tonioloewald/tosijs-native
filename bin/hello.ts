@@ -3,7 +3,7 @@
   and stages it as an app (shells/hello/native/work/web): the hello app is described by
   shells/hello/tosijs-native.config.ts and built from it like any other app.
 */
-import { copyFile, mkdir } from 'node:fs/promises'
+import { copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PKG, loadApp, stage, type App } from './app'
 import { tjsBuildPlugin } from './tjs-build-plugin'
@@ -26,6 +26,27 @@ export async function buildHello() {
   // frame.html and frame.js: a frame the page loads to check the shell refuses it the bridge.
   for (const file of ['index.html', 'frame.html', 'frame.js'])
     await copyFile(join(HELLO, file), join(HELLO, 'dist', file))
+  // One file of each kind a shell must serve as what it is, for the page to ask for. In a
+  // folder whose name starts with `_`, as some web builds' do: Android's packager leaves
+  // such folders out unless told not to.
+  await mkdir(join(HELLO, 'dist/_types'), { recursive: true })
+  for (const [extension, bytes] of Object.entries(SAMPLES))
+    await writeFile(
+      join(HELLO, `dist/_types/sample.${extension}`),
+      new Uint8Array(bytes)
+    )
+}
+
+// The start of a real file of each kind (shells/hello/hello.ts has what each must be served
+// as). Real starts, because the Tauri shell names a file's type from its first bytes.
+const text = (s: string) => [...new TextEncoder().encode(s)]
+const SAMPLES: Record<string, number[]> = {
+  mp3: [0xff, 0xfb, 0x90, 0x00, ...new Array(64).fill(0)],
+  jpg: [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, ...text('JFIF'), 0x00],
+  woff2: [...text('wOF2'), 0x00, 0x01, 0x00, 0x00, ...new Array(40).fill(0)],
+  wasm: [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00],
+  glb: [...text('glTF'), 0x02, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00],
+  json: text('{}'),
 }
 
 // The hello app, built and staged: what each shell's build is given.

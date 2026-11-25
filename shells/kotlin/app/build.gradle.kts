@@ -95,6 +95,12 @@ android {
             signingConfig = signingConfigs.getByName(if (keystore != null) "store" else "debug")
         }
     }
+    // The web build goes in whole. The packager's own rule leaves out every folder whose name
+    // starts with `_` and every file whose name starts with `.`, which a web build may well
+    // have (`_app/`, `_astro/`): a page would then get a 404 for its own files.
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

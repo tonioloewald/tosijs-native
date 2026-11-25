@@ -231,6 +231,33 @@ if (inShell) {
       },
     ],
     [
+      'shell: a file is served as what it is (audio, an image, a font, WebAssembly)',
+      async () => {
+        // A browser will not play audio, run a script or compile WebAssembly of the wrong
+        // type.
+        const kinds: Record<string, string[]> = {
+          mp3: ['audio/mpeg'],
+          jpg: ['image/jpeg'],
+          woff2: ['font/woff2'],
+          wasm: ['application/wasm'],
+          glb: ['model/gltf-binary'],
+          json: ['application/json'],
+        }
+        for (const [extension, kind] of Object.entries(kinds)) {
+          const response = await fetch(`_types/sample.${extension}`)
+          if (!response.ok)
+            throw new Error(`.${extension} is not served (${response.status})`)
+          const served = (response.headers.get('content-type') ?? '')
+            .split(';')[0]
+            .trim()
+          if (!kind.includes(served))
+            throw new Error(
+              `.${extension} is served as "${served}", not ${kind[0]}`
+            )
+        }
+      },
+    ],
+    [
       'shell: the window cannot be sent to another site, nor open one',
       async () => {
         const opened = window.open('https://example.com/')

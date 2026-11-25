@@ -550,6 +550,43 @@ fn bridge(
     }
 }
 
+// The media type a file is served with, by its extension. Tauri names a file from its
+// first bytes and a short list of extensions, and calls anything else an HTML page: a `.mjs`
+// script would not run, and a model or a font would be served as a page. The same table as
+// the other shells' (mediaTypes in Core.swift, TYPES in MainActivity.kt): keep them in
+// step; the hello page checks a sample.
+fn media_type(path: &str) -> Option<&'static str> {
+    let (_, extension) = path.rsplit_once('.')?;
+    Some(match extension.to_ascii_lowercase().as_str() {
+        "html" => "text/html",
+        "js" | "mjs" => "text/javascript",
+        "css" => "text/css",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "txt" => "text/plain",
+        "wasm" => "application/wasm",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "gif" => "image/gif",
+        "ico" => "image/x-icon",
+        "mp3" => "audio/mpeg",
+        "ogg" => "audio/ogg",
+        "wav" => "audio/wav",
+        "m4a" => "audio/mp4",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "glb" => "model/gltf-binary",
+        "gltf" => "model/gltf+json",
+        _ => return None,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -584,6 +621,19 @@ pub fn run() {
                 .filter(Value::is_object)
                 .unwrap_or_else(|| json!({}));
             app.manage(Mutex::new(Shell::load(dir.join("tosijs-native.json"), bundled)));
+            // The window is made here, not by Tauri from its config (`"create": false`), so
+            // that every file the page asks for goes out as the type its name says.
+            let window = app.config().app.windows.first().cloned().expect("a window in tauri.conf.json");
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &window)?
+                .on_web_resource_request(|request, response| {
+                    if let Some(kind) = media_type(request.uri().path()) {
+                        response.headers_mut().insert(
+                            tauri::http::header::CONTENT_TYPE,
+                            tauri::http::HeaderValue::from_static(kind),
+                        );
+                    }
+                })
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![bridge])
