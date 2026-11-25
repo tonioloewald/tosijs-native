@@ -66,6 +66,45 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Background tasks and background audio",
+      "items": [
+        {
+          "id": "radio-mac-nowplaying",
+          "text": "On the Mac, the radio example shows in Control Center's Now Playing, and the keyboard's play/pause key pauses it",
+          "steps": [
+            "Run: bun bin/cli.ts run --target mac --dir examples/radio (after: bun examples/radio/build.ts)",
+            "Press Play, then open Control Center: Now Playing should say 'Silence One, Radio Example'.",
+            "Press the play/pause key: the app should say Paused."
+          ]
+        },
+        {
+          "id": "radio-ios-lock",
+          "text": "In the iPhone Simulator, the radio example shows on the lock screen and its buttons work",
+          "steps": [
+            "Run: bun bin/cli.ts run --target ios --dir examples/radio",
+            "Press Play, then lock the Simulator (Device, Lock).",
+            "The lock screen should show the track; its pause button should pause the app."
+          ]
+        },
+        {
+          "id": "radio-android-card",
+          "text": "On Android, the radio example's media card pauses and skips it from the notification shade",
+          "steps": [
+            "Run: bun bin/cli.ts run --target android --dir examples/radio",
+            "Press Play, go home, pull down the shade: the card should show the track; try pause, next and previous."
+          ]
+        },
+        {
+          "id": "feed-android-natural",
+          "text": "On Android, the feed example checks by itself in the background within about half an hour",
+          "steps": [
+            "Run: bun bin/cli.ts run --target android --dir examples/feed, then go home and leave the emulator alone for 30 minutes.",
+            "Open the app: the list should show a run marked 'with no window' that you did not trigger."
+          ]
+        }
+      ]
     }
   ]
 }
