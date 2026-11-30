@@ -58,6 +58,14 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Keeps a route the player started recording when they leave the app (Location.kt).
+             Only in an app whose config declares location with background. -->
+        <service
+            android:name=".LocationService"
+            android:enabled="${locationBackground}"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <!-- Runs the app's task in the background (TaskJob). Only in an app whose config
              declares tasks; only the system can bind it. -->
         <service

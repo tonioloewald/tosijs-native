@@ -135,7 +135,7 @@ class Headless(private val context: Context) : Platform {
     override fun permission(permission: String) =
         if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) "granted" else "prompt"
 
-    override fun ask(permission: String, done: () -> Unit) = done()
+    override fun ask(permissions: List<String>, done: () -> Unit) = done()
 
     override fun requestReview(done: (Boolean) -> Unit) = done(false)
 }

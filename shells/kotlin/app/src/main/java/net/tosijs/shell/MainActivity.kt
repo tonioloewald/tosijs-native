@@ -74,7 +74,7 @@ class MainActivity : Activity(), Platform {
     private var shared: ((String) -> Unit)? = null
 
     // Permission dialogs, one at a time: the system shows only one.
-    private val asking = ArrayDeque<Pair<String, () -> Unit>>()
+    private val asking = ArrayDeque<Pair<List<String>, () -> Unit>>()
     private var askedAt = 0L
     private val refusals by lazy { getSharedPreferences("tosijs-native", MODE_PRIVATE) }
 
@@ -277,19 +277,20 @@ class MainActivity : Activity(), Platform {
         return if (!refusedOnce && refusals.getBoolean(permission, false)) "denied" else "prompt"
     }
 
-    override fun ask(permission: String, done: () -> Unit) {
-        asking.addLast(permission to done)
-        if (asking.size == 1) showDialog(permission)
+    override fun ask(permissions: List<String>, done: () -> Unit) {
+        asking.addLast(permissions to done)
+        if (asking.size == 1) showDialog(permissions)
     }
 
-    private fun showDialog(permission: String) {
+    private fun showDialog(permissions: List<String>) {
         askedAt = SystemClock.elapsedRealtime()
-        requestPermissions(arrayOf(permission), PERMISSION_REQUEST)
+        requestPermissions(permissions.toTypedArray(), PERMISSION_REQUEST)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         if (requestCode != PERMISSION_REQUEST) return
-        val (asked, done) = asking.removeFirstOrNull() ?: return
+        val (askedFor, done) = asking.removeFirstOrNull() ?: return
+        val asked = askedFor.first()
         // Refused faster than anyone can tap: the system showed no dialog, and will not again
         // (the player turned the permission off in Settings, or a policy fixed it).
         val unanswered = SystemClock.elapsedRealtime() - askedAt < 300
@@ -300,7 +301,7 @@ class MainActivity : Activity(), Platform {
         // Whoever asked meanwhile: show the next dialog, or answer at once if one is no longer due.
         while (asking.isNotEmpty()) {
             val (next, nextDone) = asking.first()
-            if (permission(next) == "prompt") return showDialog(next)
+            if (permission(next.first()) == "prompt") return showDialog(next)
             asking.removeFirst()
             nextDone()
         }

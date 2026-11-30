@@ -44,6 +44,7 @@ object Debug {
                 shell.tasks = JSONObject()
                 shell.abandonRun()
                 Media.stop(shell.context)
+                Location.reset(shell.context)
                 TaskJob.cancel(shell.context)
                 shell.persist()
                 // Only the suite's own files: never one the player made.
@@ -70,6 +71,12 @@ object Debug {
                 val bytes = base64(args.opt("base64")) ?: throw BridgeError("debug.file: not base64")
                 shell.writeFile(File(shell.folder, name), bytes)
                 shell.noticeFiles()
+                answer(JSONObject())
+            }
+            "debug.location" -> {
+                // The device reports positions, as the system's location service would.
+                val list = args.optJSONArray("fixes") ?: throw BridgeError("debug.location: fixes")
+                Location.keep(shell.context, (0 until list.length()).mapNotNull { list.optJSONObject(it) })
                 answer(JSONObject())
             }
             "debug.media" -> {

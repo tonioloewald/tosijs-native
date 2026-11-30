@@ -118,6 +118,25 @@ export const SHELLS = {
             app.androidId,
             'android.permission.POST_NOTIFICATIONS'
           )
+        // Location likewise, and the device is put somewhere (an emulator only takes a fix
+        // from the console: `emu geo fix`, longitude first).
+        if (app.shell.capabilities.location != null) {
+          for (const permission of [
+            'ACCESS_COARSE_LOCATION',
+            'ACCESS_FINE_LOCATION',
+          ])
+            adb(
+              '-s',
+              serial,
+              'shell',
+              'pm',
+              'grant',
+              app.androidId,
+              `android.permission.${permission}`
+            )
+          if (serial.startsWith('emulator-'))
+            adb('-s', serial, 'emu', 'geo', 'fix', '8.5417', '47.3769')
+        }
       },
       launch: (app, _web, session) => [
         'bun',

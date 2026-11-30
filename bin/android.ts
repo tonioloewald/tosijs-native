@@ -117,8 +117,9 @@ export function buildAndroidApk() {
     throw new Error('tauri android build failed')
 }
 
-// A booted device's serial: ANDROID_SERIAL if set (for when several are attached), else a
-// connected one, else the AVD booted in the background.
+// A booted device's serial: ANDROID_SERIAL if set, else a connected one, else the AVD
+// booted in the background. With several attached and none named, an emulator: a phone
+// plugged in to charge is never installed on, granted permissions or launched by surprise.
 export async function device(): Promise<string> {
   if (process.env.ANDROID_SERIAL) return process.env.ANDROID_SERIAL
   const listed = () =>
@@ -144,7 +145,17 @@ export async function device(): Promise<string> {
     ).unref()
   }
   for (let i = 0; i < 180; i++) {
-    const [serial] = listed()
+    const attached = listed()
+    const serial =
+      attached.length > 1
+        ? attached.find((name) => name.startsWith('emulator-'))
+        : attached[0]
+    if (attached.length > 1 && !serial)
+      throw new Error(
+        `several Android devices are attached (${attached.join(
+          ', '
+        )}) and none is an emulator: set ANDROID_SERIAL to the one to use`
+      )
     if (serial) {
       const booted = Bun.spawnSync([
         adbPath,
@@ -154,7 +165,15 @@ export async function device(): Promise<string> {
         'getprop',
         'sys.boot_completed',
       ])
-      if (booted.stdout.toString().trim() === '1') return serial
+      if (booted.stdout.toString().trim() === '1') {
+        if (attached.length > 1)
+          console.log(
+            `android: using ${serial} (set ANDROID_SERIAL to use another of ${attached.join(
+              ', '
+            )})`
+          )
+        return serial
+      }
     }
     await Bun.sleep(1000)
   }

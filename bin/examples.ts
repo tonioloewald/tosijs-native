@@ -181,8 +181,28 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         ? MAC_NEEDS
         : APPLE_NEEDS
     ) as Record<string, string[]>
+    // Location's depend on how it is declared: fine unless approximate, and the service's
+    // for a background watch.
+    const location = app.shell.capabilities.location
+    const locationNeeds =
+      target !== 'android' || !location
+        ? []
+        : [
+            'ACCESS_COARSE_LOCATION',
+            ...(location.approximate ? [] : ['ACCESS_FINE_LOCATION']),
+            ...(location.background
+              ? [
+                  'FOREGROUND_SERVICE',
+                  'FOREGROUND_SERVICE_LOCATION',
+                  'POST_NOTIFICATIONS',
+                ]
+              : []),
+          ]
     const expected = [
-      ...new Set(declared.flatMap((name) => needs[name] ?? [])),
+      ...new Set([
+        ...declared.flatMap((name) => needs[name] ?? []),
+        ...locationNeeds,
+      ]),
     ].sort()
     check(
       made.permissions.join() === expected.join(),

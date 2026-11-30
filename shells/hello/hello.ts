@@ -64,6 +64,7 @@ const EXPECTS: Record<string, string[]> = {
     'backgroundAudio',
     'files',
     'keepAwake',
+    'location',
     'microphone',
     'motion',
     'network',

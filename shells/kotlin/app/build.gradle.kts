@@ -40,6 +40,9 @@ val reviews = declared["reviews"] != null
 // keeps the app installable on a device without the hardware, where it answers `unavailable`.
 val declaresTasks = declared["tasks"] != null
 val declaresAudio = declared["backgroundAudio"] != null
+// Location, as shellConfig writes it: { reason, background, approximate }.
+val location = declared["location"] as? Map<*, *>
+val locationBackground = location?.get("background") == true
 val manifestLines = buildSet {
     fun permission(name: String) = add("<uses-permission android:name=\"android.permission.$name\" />")
     fun optional(feature: String) = add("<uses-feature android:name=\"android.hardware.$feature\" android:required=\"false\" />")
@@ -60,6 +63,19 @@ val manifestLines = buildSet {
     if (declaresTasks) {
         permission("RECEIVE_BOOT_COMPLETED") // the job is kept across a reboot
         permission("ACCESS_NETWORK_STATE") // a run that needs the network waits for one
+    }
+    if (location != null) {
+        permission("ACCESS_COARSE_LOCATION")
+        // Precise location only for an app that does not say approximate.
+        if (location["approximate"] != true) permission("ACCESS_FINE_LOCATION")
+        optional("location")
+        optional("location.gps")
+        optional("location.network")
+    }
+    if (locationBackground) {
+        permission("FOREGROUND_SERVICE")
+        permission("FOREGROUND_SERVICE_LOCATION")
+        permission("POST_NOTIFICATIONS") // the service's notification, on Android 13 and later
     }
     if (declared["camera"] != null) {
         permission("CAMERA")
@@ -95,6 +111,8 @@ android {
         manifestPlaceholders["tasks"] = declaresTasks.toString()
         // And the service that keeps audio the player started playing on.
         manifestPlaceholders["backgroundAudio"] = declaresAudio.toString()
+        // And the one that keeps a route the player started recording.
+        manifestPlaceholders["locationBackground"] = locationBackground.toString()
     }
     val keystore = optional("keystore")
     if (keystore != null) {

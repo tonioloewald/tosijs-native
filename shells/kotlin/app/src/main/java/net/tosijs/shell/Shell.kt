@@ -44,8 +44,12 @@ interface Platform {
     /** Where an Android permission stands: "granted", "prompt" or "denied". */
     fun permission(permission: String): String
 
-    /** Shows the system's dialog for an Android permission; `done` hears when it has closed. */
-    fun ask(permission: String, done: () -> Unit)
+    /**
+     * Shows the system's dialog for Android permissions asked together (coarse and fine
+     * location are one dialog); `done` hears when it has closed. The first is the one whose
+     * state `permission` reports.
+     */
+    fun ask(permissions: List<String>, done: () -> Unit)
 
     /** Asks Play for its review card; `done` hears whether Play was asked at all. */
     fun requestReview(done: (Boolean) -> Unit)
@@ -65,6 +69,10 @@ val methodCapability = mapOf(
     "tasks.done" to "tasks",
     "media.update" to "backgroundAudio",
     "media.stop" to "backgroundAudio",
+    "location.current" to "location",
+    "location.watch" to "location",
+    "location.stop" to "location",
+    "location.fixes" to "location",
     "notifications.schedule" to "notifications",
     "notifications.cancel" to "notifications",
     "notifications.pending" to "notifications",
@@ -77,7 +85,7 @@ val methodCapability = mapOf(
 )
 
 // The permissions `permissions.*` knows, each also the capability that gates it.
-val permissionNames = listOf("camera", "microphone", "motion", "notifications")
+val permissionNames = listOf("camera", "location", "microphone", "motion", "notifications")
 
 // True if the config's openExternal entries allow the link. The page sends a link as a
 // browser writes it, so anything that would resolve somewhere other than it reads is
@@ -223,6 +231,8 @@ class Shell(
             // No save file yet, or one that cannot be read: start empty.
         }
         Notices.emit = emit
+        // Fixes are announced to the page the player sees, not a headless one.
+        if (!headless) Location.emit = emit
         if (built("notifications")) Notices.rearm(context)
         folder.mkdirs()
         picture = snapshot()
@@ -239,6 +249,7 @@ class Shell(
     fun close() {
         watcher.stopWatching()
         Notices.emit = null
+        if (Location.emit === emit) Location.emit = null
     }
 
     private fun declares(capability: String) = !capabilities.isNull(capability)
@@ -247,6 +258,7 @@ class Shell(
 
     private fun built(capability: String): Boolean = when (capability) {
         "camera" -> Manifest.permission.CAMERA in requested
+        "location" -> Manifest.permission.ACCESS_COARSE_LOCATION in requested
         "microphone" -> Manifest.permission.RECORD_AUDIO in requested
         "notifications" -> noticesBuilt
         "tasks" -> tasksBuilt
@@ -277,6 +289,7 @@ class Shell(
         if (built("tasks")) has.add("tasks")
         if (Media.built(context)) has.add("backgroundAudio")
         if (Reviews.BUILT && playStore()) has.add("reviews")
+        if (built("location") && feature(PackageManager.FEATURE_LOCATION)) has.add("location")
         return has.filter { declares(it) }.sorted()
     }
 
@@ -286,8 +299,19 @@ class Shell(
         "camera" -> Manifest.permission.CAMERA
         "microphone" -> Manifest.permission.RECORD_AUDIO
         "notifications" -> if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null
+        // Coarse is granted whenever fine is, so its state is location's.
+        "location" -> Manifest.permission.ACCESS_COARSE_LOCATION
         else -> null
     }
+
+    // What one dialog asks for: location asks for fine too, where the build has it, so the
+    // player chooses precise or approximate (Android 12 and later ignore fine asked alone).
+    private fun dialogFor(name: String, permission: String): List<String> =
+        if (name == "location" && Manifest.permission.ACCESS_FINE_LOCATION in requested) {
+            listOf(permission, Manifest.permission.ACCESS_FINE_LOCATION)
+        } else {
+            listOf(permission)
+        }
 
     // What the player has granted: "granted", "denied", "prompt" (not asked yet, or may be
     // asked again) or "unavailable" (this install has no such thing).
@@ -423,6 +447,22 @@ class Shell(
                 Media.stop(context)
                 answer(JSONObject())
             }
+            "location.current" -> {
+                if ("location" !in has()) return answer(JSONObject().put("fix", JSONObject.NULL))
+                Location.current(context) { fix -> answer(JSONObject().put("fix", fix ?: JSONObject.NULL)) }
+            }
+            "location.watch" -> {
+                val distance = (args.opt("distance") as? Number)?.toFloat()?.takeIf { it >= 0f }
+                    ?: throw BridgeError("location.watch: distance is a number of metres, 0 or more")
+                val background = capabilities.optJSONObject("location")?.optBoolean("background") == true
+                val status = if ("location" in has()) Location.watch(context, distance, background) else "unavailable"
+                answer(JSONObject().put("status", status))
+            }
+            "location.stop" -> {
+                Location.stop(context)
+                answer(JSONObject())
+            }
+            "location.fixes" -> answer(JSONObject().put("fixes", Location.take(context)))
             "tasks.schedule" -> {
                 val every = (args.opt("every") as? Number)?.toLong()
                     ?: throw BridgeError("tasks.schedule: every is a number of ms")
@@ -479,7 +519,7 @@ class Shell(
                 // Asks the player if the system still would, except in a run with nobody there
                 // to answer. The answer comes when the dialog closes; other calls go on meanwhile.
                 val ask = method == "permissions.request" && dialog != null && permission(name) == "prompt"
-                if (ask && !Debug.unattended(context)) platform.ask(dialog!!, state) else state()
+                if (ask && !Debug.unattended(context)) platform.ask(dialogFor(name, dialog!!), state) else state()
             }
             "notifications.schedule" -> {
                 val id = arg("id")
