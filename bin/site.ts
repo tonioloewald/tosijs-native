@@ -8,7 +8,8 @@ import { buildSite, devServer } from 'tosijs-ui/site'
 import config from '../tosijs-site.config'
 
 if (process.argv.includes('--build')) {
-  await buildSite(config)
+  // buildSite answers false for a failed build and leaves exiting to its caller.
+  if (!(await buildSite(config))) process.exit(1)
 } else {
   await devServer(config)
 }
