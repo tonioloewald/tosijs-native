@@ -83,6 +83,20 @@ export async function buildMacApp(app: App): Promise<string> {
       ],
     ] as const
   ).filter(([capability]) => declares(app, capability))
+  // Location: its reason under both keys macOS reads, and its entitlement.
+  const location = app.shell.capabilities.location
+  const locationKeys = location
+    ? `
+  <key>NSLocationUsageDescription</key><string>${xml(location.reason)}</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>${xml(
+    location.reason
+  )}</string>${
+        location.approximate
+          ? `
+  <key>NSLocationDefaultAccuracyReduced</key><true/>`
+          : ''
+      }`
+    : ''
   await writeFile(
     `${bundle}/Contents/Info.plist`,
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -108,7 +122,7 @@ export async function buildMacApp(app: App): Promise<string> {
       ([capability, key]) => `
   <key>${key}</key><string>${xml(app.shell.capabilities[capability])}</string>`
     )
-    .join('')}
+    .join('')}${locationKeys}
 </dict>
 </plist>
 `
@@ -123,7 +137,12 @@ export async function buildMacApp(app: App): Promise<string> {
         ([, , entitlement]) => `
   <key>${entitlement}</key><true/>`
       )
-      .join('')}
+      .join('')}${
+      location
+        ? `
+  <key>com.apple.security.personal-information.location</key><true/>`
+        : ''
+    }
 </dict>
 </plist>
 `

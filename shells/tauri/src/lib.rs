@@ -505,7 +505,7 @@ fn bridge(
         // `unavailable`, and there are no notifications to schedule.
         "permissions.query" | "permissions.request" => {
             let name = arg(&args, "name")?;
-            if !["camera", "microphone", "motion", "notifications"].contains(&name) {
+            if !["camera", "location", "microphone", "motion", "notifications"].contains(&name) {
                 return Err(format!("{method}: \"{name}\" is not a permission"));
             }
             if !shell.declares(name) {

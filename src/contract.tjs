@@ -1156,16 +1156,21 @@ export const contractCases = [
         speed: 1.4,
         at: start + i * 1000,
       })
+      // A shell with a real location service may add the device's own fixes to these; the
+      // case follows its own, which must come once each and in order.
+      const ours = [1, 2, 3].map((i) => fix(i).at)
+      const got = []
+      const mine = () => got.filter((f) => ours.includes(f.at))
       // Before anyone listens: the shell keeps them.
       await harness.simulate.located(bridge, [fix(1), fix(2)])
-      const got = []
       n.location.onFix((f) => got.push(f))
-      await until(() => got.length >= 2, `before a listener: got ${got.length} of 2 fixes`)
+      await until(() => mine().length >= 2, `before a listener: got ${mine().length} of 2 fixes`)
       await harness.simulate.located(bridge, [fix(3)])
-      await until(() => got.length >= 3, `with a listener: got ${got.length} of 3 fixes`)
+      await until(() => mine().length >= 3, `with a listener: got ${mine().length} of 3 fixes`)
       await new Promise((resolve) => setTimeout(resolve, 150))
-      same(got.map((f) => f.at), [1, 2, 3].map((i) => fix(i).at), 'the fixes onFix was given')
-      same(got[0], fix(1), 'a fix as the device gave it')
+      same(mine().map((f) => f.at), ours, 'the fixes onFix was given')
+      same(mine()[0], fix(1), 'a fix as the device gave it')
+      for (const f of got) check(fixProblem(f) == null, `not a fix: ${fixProblem(f)}`)
       await n.location.stop()
     },
   },
@@ -1181,10 +1186,11 @@ export const contractCases = [
       await harness.simulate.located(bridge, [kept])
       const again = await createNative(CONTRACT_CONFIG, await harness.reopen(bridge), { heartbeat: 0 })
       const got = []
+      const mine = () => got.filter((f) => f.at == kept.at)
       again.location.onFix((f) => got.push(f))
-      await until(() => got.length >= 1, 'the kept fix never reached the new session')
+      await until(() => mine().length >= 1, 'the kept fix never reached the new session')
       await new Promise((resolve) => setTimeout(resolve, 150))
-      same(got, [kept], 'what the new session was given')
+      same(mine(), [kept], 'what the new session was given')
       await again.location.stop()
     },
   },

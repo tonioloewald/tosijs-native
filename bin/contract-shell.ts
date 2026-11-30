@@ -56,6 +56,28 @@ export const SHELLS = {
         const bundle = await buildIosApp(app, { debug: true })
         udid = simulator()
         Bun.spawnSync(['xcrun', 'simctl', 'install', udid, bundle])
+        // Nobody is there to answer the location prompt: an app that declares location is
+        // allowed it "while using" beforehand, and the device is put somewhere, so its
+        // location cases go through CoreLocation for real.
+        if (app.shell.capabilities.location != null) {
+          Bun.spawnSync([
+            'xcrun',
+            'simctl',
+            'privacy',
+            udid,
+            'grant',
+            'location',
+            app.id,
+          ])
+          Bun.spawnSync([
+            'xcrun',
+            'simctl',
+            'location',
+            udid,
+            'set',
+            '47.3769,8.5417',
+          ])
+        }
       },
       launch: (app) => [
         'xcrun',

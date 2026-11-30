@@ -75,6 +75,10 @@ let methodCapability = [
     "tasks.done": "tasks",
     "media.update": "backgroundAudio",
     "media.stop": "backgroundAudio",
+    "location.current": "location",
+    "location.watch": "location",
+    "location.stop": "location",
+    "location.fixes": "location",
     "notifications.schedule": "notifications",
     "notifications.cancel": "notifications",
     "notifications.pending": "notifications",
@@ -226,6 +230,10 @@ final class Shell {
     private func configure() {
         store = nil
         cloudIsReal = false
+        // The fixes a watch keeps for the page, beside the save file.
+        Location.shared.configure(
+            capabilities["location"],
+            keptIn: url.deletingLastPathComponent().appendingPathComponent("tosijs-native.location"))
         if capabilities["cloudSaves"] != nil {
             var cloud: (any CloudKeyValueStore)?
             let real = UbiquitousCloud()
@@ -342,6 +350,7 @@ final class Shell {
         if capabilities["microphone"] != nil, usage("NSMicrophoneUsageDescription") { has.append("microphone") }
         if capabilities["notifications"] != nil, Notices.shared.available { has.append("notifications") }
         if capabilities["reviews"] != nil, platform?.reviewable == true { has.append("reviews") }
+        if capabilities["location"] != nil, Location.shared.available { has.append("location") }
         #if os(iOS)
         if capabilities["motion"] != nil { has.append("motion") }
         #endif
@@ -359,6 +368,9 @@ final class Shell {
         switch name {
         case "notifications":
             return ask ? await Notices.shared.request(quietly: unattended) : await Notices.shared.state()
+        case "location":
+            // Nobody is there to answer in a contract run: it answers what is already so.
+            return ask && !unattended ? await Location.shared.request() : Location.shared.state()
         case "camera", "microphone":
             let media: AVMediaType = name == "camera" ? .video : .audio
             guard AVCaptureDevice.default(for: media) != nil else { return "unavailable" }
@@ -483,6 +495,18 @@ final class Shell {
         case "media.stop":
             NowPlaying.shared.stop()
             return [:]
+        case "location.current":
+            return ["fix": await Location.shared.current() ?? NSNull()]
+        case "location.watch":
+            guard let distance = args["distance"] as? Double, distance >= 0 else {
+                throw BridgeError(message: "location.watch: distance is a number of metres, 0 or more")
+            }
+            return ["status": has.contains("location") ? Location.shared.watch(distance: distance) : "unavailable"]
+        case "location.stop":
+            Location.shared.stop()
+            return [:]
+        case "location.fixes":
+            return ["fixes": Location.shared.take()]
         case "tasks.schedule":
             guard let every = args["every"] as? Double, every >= 15 * 60 * 1000 else {
                 throw BridgeError(message: "tasks.schedule: every is at least 15 minutes, in ms")
@@ -525,7 +549,7 @@ final class Shell {
             return ["opened": await platform.open(page)]
         case "permissions.query", "permissions.request":
             let name = try arg("name")
-            guard ["camera", "microphone", "motion", "notifications"].contains(name) else {
+            guard ["camera", "location", "microphone", "motion", "notifications"].contains(name) else {
                 throw BridgeError(message: "\(method): \"\(name)\" is not a permission")
             }
             guard capabilities[name] != nil else {
@@ -579,6 +603,7 @@ final class Shell {
         case "debug.reset":
             data = Persisted()
             NowPlaying.shared.stop()
+            Location.shared.reset()
             due = nil
             whenDone = nil
             platform?.cancelTask()
@@ -639,6 +664,13 @@ final class Shell {
             var payload: [String: Any] = ["command": try arg("command")]
             if let position = args["position"] as? Double { payload["position"] = position }
             emit("media", payload)
+            return [:]
+        case "debug.location":
+            // The device reports positions, as the system's location service would.
+            guard let fixes = args["fixes"] as? [[String: Any]] else {
+                throw BridgeError(message: "debug.location: fixes")
+            }
+            Location.shared.keep(fixes)
             return [:]
         case "debug.task":
             // The system wakes the app for a background run, as the platform's scheduler does.
@@ -798,7 +830,10 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         shell.emit = { [weak self] event, payload in self?.emit(event, payload) }
         shell.pause = { [weak self] in self?.pause() }
         shell.deliverTask = { [weak self] deadline in self?.deliverTask(deadline) }
-        if !headless { NowPlaying.shared.emit = { [weak self] event, payload in self?.emit(event, payload) } }
+        if !headless {
+            NowPlaying.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
+            Location.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
+        }
         shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
         guardian.declares = { [weak self] name in self?.shell.capabilities[name] != nil }
         Notices.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }

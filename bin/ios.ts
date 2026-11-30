@@ -290,12 +290,48 @@ export async function buildIosApp(
   <key>${key}</key><string>${xml(app.shell.capabilities[capability])}</string>`
     )
     .join('')
-  // What the app may do in the background: fetch for its task, audio for background audio.
+  // Location: "while using the app" only, its reason, and never precise when the config
+  // says approximate. A background watch is still "while using": the player starts it.
+  const location = app.shell.capabilities.location
+  const locationKeys = location
+    ? `
+  <key>NSLocationWhenInUseUsageDescription</key><string>${xml(
+    location.reason
+  )}</string>${
+        location.approximate
+          ? `
+  <key>NSLocationDefaultAccuracyReduced</key><true/>`
+          : ''
+      }`
+    : ''
+  // What the app may do in the background: fetch for its task, audio for background audio,
+  // location for a route the player started.
   const backgroundModes = [
     ...(declares(app, 'tasks') ? ['fetch'] : []),
     ...(pushRuns ? ['remote-notification'] : []),
     ...(declares(app, 'backgroundAudio') ? ['audio'] : []),
+    ...(location?.background ? ['location'] : []),
   ]
+  // How the device may be held, phone and tablet apart (an iPad app may be upside down).
+  const orientations = (ipad: boolean) =>
+    ({
+      any: [
+        'UIInterfaceOrientationPortrait',
+        ...(ipad ? ['UIInterfaceOrientationPortraitUpsideDown'] : []),
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
+      portrait: [
+        'UIInterfaceOrientationPortrait',
+        ...(ipad ? ['UIInterfaceOrientationPortraitUpsideDown'] : []),
+      ],
+      landscape: [
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
+    }[app.orientation]
+      .map((name) => `<string>${name}</string>`)
+      .join(''))
   const plist = `${bundle}/Info.plist`
   await writeFile(
     plist,
@@ -316,7 +352,13 @@ export async function buildIosApp(
   <key>MinimumOSVersion</key><string>17.0</string>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-  <key>UILaunchScreen</key><dict/>${usageStrings}${
+  <key>UILaunchScreen</key><dict/>
+  <key>UISupportedInterfaceOrientations</key><array>${orientations(
+    false
+  )}</array>
+  <key>UISupportedInterfaceOrientations~ipad</key><array>${orientations(
+    true
+  )}</array>${usageStrings}${locationKeys}${
       backgroundModes.length > 0
         ? `
   <key>UIBackgroundModes</key><array>${backgroundModes

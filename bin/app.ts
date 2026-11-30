@@ -56,6 +56,15 @@ export type App = {
   icon: { square: string; layered?: string; background: string }
   /** true when the config named no icon and the package's placeholder is used */
   placeholderIcon: boolean
+  /** how a phone or tablet may be held */
+  orientation: 'any' | 'portrait' | 'landscape'
+  /** the launch screen, its image absolute; null for the system's plain one */
+  launch: {
+    background: string
+    image: string | null
+    fit: 'center' | 'contain' | 'cover' | null
+    width: number | null
+  } | null
   work: string
   out: string
 }
@@ -96,7 +105,7 @@ export async function loadApp(dir = '.'): Promise<App> {
   dir = resolve(dir)
   const file = CONFIG_FILES.map((name) => join(dir, name)).find(existsSync)
   if (!file) throw new Error(`no ${CONFIG_FILES[0]} in ${dir}`)
-  const { configProblems, shellConfig } = await api()
+  const { configProblems, shellConfig, launchScreen } = await api()
   const config = (await import(file)).default
   if (config == null || typeof config !== 'object')
     throw new Error(`${file} must export its config as the default export`)
@@ -140,6 +149,13 @@ export async function loadApp(dir = '.'): Promise<App> {
   for (const path of [icon.square, icon.layered])
     if (path && !existsSync(path))
       throw new Error(`${file}: no icon at ${path}`)
+  const launched = launchScreen(config)
+  const launch = launched && {
+    ...launched,
+    image: launched.image ? resolve(dir, launched.image) : null,
+  }
+  if (launch?.image && !existsSync(launch.image))
+    throw new Error(`${file}: no launch image at ${launch.image}`)
 
   return {
     dir,
@@ -155,6 +171,8 @@ export async function loadApp(dir = '.'): Promise<App> {
     web,
     icon,
     placeholderIcon: !named,
+    orientation: config.orientation ?? 'any',
+    launch,
     work: join(out, 'work'),
     out,
   }
