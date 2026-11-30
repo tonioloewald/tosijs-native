@@ -79,6 +79,9 @@ fn method_capability(method: &str) -> Option<&'static str> {
             Some("tasks")
         }
         "media.update" | "media.stop" => Some("backgroundAudio"),
+        "location.current" | "location.watch" | "location.stop" | "location.fixes" => {
+            Some("location")
+        }
         "files.info" | "files.list" | "files.read" | "files.write" | "files.remove" => {
             Some("files")
         }
@@ -403,6 +406,17 @@ fn bridge(
         // No background audio or system media controls in this shell yet.
         "media.update" => Ok(json!({ "status": "unavailable" })),
         "media.stop" => Ok(json!({})),
+        // No location service yet (GeoClue on Linux, Windows.Devices.Geolocation): a declared
+        // location is unavailable here, and nothing is ever kept for the page.
+        "location.current" => Ok(json!({ "fix": null })),
+        "location.watch" => {
+            match args.get("distance").and_then(|d| d.as_f64()) {
+                Some(distance) if distance >= 0.0 => Ok(json!({ "status": "unavailable" })),
+                _ => Err("location.watch: distance is a number of metres, 0 or more".into()),
+            }
+        }
+        "location.stop" => Ok(json!({})),
+        "location.fixes" => Ok(json!({ "fixes": [] })),
         "tasks.schedule" => {
             let every = args
                 .get("every")

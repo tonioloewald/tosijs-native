@@ -5,6 +5,7 @@
 
     bun run examples             # every example, on macOS, the iOS Simulator and Android
     bun run examples mac ios     # only those
+    bun run examples trail ios   # one example, on one target
 
   Two kinds of check, per target:
   - inside the shell: a debug build is launched for a check run, and the example's page
@@ -19,9 +20,12 @@ import { join } from 'node:path'
 import { PKG, fileName, loadApp, run, type App } from './app'
 import { SHELLS, runInShell } from './contract-shell'
 
+const TARGETS = ['mac', 'ios', 'android']
 const wanted = process.argv.slice(2)
-const targets = ['mac', 'ios', 'android'].filter(
-  (target) => wanted.length === 0 || wanted.includes(target)
+const wantedTargets = wanted.filter((word) => TARGETS.includes(word))
+const wantedExamples = wanted.filter((word) => !TARGETS.includes(word))
+const targets = TARGETS.filter(
+  (target) => wantedTargets.length === 0 || wantedTargets.includes(target)
 )
 const SHELL = { mac: SHELLS.swift, ios: SHELLS.ios, android: SHELLS.android }
 
@@ -42,6 +46,21 @@ const ANDROID_NEEDS = {
 const APPLE_NEEDS = {
   camera: ['NSCameraUsageDescription'],
   microphone: ['NSMicrophoneUsageDescription'],
+  location: ['NSLocationWhenInUseUsageDescription'],
+}
+// macOS reads location's reason under a second key too.
+const MAC_NEEDS = {
+  ...APPLE_NEEDS,
+  location: [
+    'NSLocationUsageDescription',
+    'NSLocationWhenInUseUsageDescription',
+  ],
+}
+// The orientations an iPhone app lists for each config value.
+const IPHONE_ORIENTATIONS = {
+  any: ['Portrait', 'LandscapeLeft', 'LandscapeRight'],
+  portrait: ['Portrait'],
+  landscape: ['LandscapeLeft', 'LandscapeRight'],
 }
 
 let failed = 0
@@ -111,6 +130,11 @@ function inspect(app: App, target: string): Record<string, any> {
       .filter((key) => key.endsWith('UsageDescription'))
       .sort(),
     filesApp: plist.UIFileSharingEnabled === true,
+    backgroundModes: (plist.UIBackgroundModes ?? []).slice().sort(),
+    orientations: (plist.UISupportedInterfaceOrientations ?? []).map(
+      (name: string) => name.replace('UIInterfaceOrientation', '')
+    ),
+    reducedAccuracy: plist.NSLocationDefaultAccuracyReduced === true,
     configId: config.appId,
     capabilities: Object.keys(config.capabilities).sort(),
   }
@@ -119,6 +143,7 @@ function inspect(app: App, target: string): Record<string, any> {
 for (const example of readdirSync(join(PKG, 'examples')).sort()) {
   const dir = join(PKG, 'examples', example)
   if (!existsSync(join(dir, 'tosijs-native.config.ts'))) continue
+  if (wantedExamples.length > 0 && !wantedExamples.includes(example)) continue
   console.log(`\n${example}: building its web app…`)
   run(['bun', join(dir, 'build.ts')], { cwd: dir })
   const app = await loadApp(dir)
@@ -150,7 +175,11 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
       )
     // It asks the system for exactly what its capabilities need, and nothing more.
     const needs = (
-      target === 'android' ? ANDROID_NEEDS : APPLE_NEEDS
+      target === 'android'
+        ? ANDROID_NEEDS
+        : target === 'mac'
+        ? MAC_NEEDS
+        : APPLE_NEEDS
     ) as Record<string, string[]>
     const expected = [
       ...new Set(declared.flatMap((name) => needs[name] ?? [])),
@@ -181,13 +210,37 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         `the config inside it declares ${declared.join(', ')}`
       )
     }
-    if (target === 'ios')
+    if (target === 'ios') {
       check(
         made.filesApp === declared.includes('files'),
         `its folder ${
           declared.includes('files') ? 'shows' : 'does not show'
         } in the Files app`
       )
+      const location = app.shell.capabilities.location
+      const modes = [
+        ...(declared.includes('tasks') ? ['fetch'] : []),
+        ...(declared.includes('backgroundAudio') ? ['audio'] : []),
+        ...(location?.background ? ['location'] : []),
+      ].sort()
+      check(
+        made.backgroundModes.join() === modes.join(),
+        `in the background it may do ${
+          modes.join(', ') || 'nothing'
+        } (it may do ${made.backgroundModes.join(', ') || 'nothing'})`
+      )
+      check(
+        made.reducedAccuracy === (location?.approximate === true),
+        `its location is ${location?.approximate ? 'approximate' : 'precise'}`
+      )
+      const held = IPHONE_ORIENTATIONS[app.orientation]
+      check(
+        made.orientations.join() === held.join(),
+        `an iPhone holds it ${app.orientation} (${made.orientations.join(
+          ', '
+        )})`
+      )
+    }
   }
 }
 
