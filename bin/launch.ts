@@ -11,19 +11,22 @@ import { PKG, run, type App } from './app'
 export type Size = { path: string; width?: number; long?: number }
 
 // Draws `image` at each size, unless the same image was already drawn at the same sizes.
-export async function rasterise(image: string, sizes: Size[], stamp: string) {
+// Answers the image's own size (an SVG's width and height, a PNG's), for its aspect.
+export async function rasterise(
+  image: string,
+  sizes: Size[],
+  stamp: string
+): Promise<{ width: number; height: number }> {
   const made = JSON.stringify({
     image: Bun.hash(readFileSync(image)).toString(),
     sizes,
   })
-  if (
-    existsSync(stamp) &&
-    readFileSync(stamp, 'utf8') === made &&
-    sizes.every((size) => existsSync(size.path))
-  )
-    return
+  if (existsSync(stamp) && sizes.every((size) => existsSync(size.path))) {
+    const before = JSON.parse(readFileSync(stamp, 'utf8'))
+    if (before.made === made) return before.size
+  }
   for (const size of sizes) await mkdir(dirname(size.path), { recursive: true })
-  run([
+  const said = run([
     'swift',
     join(PKG, 'bin/raster.swift'),
     image,
@@ -33,8 +36,11 @@ export async function rasterise(image: string, sizes: Size[], stamp: string) {
         : `${size.path}:long:${Math.round(size.long!)}`
     ),
   ])
+  const [, width, height] = /size ([0-9.]+) ([0-9.]+)/.exec(said) ?? []
+  const size = { width: Number(width), height: Number(height) }
   await mkdir(dirname(stamp), { recursive: true })
-  await writeFile(stamp, made)
+  await writeFile(stamp, JSON.stringify({ made, size }))
+  return size
 }
 
 // `#rrggbb` as three numbers from 0 to 1.
@@ -112,4 +118,137 @@ export async function androidLaunch(app: App): Promise<string> {
     await writeFile(image, NOTHING)
   }
   return dir
+}
+
+// The iOS launch screen, into an app bundle: a storyboard compiled with ibtool (the
+// `UILaunchScreen` dictionary can only centre an image at its own size: no contain or
+// cover; spikes/location-apple.md, Q4) with the colour and `LaunchImage`, which the shell's
+// overlay draws the same way (Splash.swift). False when the config has no launch screen.
+export async function iosLaunch(app: App, bundle: string): Promise<boolean> {
+  const launch = app.launch
+  if (!launch) return false
+  const work = join(app.work, 'ios-launch')
+  await mkdir(work, { recursive: true })
+  let aspect = 1
+  if (launch.image) {
+    const sizes: Size[] =
+      launch.fit === 'center'
+        ? [
+            {
+              path: join(work, 'LaunchImage@2x.png'),
+              width: launch.width! * 2,
+            },
+            {
+              path: join(work, 'LaunchImage@3x.png'),
+              width: launch.width! * 3,
+            },
+          ]
+        : [{ path: join(work, 'LaunchImage@2x.png'), long: LAUNCH_LONG_SIDE }]
+    const size = await rasterise(launch.image, sizes, join(work, '.made-from'))
+    aspect = size.height / size.width
+    for (const { path } of sizes)
+      await Bun.write(join(bundle, path.split('/').at(-1)!), Bun.file(path))
+  }
+  const [r, g, b] = rgb(launch.background)
+  const image = 'IMG-00-001'
+  const view = 'Ze5-6b-2t3'
+  const pin = (attribute: string, n: number) =>
+    `<constraint firstItem="${image}" firstAttribute="${attribute}" secondItem="${view}" secondAttribute="${attribute}" id="pin-00-00${n}"/>`
+  const width = launch.width ?? 200
+  const own =
+    launch.fit === 'center'
+      ? `<constraint firstAttribute="width" constant="${width}" id="own-00-001"/><constraint firstAttribute="height" constant="${(
+          width * aspect
+        ).toFixed(2)}" id="own-00-002"/>`
+      : ''
+  const pins =
+    launch.fit === 'center'
+      ? pin('centerX', 1) + pin('centerY', 2)
+      : pin('leading', 1) +
+        pin('trailing', 2) +
+        pin('top', 3) +
+        pin('bottom', 4)
+  const mode = launch.fit === 'cover' ? 'scaleAspectFill' : 'scaleAspectFit'
+  const imageView = launch.image
+    ? `<subviews>
+                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="${mode}" image="LaunchImage" translatesAutoresizingMaskIntoConstraints="NO" id="${image}">
+                                <rect key="frame" x="0" y="0" width="${width}" height="${Math.round(
+        width * aspect
+      )}"/>
+                                <constraints>${own}</constraints>
+                            </imageView>
+                        </subviews>`
+    : ''
+  const storyboard = join(work, 'LaunchScreen.storyboard')
+  await writeFile(
+    storyboard,
+    `<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23727" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23721"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="EHf-IW-A2E">
+            <objects>
+                <viewController id="01J-lp-oVM" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="${view}">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        ${imageView}
+                        <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
+                        <color key="backgroundColor" red="${r}" green="${g}" blue="${b}" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>${launch.image ? pins : ''}</constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>${
+      launch.image
+        ? `
+    <resources>
+        <image name="LaunchImage" width="${width}" height="${Math.round(
+            width * aspect
+          )}"/>
+    </resources>`
+        : ''
+    }
+</document>
+`
+  )
+  run([
+    'xcrun',
+    'ibtool',
+    '--compile',
+    join(bundle, 'LaunchScreen.storyboardc'),
+    storyboard,
+    '--target-device',
+    'iphone',
+    '--target-device',
+    'ipad',
+    '--minimum-deployment-target',
+    '17.0',
+  ])
+  return true
+}
+
+// The Mac app's copy of the launch image, for the shell's overlay while the page loads (a
+// Mac has no launch screen of its own).
+export async function macLaunch(app: App, resources: string) {
+  const launch = app.launch
+  if (!launch?.image) return
+  const path = join(app.work, 'mac-launch/LaunchImage@2x.png')
+  await rasterise(
+    launch.image,
+    [
+      launch.fit === 'center'
+        ? { path, width: launch.width! * 2 }
+        : { path, long: 2560 },
+    ],
+    join(app.work, 'mac-launch/.made-from')
+  )
+  await Bun.write(join(resources, 'LaunchImage@2x.png'), Bun.file(path))
 }

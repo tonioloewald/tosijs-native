@@ -31,6 +31,7 @@ import {
   type App,
 } from './app'
 import { appIcons } from './icons'
+import { iosLaunch } from './launch'
 
 const DIR = join(PKG, 'shells/swift')
 
@@ -332,6 +333,8 @@ export async function buildIosApp(
     }[app.orientation]
       .map((name) => `<string>${name}</string>`)
       .join(''))
+  // The launch screen the config draws, or the system's plain one.
+  const launchScreen = await iosLaunch(app, bundle)
   const plist = `${bundle}/Info.plist`
   await writeFile(
     plist,
@@ -352,7 +355,11 @@ export async function buildIosApp(
   <key>MinimumOSVersion</key><string>17.0</string>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-  <key>UILaunchScreen</key><dict/>
+  ${
+    launchScreen
+      ? '<key>UILaunchStoryboardName</key><string>LaunchScreen</string>'
+      : '<key>UILaunchScreen</key><dict/>'
+  }
   <key>UISupportedInterfaceOrientations</key><array>${orientations(
     false
   )}</array>

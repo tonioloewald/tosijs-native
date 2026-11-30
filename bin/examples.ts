@@ -98,6 +98,15 @@ function inspect(app: App, target: string): Record<string, any> {
         .filter((p) => !p.includes('DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'))
         .sort(),
       backup: /allowBackup\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
+      // The activity's screenOrientation, as a number (-1 unspecified, 11 userLandscape,
+      // 12 userPortrait).
+      orientation: Number(
+        /screenOrientation\([^)]*\)=(-?\d+)/.exec(tree)?.[1] ?? NaN
+      ),
+      launchColour:
+        /color\/launch_background[^\n]*\n[^\n]*#ff([0-9a-f]{6})/i.exec(
+          run([aapt, 'dump', 'resources', apk])
+        )?.[1],
       // Play's review library brings its own activity with it.
       playLibrary: tree.includes('com.google.android.play'),
       debuggable: /debuggable\([^)]*\)=true/.test(tree),
@@ -135,6 +144,10 @@ function inspect(app: App, target: string): Record<string, any> {
       (name: string) => name.replace('UIInterfaceOrientation', '')
     ),
     reducedAccuracy: plist.NSLocationDefaultAccuracyReduced === true,
+    launchStoryboard: plist.UILaunchStoryboardName ?? null,
+    launchImage: existsSync(
+      join(bundle, target === 'mac' ? 'Resources' : '', 'LaunchImage@2x.png')
+    ),
     configId: config.appId,
     capabilities: Object.keys(config.capabilities).sort(),
   }
@@ -223,7 +236,21 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         } it`
       )
       check(made.bundle, 'there is a bundle for the store (.aab) beside it')
+      const held = { any: -1, portrait: 12, landscape: 11 }[app.orientation]
+      check(
+        made.orientation === held,
+        `it is held ${app.orientation} (screenOrientation ${made.orientation})`
+      )
+      const colour = (app.launch?.background ?? '#ffffff').slice(1)
+      check(
+        made.launchColour === colour,
+        `it opens on #${colour} (#${made.launchColour})`
+      )
     } else {
+      check(
+        made.launchImage === Boolean(app.launch?.image),
+        `the launch image is ${app.launch?.image ? 'in' : 'not in'} it`
+      )
       check(made.configId === app.id, "the config inside it is this app's")
       check(
         made.capabilities.join() === declared.join(),
@@ -252,6 +279,12 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
       check(
         made.reducedAccuracy === (location?.approximate === true),
         `its location is ${location?.approximate ? 'approximate' : 'precise'}`
+      )
+      check(
+        (made.launchStoryboard === 'LaunchScreen') === Boolean(app.launch),
+        `its launch screen is ${
+          app.launch ? "the config's storyboard" : "the system's plain one"
+        }`
       )
       const held = IPHONE_ORIENTATIONS[app.orientation]
       check(

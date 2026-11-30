@@ -149,6 +149,9 @@ final class Shell {
     var capabilities: [String: Any]
     // The app's number in the App Store, from the config: where its review page is.
     let appStoreId: String?
+    // The launch screen, from the config: what covers the page until it is ready.
+    let launch: [String: Any]?
+    var hideSplash: () -> Void = {}
     // Started only to run the app's task, with no window.
     var headless = false
     // A run the system woke the app for, waiting for the page: its deadline (ms), and who
@@ -203,6 +206,7 @@ final class Shell {
             $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) && !$0.isEmpty ? $0 : nil
         }
         capabilities = bundled
+        launch = config?["launch"] as? [String: Any]
         appStore = Store(productIds: config?["products"] as? [String] ?? [])
         configure()
         appStore.quiet = unattended
@@ -465,6 +469,7 @@ final class Shell {
         case "store.keys":
             return ["keys": data.saves.keys.sorted()]
         case "splash.hide":
+            hideSplash()
             return [:]
         case "lifecycle.settled":
             // The page's own half already let the shell's pending pause call return.
@@ -771,6 +776,12 @@ let closedContentSecurityPolicy = [
 final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
     // Whether the app's config declares a capability (set by Bridge).
     var declares: (String) -> Bool = { _ in false }
+    // Told when the page has loaded (set by Bridge).
+    var loaded: () -> Void = {}
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loaded()
+    }
 
     func webView(
         _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
@@ -820,6 +831,7 @@ final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
 public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     let shell = Shell(root: webRoot())
     let guardian = Guard()
+    let splash = Splash()
     weak var webView: WKWebView?
     private var holds = 0
 
@@ -830,6 +842,11 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         shell.emit = { [weak self] event, payload in self?.emit(event, payload) }
         shell.pause = { [weak self] in self?.pause() }
         shell.deliverTask = { [weak self] deadline in self?.deliverTask(deadline) }
+        shell.hideSplash = { [weak self] in self?.splash.hide() }
+        // A page that never says it is ready (`native.ready()`) still gets the screen.
+        guardian.loaded = { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.splash.hide() }
+        }
         if !headless {
             NowPlaying.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
             Location.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
@@ -1120,6 +1137,8 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
     // A long press on a link would otherwise load it in a preview.
     webView.allowsLinkPreview = false
     bridge.webView = webView
+    // The launch screen covers the page until it is ready; a headless page has no screen.
+    if !bridge.shell.headless { bridge.splash.show(over: webView, bridge.shell.launch) }
     webView.load(URLRequest(url: startURL))
     return webView
 }

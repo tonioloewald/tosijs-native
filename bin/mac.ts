@@ -23,6 +23,7 @@ import {
   type App,
 } from './app'
 import { appIcons, verifyAppIcon } from './icons'
+import { macLaunch } from './launch'
 import { assertNoTestStore } from './ios'
 
 const DIR = join(PKG, 'shells/swift')
@@ -66,6 +67,8 @@ export async function buildMacApp(app: App): Promise<string> {
   const icons = appIcons(app)
   await cp(icons.icns, `${bundle}/Contents/Resources/icon.icns`)
   if (icons.car) await cp(icons.car, `${bundle}/Contents/Resources/Assets.car`)
+  // The launch image, for the overlay the shell draws until the page is ready.
+  await macLaunch(app, `${bundle}/Contents/Resources`)
 
   // A usage string for exactly the device permissions the config declares, and for a
   // hardened runtime the entitlement that goes with each.
@@ -85,17 +88,14 @@ export async function buildMacApp(app: App): Promise<string> {
   ).filter(([capability]) => declares(app, capability))
   // Location: its reason under both keys macOS reads, and its entitlement.
   const location = app.shell.capabilities.location
+  // (NSLocationDefaultAccuracyReduced is not a macOS key: approximate is the shell's
+  // reduced accuracy there.)
   const locationKeys = location
     ? `
   <key>NSLocationUsageDescription</key><string>${xml(location.reason)}</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>${xml(
     location.reason
-  )}</string>${
-        location.approximate
-          ? `
-  <key>NSLocationDefaultAccuracyReduced</key><true/>`
-          : ''
-      }`
+  )}</string>`
     : ''
   await writeFile(
     `${bundle}/Contents/Info.plist`,

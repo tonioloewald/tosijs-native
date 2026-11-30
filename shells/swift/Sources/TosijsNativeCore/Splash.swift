@@ -1,0 +1,107 @@
+// The launch screen over the web view, until the page is ready (`native.ready()`, which is
+// `splash.hide`), or three seconds after it loaded for a page that never says so. The same
+// colour and image as the system's launch screen (the storyboard bin/ios.ts compiles), so
+// the player sees one screen: without it a WKWebView shows white from its first commit until
+// the page paints (spikes/location-apple.md, Q5, about 1.6 s with the page held back).
+//
+// A subview of the web view itself, on top of its content, so neither app (iOS, macOS)
+// rearranges its window for it. The image is `LaunchImage` in the bundle, written by the
+// build; an unbundled debug binary has none and shows the colour.
+
+import WebKit
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
+
+@MainActor
+final class Splash {
+    #if os(iOS)
+    private var cover: UIView?
+    #else
+    private var cover: NSView?
+    #endif
+
+    // `launch` is the bundled config's: { background, image, fit, width }, or nil for none.
+    func show(over webView: WKWebView, _ launch: [String: Any]?) {
+        guard let launch, cover == nil else { return }
+        let rgb = colour(launch["background"] as? String ?? "#ffffff")
+        let fit = launch["fit"] as? String ?? "center"
+        let width = launch["width"] as? Double ?? 200
+        let withImage = launch["image"] as? Bool ?? false
+        #if os(iOS)
+        let view = UIView(frame: webView.bounds)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.backgroundColor = UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        if withImage, let image = UIImage(named: "LaunchImage") {
+            let imageView = UIImageView(image: image)
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            imageView.clipsToBounds = true
+            view.addSubview(imageView)
+            if fit == "center" {
+                let aspect = image.size.height / max(image.size.width, 1)
+                imageView.contentMode = .scaleAspectFit
+                NSLayoutConstraint.activate([
+                    imageView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                    imageView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                    imageView.widthAnchor.constraint(equalToConstant: width),
+                    imageView.heightAnchor.constraint(equalToConstant: width * aspect),
+                ])
+            } else {
+                imageView.contentMode = fit == "cover" ? .scaleAspectFill : .scaleAspectFit
+                NSLayoutConstraint.activate([
+                    imageView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                    imageView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                    imageView.topAnchor.constraint(equalTo: view.topAnchor),
+                    imageView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                ])
+            }
+        }
+        webView.addSubview(view)
+        #else
+        let view = NSView(frame: webView.bounds)
+        view.autoresizingMask = [.width, .height]
+        view.wantsLayer = true
+        view.layer?.backgroundColor = CGColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        if withImage, let image = NSImage(named: "LaunchImage"),
+           let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let layer = CALayer()
+            layer.contents = picture
+            if fit == "center" {
+                let aspect = image.size.height / max(image.size.width, 1)
+                layer.contentsGravity = .resizeAspect
+                layer.bounds = CGRect(x: 0, y: 0, width: width, height: width * aspect)
+                layer.position = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+                layer.autoresizingMask = [.layerMinXMargin, .layerMaxXMargin, .layerMinYMargin, .layerMaxYMargin]
+            } else {
+                layer.contentsGravity = fit == "cover" ? .resizeAspectFill : .resizeAspect
+                layer.frame = view.bounds
+                layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+                layer.masksToBounds = true
+            }
+            view.layer?.addSublayer(layer)
+        }
+        webView.addSubview(view)
+        #endif
+        cover = view
+    }
+
+    func hide() {
+        guard let going = cover else { return }
+        cover = nil
+        #if os(iOS)
+        UIView.animate(withDuration: 0.2, animations: { going.alpha = 0 }, completion: { _ in going.removeFromSuperview() })
+        #else
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.2
+            going.animator().alphaValue = 0
+        }, completionHandler: { going.removeFromSuperview() })
+        #endif
+    }
+
+    private func colour(_ hex: String) -> (CGFloat, CGFloat, CGFloat) {
+        let value = UInt32(hex.dropFirst(), radix: 16) ?? 0xffffff
+        return (CGFloat((value >> 16) & 0xff) / 255, CGFloat((value >> 8) & 0xff) / 255, CGFloat(value & 0xff) / 255)
+    }
+}
