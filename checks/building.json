@@ -105,6 +105,45 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Location and the launch screen (the trail example)",
+      "items": [
+        {
+          "id": "trail-ios-launch",
+          "text": "On the iPhone, the trail example opens on dark green with a pale green map pin in the middle, and the page appears with no white flash in between",
+          "steps": [
+            "Run: bun examples/trail/build.ts && bun bin/cli.ts run --target ios --dir examples/trail",
+            "Quit it (swipe it away in the app switcher) and open it again from its icon, watching the screen from the tap until the page shows."
+          ]
+        },
+        {
+          "id": "trail-ios-record",
+          "text": "On the iPhone, Record asks for location once (while using the app), then records; going home shows the location indicator in the status bar, and coming back the walk is there",
+          "steps": [
+            "In the Simulator: Features, Location, City Run.",
+            "Open Trail and tap Record; allow While Using the App.",
+            "Go home for half a minute, then open Trail again. The number of points should have grown while you were away."
+          ]
+        },
+        {
+          "id": "trail-android-launch",
+          "text": "On Android, the trail example opens on dark green, the pin appears a moment later, and the page follows with no white flash",
+          "steps": [
+            "Run: ANDROID_SERIAL=emulator-5554 bun bin/cli.ts run --target android --dir examples/trail",
+            "Close it from the recent apps and open it again from the app drawer."
+          ]
+        },
+        {
+          "id": "trail-android-record",
+          "text": "On Android, Record offers Precise or Approximate, and while it records there is a notification saying the app is using your location, which goes when you tap Stop",
+          "steps": [
+            "Open Trail, tap Record, choose Precise and While using the app.",
+            "Pull down the notification shade: Trail Example, Using your location.",
+            "Tap Stop in the app; the notification should go."
+          ]
+        }
+      ]
     }
   ]
 }

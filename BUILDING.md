@@ -4,7 +4,7 @@
 holding `tosijs-native.config.ts` and a web build; the command wraps what is there and
 never edits it.
 
-**Status (2026-11-25, board #4247):** it builds for iOS, macOS and Android. Every build it
+**Status (2026-11-30, board #4247, #4435):** it builds for iOS, macOS and Android. Every build it
 makes has run in the Simulator, in the emulator or on this Mac; none has been signed for a
 store or installed on a real device. The package is not published yet, so an app outside
 this repo installs it from a packed copy.
@@ -66,17 +66,35 @@ first build after a restart is slower (the Mac app took 15 s, all three targets 
 The command writes the config into the app as a file the page cannot change, and builds
 the app with only what the config declares:
 
-- **Apple:** a usage string for each declared device permission and no others, the iCloud
-  entitlement only with `cloudSaves`, the Files-app keys only with `files`.
+- **Apple:** a usage string for each declared device permission and no others (location's
+  "while using" reason, and the `location` background mode only for `background: true`),
+  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files`.
 - **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
-  none has no permissions at all, not even the internet, which comes with `network`),
-  backup only with `cloudSaves`.
+  none has no permissions at all, not even the internet, which comes with `network`;
+  location's fine permission only when it is not `approximate`, and its foreground service
+  only for `background: true`), backup only with `cloudSaves`.
 - **Every shell:** the bridge refuses the methods of an undeclared capability, and the
   page can load data only from the app itself and the addresses `network` lists.
 
 `bun run examples` checks this from both sides for each example: inside a debug shell the
 example's page asks for what it did not declare and must be refused, and the release build
-is read back (its id, name, version, permissions).
+is read back (its id, name, version, permissions, background modes, orientation and launch
+screen). `bun run examples trail ios` runs one example on one target.
+
+## How it looks before the page
+
+`orientation` (`'portrait'`, `'landscape'` or `'any'`) becomes the Info.plist's supported
+orientations for iPhone and iPad, and Android's `screenOrientation` (`userPortrait`,
+`userLandscape`: they keep to the player's rotation lock). iPadOS letterboxes an app that
+will not turn; Android 16 ignores the setting on screens 600 dp and wider for apps that are
+not games.
+
+`launch` is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
+system's launch screen (an iOS storyboard compiled with `ibtool`; Android's theme, which
+from Android 12 can show only the colour), and as the shell's own view over the web view
+until the page calls `native.ready()`, or three seconds after it loaded. The image, SVG or
+PNG, is drawn at each size the platforms need by `bin/raster.swift` (AppKit), so building
+an app with a launch image needs a Mac, as the iOS and Mac builds do anyway.
 
 ## Signing
 
@@ -102,5 +120,5 @@ The command uses only what it is told, and never looks in a keychain.
 - An iOS archive for App Store Connect, and a universal (Intel and Apple silicon) Mac app.
 - `--debug` for anything but this package's own checks, and a way to load the page from a
   dev server while it is being written.
-- Orientation, a launch screen colour, and the other settings an app will want in its
-  config before it ships.
+- A launch screen for dark mode, and an app `category` (Android 16 honours a game's
+  orientation on tablets by it; the Mac App Store needs one).

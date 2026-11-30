@@ -1,6 +1,6 @@
 # Capabilities: design and status
 
-**Status (2026-11-25, board #4236):** in the contract and passing in every shell, except
+**Status (2026-11-30, board #4236, #4434, #4435):** in the contract and passing in every shell, except
 where the table under "Where each stands" says otherwise. Nothing has been run on a real
 device or with a signed-in iCloud account: what that leaves unproven is listed under "What
 needs the owner". The evidence behind each decision is in [`spikes/`](spikes/README.md).
@@ -20,11 +20,13 @@ citizen of its platform:
 | `openExternal` | opening a link in the system browser or mail app |
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
+| `location` | where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
 | `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts |
 | purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
+| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
 
 Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
 targets, but no decision here shuts them out.
@@ -166,6 +168,50 @@ iOS the lock screen's buttons did not reach the page's handlers. So the page wil
 what is playing and hear the system's buttons through the bridge. A game's music is not
 background audio: it stops on `pause`, as it should.
 
+### 12. Location goes through the shell, and background means a route the player started
+
+The system web views cannot gate geolocation per request before OS 27 (iOS prompts twice,
+naming the page; macOS 26 always refuses), so `location` is CoreLocation and Android's
+platform `LocationManager`, over the bridge. Only `permissions.request('location')` asks:
+`current()` answers `null` and `watch()` `denied` until then. On iOS that rule is not free:
+creating a `CLBackgroundActivitySession` before permission raises the prompt itself, so the
+shell checks first.
+
+`background: true` is a watch the player starts while the app is in front, which both
+platforms allow on "while using" permission alone: iOS's background location updates (the
+`location` mode, `allowsBackgroundLocationUpdates`, which is what keeps the app running; a
+background session alone let it be suspended at 32 s), and an Android foreground service of
+type `location` (refused if started after the player left). So no "always" prompt and no
+ACCESS_BACKGROUND_LOCATION, which Play reviews on its own. Location while the app is closed
+(geofences, a background task run) is left out for that reason.
+
+A hidden page cannot be trusted to run: WebKit suspends it about a second after the app is
+backgrounded, and on Android its own timers stop at about 60 s even under the service. What
+does run is JS the shell drives: each nudge resumed the page within milliseconds on both
+(the RunningBoard and WebKit logs, and the Android emulator). So the shell keeps every fix in
+a file, in order, and nudges; the page takes the file with `location.fixes`. A page that
+missed a nudge, or an app that was ended, gets the fixes when it next runs, each once.
+`approximate` is coarse only on Android and reduced accuracy on Apple platforms; a
+background watch with it records about one point every ten minutes on Android, which holds
+coarse requests to that. ([`spikes/location-android.md`](spikes/location-android.md),
+[`spikes/location-apple.md`](spikes/location-apple.md))
+
+### 13. One launch screen, drawn twice
+
+What the player sees between the icon and the page is the config's `launch`: a colour and
+an image, `center`ed at a width, fitted (`contain`) or filling (`cover`). The system's own
+launch screen shows first and cannot wait for a web page, and a web view paints white until
+its page does (about 1.6 s with a page held back), so each shell also covers the web view
+with the same colour and image until `native.ready()`, or three seconds after the page
+loaded. On iOS the system's screen is a storyboard compiled with `ibtool` (the
+`UILaunchScreen` dictionary can only centre an image at its own size). On Android 12 and
+later the system's splash can only show a colour and an icon, masked to a circle, so it
+shows the colour and the image comes with the shell's view, a moment later. Seen on both:
+no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
+that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`; iPadOS
+letterboxes an app that will not rotate, and Android 16 ignores it on large screens for apps
+that are not games.
+
 ## The config
 
 ```typescript
@@ -187,7 +233,11 @@ export default defineConfig({
     network: ['https://cdn.tosijs.net/'],
     // a device permission is declared by the reason the player is shown
     microphone: 'Talk to your wingman.',
+    // location too, and a route the player starts may go on in the background
+    location: { reason: 'Mark the wrecks you find.', background: true },
   },
+  orientation: 'landscape',
+  launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
 })
 ```
 
@@ -209,6 +259,7 @@ full table is on the bridge page; these are the additions.
 | `reviews.request`, `reviews.open` | `{ status }`: `requested` or `unavailable`, never whether the prompt showed; `{ opened }` |
 | `tasks.schedule`, `.cancel`, `.info`, `.due`, `.done` | `{ status }`: `background`, `foreground` or `unavailable`; the record (`every`, `lastRun`); a run waiting for the page; the run is over |
 | `media.update`, `media.stop` | `{ status }`: `background`, `foreground` or `unavailable`; `{}` |
+| `location.current`, `.watch`, `.stop`, `.fixes` | `{ fix }` or `null`; `{ status }`: `background`, `foreground`, `denied` or `unavailable`; `{}`; the fixes kept since the page last asked |
 | `permissions.query`, `permissions.request` | `{ state }`: `granted`, `denied`, `prompt`, `unavailable` |
 | `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
 | `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
@@ -221,6 +272,7 @@ full table is on the bridge page; these are the additions.
 | `files.changed` | the app's folder changed from outside |
 | `task` | the system woke the app for a run of its task (`deadline`); a pending call holds the page on Apple platforms |
 | `media` | one of the system's media buttons (`command`: play, pause, next, previous, seek with `position`, stop) |
+| `location` | the shell has fixes for the page (a nudge: the page takes them) |
 
 ## What was learned the hard way
 
@@ -264,6 +316,12 @@ shell check or a test.
 - **On the Mac, WebKit suspends a hidden page once it stops talking to the shell**, after a
   few seconds, and silent audio does not keep it awake (`spikes/background-apple.md`). A
   check that waited on the page's own timers hung the run.
+- **A fused location provider asked at its default quality never turns GPS on**, and gave
+  the emulator's GPS no fix at all: the shell's first background watch recorded nothing. A
+  watch now asks for high accuracy. Found by the trail example's end-to-end check.
+- **Under a location service a hidden Android page's own timers stop at about 60 s**, unlike
+  a playing page's. The shell's nudges still run it, so fixes arrive; a check that used the
+  page's heartbeat as proof of life would have failed a working shell.
 - **The Linux Tauri shell cannot start inside Steam's Linux runtimes** (no WebKitGTK), which
   is a question for spike 1, not for this work.
 
@@ -283,6 +341,8 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
 | `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter); page audio plays on hidden (the spike) | contract; the audio background mode, Now Playing and the lock screen's commands; whether a device keeps the page playing is not seen | contract; a mediaPlayback service and a media notification; end to end on the emulator: 90 s after leaving the app the page still ran, never frozen, and the system's pause reached it; the media card seen (`bin/media-android.ts`) | unavailable | contract (`navigator.mediaSession`) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
+| `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
+| launch screen, orientation | the overlay (no system launch screen) | a storyboard and the overlay, seen with no white frame; orientation keys read back | the theme's colour and the overlay, seen with no white frame; `screenOrientation` read back | the window's own (not yet from the config) | the app's own page |
 | `files` | contract, a private folder | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
@@ -291,9 +351,9 @@ watched it work in a screenshot. Nothing here has run on a real device.
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
-The numbers, on the final tree: Swift on iOS 65 passed and none skipped; Swift on macOS 58
-passed, 7 skipped; Kotlin on Android 58 passed, 7 skipped; Tauri on macOS 56 passed, 9
-skipped, and on Linux 53 passed, 12 skipped; none failed. Each run is two launches of the
+The numbers, on the final tree: Swift on iOS 69 passed and none skipped; Swift on macOS 60
+passed, 9 skipped; Kotlin on Android 62 passed, 7 skipped; Tauri on macOS 58 passed, 11
+skipped; none failed. Linux was last run before location (53 passed, 12 skipped). Each run is two launches of the
 app: the second checks that a save, a file and an achievement the first left are still
 there, so a shell that kept them only in memory would fail. A skip is a case the shell cannot
 run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a
@@ -307,7 +367,11 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
 - **A files folder the player can see on the Mac**, and the iCloud Drive folder on both
   Apple platforms: they need a consent prompt or an entitlement and a profile. Open and save
   dialogs, and bundled assets served at the URLs an app already uses. (#3741)
-- **Location**: the system web views cannot gate it per request before OS 27.
+- **Location while the app is closed**: "always" permission, geofences, location in a
+  background task run. Each costs a second prompt and a store review of its own.
+- **A launch screen for dark mode**, and the Tauri shell's launch screen and orientation.
+- **A `category` (game or app)**, which would let Android 16 honour a game's orientation on
+  tablets (`android:appCategory`) and give the Mac App Store build its category.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
 - **The Tauri shell from an app's own config.** `tosijs-native build` makes the Swift and
   Kotlin shells for any app (`BUILDING.md`); the Tauri shell is still built for the hello
@@ -326,16 +390,21 @@ an account, a device or a decision:
    suspended and once with it killed: does the page run (the suspended case rests on
    throttling instead of suspending, seen only in the Simulator's log)? Then leave it a day:
    does iOS run it by itself?
-3. **Background audio on an iPhone.** Play the radio example, leave it and lock the phone for
+3. **Location on a phone.** Record a walk with the trail example on an iPhone and an
+   Android phone, with the screen locked for part of it: is every point there afterwards?
+   Do iOS's blue location pill and Android's notification show while it records? Then try
+   approximate. On Android, Play asks for a declaration of the location service, with a
+   video of the player starting it.
+4. **Background audio on an iPhone.** Play the radio example, leave it and lock the phone for
    a few minutes: does the next track start (the page still running)? Do the lock screen's
    buttons reach it? And on Android, a phone with sound and a Play Console declaration for
    the foreground service (Play asks for one, with a video).
-4. **The pause hold on an iPhone.** Background the app during a save and see that it
+5. **The pause hold on an iPhone.** Background the app during a save and see that it
    finishes. Every device claim about the hold rests on the Simulator and WebKit's source.
-5. **A real purchase.** An app record and one product in App Store Connect, a signed build on
+6. **A real purchase.** An app record and one product in App Store Connect, a signed build on
    a device and a sandbox account. For Android, a Play Console app and a licence tester.
-6. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
+7. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
    iCloud~net~tosijs~spike~files`, in the iCloud account: keep or remove.
-7. **Decisions:** whether the Mac files folder should be `~/Documents/<App name>/` (the
-   first write raises the system's Documents prompt) and whether to wait for OS 27 for
-   location.
+8. **Decisions:** whether the Mac files folder should be `~/Documents/<App name>/` (the
+   first write raises the system's Documents prompt). Location on the Mac has not been
+   asked for (it prompts on this Mac), so whether an ad hoc build gets it is not seen.

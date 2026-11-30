@@ -46,7 +46,8 @@ bun run contract:ios           # ... inside the Swift shell on the iOS Simulator
                                #   (SIMULATOR=iPad for an iPad; SIMULATOR_UDID for one exactly)
 bun run ios                    # build, install and open the iOS app in the Simulator
 bun run contract:android       # ... inside the Kotlin shell on Android (emulator or device;
-                               #   ANDROID_SERIAL picks one when several are attached)
+                               #   ANDROID_SERIAL picks one; with several attached and none
+                               #   named, an emulator, never a phone by surprise)
 bun run android                # build, install and open the Android app
 bun run contract:android:tauri # ... inside the superseded Tauri Android app (it fails two
                                #   of the window checks: SHELLS.md)
@@ -63,6 +64,9 @@ bun bin/tasks-ios.ts           # the same in the Simulator, by a silent push (de
                                #   one as a run: the Simulator cannot run refresh tasks)
 bun bin/media-android.ts       # background audio end to end: the radio example plays on 90 s
                                #   after leaving the app, and the system's pause reaches it
+bun bin/location-ios.ts        # background location end to end in the Simulator: the trail
+                               #   example records a route while in another app
+bun bin/location-android.ts    # the same on the emulator, 90 s after HOME (needs an emulator)
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
                                #   every shell's contract first. Builds only, never publishes
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)
