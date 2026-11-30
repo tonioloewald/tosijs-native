@@ -4,6 +4,8 @@
 //   -Ptosijs.version=…  -Ptosijs.versionCode=…
 //   -Ptosijs.web=<the web build, with tosijs-native.config.json beside index.html>
 //   -Ptosijs.icons=<the launcher icons, as Android resources (mipmap-*)>
+//   -Ptosijs.launch=<the launch screen: its colour, the theme, its image (bin/launch.ts)>
+//   -Ptosijs.orientation=any|portrait|landscape
 //   -Ptosijs.buildDir=<where to build: the app's own work folder, not this package>
 //
 // bin/android-kotlin.ts passes them from the app's config (bin/app.ts), and nothing about
@@ -101,6 +103,14 @@ android {
         manifestPlaceholders["appName"] = given("appName")
         // The name under the launcher icon, where the full name is too long.
         manifestPlaceholders["shortName"] = given("shortName")
+        // How the phone may be held. `user…` keeps to the player's rotation lock and allows
+        // the half turn. Android 16 ignores it on screens 600 dp and wider, for apps that are
+        // not games (spikes/location-android.md).
+        manifestPlaceholders["screenOrientation"] = when (given("orientation")) {
+            "portrait" -> "userPortrait"
+            "landscape" -> "userLandscape"
+            else -> "unspecified"
+        }
         // Closed by default: nothing leaves the device unless the app asked for cloud saves,
         // and then only the save file does (res/xml/saves_*.xml).
         manifestPlaceholders["allowBackup"] = cloudSaves.toString()
@@ -144,6 +154,8 @@ android {
     sourceSets["main"].apply {
         // The app's launcher icons (adaptive: bin/icons.ts).
         res.directories.add(given("icons"))
+        // The launch screen: the theme, its colour and its image (bin/launch.ts).
+        res.directories.add(given("launch"))
         // The web build is the APK's assets, as it stands: no copy step.
         assets.directories.add(web.path)
         // Play's review card, or nothing, as the config says (src/reviews, src/noreviews).

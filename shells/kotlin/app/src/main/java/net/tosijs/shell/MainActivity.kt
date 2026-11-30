@@ -22,8 +22,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.graphics.Color
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -70,6 +74,10 @@ class MainActivity : Activity(), Platform {
 
     private lateinit var page: Page
     private val webView: WebView get() = page.view
+    // The page, and over it the launch screen until the page is ready.
+    private lateinit var root: FrameLayout
+    private var splash: View? = null
+    private val main = Handler(Looper.getMainLooper())
     private val shell: Shell get() = page.shell
     private var shared: ((String) -> Unit)? = null
 
@@ -91,7 +99,10 @@ class MainActivity : Activity(), Platform {
         // A page started headless for a task gives way: one page, and one shell, at a time.
         // Its run is cut off, which a run must allow; if it was overdue, it runs here instead.
         TaskJob.stopHeadless()
+        root = FrameLayout(this)
+        setContentView(root)
         start()
+        splash = launchView()?.also { root.addView(it) }
         live = java.lang.ref.WeakReference(this)
         // A notification started the app: keep its id for the page that is about to load.
         // Not when the system is only bringing this activity back with its old intent.
@@ -118,7 +129,9 @@ class MainActivity : Activity(), Platform {
             if (gone === page) start()
         }
         page = next
-        setContentView(next.view)
+        root.addView(next.view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // A page that never says it is ready (`native.ready()`) still gets the screen.
+        next.onLoaded = { main.postDelayed({ hideSplash() }, 3000) }
         if (!next.ready) return
         next.view.webChromeClient = object : WebChromeClient() {
             // The page's camera or microphone request: granted to the app's own origin, for
@@ -154,6 +167,61 @@ class MainActivity : Activity(), Platform {
             override fun onHideCustomView() = leaveFullscreen()
         }
         next.load()
+    }
+
+    // The launch screen as the config draws it (`launch` in the bundled config): its colour,
+    // and its image at its width in the middle, scaled to fit, or scaled to fill. The theme
+    // showed the colour already, so this only adds the image (bin/launch.ts). Null when the
+    // config has no launch screen.
+    private fun launchView(): View? {
+        val launch = try {
+            JSONObject(assets.open("tosijs-native.config.json").bufferedReader().use { it.readText() }).optJSONObject("launch")
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        val colour = try {
+            Color.parseColor(launch.optString("background", "#ffffff"))
+        } catch (e: IllegalArgumentException) {
+            Color.WHITE
+        }
+        val view = FrameLayout(this).apply {
+            setBackgroundColor(colour)
+            // The page underneath is not the player's to touch until it is ready.
+            isClickable = true
+        }
+        if (launch.optBoolean("image")) {
+            val image = ImageView(this).apply {
+                setImageResource(R.drawable.launch_image)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val fill = ViewGroup.LayoutParams.MATCH_PARENT
+            when (launch.optString("fit")) {
+                "cover" -> {
+                    image.scaleType = ImageView.ScaleType.CENTER_CROP
+                    view.addView(image, FrameLayout.LayoutParams(fill, fill))
+                }
+                "contain" -> {
+                    image.scaleType = ImageView.ScaleType.FIT_CENTER
+                    view.addView(image, FrameLayout.LayoutParams(fill, fill))
+                }
+                else -> {
+                    val width = (launch.optDouble("width", 200.0) * resources.displayMetrics.density).toInt()
+                    image.scaleType = ImageView.ScaleType.FIT_CENTER
+                    image.adjustViewBounds = true
+                    view.addView(image, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+                }
+            }
+        }
+        return view
+    }
+
+    // The page is ready (or gave no word in time): the launch screen fades away.
+    override fun hideSplash() {
+        main.post {
+            val going = splash ?: return@post
+            splash = null
+            going.animate().alpha(0f).setDuration(200).withEndAction { root.removeView(going) }
+        }
     }
 
     private fun emit(event: String, payload: JSONObject) {

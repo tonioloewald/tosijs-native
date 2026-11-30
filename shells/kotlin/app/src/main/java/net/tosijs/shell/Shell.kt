@@ -53,6 +53,9 @@ interface Platform {
 
     /** Asks Play for its review card; `done` hears whether Play was asked at all. */
     fun requestReview(done: (Boolean) -> Unit)
+
+    /** The page is ready: the launch screen over it goes. */
+    fun hideSplash()
 }
 
 // The capability each gated method belongs to: METHOD_CAPABILITY in src/bridge.tjs.
@@ -421,7 +424,11 @@ class Shell(
                 answer(JSONObject())
             }
             "store.keys" -> answer(JSONObject().put("keys", JSONArray(saves.keys().asSequence().sorted().toList())))
-            "splash.hide", "lifecycle.settled" -> answer(JSONObject())
+            "splash.hide" -> {
+                platform.hideSplash()
+                answer(JSONObject())
+            }
+            "lifecycle.settled" -> answer(JSONObject())
             "awake.set" -> {
                 val on = args.opt("on") as? Boolean ?: throw BridgeError("awake.set: \"on\" must be true or false")
                 answer(JSONObject().put("on", platform.keepAwake(on)))

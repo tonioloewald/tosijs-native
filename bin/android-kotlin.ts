@@ -27,6 +27,7 @@ import { cp, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PKG, fileName, stage, type App } from './app'
 import { adb, androidEnv, device } from './android'
+import { androidLaunch } from './launch'
 import { appIcons } from './icons'
 
 const SHELL = join(PKG, 'shells/kotlin')
@@ -49,6 +50,7 @@ export async function buildKotlinApk(
 ): Promise<string> {
   const staged = await stage(app)
   const icons = appIcons(app)
+  const launch = await androidLaunch(app)
   const work = join(app.work, 'android')
   const kind = debug ? 'debug' : 'release'
   const r = Bun.spawnSync(
@@ -67,6 +69,8 @@ export async function buildKotlinApk(
       `-Ptosijs.versionCode=${app.build}`,
       `-Ptosijs.web=${staged}`,
       `-Ptosijs.icons=${icons.android}`,
+      `-Ptosijs.launch=${launch}`,
+      `-Ptosijs.orientation=${app.orientation}`,
       `-Ptosijs.buildDir=${work}`,
       `-Pkotlin.project.persistent.dir=${join(work, 'kotlin')}`,
       ...(keystore

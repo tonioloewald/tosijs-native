@@ -138,4 +138,6 @@ class Headless(private val context: Context) : Platform {
     override fun ask(permissions: List<String>, done: () -> Unit) = done()
 
     override fun requestReview(done: (Boolean) -> Unit) = done(false)
+
+    override fun hideSplash() = Unit
 }

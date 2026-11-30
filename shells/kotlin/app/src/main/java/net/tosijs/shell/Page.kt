@@ -129,6 +129,8 @@ class Page(
 ) {
     val view = WebView(context)
     val shell = Shell(context, platform, ::emit, headless)
+    // Told when the page has finished loading.
+    var onLoaded: (() -> Unit)? = null
     private val assets = context.assets
 
     // False on a System WebView too old for the bridge: the page says so instead.
@@ -162,6 +164,10 @@ class Page(
                 // A frame inside the page may hold what the page itself made (srcdoc, a blob).
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     !ownOrigin(request.url) && (request.isForMainFrame || request.url.scheme !in setOf("about", "blob", "data"))
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    onLoaded?.invoke()
+                }
 
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     onGone(this@Page)
