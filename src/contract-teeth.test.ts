@@ -60,6 +60,11 @@ function broken(
       woken: async (bridge: unknown, deadline: number) => {
         await made.get(bridge)!.real.wake(deadline)
       },
+      // The device reports positions, and the browser tells the page's watch.
+      located: async (bridge: unknown, fixes: any[]) => {
+        for (const fix of fixes)
+          made.get(bridge)!.navigator.geolocation.move(fix)
+      },
       media: async (bridge: unknown, command: string, position?: number) => {
         const actions: Record<string, string> = {
           play: 'play',
@@ -472,6 +477,129 @@ test('a media update with a status of its own, or media buttons that never arriv
     await failures(
       broken(() => undefined),
       UPDATE
+    )
+  ).toEqual([])
+})
+
+const CURRENT =
+  'where the device is: a fix or null, null unless location is allowed, and nothing asked'
+const WATCH =
+  'a location watch answers a status that agrees with the permission and the config, and stops'
+const ONCE =
+  'every fix the device reports reaches onFix once and in order, kept until someone listens'
+const KEPT = 'fixes the page had not taken are still kept in a new session'
+const locationPermission = (state: string) => (method: string, args: any) =>
+  method === 'permissions.query' && args?.name === 'location'
+    ? Promise.resolve({ state })
+    : undefined
+
+test('a location answer that is not a fix, comes without permission, or asks, fails', async () => {
+  const notAFix = broken((method) =>
+    method === 'location.current'
+      ? Promise.resolve({
+          fix: { latitude: 200, longitude: 0, accuracy: 5, at: 1 },
+        })
+      : undefined
+  )
+  expect(await failures(notAFix, CURRENT)).toContain(CURRENT)
+  // The browser has a position to give; the bridge says nobody allowed it.
+  const unallowed = broken(locationPermission('prompt'))
+  expect(await failures(unallowed, CURRENT)).toContain(CURRENT)
+  // Asking for the position raises the prompt, and the player says yes.
+  let asked = false
+  const asking = broken((method, args) => {
+    if (method === 'permissions.query' && args?.name === 'location')
+      return Promise.resolve({ state: asked ? 'granted' : 'prompt' })
+    if (method === 'location.current') {
+      asked = true
+      return Promise.resolve({ fix: null })
+    }
+    return undefined
+  })
+  expect(await failures(asking, CURRENT)).toContain(CURRENT)
+  expect(
+    await failures(
+      broken(() => undefined),
+      CURRENT
+    )
+  ).toEqual([])
+})
+
+test('a location watch with a status of its own, or one that ignores the permission, fails', async () => {
+  const ownStatus = broken((method) =>
+    method === 'location.watch'
+      ? Promise.resolve({ status: 'watching' })
+      : undefined
+  )
+  expect(await failures(ownStatus, WATCH)).toContain(WATCH)
+  // The player refused; the bridge watches anyway.
+  expect(await failures(broken(locationPermission('denied')), WATCH)).toContain(
+    WATCH
+  )
+  expect(
+    await failures(
+      broken(() => undefined),
+      WATCH
+    )
+  ).toEqual([])
+})
+
+test('a bridge that doubles, drops, reorders or never announces fixes fails', async () => {
+  // Never empties its list: every take gives everything again.
+  const all: unknown[] = []
+  const doubling = broken((method, args, real) =>
+    method === 'location.fixes'
+      ? real.call(method, args).then(({ fixes }: any) => {
+          all.push(...fixes)
+          return { fixes: [...all] }
+        })
+      : undefined
+  )
+  expect(await failures(doubling, ONCE)).toContain(ONCE)
+  // Keeps nothing for a page that is not listening yet: the first take finds the list gone.
+  let taken = 0
+  const forgetting = broken((method, args, real) =>
+    method === 'location.fixes' && taken++ === 0
+      ? real.call(method, args).then(() => ({ fixes: [] }))
+      : undefined
+  )
+  expect(await failures(forgetting, ONCE)).toContain(ONCE)
+  const reversed = broken((method, args, real) =>
+    method === 'location.fixes'
+      ? real
+          .call(method, args)
+          .then(({ fixes }: any) => ({ fixes: [...fixes].reverse() }))
+      : undefined
+  )
+  expect(await failures(reversed, ONCE)).toContain(ONCE)
+  const silent = broken(
+    () => undefined,
+    (real) => (event: string, listener: any) =>
+      event === 'location' ? () => undefined : real.on(event, listener)
+  )
+  expect(await failures(silent, ONCE)).toContain(ONCE)
+  expect(
+    await failures(
+      broken(() => undefined),
+      ONCE
+    )
+  ).toEqual([])
+})
+
+test('a bridge that keeps fixes only in memory loses them to a new session, and fails', async () => {
+  const forgetful: any = broken(() => undefined)
+  forgetful.reopen = async (bridge: Bridge) => ({
+    on: bridge.on,
+    call: (method: string, args: any) =>
+      method === 'location.fixes'
+        ? Promise.resolve({ fixes: [] })
+        : bridge.call(method, args),
+  })
+  expect(await failures(forgetful, KEPT)).toContain(KEPT)
+  expect(
+    await failures(
+      broken(() => undefined),
+      KEPT
     )
   ).toEqual([])
 })

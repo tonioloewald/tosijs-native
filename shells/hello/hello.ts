@@ -111,6 +111,18 @@ const openedThrough: string[] =
     ? (await bridge.call('notifications.opened', {})).ids
     : []
 
+// A position the first launch leaves for the second to be given.
+const RELAUNCH_FIX = {
+  latitude: 51.5072,
+  longitude: -0.1276,
+  accuracy: 8,
+  altitude: 11,
+  altitudeAccuracy: null,
+  heading: null,
+  speed: null,
+  at: 1764460800000,
+}
+
 // The second launch: before anything resets the shell, what the first one left must be there.
 async function secondLaunch() {
   const outcome = {
@@ -130,6 +142,15 @@ async function secondLaunch() {
     const unlocked = await n.achievements.unlocked()
     if (!unlocked.includes('contract_second'))
       throw new Error(`unlocked: ${JSON.stringify(unlocked)}`)
+    // A fix the shell kept for a page that never took it: on disk, not in memory.
+    if (n.can('location')) {
+      const fixes: unknown[] = []
+      n.location.onFix((fix) => fixes.push(fix))
+      for (let i = 0; i < 100 && fixes.length === 0; i++)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      if (JSON.stringify(fixes) !== JSON.stringify([RELAUNCH_FIX]))
+        throw new Error(`the kept fixes are ${JSON.stringify(fixes)}`)
+    }
   } catch (e) {
     outcome.outcome = 'failed'
     outcome.error = (e as Error).message
@@ -181,6 +202,9 @@ const report = release
               // The player presses one of the system's media buttons.
               media: (_: unknown, command: string, position?: number) =>
                 bridge.call('debug.media', { command, position }),
+              // The device reports positions, as the system's location service would.
+              located: (_: unknown, fixes: unknown[]) =>
+                bridge.call('debug.location', { fixes }),
               // The system wakes the app for a background run of its task.
               woken: (_: unknown, deadline: number) =>
                 bridge.call('debug.task', { deadline }),
@@ -435,6 +459,8 @@ if (phase === 'first') {
     await n.saves.set('contract-relaunch', token)
     if (n.can('files')) await n.files.writeText('contract-relaunch.txt', token)
     await n.achievements.unlock('contract_second')
+    if (n.can('location'))
+      await bridge.call('debug.location', { fixes: [RELAUNCH_FIX] })
     report.push({ name: `${RELAUNCH}: left by the first`, outcome: 'passed' })
   } catch (e) {
     report.push({

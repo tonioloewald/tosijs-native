@@ -7,6 +7,7 @@ import {
   allowedLink,
   shellConfig,
   contentSecurityPolicy,
+  launchScreen,
 } from './index.tjs'
 import { CONTRACT_CONFIG } from './contract.tjs'
 
@@ -83,7 +84,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: backgroundAudio, camera, cloudSaves, files, keepAwake, microphone, motion, network, notifications, openExternal, reviews, share, tasks',
+    'capability "teleport" is not one of: backgroundAudio, camera, cloudSaves, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -168,9 +169,15 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       reviews: true,
       tasks: true,
       backgroundAudio: true,
+      location: {
+        reason: 'The contract suite checks what is answered.',
+        background: true,
+        approximate: false,
+      },
     },
     appStoreId: null,
     csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://allowed.invalid/; media-src 'self' data: blob: https://allowed.invalid/; font-src 'self' data: https://allowed.invalid/; worker-src 'self' blob:; connect-src 'self' https://allowed.invalid/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",
+    launch: null,
   })
 })
 
@@ -311,4 +318,84 @@ test('appStoreId is the App Store number of the app, as digits', () => {
   expect(shellConfig({ ...base, appStoreId: '1234567890' }).appStoreId).toBe(
     '1234567890'
   )
+})
+
+test('location is its reason, or { reason, background, approximate }, read in the long form', () => {
+  const declare = (location: unknown) =>
+    configProblems({ ...base, capabilities: { location } as any })
+  expect(declare('to show the shops near you')).toEqual([])
+  expect(declare({ reason: 'to record your route', background: true })).toEqual(
+    []
+  )
+  const shape =
+    'capability "location" is declared by its reason (location: \'to show the shops near you\'), or { reason, background, approximate }'
+  for (const wrong of [true, '', { background: true }, ['x']])
+    expect(declare(wrong)).toEqual([shape])
+  expect(declare({ reason: 'r', always: true, approximate: 'yes' })).toEqual([
+    'location.always is not one of: reason, background, approximate',
+    'location.approximate is true, false or left out',
+  ])
+  expect(
+    declaredCapabilities({ ...base, capabilities: { location: 'here' } })
+  ).toEqual({
+    location: { reason: 'here', background: false, approximate: false },
+  })
+})
+
+test('orientation and the launch screen are checked, and the launch screen gets its defaults', () => {
+  expect(configProblems({ ...base, orientation: 'portrait' } as any)).toEqual(
+    []
+  )
+  expect(
+    configProblems({ ...base, orientation: 'upside-down' } as any)
+  ).toEqual(['orientation "upside-down" is one of: any, portrait, landscape'])
+  const launch = (value: unknown) =>
+    configProblems({ ...base, launch: value } as any)
+  expect(
+    launch({ background: '#101820', image: 'splash.svg', fit: 'cover' })
+  ).toEqual([])
+  expect(
+    launch({ background: 'navy', image: 'splash.gif', fit: 'stretch', size: 3 })
+  ).toEqual([
+    'launch.size is not one of: background, image, fit, width',
+    'launch.background "navy" must be a colour written "#rrggbb"',
+    'launch.image is the path of an SVG or PNG',
+    'launch.fit "stretch" is one of: center, contain, cover',
+  ])
+  expect(launch({ fit: 'cover' })).toEqual([
+    'launch.fit and launch.width say how to draw launch.image, which is missing',
+  ])
+  expect(launch({ image: 'a.png', fit: 'cover', width: 100 })).toEqual([
+    "launch.width is for fit 'center'; 'cover' scales the image to the screen",
+  ])
+  expect(launch({ image: 'a.png', width: 4000 })).toEqual([
+    "launch.width 4000 is the image's width in points, 16 to 1024",
+  ])
+  expect(launchScreen(base)).toBe(null)
+  expect(
+    launchScreen({
+      ...base,
+      icon: { square: 'i.svg', background: '#264653' },
+      launch: { image: 'logo.svg' },
+    } as any)
+  ).toEqual({
+    background: '#264653',
+    image: 'logo.svg',
+    fit: 'center',
+    width: 200,
+  })
+  expect(
+    launchScreen({ ...base, launch: { image: 'a.png', fit: 'cover' } } as any)
+  ).toEqual({
+    background: '#ffffff',
+    image: 'a.png',
+    fit: 'cover',
+    width: null,
+  })
+  expect(
+    shellConfig({
+      ...base,
+      launch: { background: '#000000', image: 'a.svg' },
+    } as any).launch
+  ).toEqual({ background: '#000000', image: true, fit: 'center', width: 200 })
 })

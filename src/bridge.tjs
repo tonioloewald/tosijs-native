@@ -44,6 +44,10 @@ is the only place the protocol is written down.
 | `tasks.done` | `{ ok }` | `{}`: the run is over; the shell records it and tells the system |
 | `media.update` | `{ title, artist?, album?, duration?, position?, playing }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
 | `media.stop` | `{}` | `{}`: nothing is playing; the system's controls go away |
+| `location.current` | `{}` | `{ fix }`: where the device is now, or `null` (not allowed, location off, or no fix within 15 s) |
+| `location.watch` | `{ distance }`, metres between fixes (0 for every one) | `{ status }`: `background`, `foreground`, `denied` or `unavailable` |
+| `location.stop` | `{}` | `{}` |
+| `location.fixes` | `{}` | `{ fixes: [fix] }`: the fixes the shell has kept since the page last asked, oldest first; asking empties the list |
 | `permissions.query` | `{ name }` | `{ state }` |
 | `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform still allows asking |
 | `notifications.schedule` | `{ id, title, body, at }`, `at` in ms since 1970 | `{ status }` |
@@ -62,6 +66,12 @@ A permission `state` is `granted`, `denied`, `prompt` (the player has not been a
 be asked again) or `unavailable` (this install has no such thing).
 A notification `status` is `scheduled`, `denied` (the player has not allowed notifications)
 or `unavailable`.
+A `fix` is `{ latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed, at }`:
+degrees, metres (accuracy is the radius the device is within), degrees from north, metres per
+second, and `at` in ms since 1970, with `null` for what the device does not know. A watch
+`status` is `background` (fixes keep coming when the player leaves the app), `foreground`
+(only while the app is in front), `denied` (the player has not allowed location: nothing is
+asked, `permissions.request` does that) or `unavailable`.
 
 `durability` says what survives: `reinstall` (a cloud store holds the saves now: iCloud,
 Steam Cloud), `backup` (they are in the device's own backup, so they come back with a
@@ -93,6 +103,13 @@ notification. A notification the player taps is reported twice over, so it canno
 as a `notification` event if the page is listening, and in `notifications.opened`, which
 holds it until the page asks (a tap can start the app before any page exists).
 
+Location never asks the player: `location.current` and `location.watch` answer `null` and
+`denied` until `permissions.request` with `location` has been granted. A watch runs until
+`location.stop`, or until the app ends. The shell keeps every fix the watch gets, in order and
+on disk, and tells the page with a `location` event; the page takes them with
+`location.fixes`. A page the system paused or stopped while the watch ran takes what was kept
+when it runs again, so a fix is never lost and never delivered twice.
+
 The `files.*` methods work in one folder, the app's own. `kind` says what it is: `icloud`
 (the app's iCloud Drive folder), `folder` (a plain folder the player can find) or `private`
 (storage only the app sees); `visible` and `synced` say the same two facts directly. A
@@ -114,6 +131,9 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `store.changed` | `{ keys: [key], durability? }` (saves changed from outside this run: another device through the cloud, another tab; or what survives changed) |
 | `notification` | `{ id }` (the player opened the app through this notification) |
 | `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
+| `task` | `{ deadline }` (the system woke the app for its background task) |
+| `media` | `{ command, position? }` (one of the system's media buttons) |
+| `location` | `{}` (the shell has fixes for the page: take them with `location.fixes`) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -157,6 +177,10 @@ export const BRIDGE_METHODS = [
   'tasks.done',
   'media.update',
   'media.stop',
+  'location.current',
+  'location.watch',
+  'location.stop',
+  'location.fixes',
   'permissions.query',
   'permissions.request',
   'notifications.schedule',
@@ -183,6 +207,10 @@ export const METHOD_CAPABILITY = {
   'tasks.done': 'tasks',
   'media.update': 'backgroundAudio',
   'media.stop': 'backgroundAudio',
+  'location.current': 'location',
+  'location.watch': 'location',
+  'location.stop': 'location',
+  'location.fixes': 'location',
   'notifications.schedule': 'notifications',
   'notifications.cancel': 'notifications',
   'notifications.pending': 'notifications',
@@ -206,6 +234,7 @@ export const BRIDGE_EVENTS = [
   'files.changed',
   'task',
   'media',
+  'location',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']
@@ -235,6 +264,33 @@ export const MEDIA_STATUSES = ['background', 'foreground', 'unavailable']
 
 // The system's media buttons (lock screen, notification, headset, keyboard), as the page hears them.
 export const MEDIA_COMMANDS = ['play', 'pause', 'next', 'previous', 'seek', 'stop']
+
+// Where a location watch runs: on when the player leaves the app, only while it is in front,
+// not at all because the player has not allowed it, or not at all on this install.
+export const LOCATION_STATUSES = ['background', 'foreground', 'denied', 'unavailable']
+
+// The fields of a fix, in order: degrees, metres, degrees from north, metres per second, ms.
+export const FIX_FIELDS = ['latitude', 'longitude', 'accuracy', 'altitude', 'altitudeAccuracy', 'heading', 'speed', 'at']
+
+/*#
+`fixProblem(fix)` says what is wrong with a fix a shell sent, or `null` when it is one:
+latitude and longitude in range, an accuracy, a time, and the rest numbers or `null`.
+*/
+export function fixProblem(fix):! '' | null {
+  if (fix == null || typeof fix != 'object') return 'a fix is an object'
+  const number = (value) => typeof value == 'number' && Number.isFinite(value)
+  if (!number(fix.latitude) || fix.latitude < -90 || fix.latitude > 90) return `latitude ${fix.latitude} is not -90 to 90`
+  if (!number(fix.longitude) || fix.longitude < -180 || fix.longitude > 180) return `longitude ${fix.longitude} is not -180 to 180`
+  if (!number(fix.accuracy) || fix.accuracy < 0) return `accuracy ${fix.accuracy} is not a number of metres`
+  if (!number(fix.at) || fix.at <= 0) return `at ${fix.at} is not a time`
+  for (const field of ['altitude', 'altitudeAccuracy', 'heading', 'speed']) {
+    if (fix[field] != null && !number(fix[field])) return `${field} ${fix[field]} is not a number or null`
+  }
+  for (const field of Object.keys(fix)) {
+    if (!FIX_FIELDS.includes(field)) return `"${field}" is not a field of a fix`
+  }
+  return null
+}
 
 export const DURABILITIES = ['reinstall', 'backup', 'device', 'session']
 

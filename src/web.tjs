@@ -28,6 +28,8 @@ const native = await createNative(config, webBridge())
   where it has none. Pass `files: memoryFiles()` for a bridge that forgets them.
 - **Permissions** are the browser's: `Notification.permission`, the Permissions API, and
   `getUserMedia` or `DeviceMotionEvent.requestPermission()` to ask.
+- **Location** is `navigator.geolocation`, only while the page is open (`watch` answers
+  `foreground`). An app that declares `approximate` gets fixes rounded to about a kilometre.
 - **Notifications** use the `Notification` API and a timer, so one only fires **while the
   page is open**; a browser has no way to schedule one for a closed page without a server.
 - **Capabilities** use the browser's own APIs where it has them, and are reported absent
@@ -47,7 +49,7 @@ records are kept apart from game saves, so `store.keys` lists only what the game
 */
 
 import { bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
-import { allowedLink, PERMISSIONS } from './config.tjs'
+import { allowedLink, locationOptions, PERMISSIONS } from './config.tjs'
 import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
 import { memoryFiles, privateFiles } from './web-files.tjs'
 
@@ -140,6 +142,7 @@ export function webBridge(
     // While the page is open: catch-up and the timer, which the API runs.
     tasks: () => true,
     backgroundAudio: () => nav?.mediaSession != null,
+    location: () => typeof nav?.geolocation?.getCurrentPosition == 'function',
   }
   const capabilities = () =>
     Object.keys(supported).filter((name) => declares(name) && supported[name]())
@@ -214,6 +217,17 @@ export function webBridge(
       if (ask && Notify.permission == 'default') return browserState(await Notify.requestPermission())
       return browserState(Notify.permission)
     }
+    if (name == 'location') {
+      // Asking is the only way to make a browser ask, so `ask` asks for a position.
+      const state = await geolocationState()
+      if (!ask || state != 'prompt') return state
+      try {
+        await position({ maximumAge: Infinity, timeout: 60000 })
+        return 'granted'
+      } catch (e) {
+        return e?.code == 1 ? 'denied' : await geolocationState()
+      }
+    }
     if (name == 'motion') {
       // Only some browsers gate motion at all; where they do, asking needs a user gesture.
       const request = win.DeviceMotionEvent.requestPermission
@@ -240,6 +254,63 @@ export function webBridge(
     } catch (e) {
       return 'prompt'
     }
+  }
+
+  // Location: the browser's, while the page lives. Fixes wait in `fixes` until the page takes
+  // them, as a shell keeps them.
+  const locating = locationOptions(declared?.location ?? '')
+  const geolocationState = async () => {
+    try {
+      return browserState((await nav.permissions.query({ name: 'geolocation' })).state)
+    } catch (e) {
+      return 'prompt'
+    }
+  }
+  const position = (settings) =>
+    new Promise((resolve, reject) =>
+      nav.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: !locating.approximate, ...settings })
+    )
+  const numberOrNull = (value) => (typeof value == 'number' && Number.isFinite(value) ? value : null)
+  const fixFrom = (where) => {
+    const c = where.coords
+    const fix = {
+      latitude: c.latitude,
+      longitude: c.longitude,
+      accuracy: c.accuracy,
+      altitude: numberOrNull(c.altitude),
+      altitudeAccuracy: numberOrNull(c.altitudeAccuracy),
+      heading: numberOrNull(c.heading),
+      speed: numberOrNull(c.speed),
+      at: where.timestamp,
+    }
+    if (!locating.approximate) return fix
+    // About a kilometre: two decimal places of a degree, and an accuracy that says so.
+    const coarse = (degrees) => Math.round(degrees * 100) / 100
+    return { ...fix, latitude: coarse(fix.latitude), longitude: coarse(fix.longitude), accuracy: Math.max(fix.accuracy, 1000), altitude: null, altitudeAccuracy: null, heading: null, speed: null }
+  }
+  // Kept in storage, as a shell keeps them on disk: a reload does not lose them.
+  const keptFixes = () => {
+    try {
+      const list = JSON.parse(storage.getItem(recordKey('fixes')) ?? '[]')
+      return Array.isArray(list) ? list : []
+    } catch (e) {
+      return []
+    }
+  }
+  const keepFix = (fix) => storage.setItem(recordKey('fixes'), JSON.stringify([...keptFixes(), fix]))
+  let watchId = null
+  let lastKept = null
+  // Metres between two fixes, on a sphere the size of the Earth.
+  const metresBetween = (a, b) => {
+    const radians = (degrees) => (degrees * Math.PI) / 180
+    const dLat = radians(b.latitude - a.latitude)
+    const dLon = radians(b.longitude - a.longitude)
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.latitude)) * Math.cos(radians(b.latitude)) * Math.sin(dLon / 2) ** 2
+    return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)))
+  }
+  const stopWatching = () => {
+    if (watchId != null) nav.geolocation.clearWatch(watchId)
+    watchId = null
   }
 
   // Notifications: a timer per id, while the page lives.
@@ -450,6 +521,48 @@ export function webBridge(
         session.playbackState = 'none'
       }
       return {}
+    },
+    'location.current': async () => {
+      if (!supported.location()) return { fix: null }
+      // Awaited on its own line: TJS-FINDINGS.md, finding 20.
+      const state = await geolocationState()
+      if (state != 'granted') return { fix: null }
+      try {
+        return { fix: fixFrom(await position({ maximumAge: 30000, timeout: 15000 })) }
+      } catch (e) {
+        return { fix: null }
+      }
+    },
+    'location.watch': async ({ distance }) => {
+      if (typeof distance != 'number' || !(distance >= 0)) {
+        throw new Error(`webBridge: location.watch: distance is a number of metres (got ${distance})`)
+      }
+      if (!supported.location()) return { status: 'unavailable' }
+      if ((await geolocationState()) != 'granted') return { status: 'denied' }
+      stopWatching()
+      lastKept = null
+      watchId = nav.geolocation.watchPosition(
+        (where) => {
+          const fix = fixFrom(where)
+          if (lastKept != null && distance > 0 && metresBetween(lastKept, fix) < distance) return
+          lastKept = fix
+          keepFix(fix)
+          emit('location', {})
+        },
+        () => undefined,
+        { enableHighAccuracy: !locating.approximate }
+      )
+      // A browser tab gets no position once it is hidden.
+      return { status: 'foreground' }
+    },
+    'location.stop': () => {
+      stopWatching()
+      return {}
+    },
+    'location.fixes': () => {
+      const fixes = keptFixes()
+      storage.removeItem(recordKey('fixes'))
+      return { fixes }
     },
     'reviews.request': () => ({ status: 'unavailable' }),
     'reviews.open': () => ({ opened: false }),

@@ -35,6 +35,12 @@ export interface Capabilities {
   microphone?: string | false
   /** the web build may use device motion; the value is the reason the player is shown */
   motion?: string | false
+  /**
+   * `native.location`: where the device is, through the shell. The reason the player is
+   * shown, or that with `background` (a route the player starts keeps recording when they
+   * leave the app) and `approximate` (never more precise than about a kilometre).
+   */
+  location?: string | LocationDeclaration | false
   /** `native.notifications`: a local notification at a time the app chooses */
   notifications?: boolean
   /**
@@ -65,9 +71,22 @@ export interface Capabilities {
    */
   network?: string[] | false
 }
+export interface LocationDeclaration {
+  /** the sentence the player is shown when asked */
+  reason: string
+  /** a watch the player starts keeps going when they leave the app or lock the screen */
+  background?: boolean
+  /** never more precise than about a kilometre */
+  approximate?: boolean
+}
 export type Capability = keyof Capabilities
 /** The capabilities the player grants or refuses. */
-export type Permission = 'camera' | 'microphone' | 'motion' | 'notifications'
+export type Permission =
+  | 'camera'
+  | 'location'
+  | 'microphone'
+  | 'motion'
+  | 'notifications'
 export type PermissionState = 'granted' | 'denied' | 'prompt' | 'unavailable'
 export type NotificationStatus = 'scheduled' | 'denied' | 'unavailable'
 
@@ -79,6 +98,22 @@ export interface AppIcon {
   layered?: string
   /** the colour behind the square in Android's adaptive icon, `#rrggbb` (default white) */
   background?: string
+}
+
+/** How a phone or tablet may be held. */
+export type Orientation = 'any' | 'portrait' | 'landscape'
+/** How the launch screen's image is drawn. */
+export type LaunchFit = 'center' | 'contain' | 'cover'
+/** What the player sees from tapping the icon until the page calls `native.ready()`. */
+export interface LaunchScreen {
+  /** `#rrggbb` (default: the icon's background, then white) */
+  background?: string
+  /** an SVG or a PNG */
+  image?: string
+  /** `center` (default): `width` points wide; `contain`: fits the screen; `cover`: fills it, cropped */
+  fit?: LaunchFit
+  /** points, for `center` (default 200) */
+  width?: number
 }
 
 export interface NativeConfig {
@@ -98,9 +133,22 @@ export interface NativeConfig {
   icon?: string | AppIcon
   /** the app's number in the App Store, as digits: where `reviews.open()` goes on Apple platforms */
   appStoreId?: string
+  /** how a phone or tablet may be held (default `any`) */
+  orientation?: Orientation
+  /** the launch screen (default: the system's plain one) */
+  launch?: LaunchScreen
 }
 
 export declare const TARGETS: Target[]
+export declare const ORIENTATIONS: Orientation[]
+export declare const LAUNCH_FITS: LaunchFit[]
+/** The config's `launch` with its defaults filled in, or null when it has none. */
+export declare function launchScreen(config: NativeConfig): {
+  background: string
+  image: string | null
+  fit: LaunchFit | null
+  width: number | null
+} | null
 export declare const CAPABILITIES: Capability[]
 export declare const PERMISSIONS: Permission[]
 /** What `saves` holds when `cloudSaves` is declared: the smallest cloud store's limits. */
@@ -135,6 +183,13 @@ export declare function shellConfig(config: NativeConfig): {
   appStoreId: string | null
   /** the Content-Security-Policy the shell serves with every page */
   csp: string
+  /** what the shell draws over the web view until `ready()`; the image is in the bundle */
+  launch: {
+    background: string
+    image: boolean
+    fit: LaunchFit | null
+    width: number | null
+  } | null
 }
 /** The policy a shell serves with every page: the app's files, and `network` for data. */
 export declare function contentSecurityPolicy(
@@ -167,6 +222,10 @@ export type BridgeMethod =
   | 'tasks.done'
   | 'media.update'
   | 'media.stop'
+  | 'location.current'
+  | 'location.watch'
+  | 'location.stop'
+  | 'location.fixes'
   | 'permissions.query'
   | 'permissions.request'
   | 'notifications.schedule'
@@ -187,6 +246,7 @@ export type BridgeEvent =
   | 'files.changed'
   | 'task'
   | 'media'
+  | 'location'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
@@ -224,6 +284,35 @@ export type MediaCommand =
   | 'seek'
   | 'stop'
 export declare const MEDIA_COMMANDS: MediaCommand[]
+/**
+ * Where a location watch runs: on when the player leaves the app, only in front, not at all
+ * because the player has not allowed location, or not on this install.
+ */
+export type LocationStatus =
+  | 'background'
+  | 'foreground'
+  | 'denied'
+  | 'unavailable'
+export declare const LOCATION_STATUSES: LocationStatus[]
+/** Where the device was, as the web's GeolocationCoordinates; null for what it does not know. */
+export interface Fix {
+  /** degrees */
+  latitude: number
+  /** degrees */
+  longitude: number
+  /** metres: the radius the device is within */
+  accuracy: number
+  /** metres above sea level */
+  altitude: number | null
+  /** metres */
+  altitudeAccuracy: number | null
+  /** degrees from north */
+  heading: number | null
+  /** metres per second */
+  speed: number | null
+  /** ms since 1970 */
+  at: number
+}
 export interface TaskRun {
   /** `catch-up`: the app started or came back and the run was overdue; `background`: the system woke the app */
   reason: 'catch-up' | 'background'
@@ -325,6 +414,17 @@ export interface Native {
     onCommand(
       listener: (command: MediaCommand, position?: number) => void
     ): () => void
+  }
+  /** Where the device is: only `permissions.request('location')` ever asks the player. */
+  location: {
+    /** Where the device is now, or null: not allowed, location off, or no fix within 15 s. */
+    current(): Promise<Fix | null>
+    /** Starts recording fixes, at least `distance` metres apart (default 0: every one). */
+    watch(options?: { distance?: number }): Promise<{ status: LocationStatus }>
+    /** Stops the watch; fixes from before it still reach `onFix`. */
+    stop(): Promise<void>
+    /** Each fix, once and in order, including those kept while the page could not run. */
+    onFix(listener: (fix: Fix) => void): () => void
   }
   /**
    * The app's one task, run at most once per `every`: on start or resume when overdue (a

@@ -8,6 +8,8 @@ import {
   memoryStorage,
   nativeBridge,
   isSwift,
+  type Fix,
+  type LocationStatus,
   type Native,
   type PurchaseStatus,
 } from 'tosijs-native'
@@ -27,7 +29,10 @@ const config = defineConfig({
     notifications: true,
     share: true,
     openExternal: ['https://tosijs.net/', 'mailto:'],
+    location: { reason: 'Find the nearest launch pad.', background: true },
   },
+  orientation: 'landscape',
+  launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
 })
 
 export async function boot(): Promise<boolean> {
@@ -81,6 +86,18 @@ export async function boot(): Promise<boolean> {
     'https://tosijs.net/privacy/'
   )
   void [awake, opened]
+  if ((await native.permissions.request('location')) === 'granted') {
+    const here: Fix | null = await native.location.current()
+    void here?.latitude.toFixed()
+    const { status }: { status: LocationStatus } = await native.location.watch({
+      distance: 10,
+    })
+    const off: () => void = native.location.onFix(
+      (fix) => void fix.at.toFixed()
+    )
+    void [status, off]
+    await native.location.stop()
+  }
   await native.ready()
   const report = await runContract({
     purchases: 'manual',
@@ -102,6 +119,10 @@ void ((n: Native) => n.can('teleport'))
 void ((n: Native) => n.permissions.query('share'))
 // @ts-expect-error not a capability
 defineConfig({ ...config, capabilities: { teleport: true } })
+// @ts-expect-error not an orientation
+defineConfig({ ...config, orientation: 'sideways' })
+// @ts-expect-error not a fit
+defineConfig({ ...config, launch: { image: 'a.png', fit: 'stretch' } })
 
 // nativeBridge() takes the web fallback's options and returns a bridge createNative accepts
 void createNative(config, nativeBridge({ purchases: 'cancel' }))

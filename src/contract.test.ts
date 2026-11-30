@@ -46,6 +46,7 @@ function webHarness() {
       'openExternal',
       'share',
       'backgroundAudio',
+      'location',
     ],
     completes: ['links', 'share', 'prompts', 'reviews'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
@@ -61,6 +62,11 @@ function webHarness() {
         await bridge.wake(deadline)
       },
       // The player presses a system media button: the browser calls the page's handler.
+      // The device reports positions, and the browser tells the page's watch.
+      located: async (bridge: unknown, fixes: any[]) => {
+        for (const fix of fixes)
+          made.get(bridge)!.navigator.geolocation.move(fix)
+      },
       media: async (bridge: unknown, command: string, position?: number) => {
         const actions: Record<string, string> = {
           play: 'play',

@@ -24,6 +24,48 @@ export function fakeNavigator(
   const shared: unknown[] = []
   const locks: Array<{ released: boolean }> = []
   const mediaHandlers = new Map<string, (details: any) => void>()
+  const watchers = new Map<number, (position: any) => void>()
+  let nextWatch = 1
+  const positionOf = (fix: any) => ({
+    coords: {
+      latitude: fix.latitude,
+      longitude: fix.longitude,
+      accuracy: fix.accuracy,
+      altitude: fix.altitude ?? null,
+      altitudeAccuracy: fix.altitudeAccuracy ?? null,
+      heading: fix.heading ?? null,
+      speed: fix.speed ?? null,
+    },
+    timestamp: fix.at,
+  })
+  const geolocation = {
+    state: 'granted' as 'granted' | 'denied' | 'prompt',
+    here: {
+      latitude: 47.3769,
+      longitude: 8.5417,
+      accuracy: 20,
+      at: Date.now(),
+    } as any,
+    getCurrentPosition: (
+      found: (position: any) => void,
+      failed: (error: any) => void
+    ) => {
+      if (geolocation.state === 'granted') found(positionOf(geolocation.here))
+      else failed({ code: 1, message: 'User denied Geolocation' })
+    },
+    watchPosition: (found: (position: any) => void) => {
+      watchers.set(nextWatch, found)
+      return nextWatch++
+    },
+    clearWatch: (id: number) => {
+      watchers.delete(id)
+    },
+    // Not the browser's: the device moves, and every watch hears it.
+    move: (fix: any) => {
+      geolocation.here = fix
+      for (const watcher of [...watchers.values()]) watcher(positionOf(fix))
+    },
+  }
   return {
     shared,
     locks,
@@ -57,7 +99,14 @@ export function fakeNavigator(
         getTracks: () => [{ stop: () => undefined }],
       }),
     },
-    permissions: { query: async () => ({ state: 'prompt' }) },
+    // The browser's location: allowed, at a place a test can move. `state` is what the
+    // Permissions API says about it.
+    geolocation,
+    permissions: {
+      query: async ({ name }: { name: string }) => ({
+        state: name === 'geolocation' ? geolocation.state : 'prompt',
+      }),
+    },
     canShare: () => true,
     share: async (data: unknown) => {
       if (options.share === 'cancelled') {

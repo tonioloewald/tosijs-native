@@ -45,6 +45,7 @@ capabilities: {
 | capability | value | what it allows |
 | --- | --- | --- |
 | `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
+| `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `files` | `true` | `native.files`: a folder of the player's own documents |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
@@ -59,8 +60,33 @@ capabilities: {
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
 usage strings for exactly the permissions declared, and the shell refuses the rest without
-asking the player. Location is not offered yet: the system web views cannot gate it per
+asking the player.
+
+## Location
+
+Location is a device permission too, declared by its reason. It goes through the shell, never
+the web view's own `navigator.geolocation`, which the system web views cannot gate per
 request.
+
+```typescript
+capabilities: {
+  location: 'to show the shops near you',      // while the app is in use
+}
+capabilities: {
+  location: {
+    reason: 'to record your route',            // what the player is shown when asked
+    background: true,                          // a route the player starts keeps recording
+                                               //   when they leave the app or lock the screen
+    approximate: true,                         // never more precise than about a kilometre
+  },
+}
+```
+
+`background` needs only the player's "while using the app" permission, because the player
+starts the recording while the app is in front and the system shows it while it runs (the
+location indicator on iOS, a notification on Android). Location while the app is closed,
+or "always" permission for geofences and background task runs, is not offered: it costs a
+second permission prompt and a store review of its own.
 
 An `openExternal` entry is `'mailto:'`, an https prefix that ends its host with a `/`
 (`'https://tosijs.net/'`, `'https://tosijs.net/docs/'`), or `'https://'` alone, which allows
@@ -114,10 +140,40 @@ export default defineConfig({
 | `web` | the folder with the web build's `index.html` | `dist` |
 | `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
+| `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held | `'any'` |
+| `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
 
 In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
 `background` is the colour behind the square in Android's adaptive icon (`#rrggbb`, white
 if left out). Never give a pre-rounded icon: every system masks it itself.
+
+## The launch screen
+
+What the player sees from tapping the icon to the page's first frame. The build draws it
+twice, so it looks like one screen: as the system's own launch screen (a storyboard on iOS,
+the splash screen on Android), and as the shell's view over the web view, which stays until
+the page calls `native.ready()`.
+
+```typescript
+launch: {
+  background: '#101820',   // the colour (default: the icon's background, then white)
+  image: 'splash.svg',     // an SVG or PNG, optional
+  fit: 'center',           // 'center': `width` points wide, in the middle (default)
+                           // 'contain': scaled to fit the screen, the colour around it
+                           // 'cover': scaled to fill the screen, cropped
+  width: 200,              // for 'center' (default 200)
+}
+```
+
+An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
+enough for the largest tablet (2732 pixels on its long side). Call `native.ready()` once
+the first frame is drawn: until then the launch screen covers the page. Android 12 and
+later always open with the system's own splash, which can only show a colour and an icon,
+so there the image appears a moment after the colour.
+
+`orientation` holds a phone or tablet the way the app is designed for. iPadOS and Android
+16 on a large screen may still put the app in a window of any shape, so a layout should not
+assume the screen's aspect.
 
 The app id is used as it is written on Apple platforms. Android does not allow `-` in one,
 so there it becomes `_` (`net.tosijs.native-hello` is `net.tosijs.native_hello`).
@@ -155,6 +211,13 @@ export Type Target {
   }
 }
 
+// How the app may be held: on phones and tablets only.
+export const ORIENTATIONS = ['any', 'portrait', 'landscape']
+
+// How a launch screen's image is drawn: at its width in the middle, scaled to fit the
+// screen, or scaled to fill it (cropped).
+export const LAUNCH_FITS = ['center', 'contain', 'cover']
+
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
 export const CAPABILITIES = [
@@ -163,6 +226,7 @@ export const CAPABILITIES = [
   'cloudSaves',
   'files',
   'keepAwake',
+  'location',
   'microphone',
   'motion',
   'network',
@@ -174,7 +238,7 @@ export const CAPABILITIES = [
 ]
 
 // The capabilities the player grants or refuses: `native.permissions` asks about these.
-export const PERMISSIONS = ['camera', 'microphone', 'motion', 'notifications']
+export const PERMISSIONS = ['camera', 'location', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
 const FLAGS = ['backgroundAudio', 'cloudSaves', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
@@ -263,6 +327,10 @@ export function configProblems(config: NativeConfig):! [''] {
     }
   }
   for (const problem of iconProblems(config.icon)) problems.push(problem)
+  if (config.orientation != null && !ORIENTATIONS.includes(config.orientation)) {
+    problems.push(`orientation ${JSON.stringify(config.orientation)} is one of: ${ORIENTATIONS.join(', ')}`)
+  }
+  for (const problem of launchProblems(config.launch)) problems.push(problem)
   const capabilities = config.capabilities ?? {}
   for (const name of Object.keys(capabilities)) {
     const value = capabilities[name]
@@ -278,10 +346,64 @@ export function configProblems(config: NativeConfig):! [''] {
           `capability "${name}" is declared by its reason, the sentence the player is shown (e.g. ${name}: 'Scan a code to join a friend')`
         )
       }
+    } else if (name == 'location') {
+      for (const problem of locationProblems(value)) problems.push(problem)
     } else if (name == 'openExternal') {
       for (const problem of linkEntryProblems(value, name, true)) problems.push(problem)
     } else if (name == 'network') {
       for (const problem of linkEntryProblems(value, name, false)) problems.push(problem)
+    }
+  }
+  return problems
+}
+
+// The location capability: its reason, or { reason, background, approximate }.
+function locationProblems(value) {
+  const reasoned = (reason) => typeof reason == 'string' && reason.trim() != ''
+  const shape = "capability \"location\" is declared by its reason (location: 'to show the shops near you'), or { reason, background, approximate }"
+  if (typeof value == 'string') return reasoned(value) ? [] : [shape]
+  if (value == null || typeof value != 'object' || Array.isArray(value) || !reasoned(value.reason)) return [shape]
+  const problems = []
+  for (const key of Object.keys(value)) {
+    if (!['reason', 'background', 'approximate'].includes(key)) {
+      problems.push(`location.${key} is not one of: reason, background, approximate`)
+    }
+  }
+  for (const key of ['background', 'approximate']) {
+    if (value[key] != null && typeof value[key] != 'boolean') problems.push(`location.${key} is true, false or left out`)
+  }
+  return problems
+}
+
+// The launch screen: { background, image, fit, width }.
+function launchProblems(launch) {
+  if (launch == null) return []
+  if (typeof launch != 'object' || Array.isArray(launch)) {
+    return ['launch is { background, image, fit, width }']
+  }
+  const problems = []
+  for (const key of Object.keys(launch)) {
+    if (!['background', 'image', 'fit', 'width'].includes(key)) {
+      problems.push(`launch.${key} is not one of: background, image, fit, width`)
+    }
+  }
+  if (launch.background != null && !/^#[0-9a-f]{6}$/i.test(launch.background)) {
+    problems.push(`launch.background ${JSON.stringify(launch.background)} must be a colour written "#rrggbb"`)
+  }
+  if (launch.image != null && (typeof launch.image != 'string' || !/\.(svg|png)$/i.test(launch.image))) {
+    problems.push('launch.image is the path of an SVG or PNG')
+  }
+  if (launch.fit != null && !LAUNCH_FITS.includes(launch.fit)) {
+    problems.push(`launch.fit ${JSON.stringify(launch.fit)} is one of: ${LAUNCH_FITS.join(', ')}`)
+  }
+  if ((launch.fit != null || launch.width != null) && launch.image == null) {
+    problems.push('launch.fit and launch.width say how to draw launch.image, which is missing')
+  }
+  if (launch.width != null) {
+    if (typeof launch.width != 'number' || !(launch.width >= 16 && launch.width <= 1024)) {
+      problems.push(`launch.width ${JSON.stringify(launch.width)} is the image's width in points, 16 to 1024`)
+    } else if ((launch.fit ?? 'center') != 'center') {
+      problems.push(`launch.width is for fit 'center'; '${launch.fit}' scales the image to the screen`)
     }
   }
   return problems
@@ -347,7 +469,39 @@ export function declaredCapabilities(config: NativeConfig):! {} {
     const value = capabilities[name]
     if (value != null && value !== false) declared[name] = value
   }
+  // Location in one shape, whichever way it was written.
+  if (declared.location != null) declared.location = locationOptions(declared.location)
   return declared
+}
+
+/*#
+`locationOptions(value)` is a `location` declaration in its long form,
+`{ reason, background, approximate }`, with the two switches false when left out.
+*/
+export function locationOptions(value):! {} {
+  if (typeof value == 'string') return { reason: value, background: false, approximate: false }
+  return {
+    reason: value?.reason ?? '',
+    background: value?.background === true,
+    approximate: value?.approximate === true,
+  }
+}
+
+/*#
+## The launch screen
+
+`launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
+the config has none: `background` falls back to the icon's background, then white; `fit` to
+`'center'` and `width` to 200 points when there is an image.
+*/
+export function launchScreen(config: NativeConfig):! {} | null {
+  const launch = config.launch
+  if (launch == null) return null
+  const iconBackground = typeof config.icon == 'object' ? config.icon?.background : null
+  const background = (launch.background ?? iconBackground ?? '#ffffff').toLowerCase()
+  if (launch.image == null) return { background, image: null, fit: null, width: null }
+  const fit = launch.fit ?? 'center'
+  return { background, image: launch.image, fit, width: fit == 'center' ? launch.width ?? 200 : null }
 }
 
 /*#
@@ -428,7 +582,15 @@ export function shellConfig(config: NativeConfig):! {} {
     appStoreId: config.appStoreId ?? null,
     // What the page may load: the shell serves this with every page.
     csp: contentSecurityPolicy(config),
+    // What the shell draws over the web view until the page's first frame (`ready()`). The
+    // image is in the bundle under a name the build gives it, so only whether there is one.
+    launch: launchOf(config),
   }
+}
+
+function launchOf(config) {
+  const launch = launchScreen(config)
+  return launch == null ? null : { ...launch, image: launch.image != null }
 }
 
 /*#

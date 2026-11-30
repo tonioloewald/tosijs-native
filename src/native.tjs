@@ -134,6 +134,40 @@ in front (call `update` from the play button), and Play allows it only for playb
 player started: a game's soundtrack is not background audio, and stops on `pause` as it
 should.
 
+## Location
+
+With `location` declared, the app asks where the device is through the shell. Only
+`permissions.request('location')` ever asks the player, so ask when they have just done
+something that explains why.
+
+```typescript
+if ((await native.permissions.request('location')) == 'granted') {
+  const fix = await native.location.current()   // { latitude, longitude, accuracy, … } or null
+}
+
+recordButton.onclick = async () => {
+  native.location.onFix((fix) => route.push(fix))
+  const { status } = await native.location.watch({ distance: 10 })
+}
+stopButton.onclick = () => native.location.stop()
+```
+
+A fix is `{ latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed, at }`
+(degrees, metres, degrees from north, metres per second, ms since 1970; `null` for what the
+device does not know), as the web's `GeolocationCoordinates`. `current()` resolves `null`
+when there is none to be had: not allowed, location switched off, or no fix within 15
+seconds. `watch()` resolves `{ status }`: `'background'` (with `background: true` declared,
+the route keeps recording when the player leaves the app or locks the screen),
+`'foreground'` (only while the app is in front), `'denied'` (not allowed yet) or
+`'unavailable'`. `distance` is the metres the device must move between fixes (0 for every
+one the system gives). Start a background watch from something the player pressed: Android
+only allows it from the app in front.
+
+Every fix reaches `onFix` once, in order. The shell keeps them while the page cannot run
+(iOS may pause it in the background; the system may even end the app), and the page gets
+them as soon as it runs again, including fixes from before the app was restarted. So keep
+what `onFix` is given, in saves or a file, as it arrives.
+
 ## Reviews
 
 `native.reviews.request()` asks the store to show its own rating prompt, the one with the
@@ -232,6 +266,9 @@ import {
   TASK_MIN_INTERVAL,
   MEDIA_STATUSES,
   MEDIA_COMMANDS,
+  LOCATION_STATUSES,
+  FIX_FIELDS,
+  fixProblem,
   FILE_KINDS,
   DURABILITIES,
   PERMISSION_STATES,
@@ -572,6 +609,8 @@ export async function createNative(
       }
       // While the app is open, a task runs when its interval passes (a cheap comparison).
       catchUp()
+      // A nudge the page missed (it was paused as the shell sent it) is picked up here.
+      if (watching) takeFixes()
     })
   }
 
@@ -651,6 +690,57 @@ export async function createNative(
     }
   })
 
+  // Location: the shell keeps the fixes and nudges; the page takes them, so a page that could
+  // not run when they came takes them when it runs again, each once.
+  const fixListeners = new Set()
+  let watching = false
+  let taking = null
+  let takeAgain = false
+  const fixOf = (fix) => {
+    const plain = {}
+    for (const field of FIX_FIELDS) plain[field] = fix[field] ?? null
+    return plain
+  }
+  const takeFixes = () => {
+    if (!has('location') || fixListeners.size == 0) return Promise.resolve()
+    if (taking != null) {
+      takeAgain = true
+      return taking
+    }
+    taking = (async () => {
+      do {
+        takeAgain = false
+        const { fixes } = await bridge.call('location.fixes', {})
+        for (const fix of Array.isArray(fixes) ? fixes : []) {
+          const problem = fixProblem(fix)
+          if (problem != null) {
+            logError(new Error(`tosijs-native: the shell sent a fix that is not one (${problem})`))
+            continue
+          }
+          const plain = fixOf(fix)
+          for (const listener of [...fixListeners]) {
+            try {
+              listener(plain)
+            } catch (e) {
+              logError(e)
+            }
+          }
+        }
+      } while (takeAgain && fixListeners.size > 0)
+    })()
+      .catch((e) => logError(e))
+      .finally(() => {
+        taking = null
+      })
+    return taking
+  }
+  bridge.on('location', () => {
+    takeFixes()
+  })
+  listeners.resume.add(() => {
+    takeFixes()
+  })
+
   const knownProduct = (productId) => {
     if (!productIds.includes(productId)) {
       throw new Error(
@@ -727,6 +817,53 @@ export async function createNative(
         mediaListeners.add(listener)
         return () => {
           mediaListeners.delete(listener)
+        }
+      },
+    },
+
+    location: {
+      current: async () => {
+        need('location')
+        if (!has('location')) return null
+        const { fix } = await bridge.call('location.current', {})
+        if (fix == null) return null
+        const problem = fixProblem(fix)
+        if (problem != null) throw new Error(`tosijs-native: location.current: the shell answered a fix that is not one (${problem})`)
+        return fixOf(fix)
+      },
+      watch: async (options) => {
+        const { background } = need('location')
+        const { distance = 0 } = options ?? {}
+        if (typeof distance != 'number' || !Number.isFinite(distance) || distance < 0) {
+          throw new Error(`tosijs-native: location.watch(): distance is a number of metres, 0 or more (got ${distance})`)
+        }
+        if (!has('location')) return { status: 'unavailable' }
+        const { status } = await bridge.call('location.watch', { distance })
+        if (!LOCATION_STATUSES.includes(status)) {
+          throw new Error(`tosijs-native: location.watch: the shell answered "${status}"`)
+        }
+        if (status == 'background' && !background) {
+          throw new Error('tosijs-native: location.watch: the shell watches in the background, which the config does not declare')
+        }
+        watching = status == 'background' || status == 'foreground'
+        return { status }
+      },
+      stop: async () => {
+        need('location')
+        watching = false
+        if (!has('location')) return
+        await bridge.call('location.stop', {})
+        // What came before the stop is still the page's.
+        await takeFixes()
+      },
+      onFix: (listener) => {
+        need('location')
+        if (typeof listener != 'function') throw new Error('tosijs-native: location.onFix() takes a function')
+        fixListeners.add(listener)
+        // What the shell kept before anyone listened (perhaps from before a restart) goes now.
+        takeFixes()
+        return () => {
+          fixListeners.delete(listener)
         }
       },
     },

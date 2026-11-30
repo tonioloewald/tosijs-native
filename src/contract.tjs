@@ -31,9 +31,10 @@ A shell under test supplies a **harness**:
   those events, for the shells that can, and `saved(bridge, key, value)`, which makes a save
   arrive as if another device had written it (`value` is `null` for one removed there),
   `filed(bridge, name, base64)`, which puts a file in the app's folder from outside,
-  `opened(bridge, id)`, which is the player opening the app through that notification, and
+  `opened(bridge, id)`, which is the player opening the app through that notification,
   `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
-  outside any call the game made.
+  outside any call the game made, and `located(bridge, fixes)`, which is the device
+  reporting those positions to the watch, in order.
 
 - `holding()`, optionally, answers whether the shell is holding the app awake right now,
   for the shells that hold it while the page pauses.
@@ -57,6 +58,8 @@ import {
   TASK_MIN_INTERVAL,
   MEDIA_STATUSES,
   MEDIA_COMMANDS,
+  LOCATION_STATUSES,
+  fixProblem,
   PERMISSION_STATES,
   NOTIFICATION_STATUSES,
   FILE_KINDS,
@@ -95,6 +98,7 @@ export const CONTRACT_CONFIG = defineConfig({
     reviews: true,
     tasks: true,
     backgroundAudio: true,
+    location: { reason: 'The contract suite checks what is answered.', background: true },
   },
 })
 
@@ -187,6 +191,7 @@ export const contractCases = [
         'tasks.schedule': { every: TASK_MIN_INTERVAL, network: false },
         'tasks.done': { ok: true },
         'media.update': { title: 'Contract', playing: false },
+        'location.watch': { distance: 0 },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
@@ -823,6 +828,10 @@ export const contractCases = [
         'tasks.done': { ok: true },
         'media.update': { title: 'Contract', playing: false },
         'media.stop': {},
+        'location.current': {},
+        'location.watch': { distance: 0 },
+        'location.stop': {},
+        'location.fixes': {},
         'files.info': {},
         'files.list': {},
         'files.read': { name: 'contract-none.txt' },
@@ -868,6 +877,10 @@ export const contractCases = [
       check(refused, 'tasks.onRun accepted a handler with tasks undeclared')
       check(!n.can('backgroundAudio'), "can('backgroundAudio') said yes")
       await rejects(n.media.update({ title: 'x', playing: true }), /backgroundAudio/, 'media.update')
+      check(!n.can('location'), "can('location') said yes")
+      await rejects(n.location.current(), /location/, 'location.current')
+      await rejects(n.location.watch(), /location/, 'location.watch')
+      await rejects(n.permissions.query('location'), /location/, "permissions.query('location')")
       let threw = false
       try {
         n.can('contract_typo')
@@ -1091,6 +1104,88 @@ export const contractCases = [
       await until(() => heard.length >= 3, `heard only ${JSON.stringify(heard)}`)
       same(heard, ['pause', 'seek 42', 'next'], 'what the page heard')
       await n.media.stop()
+    },
+  },
+  {
+    name: 'where the device is: a fix or null, null unless location is allowed, and nothing asked',
+    run: async (harness) => {
+      const n = await native(harness)
+      const state = await n.permissions.query('location')
+      check(PERMISSION_STATES.includes(state), `unknown permission state "${state}"`)
+      check((state == 'unavailable') != n.can('location'), `state "${state}" with can('location') ${n.can('location')}`)
+      // The API checks the fix's shape, and throws for one that is not a fix.
+      const fix = await n.location.current()
+      if (state != 'granted') same(fix, null, `where the device is, with location ${state}`)
+      if (fix != null) check(fixProblem(fix) == null, `not a fix: ${fixProblem(fix)}`)
+      same(await n.permissions.query('location'), state, 'the permission after current(): nothing may ask')
+    },
+  },
+  {
+    name: 'a location watch answers a status that agrees with the permission and the config, and stops',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.location.watch({ distance: -1 }), /distance/, 'a negative distance')
+      await rejects(n.location.watch({ distance: 'far' }), /distance/, 'a distance that is not a number')
+      const state = await n.permissions.query('location')
+      const { status } = await n.location.watch({ distance: 5 })
+      check(LOCATION_STATUSES.includes(status), `unknown status "${status}"`)
+      if (!n.can('location')) same(status, 'unavailable', 'a watch with no location')
+      else if (state != 'granted') same(status, 'denied', `a watch with location ${state}`)
+      else check(status == 'background' || status == 'foreground', `a watch with location granted answered "${status}"`)
+      same(await n.permissions.query('location'), state, 'the permission after watch(): nothing may ask')
+      await n.location.stop()
+      await n.location.stop()
+    },
+  },
+  {
+    name: 'every fix the device reports reaches onFix once and in order, kept until someone listens',
+    run: async (harness) => {
+      if (!harness.simulate?.located) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('location')) return SKIP
+      await n.location.watch({ distance: 0 })
+      const start = wallClock.now() - 10000
+      const fix = (i) => ({
+        latitude: 47.3769 + i / 10000,
+        longitude: 8.5417,
+        accuracy: 5,
+        altitude: 408 + i,
+        altitudeAccuracy: 3,
+        heading: 90,
+        speed: 1.4,
+        at: start + i * 1000,
+      })
+      // Before anyone listens: the shell keeps them.
+      await harness.simulate.located(bridge, [fix(1), fix(2)])
+      const got = []
+      n.location.onFix((f) => got.push(f))
+      await until(() => got.length >= 2, `before a listener: got ${got.length} of 2 fixes`)
+      await harness.simulate.located(bridge, [fix(3)])
+      await until(() => got.length >= 3, `with a listener: got ${got.length} of 3 fixes`)
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      same(got.map((f) => f.at), [1, 2, 3].map((i) => fix(i).at), 'the fixes onFix was given')
+      same(got[0], fix(1), 'a fix as the device gave it')
+      await n.location.stop()
+    },
+  },
+  {
+    name: 'fixes the page had not taken are still kept in a new session',
+    run: async (harness) => {
+      if (!harness.simulate?.located || !harness.reopen) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('location')) return SKIP
+      await n.location.watch({ distance: 0 })
+      const kept = { latitude: -33.8688, longitude: 151.2093, accuracy: 12, altitude: null, altitudeAccuracy: null, heading: null, speed: null, at: wallClock.now() - 5000 }
+      await harness.simulate.located(bridge, [kept])
+      const again = await createNative(CONTRACT_CONFIG, await harness.reopen(bridge), { heartbeat: 0 })
+      const got = []
+      again.location.onFix((f) => got.push(f))
+      await until(() => got.length >= 1, 'the kept fix never reached the new session')
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      same(got, [kept], 'what the new session was given')
+      await again.location.stop()
     },
   },
   {

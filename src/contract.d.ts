@@ -1,5 +1,11 @@
 // The types of `tosijs-native/contract` (src/contract.tjs), hand-written as src/index.d.ts is.
-import type { Bridge, Capabilities, Capability, NativeConfig } from './index'
+import type {
+  Bridge,
+  Capabilities,
+  Capability,
+  Fix,
+  NativeConfig,
+} from './index'
 
 export interface ContractHarness {
   /** a fresh bridge for CONTRACT_CONFIG, or as if the config declared exactly `capabilities` */
@@ -25,6 +31,8 @@ export interface ContractHarness {
     woken?(bridge: Bridge, deadline: number): Promise<void>
     /** the player presses one of the system's media buttons (`seek` has a position in seconds) */
     media?(bridge: Bridge, command: string, position?: number): Promise<void>
+    /** the device reports these positions to the watch, in order, as the system would */
+    located?(bridge: Bridge, fixes: Fix[]): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>
