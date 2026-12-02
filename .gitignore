@@ -14,3 +14,5 @@ shells/kotlin/.kotlin/
 shells/kotlin/build/
 shells/kotlin/app/build/
 shells/kotlin/local.properties
+# the dev server's local certificate and key (bunx tosijs-dev-certs): never committed
+tls/
