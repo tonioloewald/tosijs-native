@@ -51,6 +51,11 @@ const tjsClasses = new Set(
 type Warning = { file: string; line: string; message: string; rule: string }
 type Verdict = { card: string; why: string } | null
 
+// Every card a rule below can cite. One that sets nothing aside has probably been fixed in
+// tjs-lang: the summary says so, and its rule (and its finding) can go. A notice, not a
+// failure, so a fix upstream never fails a run of this check.
+const CARDS = ['#4233', '#4562', '#4563', '#4565']
+
 function falsePositive({ file, message, rule }: Warning): Verdict {
   const named = message.match(/'(?:let )?([\w$]+)'/)?.[1] ?? ''
   if (named.startsWith('__'))
@@ -93,11 +98,16 @@ function falsePositive({ file, message, rule }: Warning): Verdict {
   return null
 }
 
-const warnings: Warning[] = output
-  .split('\n')
-  .map((line) => line.match(/^⚠ (\S+): (?:(line \d+): )?(.*) \(([\w-]+)\)$/))
+const warningLines = output.split('\n').filter((line) => line.startsWith('⚠'))
+const parsed = warningLines.map((line) =>
+  line.match(/^⚠ (\S+): (?:(line \d+): )?(.*) \(([\w-]+)\)$/)
+)
+const warnings: Warning[] = parsed
   .filter((m): m is RegExpMatchArray => m != null)
   .map(([, file, line = '', message, rule]) => ({ file, line, message, rule }))
+// A warning in a shape this does not read (a new tjs-lang's format) is kept as it is: never
+// skipped because it could not be parsed.
+const unread = warningLines.filter((_, i) => parsed[i] == null)
 
 const kept: Warning[] = []
 const setAside = new Map<string, number>()
@@ -116,16 +126,28 @@ for (const warning of warnings) {
 
 for (const { file, line, message, rule } of kept)
   console.log(`⚠ ${file}: ${line ? `${line}: ` : ''}${message} (${rule})`)
+for (const line of unread) console.log(line)
+const failing = kept.length + unread.length
+const version = Bun.spawnSync([join(PKG, 'node_modules/.bin/tjs'), '--version'])
+  .stdout.toString()
+  .trim()
 const aside = [...setAside].map(([card, n]) => `${card}: ${n}`).join(', ')
 const files = (output.match(/^✓ /gm) ?? []).length
 console.log(
-  `${kept.length ? '✗' : '✓'} tjs check: ${files} files, ${
-    kept.length
-  } warnings` +
+  `${
+    failing ? '✗' : '✓'
+  } ${version} check: ${files} files, ${failing} warnings` +
     (aside
       ? `; ${
           warnings.length - kept.length
         } known false positives set aside (${aside})`
       : '')
 )
-process.exit(kept.length ? 1 : 0)
+const idle = CARDS.filter((card) => !setAside.has(card))
+if (idle.length)
+  console.log(
+    `  note: nothing set aside for ${idle.join(
+      ', '
+    )}: fixed in tjs-lang? Delete its rule in bin/check.ts and update TJS-FINDINGS.md.`
+  )
+process.exit(failing ? 1 : 0)

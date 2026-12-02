@@ -59,7 +59,7 @@ import { memoryFiles, privateFiles } from './web-files.tjs'
 The slice of `localStorage` the bridge uses, backed by a `Map`. Also what the bridge falls
 back to.
 */
-export function memoryStorage():! { getItem: (key) => null, setItem: (key, value) => null } {
+export function memoryStorage():! {} {
   const map = new Map()
   return {
     getItem: (key) => (map.has(key) ? map.get(key) : null),

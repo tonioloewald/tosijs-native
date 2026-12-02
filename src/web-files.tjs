@@ -12,7 +12,7 @@ closes.
 `watch(listener)` to say the files changed from outside.
 */
 
-export function memoryFiles():! { list: async () => [], read: async (name) => null } {
+export function memoryFiles():! {} {
   const files = new Map()
   const watchers = new Set()
   return {
