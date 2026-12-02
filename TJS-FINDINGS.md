@@ -16,6 +16,12 @@ so the published types are hand-written in `src/index.d.ts`, and two lanes stop 
 from drifting: `src/exports.test.ts` (export names match the runtime's) and `bun run
 typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`).
 
+**Fixed upstream, not yet adopted (checked 2026-12-02).** tjs-lang closed findings 1–13 and 16
+as fixed on 2026-10-31, within hours of their filing, and 7 shipped in 0.14.0. This project is
+still on rc.9 because 0.14.0's linter fails `check` (17, #4233, open), so every workaround
+below is still in place. Upgrading is what would show which of them 0.14.0 retires. Still open
+upstream: 17, 19 (#4237) and 20 (#4238).
+
 ## What worked
 
 - `bun test` imports `.tjs` through the `tjs-lang/bun-plugin` preload (`bunfig.toml`) with
