@@ -17,7 +17,7 @@
     "prettier": "2.8.8",
     "tjs-lang": "0.14.0",
     "tosijs": "^1.10.12",
-    "tosijs-ui": "^1.19.2",
+    "tosijs-ui": "^1.20.1",
     "typescript": "^5.9.3"
   },
   "description": "One API, one config and one contract suite for shipping a tosijs web build to the App Store, Steam and direct download.",
