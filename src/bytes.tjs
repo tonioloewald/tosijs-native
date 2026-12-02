@@ -4,7 +4,7 @@
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
-let base64Values = null
+let base64Values: Int16Array.of(0) | null = null
 function base64Value(code) {
   if (base64Values == null) {
     base64Values = new Int16Array(128).fill(-1)

@@ -296,9 +296,7 @@ export const DURABILITIES = ['reinstall', 'backup', 'device', 'session']
 
 export Type Bridge {
   description: 'a shell: call(method, args) and on(event, listener)'
-  predicate(x) {
-    return x != null && typeof x.call == 'function' && typeof x.on == 'function'
-  }
+  example: { call: (method, args) => null, on: (event, listener) => () => null }
 }
 
 // The event half every JS bridge shares: one listener set per BRIDGE_EVENTS entry, and
@@ -328,7 +326,7 @@ export function bridgeEvents(name: 'webBridge', doc):! {} {
   }
   const on = (event, listener) => {
     const set = listeners.get(event)
-    if (!set) throw new Error(`${name}: unknown event "${event}"`)
+    if (!set) throw Error(`${name}: unknown event "${event}"`)
     set.add(listener)
     return () => {
       set.delete(listener)

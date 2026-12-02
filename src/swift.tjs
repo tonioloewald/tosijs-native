@@ -24,7 +24,7 @@ pause listeners and writes its saves), or after ten seconds. That one pending ca
 lets "save when paused" finish.
 */
 
-import { bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
+import { Bridge, bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
 
 const wallClock = globalThis.Date
 
@@ -32,10 +32,10 @@ export function isSwift():! true {
   return globalThis.webkit?.messageHandlers?.tosijsNative != null
 }
 
-export function swiftBridge(options = { document: null }):! {} {
+export function swiftBridge(options = { document: null }):! Bridge {
   const handler = globalThis.webkit?.messageHandlers?.tosijsNative
   if (handler == null) {
-    throw new Error(
+    throw Error(
       'tosijs-native: swiftBridge() needs the tosijsNative message handler (shells/swift)'
     )
   }
@@ -74,7 +74,7 @@ export function swiftBridge(options = { document: null }):! {} {
         return answer
       } catch (e) {
         // WebKit rejects with the shell's message, but not always as an Error.
-        throw e instanceof Error ? e : new Error(String(e))
+        throw e instanceof Error ? e : Error(String(e))
       }
     },
     on,

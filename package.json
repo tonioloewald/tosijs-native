@@ -27,7 +27,7 @@
     "start": "bun bin/site.ts",
     "make": "bun bin/site.ts --build",
     "test": "bun test",
-    "check": "tjs check src --max-warnings 0",
+    "check": "bun bin/check.ts",
     "format": "prettier --write \"**/*.ts\"",
     "format:check": "prettier --check \"**/*.ts\"",
     "typecheck": "bun bin/build.ts && tsc -p types",

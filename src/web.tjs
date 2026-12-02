@@ -48,7 +48,7 @@ Storage keys are namespaced (`namespace` defaults to `tosijs-native`), and the b
 records are kept apart from game saves, so `store.keys` lists only what the game wrote.
 */
 
-import { bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
+import { Bridge, bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
 import { allowedLink, locationOptions, PERMISSIONS } from './config.tjs'
 import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
 import { memoryFiles, privateFiles } from './web-files.tjs'
@@ -59,7 +59,7 @@ import { memoryFiles, privateFiles } from './web-files.tjs'
 The slice of `localStorage` the bridge uses, backed by a `Map`. Also what the bridge falls
 back to.
 */
-export function memoryStorage():! { getItem: undefined } {
+export function memoryStorage():! { getItem: (key) => null, setItem: (key, value) => null } {
   const map = new Map()
   return {
     getItem: (key) => (map.has(key) ? map.get(key) : null),
@@ -110,12 +110,12 @@ export function webBridge(
     capabilities: null,
     files: null,
   }
-):! { call: undefined, on: undefined } {
+):! Bridge {
   const { namespace, purchases } = options
   const nav = options.navigator ?? globalThis.navigator
   const win = options.window ?? globalThis.window
   // The declared capabilities (switched-off ones removed), or null: no config, no gate.
-  let declared = null
+  let declared: {} | null = null
   if (options.capabilities != null) {
     declared = {}
     for (const name of Object.keys(options.capabilities)) {
@@ -184,7 +184,7 @@ export function webBridge(
   }
   const writeTasks = (record) => storage.setItem(recordKey('tasks'), JSON.stringify(record))
   // A run something woke the page for (`wake`), waiting for the page's handler.
-  let dueRun = null
+  let dueRun: { deadline: 0 } | null = null
   // The system's media buttons are hooked up on the first update.
   let mediaHandlers = false
 
@@ -192,7 +192,7 @@ export function webBridge(
 
   // The file store: the one passed in, else the browser's private file system, else memory.
   // Chosen on first use, because finding the private file system is asynchronous.
-  let fileStore = null
+  let fileStore: {} | null = null
   const files = async () => {
     if (fileStore == null) {
       fileStore = options.files ?? (await privateFiles(nav, namespace)) ?? memoryFiles()
@@ -203,7 +203,7 @@ export function webBridge(
   // The same refusals as a native shell: one plain name, never a path.
   const plainName = (method, name) => {
     if (typeof name != 'string' || name == '' || name.startsWith('.') || /[\/\\\x00-\x1f]/.test(name)) {
-      throw new Error(`webBridge: ${method}: ${JSON.stringify(name)} is not a plain file name`)
+      throw Error(`webBridge: ${method}: ${JSON.stringify(name)} is not a plain file name`)
     }
     return name
   }
@@ -211,7 +211,7 @@ export function webBridge(
   // Permissions, from the browser. `ask` is true for permissions.request.
   const browserState = (state) => (state == 'granted' || state == 'denied' ? state : 'prompt')
   const permissionState = async (name, ask) => {
-    if (!PERMISSIONS.includes(name)) throw new Error(`webBridge: "${name}" is not a permission`)
+    if (!PERMISSIONS.includes(name)) throw Error(`webBridge: "${name}" is not a permission`)
     if (!supported[name]()) return 'unavailable'
     if (name == 'notifications') {
       if (ask && Notify.permission == 'default') return browserState(await Notify.requestPermission())
@@ -298,8 +298,8 @@ export function webBridge(
     }
   }
   const keepFix = (fix) => storage.setItem(recordKey('fixes'), JSON.stringify([...keptFixes(), fix]))
-  let watchId = null
-  let lastKept = null
+  let watchId: 0 | null = null
+  let lastKept: { latitude: 0.0, longitude: 0.0, at: 0 } | null = null
   // Metres between two fixes, on a sphere the size of the Earth.
   const metresBetween = (a, b) => {
     const radians = (degrees) => (degrees * Math.PI) / 180
@@ -349,7 +349,7 @@ export function webBridge(
   // The screen wake lock. The browser drops it whenever the page is hidden, so it is taken
   // again when the page comes back, for as long as the game wants it.
   let wantAwake = false
-  let lock = null
+  let lock: {} | null = null
   const takeLock = async () => {
     if (lock != null || !supported.keepAwake()) return
     try {
@@ -434,7 +434,7 @@ export function webBridge(
     },
     'files.write': async ({ name, base64 }) => {
       plainName('files.write', name)
-      if (!isBase64(base64)) throw new Error(`webBridge: files.write: "${name}" is not base64`)
+      if (!isBase64(base64)) throw Error(`webBridge: files.write: "${name}" is not base64`)
       await (await files()).write(name, fromBase64(base64))
       return {}
     },
@@ -456,8 +456,8 @@ export function webBridge(
     'links.open': ({ url }) => {
       const entries = declared?.openExternal ?? ['https://', 'mailto:']
       const href = typeof url == 'string' ? allowedLink(entries, url) : null
-      if (href == null) throw new Error(`webBridge: links.open: "${url}" is not an allowed link`)
-      if (!supported.openExternal()) throw new Error('webBridge: links.open: this page cannot open a window')
+      if (href == null) throw Error(`webBridge: links.open: "${url}" is not an allowed link`)
+      if (!supported.openExternal()) throw Error('webBridge: links.open: this page cannot open a window')
       win.open(href, '_blank', 'noopener,noreferrer')
       return {}
     },
@@ -535,7 +535,7 @@ export function webBridge(
     },
     'location.watch': async ({ distance }) => {
       if (typeof distance != 'number' || !(distance >= 0)) {
-        throw new Error(`webBridge: location.watch: distance is a number of metres (got ${distance})`)
+        throw Error(`webBridge: location.watch: distance is a number of metres (got ${distance})`)
       }
       if (!supported.location()) return { status: 'unavailable' }
       if ((await geolocationState()) != 'granted') return { status: 'denied' }
@@ -569,14 +569,14 @@ export function webBridge(
     'share.open': async ({ title, text, url, files }) => {
       for (const file of files ?? []) {
         if (typeof file.name != 'string' || /[\/\\]/.test(file.name)) {
-          throw new Error(`webBridge: share.open: file name ${JSON.stringify(file.name)} is a path`)
+          throw Error(`webBridge: share.open: file name ${JSON.stringify(file.name)} is a path`)
         }
       }
       if (url != null && !/^https:\/\//.test(url)) {
-        throw new Error(`webBridge: share.open: url must be an https link (got "${url}")`)
+        throw Error(`webBridge: share.open: url must be an https link (got "${url}")`)
       }
       if (!text && !url && !(files?.length > 0)) {
-        throw new Error('webBridge: share.open: nothing to share')
+        throw Error('webBridge: share.open: nothing to share')
       }
       if (!supported.share()) return { status: 'unavailable' }
       const data = {}
@@ -606,14 +606,14 @@ export function webBridge(
   return {
     call: async (method, args) => {
       const handler = methods[method]
-      if (!handler) throw new Error(`webBridge: unknown method "${method}"`)
+      if (!handler) throw Error(`webBridge: unknown method "${method}"`)
       // A permission method is gated by the permission it names.
       const capability = NAMED_CAPABILITY.includes(method) ? (args ?? {}).name : METHOD_CAPABILITY[method]
       if (NAMED_CAPABILITY.includes(method) && !PERMISSIONS.includes(capability)) {
-        throw new Error(`webBridge: ${method}: "${capability}" is not a permission`)
+        throw Error(`webBridge: ${method}: "${capability}" is not a permission`)
       }
       if (capability != null && !declares(capability)) {
-        throw new Error(`webBridge: ${method}: "${capability}" is not declared in config.capabilities`)
+        throw Error(`webBridge: ${method}: "${capability}" is not declared in config.capabilities`)
       }
       return handler(args ?? {})
     },

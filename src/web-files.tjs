@@ -12,7 +12,7 @@ closes.
 `watch(listener)` to say the files changed from outside.
 */
 
-export function memoryFiles():! { list: undefined } {
+export function memoryFiles():! { list: async () => [], read: async (name) => null } {
   const files = new Map()
   const watchers = new Set()
   return {
@@ -46,7 +46,7 @@ const wallClock = globalThis.Date
 // write to it from a page.
 export async function privateFiles(nav, namespace) {
   if (typeof nav?.storage?.getDirectory != 'function') return null
-  let folder = null
+  let folder: {} | null = null
   try {
     const root = await nav.storage.getDirectory()
     folder = await root.getDirectoryHandle(namespace, { create: true })

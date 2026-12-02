@@ -280,7 +280,7 @@ duplicate ids, a product that grants nothing, and an app id that a store would r
 export function defineConfig(config: NativeConfig):! NativeConfig {
   const problems = configProblems(config)
   if (problems.length > 0) {
-    throw new Error(`tosijs-native config: ${problems.join('; ')}`)
+    throw Error(`tosijs-native config: ${problems.join('; ')}`)
   }
   return config
 }

@@ -131,12 +131,12 @@ const wallClock = globalThis.Date
 const HOUR = 3600 * 1000
 
 function check(condition, message) {
-  if (!condition) throw new Error(message)
+  if (!condition) throw Error(message)
 }
 
 function same(actual, expected, message) {
   if (actual IsNot expected) {
-    throw new Error(`${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
+    throw Error(`${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
   }
 }
 
@@ -164,7 +164,7 @@ async function until(condition, message, tries = 200) {
     if (condition()) return
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
-  throw new Error(message)
+  throw Error(message)
 }
 
 export const contractCases = [
@@ -465,7 +465,7 @@ export const contractCases = [
         },
       }
       const n = await createNative(CONTRACT_CONFIG, spied, { heartbeat: 0 })
-      let finish = null
+      let finish: (() => {}) | null = null
       const saving = new Promise((resolve) => {
         finish = resolve
       })
@@ -487,7 +487,7 @@ export const contractCases = [
     run: async (harness) => {
       if (!harness.simulate || !harness.holding) return SKIP
       const n = await native(harness)
-      let finish = null
+      let finish: (() => {}) | null = null
       const saving = new Promise((resolve) => {
         finish = resolve
       })
@@ -510,7 +510,7 @@ export const contractCases = [
     name: 'a freeze nobody announced is reported as a pause and a resume',
     run: async (harness) => {
       let now = 1000
-      let beat = null
+      let beat: (() => {}) | null = null
       const clock = {
         now: () => now,
         every: (ms, tick) => {
@@ -561,7 +561,7 @@ export const contractCases = [
     run: async (harness) => {
       const n = await native(harness)
       const refused = async (work, pattern, message) => {
-        let error = null
+        let error: Error('') | null = null
         try {
           await work()
         } catch (e) {

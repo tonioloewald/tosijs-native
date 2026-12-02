@@ -11,11 +11,12 @@ const native = await createNative(config, nativeBridge())
 The options are the web fallback's, and apply only when no shell is found.
 */
 
+import { Bridge } from './bridge.tjs'
 import { isSwift, swiftBridge } from './swift.tjs'
 import { isTauri, tauriBridge } from './tauri.tjs'
 import { webBridge } from './web.tjs'
 
-export function nativeBridge(options = { purchases: 'fail' }):! {} {
+export function nativeBridge(options = { purchases: 'fail' }):! Bridge {
   if (isSwift()) return swiftBridge()
   if (isTauri()) return tauriBridge()
   return webBridge(options)

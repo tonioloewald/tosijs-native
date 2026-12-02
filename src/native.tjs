@@ -304,7 +304,7 @@ async function base64Of(name, data) {
   if (typeof data == 'string') return data
   const bytes = await bytesOf(data)
   if (bytes == null) {
-    throw new Error(
+    throw Error(
       `tosijs-native: share(): file "${name}" data must be a Blob, an ArrayBuffer, a typed array or a base64 string`
     )
   }
@@ -327,7 +327,7 @@ export async function createNative(
   // The declared value of a capability, or a refusal naming it.
   const need = (name) => {
     if (!(name in declared)) {
-      throw new Error(`tosijs-native: "${name}" is not declared in config.capabilities`)
+      throw Error(`tosijs-native: "${name}" is not declared in config.capabilities`)
     }
     return declared[name]
   }
@@ -353,7 +353,7 @@ export async function createNative(
     saved.set(key, (await bridge.call('store.get', { key })).value)
   }
   let writes = Promise.resolve()
-  let writeError = null
+  let writeError: Error('') | null = null
   const write = (method, args) => {
     writes = writes.then(() =>
       bridge.call(method, args).then(
@@ -375,7 +375,7 @@ export async function createNative(
   }
   const saveString = (key, value) => {
     if (typeof value != 'string') {
-      throw new Error(
+      throw Error(
         `tosijs-native: saves.set("${key}") takes a string (got ${typeof value}); JSON.stringify it`
       )
     }
@@ -383,7 +383,7 @@ export async function createNative(
   // With cloudSaves declared, every target keeps to the smallest cloud store's limits.
   const limited = 'cloudSaves' in declared
   const quota = (message) => {
-    const error = new Error(`tosijs-native: ${message}`)
+    const error = Error(`tosijs-native: ${message}`)
     error.name = 'QuotaExceededError'
     return error
   }
@@ -466,13 +466,13 @@ export async function createNative(
   // Permissions: the name is checked here as an id is, then the shell checks it again.
   const permission = async (method, name) => {
     if (!PERMISSIONS.includes(name)) {
-      throw new Error(`tosijs-native: "${name}" is not a permission (${PERMISSIONS.join(', ')})`)
+      throw Error(`tosijs-native: "${name}" is not a permission (${PERMISSIONS.join(', ')})`)
     }
     need(name)
     if (!has(name)) return 'unavailable'
     const state = (await bridge.call(method, { name })).state
     if (!PERMISSION_STATES.includes(state)) {
-      throw new Error(`tosijs-native: bridge returned permission state "${state}"`)
+      throw Error(`tosijs-native: bridge returned permission state "${state}"`)
     }
     return state
   }
@@ -517,14 +517,14 @@ export async function createNative(
       !/[ .]$/.test(name) &&
       utf8Bytes(name) <= 255
     if (!plain) {
-      throw new Error(
+      throw Error(
         `tosijs-native: files: ${JSON.stringify(name)} is not a plain file name (no path, no leading dot, none of <>:"|?*, no trailing dot or space, at most 255 bytes)`
       )
     }
   }
   const writeFile = async (name, bytes) => {
     if (bytes.length > MAX_FILE_BYTES) {
-      throw new Error(`tosijs-native: files: "${name}" is ${bytes.length} bytes; a file is at most ${MAX_FILE_BYTES}`)
+      throw Error(`tosijs-native: files: "${name}" is ${bytes.length} bytes; a file is at most ${MAX_FILE_BYTES}`)
     }
     if (!has('files')) return false
     await bridge.call('files.write', { name, base64: toBase64(bytes) })
@@ -618,10 +618,10 @@ export async function createNative(
   // where the platform can; catch-up and the timer while the app is open are done here, once.
   const CATCH_UP_TIME = 10 * 60 * 1000
   const headless = info.headless === true
-  let taskHandler = null
-  let taskEvery = null
-  let taskLastRun = null
-  let taskRun = null
+  let taskHandler: (() => {}) | null = null
+  let taskEvery: 0 | null = null
+  let taskLastRun: 0 | null = null
+  let taskRun: Promise.resolve() | null = null
   if (has('tasks')) {
     const record = await bridge.call('tasks.info', {})
     taskEvery = typeof record.every == 'number' ? record.every : null
@@ -694,7 +694,7 @@ export async function createNative(
   // not run when they came takes them when it runs again, each once.
   const fixListeners = new Set()
   let watching = false
-  let taking = null
+  let taking: Promise.resolve() | null = null
   let takeAgain = false
   const fixOf = (fix) => {
     const plain = {}
@@ -714,7 +714,7 @@ export async function createNative(
         for (const fix of Array.isArray(fixes) ? fixes : []) {
           const problem = fixProblem(fix)
           if (problem != null) {
-            logError(new Error(`tosijs-native: the shell sent a fix that is not one (${problem})`))
+            logError(Error(`tosijs-native: the shell sent a fix that is not one (${problem})`))
             continue
           }
           const plain = fixOf(fix)
@@ -743,14 +743,14 @@ export async function createNative(
 
   const knownProduct = (productId) => {
     if (!productIds.includes(productId)) {
-      throw new Error(
+      throw Error(
         `tosijs-native: unknown product "${productId}" (config has: ${productIds.join(', ')})`
       )
     }
   }
   const knownAchievement = (achievementId) => {
     if (!achievementIds.includes(achievementId)) {
-      throw new Error(
+      throw Error(
         `tosijs-native: unknown achievement "${achievementId}" (config has: ${achievementIds.join(', ')})`
       )
     }
@@ -773,21 +773,21 @@ export async function createNative(
         need('backgroundAudio')
         const { title, artist, album, duration, position, playing } = state ?? {}
         if (typeof title != 'string' || title.trim() == '') {
-          throw new Error('tosijs-native: media.update(): title is the name of what is playing')
+          throw Error('tosijs-native: media.update(): title is the name of what is playing')
         }
         if (typeof playing != 'boolean') {
-          throw new Error(`tosijs-native: media.update(): playing is true or false (got ${typeof playing})`)
+          throw Error(`tosijs-native: media.update(): playing is true or false (got ${typeof playing})`)
         }
         const args = { title, playing }
         for (const [name, value] of [['artist', artist], ['album', album]]) {
           if (value == null) continue
-          if (typeof value != 'string') throw new Error(`tosijs-native: media.update(): ${name} is a string`)
+          if (typeof value != 'string') throw Error(`tosijs-native: media.update(): ${name} is a string`)
           args[name] = value
         }
         for (const [name, value] of [['duration', duration], ['position', position]]) {
           if (value == null || (typeof value == 'number' && !Number.isFinite(value))) continue
           if (typeof value != 'number' || value < 0) {
-            throw new Error(`tosijs-native: media.update(): ${name} is a number of seconds`)
+            throw Error(`tosijs-native: media.update(): ${name} is a number of seconds`)
           }
           args[name] = value
         }
@@ -803,7 +803,7 @@ export async function createNative(
         }
         const result = await bridge.call('media.update', args)
         if (!MEDIA_STATUSES.includes(result.status)) {
-          throw new Error(`tosijs-native: media.update: the shell answered "${result.status}"`)
+          throw Error(`tosijs-native: media.update: the shell answered "${result.status}"`)
         }
         return { status: result.status }
       },
@@ -828,22 +828,22 @@ export async function createNative(
         const { fix } = await bridge.call('location.current', {})
         if (fix == null) return null
         const problem = fixProblem(fix)
-        if (problem != null) throw new Error(`tosijs-native: location.current: the shell answered a fix that is not one (${problem})`)
+        if (problem != null) throw Error(`tosijs-native: location.current: the shell answered a fix that is not one (${problem})`)
         return fixOf(fix)
       },
       watch: async (options) => {
         const { background } = need('location')
         const { distance = 0 } = options ?? {}
         if (typeof distance != 'number' || !Number.isFinite(distance) || distance < 0) {
-          throw new Error(`tosijs-native: location.watch(): distance is a number of metres, 0 or more (got ${distance})`)
+          throw Error(`tosijs-native: location.watch(): distance is a number of metres, 0 or more (got ${distance})`)
         }
         if (!has('location')) return { status: 'unavailable' }
         const { status } = await bridge.call('location.watch', { distance })
         if (!LOCATION_STATUSES.includes(status)) {
-          throw new Error(`tosijs-native: location.watch: the shell answered "${status}"`)
+          throw Error(`tosijs-native: location.watch: the shell answered "${status}"`)
         }
         if (status == 'background' && !background) {
-          throw new Error('tosijs-native: location.watch: the shell watches in the background, which the config does not declare')
+          throw Error('tosijs-native: location.watch: the shell watches in the background, which the config does not declare')
         }
         watching = status == 'background' || status == 'foreground'
         return { status }
@@ -858,7 +858,7 @@ export async function createNative(
       },
       onFix: (listener) => {
         need('location')
-        if (typeof listener != 'function') throw new Error('tosijs-native: location.onFix() takes a function')
+        if (typeof listener != 'function') throw Error('tosijs-native: location.onFix() takes a function')
         fixListeners.add(listener)
         // What the shell kept before anyone listened (perhaps from before a restart) goes now.
         takeFixes()
@@ -873,14 +873,14 @@ export async function createNative(
         need('tasks')
         const { every, network } = options ?? {}
         if (typeof every != 'number' || !(every >= TASK_MIN_INTERVAL)) {
-          throw new Error(
+          throw Error(
             `tosijs-native: tasks.schedule(): every is at least 15 minutes (${TASK_MIN_INTERVAL} ms), got ${every}`
           )
         }
         if (!has('tasks')) return { status: 'unavailable' }
         const result = await bridge.call('tasks.schedule', { every: Math.round(every), network: network === true })
         if (!TASK_STATUSES.includes(result.status)) {
-          throw new Error(`tosijs-native: tasks.schedule: the shell answered "${result.status}"`)
+          throw Error(`tosijs-native: tasks.schedule: the shell answered "${result.status}"`)
         }
         if (result.status != 'unavailable') taskEvery = Math.round(every)
         catchUp()
@@ -899,7 +899,7 @@ export async function createNative(
       onRun: (handler) => {
         need('tasks')
         if (typeof handler != 'function') {
-          throw new Error('tosijs-native: tasks.onRun() takes a function')
+          throw Error('tosijs-native: tasks.onRun() takes a function')
         }
         taskHandler = handler
         // A run the system woke the app for comes first; otherwise one that is overdue.
@@ -930,7 +930,7 @@ export async function createNative(
       knownProduct(productId)
       const result = await bridge.call('products.purchase', { productId })
       if (!PURCHASE_STATUSES.includes(result.status)) {
-        throw new Error(`tosijs-native: bridge returned purchase status "${result.status}"`)
+        throw Error(`tosijs-native: bridge returned purchase status "${result.status}"`)
       }
       setOwned(result.owned)
       return { status: result.status, entitlements: [...entitlements] }
@@ -979,7 +979,7 @@ export async function createNative(
 
     on: (event, listener) => {
       if (event != 'pause' && event != 'resume') {
-        throw new Error(`tosijs-native: on("${event}"): events are "pause" and "resume"`)
+        throw Error(`tosijs-native: on("${event}"): events are "pause" and "resume"`)
       }
       listeners[event].add(listener)
       return () => {
@@ -989,7 +989,7 @@ export async function createNative(
 
     can: (name) => {
       if (!CAPABILITIES.includes(name)) {
-        throw new Error(
+        throw Error(
           `tosijs-native: can("${name}"): capabilities are ${CAPABILITIES.join(', ')}`
         )
       }
@@ -999,7 +999,7 @@ export async function createNative(
     keepAwake: async (on) => {
       need('keepAwake')
       if (typeof on != 'boolean') {
-        throw new Error(`tosijs-native: keepAwake() takes true or false (got ${typeof on})`)
+        throw Error(`tosijs-native: keepAwake() takes true or false (got ${typeof on})`)
       }
       if (!has('keepAwake')) return false
       return (await bridge.call('awake.set', { on })).on === true
@@ -1009,7 +1009,7 @@ export async function createNative(
       const entries = need('openExternal')
       const href = typeof url == 'string' ? allowedLink(entries, url) : null
       if (href == null) {
-        throw new Error(
+        throw Error(
           `tosijs-native: openExternal("${url}") is not allowed by config.capabilities.openExternal (${entries.join(', ')}); a link is written in full, as the address bar shows it`
         )
       }
@@ -1024,7 +1024,7 @@ export async function createNative(
         if (!has('reviews')) return { status: 'unavailable' }
         const result = await bridge.call('reviews.request', {})
         if (!REVIEW_STATUSES.includes(result.status)) {
-          throw new Error(`tosijs-native: reviews.request: the shell answered "${result.status}"`)
+          throw Error(`tosijs-native: reviews.request: the shell answered "${result.status}"`)
         }
         return { status: result.status }
       },
@@ -1043,29 +1043,29 @@ export async function createNative(
         const value = { title, text, url }[name]
         if (value == null || value === '') continue
         if (typeof value != 'string') {
-          throw new Error(`tosijs-native: share(): ${name} must be a string (got ${typeof value})`)
+          throw Error(`tosijs-native: share(): ${name} must be a string (got ${typeof value})`)
         }
         args[name] = value
       }
       if (args.url != null && !/^https:\/\/[\x21-\x7e]+$/.test(args.url)) {
-        throw new Error(`tosijs-native: share(): url must be an https link (got "${args.url}")`)
+        throw Error(`tosijs-native: share(): url must be an https link (got "${args.url}")`)
       }
       const list = [...(files ?? [])]
       for (const file of list) {
         if (typeof file.name != 'string' || !/^[^\/\\\x00-\x1f.][^\/\\\x00-\x1f]*$/.test(file.name)) {
-          throw new Error(
+          throw Error(
             `tosijs-native: share(): file name ${JSON.stringify(file.name)} must be a plain file name, not a path`
           )
         }
         if (typeof file.type != 'string' || file.type == '') {
-          throw new Error(`tosijs-native: share(): file "${file.name}" needs a type (e.g. image/png)`)
+          throw Error(`tosijs-native: share(): file "${file.name}" needs a type (e.g. image/png)`)
         }
         if (typeof file.data == 'string' && !isBase64(file.data)) {
-          throw new Error(`tosijs-native: share(): file "${file.name}" data is a string but not base64`)
+          throw Error(`tosijs-native: share(): file "${file.name}" data is a string but not base64`)
         }
       }
       if (args.text == null && args.url == null && list.length == 0) {
-        throw new Error('tosijs-native: share() needs text, a url or files')
+        throw Error('tosijs-native: share() needs text, a url or files')
       }
       // Checked, and nowhere to share it: say so before reading a byte.
       if (!has('share')) return { status: 'unavailable' }
@@ -1077,7 +1077,7 @@ export async function createNative(
       }
       const result = await bridge.call('share.open', args)
       if (!SHARE_STATUSES.includes(result.status)) {
-        throw new Error(`tosijs-native: bridge returned share status "${result.status}"`)
+        throw Error(`tosijs-native: bridge returned share status "${result.status}"`)
       }
       return { status: result.status }
     },
@@ -1092,23 +1092,23 @@ export async function createNative(
         need('notifications')
         const { id, title, body, at } = notification ?? {}
         if (typeof id != 'string' || id == '' || utf8Bytes(id) > 64) {
-          throw new Error('tosijs-native: notifications.schedule() needs an id: a string of at most 64 bytes')
+          throw Error('tosijs-native: notifications.schedule() needs an id: a string of at most 64 bytes')
         }
         if (typeof title != 'string' || title == '') {
-          throw new Error(`tosijs-native: notifications.schedule("${id}") needs a title`)
+          throw Error(`tosijs-native: notifications.schedule("${id}") needs a title`)
         }
         if (body != null && typeof body != 'string') {
-          throw new Error(`tosijs-native: notifications.schedule("${id}"): body must be a string`)
+          throw Error(`tosijs-native: notifications.schedule("${id}"): body must be a string`)
         }
         // A Date, or milliseconds since 1970.
         const when = typeof at == 'number' ? at : typeof at?.getTime == 'function' ? at.getTime() : NaN
         if (!(when > clock.now())) {
-          throw new Error(`tosijs-native: notifications.schedule("${id}"): "at" must be a time in the future`)
+          throw Error(`tosijs-native: notifications.schedule("${id}"): "at" must be a time in the future`)
         }
         if (!has('notifications')) return { status: 'unavailable' }
         const result = await bridge.call('notifications.schedule', { id, title, body: body ?? '', at: when })
         if (!NOTIFICATION_STATUSES.includes(result.status)) {
-          throw new Error(`tosijs-native: bridge returned notification status "${result.status}"`)
+          throw Error(`tosijs-native: bridge returned notification status "${result.status}"`)
         }
         return { status: result.status }
       },
@@ -1138,7 +1138,7 @@ export async function createNative(
         if (!has('files')) return { kind: 'none', visible: false, synced: false }
         const info = await bridge.call('files.info', {})
         if (!FILE_KINDS.includes(info.kind)) {
-          throw new Error(`tosijs-native: bridge returned files kind "${info.kind}"`)
+          throw Error(`tosijs-native: bridge returned files kind "${info.kind}"`)
         }
         return { kind: info.kind, visible: info.visible === true, synced: info.synced === true }
       },
@@ -1161,7 +1161,7 @@ export async function createNative(
         fileName(name)
         const bytes = typeof data == 'string' ? null : await bytesOf(data)
         if (bytes == null) {
-          throw new Error(
+          throw Error(
             `tosijs-native: files.write("${name}") takes a Blob, an ArrayBuffer or a typed array; for a string use writeText`
           )
         }
@@ -1171,7 +1171,7 @@ export async function createNative(
         need('files')
         fileName(name)
         if (typeof text != 'string') {
-          throw new Error(`tosijs-native: files.writeText("${name}") takes a string (got ${typeof text})`)
+          throw Error(`tosijs-native: files.writeText("${name}") takes a string (got ${typeof text})`)
         }
         return writeFile(name, toUtf8(text))
       },

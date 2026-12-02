@@ -32,7 +32,9 @@ tosijs-ui from here.
 ```bash
 bun test                       # contract suite (web fallback) + config + contract-teeth
 bun test src/config.test.ts    # one file
-bun run check                  # tjs check src --max-warnings 0: parses, and runs the
+bun run check                  # tjs check src, failing on any warning but the linter's
+                               #   known false positives (bin/check.ts, each tied to a
+                               #   tjs-lang card; --verbose lists them): parses, and runs the
                                #   signature/return examples, which bun test does NOT run
 bun run typecheck              # build dist/, then tsc a TS consumer (types/consumer.ts)
                                #   against it: the hand-written src/index.d.ts is checked
@@ -146,11 +148,11 @@ only a shell's author needs: an app must not carry it).
   built exactly as `examples/notes` is. The Tauri shell is the exception: it embeds the
   hello app when compiled (`tauri.conf.json`). What the CLI imports must not need the tjs
   plugin (it runs from `node_modules`, on `dist/index.js`): import `./hello` dynamically.
-- **Build**: `tjs emit` output can't be shipped per-file (it keeps `./x.tjs` imports), so
-  `bin/build.ts` bundles `src/index.tjs` and `src/contract.tjs` with
-  `bin/tjs-build-plugin.ts`, sharing one chunk. tosijs-ui's
-  `libraryBuild` hook calls it. `bunfig.toml` preloads `tjs-lang/bun-plugin` for tests
-  and the dev server.
+- **Build**: `bin/build.ts` bundles `src/index.tjs` and `src/contract.tjs`, sharing one
+  chunk, with tjs-lang's `tjs-lang/bun-build-plugin` and its shared prelude (one TJS runtime
+  per bundle); `tjsBundler` there is the one configured plugin, which the hello page and the
+  headless test use too. tosijs-ui's `libraryBuild` hook calls it. `bunfig.toml` preloads
+  `tjs-lang/bun-plugin` for tests and the dev server.
 - **Docs**: `/*# … */` blocks in `.tjs` become site pages. TJS's own `/# … #/` blocks are
   not scraped by tosijs-ui. Code fences in doc blocks are `typescript` (display-only),
   because `ts` fences run live and are checked at build.

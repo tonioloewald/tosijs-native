@@ -12,16 +12,16 @@ event as a Tauri event named `tosijs-native:` plus the event (`tosijs-native:own
 (`tosijs-native:store-changed`).
 */
 
-import { bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
+import { Bridge, bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
 
 export function isTauri():! true {
   return globalThis.__TAURI__ != null && globalThis.__TAURI__.core != null
 }
 
-export function tauriBridge(options = { document: null }):! {} {
+export function tauriBridge(options = { document: null }):! Bridge {
   const tauri = globalThis.__TAURI__
   if (tauri == null || tauri.core == null) {
-    throw new Error(
+    throw Error(
       'tosijs-native: tauriBridge() needs window.__TAURI__ (set app.withGlobalTauri in tauri.conf.json)'
     )
   }
@@ -39,7 +39,7 @@ export function tauriBridge(options = { document: null }):! {} {
         return await tauri.core.invoke('bridge', { method, args: args ?? {} })
       } catch (e) {
         // Tauri rejects with the shell's message as a plain string, not an Error.
-        throw e instanceof Error ? e : new Error(String(e))
+        throw e instanceof Error ? e : Error(String(e))
       }
     },
     on,

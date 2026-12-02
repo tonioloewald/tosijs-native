@@ -1,26 +1,29 @@
 # TJS findings
 
-tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang
-0.14.0-rc.9, tosijs-ui 1.19.2, Bun 1.4.2). The owner's question is whether that is viable,
-or whether to switch to Bun + TypeScript and file the issues. This file is the evidence.
-Each finding was reproduced in isolation and is filed on the virta board (task numbers in
-brackets). Dogfooding tjs-lang as it approaches 1.0 is worth doing for its own sake, so the
-aim is to overcome these, not just record them: when one is fixed upstream, retire its
+tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.0
+since 2026-12-02, rc.9 before; tosijs-ui 1.19.2, Bun 1.4.2). The owner's question is whether
+that is viable, or whether to switch to Bun + TypeScript and file the issues. This file is the
+evidence. Each finding was reproduced in isolation and is filed on the virta board (task
+numbers in brackets). Dogfooding tjs-lang as it approaches 1.0 is worth doing for its own sake,
+so the aim is to overcome these, not just record them: when one is fixed upstream, retire its
 workaround here and strike the finding.
 
 ## Verdict so far
 
-**Viable, with workarounds.** Authoring, running, testing and documenting `.tjs` all work.
-Shipping JS to a plain consumer works, through a bundle. Generated `.d.ts` does not (1–3),
-so the published types are hand-written in `src/index.d.ts`, and two lanes stop that file
-from drifting: `src/exports.test.ts` (export names match the runtime's) and `bun run
-typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`).
+**Viable, and better on 0.14.0.** Authoring, running, testing and documenting `.tjs` all work.
+tjs-lang fixed 14 of the first 16 findings within hours of their filing (2026-10-31), and
+adopting 0.14.0 retired this project's own build plugin (6), its per-module runtime copies (7)
+and the `undefined` stand-ins for functions in examples (8). What remains:
 
-**Fixed upstream, not yet adopted (checked 2026-12-02).** tjs-lang closed findings 1–13 and 16
-as fixed on 2026-10-31, within hours of their filing, and 7 shipped in 0.14.0. This project is
-still on rc.9 because 0.14.0's linter fails `check` (17, #4233, open), so every workaround
-below is still in place. Upgrading is what would show which of them 0.14.0 retires. Still open
-upstream: 17, 19 (#4237) and 20 (#4238).
+- **The linter that 0.14.0 turned on is not ready to gate on.** It gave 205 warnings on
+  unchanged code. 66 were real and fixed (`new Error`, untyped `let x = null`); 132 are false
+  positives with no way to suppress them (17, 22–25). `bun run check` filters exactly those, by
+  evidence, in `bin/check.ts`, and still fails on any other warning.
+- **Generated `.d.ts` is now correct in structure but too coarse to publish** (1–3 fixed;
+  27, 28), so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and
+  `bun run typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`).
+- **Two codegen and tooling bugs still bite** (20; 23 misplaces every line after a wrapped
+  signature, including in runtime type errors).
 
 ## What worked
 
@@ -28,87 +31,88 @@ upstream: 17, 19 (#4237) and 20 (#4238).
   no further setup. Tests stay `.test.ts`, because `bun test` does not discover `.test.tjs`.
 - Validation at the boundaries came free and is the right shape: a bad config or bridge
   is refused at the call (`defineConfig`, `createNative`) with a `MonadicError`, which
-  `extends Error`. The internals are unvalidated closures.
+  `extends Error`, and since 0.14.0 it names the failing field (`call: expected function, got
+  number`). The internals are unvalidated closures.
 - `Is` / `IsNot` replaced a hand-written deep-equal in the contract suite.
 - `/*# … */` blocks in `.tjs` become tosijs-ui doc pages, and `tjs emit` writes `.md` from
   the same blocks.
-- `Bun.build` with a 15-line plugin (`bin/tjs-build-plugin.ts`) bundles the graph into one
-  `dist/index.js`, and plain Node imports it with no TJS installed.
+- `Bun.build` with `tjs-lang/bun-build-plugin` (0.14.0) bundles the graph into
+  `dist/index.js`, which plain Node imports with no TJS installed. With `sharedPrelude` the
+  bundle carries one TJS runtime.
 
-## Generated types (worked around by `src/index.d.ts`)
+## Fixed in 0.14.0 (2026-10-31 upstream; adopted here 2026-12-02)
 
-1. **`tjs emit --dts` drops re-exports.** [#3587] `src/index.tjs` is only `export { … } from
-   './x.tjs'`, and its `index.d.ts` is **empty**. The package's entry point has no types.
-2. **Types imported from another file become `any` in `.d.ts`.** [#3588] `createNative(config:
-   NativeConfig, bridge: Bridge)`, with both types imported, emits as
-   `createNative(config: any, bridge: any)`. Within one file the same types resolve.
-3. **A `Type` used inside another `Type`'s example becomes `any[]`.** [#3589] `products: [Product]`
-   emits `products: any[]`, though `Product` is declared in the same file.
-4. **A `null` dictionary-default member is typed `null` in `.d.ts`.** [#3590] At runtime `null`
-   accepts any value (it is the only way to say "default to a global", because `undefined`
-   is refused, see 9). `.d.ts` says `storage?: null`, so a TS caller passing a real storage
-   object fails to compile.
+1. ~~**`tjs emit --dts` drops re-exports.**~~ [#3587] Fixed: `index.d.ts` re-exports.
+2. ~~**Types imported from another file become `any` in `.d.ts`.**~~ [#3588] Fixed.
+3. ~~**A `Type` used inside another `Type`'s example becomes `any[]`.**~~ [#3589] Fixed
+   (`products: Product[]`). What still keeps the hand-written file is 27 and 28.
+4. ~~**A `null` dictionary-default member is typed `null` in `.d.ts`.**~~ [#3590] Fixed
+   (`storage?: any`).
+5. ~~**`tjs emit` leaves `./x.tjs` import specifiers unrewritten.**~~ [#3592] Fixed. The
+   package still ships one bundle, which is what an app wants anyway.
+6. ~~**No `Bun.build` plugin ships.**~~ [#3593] `tjs-lang/bun-build-plugin`; its output was
+   byte-identical to ours, and `bin/tjs-build-plugin.ts` is gone.
+7. ~~**The runtime prelude is inlined once per module.**~~ [#3594] `sharedPrelude: true`
+   (`tjsBundler` in `bin/build.ts`). See 21 for the numbers.
+8. ~~**A `Type` example with function-valued members rejects every value.**~~ [#3595] Fixed:
+   `Bridge` is now declared by example (`{ call: (method, args) => null, on: … }`), and the
+   bridge constructors return `:! Bridge` instead of `{ call: undefined, … }`.
+9. ~~**A dictionary default cannot have an `undefined` member.**~~ [#3591] Fixed.
+10. ~~**A typed parameter with a default is a parse error.**~~ [#3596] Fixed:
+    `m: 'grant' | 'deny' = 'grant'` parses and refuses `'x'`.
+11. ~~**Errors for a nested mismatch don't say where.**~~ [#3597] Fixed: the message names
+    the member.
+12. ~~**Class constructor parameters are not validated.**~~ [#3598] Fixed.
+13. ~~**Return examples are only tested by `tjs check`.**~~ [#3599] Now an opt-in
+    (`TJS_RUN_TESTS=1`, or `runTests` on the plugins). This project keeps `check` as the lane
+    that runs them.
+16. ~~**A parameter defaulting to `null` accepts only `null`.**~~ [#3609] Fixed.
 
-## Workarounds in place
+## Open: the linter (0.14.0 is the first release whose `tjs check` runs it)
 
-5. **`tjs emit` leaves `./x.tjs` import specifiers unrewritten** [#3592], so per-file `dist/*.js`
-   loads only where the tjs loader is installed. Worked around by bundling (`bin/build.ts`).
-6. **No `Bun.build` plugin ships.** [#3593] `tjs-lang/bun-plugin` is a runtime registration (Bun's
-   `plugin()`), which `Bun.build` ignores. We wrote our own (`bin/tjs-build-plugin.ts`).
-7. **The runtime prelude is inlined once per module** [#3594], so 5 modules carry 5 copies
-   (`__tjs_rt` … `__tjs_rt5`) in one bundle: 69 KB raw / 12.5 KB gzip for ~500 lines of
-   logic.
+Each is set aside by `bin/check.ts` only where the evidence says it is false, and its rule
+there goes when the card is fixed. `bun bin/check.ts --verbose` lists every one.
 
-## Rough edges in the language
+17. **Exported declarations are reported unused, and `Type` desugaring is linted.** [#4233]
+    `export const NAMES = […]` gets `'NAMES' is declared but never used`; a predicate-only
+    `Type` gets `new RangeError` (no-explicit-new) and `'let __sc' has no initializer`, neither
+    in the source. 19 warnings here.
+22. **no-explicit-new tells you to drop `new` on built-ins, where doing so throws or changes
+    meaning.** [#4562] `Map(…)`, `Set(…)`, `Promise(…)`, the typed arrays and `TextEncoder()`
+    throw without `new` in TJS; `Date(0)` returns a string. tjs-lang's own docs call `new`
+    on built-ins mandatory. `new Error(…)` was the one family where both forms agree, so those
+    66 became `Error(…)`; the other 52 are set aside.
+23. **no-unused-vars resolves a use against every scope in the file.** [#4563] A name
+    declared in two functions (`i`, `config`, `text`) reads as unused in the first. 49 here,
+    all used.
+24. **safe-assign makes a nullable `let` impossible.** [#4565] `let lock = null` must be
+    annotated, and an annotated `let lock: {} | null = null` may not be set back to `null`.
+    The 18 such lets are annotated with an example of what they hold; the 12 places they are
+    cleared are set aside. The annotation is not checked at runtime.
+25. **No way to configure or suppress a rule.** [#4566] Hence the wrapper.
 
-8. **A `Type` example with function-valued members rejects every value** [#3595], including an
-   object of exactly that shape. `{ call: (a) => 1 }` as an example refuses
-   `{ call: (a) => 1 }`. `Bridge` uses a `predicate` instead.
-9. **A dictionary default cannot have an `undefined` member** [#3591] ("not a clonable literal
-   value"), so "absent means use the global" has to be spelled `null`, which then
-   validates nothing (and see 4).
-10. **A typed parameter with a default is a bare parse error.** [#3596] `mode: 'grant' | 'deny' =
-    'grant'` reports `Unexpected token` at the `=`, with no remedy. The docs say a default
-    *is* the example, but a literal union cannot be expressed that way.
-11. **Errors for a nested mismatch don't say where.** [#3597] A config type whose only bad field is
-    `products[0].kind` reports `Expected Config for '…checkConfig.config', got object`.
-    The same is true of finding 8. For a config type, the failing path is the whole message.
-12. **Class constructor parameters are not validated.** [#3598] `class Box { constructor(v: 0) }`
-    then `Box('s')` constructs a `Box` with `v = 's'`, where a function would return a
-    `MonadicError`.
-13. **Return examples are only tested by `tjs check`** [#3599], not under `bun test` (the plugin
-    passes `runTests: false`). So both lanes are needed, which `package.json` has as `check`
-    and `test`. Expected once you know, but a `:` return example that fails is invisible
-    to `bun test`.
+## Open: elsewhere
 
-16. **A parameter defaulting to `null` accepts only `null`.** [#3609] `function f(doc = null)`
-    refuses `f({})` with `Expected null for '…f.doc', got object`, while a `null` member of a
-    dictionary default accepts anything (see 4 and 9). The same spelling means opposite
-    things. A bare parameter (`doc`) is untyped and optional, which `bridgeEvents` uses.
-17. **0.14.0's linter reports exported declarations as unused, and lints `Type` desugaring.**
-    [#4233] Upgrading rc.9 → 0.14.0 takes `check` from 0 to 38 warnings with no source
-    change. `export const NAMES = […]` alone gets `'NAMES' is declared but never used`, and
-    a `Type` block gets `Unnecessary 'new' keyword … RangeError(...)` and `'let __sc' has no
-    initializer`, neither of which is in the source. We stay on rc.9 until it's fixed. The
-    new `no-explicit-new` rule is real and will want `Error(…)` for `new Error(…)` when we
-    move.
 19. **`Date.now()` warns while calling itself safe, and neither remedy it names fits a
-    library.** [#4237] `tjs check --max-warnings 0` fails on `Date.now()` with `Date.now() is
-    safe (it returns a number). Timestamp.now() is a drop-in … performance.now() is better
-    for elapsed time`. `Timestamp` needs `import { Timestamp } from 'tjs-lang'`, which takes
-    `dist/index.js` from 121 KB to 704 KB (`tjs-lang/runtime` does not export it). And
-    `performance.now()` is the wrong clock for measuring how long the app was asleep, since a
-    monotonic clock may stop while the process is frozen. There is no per-line suppression,
-    so `src/native.tjs` reads the wall clock as `wallClock.now()` (`const wallClock =
-    globalThis.Date`), with a comment pointing here.
-
+    library.** [#4237] Still in 0.14.0. `src/native.tjs` reads the wall clock as
+    `wallClock.now()` (`const wallClock = globalThis.Date`).
 20. **`await` on the right of `&&` or `||` emits JavaScript that does not parse, and `tjs
-    check` passes it.** [#4238] `return (await a()) && (await b())` in an `async` function
-    becomes `((__tjs__t)=>__tjs.toBool(__tjs__t)?(await b()):__tjs__t)(await a())`: the
-    truthiness wrapper is a plain arrow function, so the `await` inside it is a syntax error
-    (`Expected ":" but found ")"`), reported against generated code when the file is first
-    imported. `tjs check` prints `✓`. The same happens in a loop condition. Workaround: take
-    the awaited value into a variable first.
+    check` passes it.** [#4238] Still in 0.14.0. `return (await a()) && (await b())` becomes
+    a plain arrow function holding an `await`, a syntax error reported against generated
+    code when the file is first imported. Workaround: take the awaited value into a variable
+    first.
+26. **Line numbers drift after a typed parameter list spread over several lines.** [#4564]
+    Every later line in the file is reported N-1 lines early, in lint warnings and in runtime
+    type errors (`createNative`'s 5-line signature puts everything after it 2 lines off).
+    Prettier wraps long signatures this way. No workaround: read the reported line with
+    suspicion.
+27. **`tjs run` cannot import an exported `Type` from another file.** [#4567] `tjs check`
+    passes and the Bun plugin runs it. This project runs `.tjs` only through the plugin.
+28. **Generated `.d.ts` doesn't compile when a predicate-only `Type` is imported** [#4568],
+    **and is too coarse to replace a hand-written file** [#4569]: constant lists become
+    `any[]`, a union can't be derived from one, and a function returning an object of
+    functions (`createNative`, the whole API) is `any`. 73 generated lines against 664
+    hand-written; `types/consumer.ts` gets 17 errors against them.
 
 ## Not tjs-lang (tosijs-ui)
 
@@ -123,17 +127,24 @@ upstream: 17, 19 (#4237) and 20 (#4238).
 
 ## What would retire the workarounds
 
-1–3 fixed: `tjs emit --dts` types the API, and `src/index.d.ts` goes (keep the consumer
-typecheck; it then checks the generated file). 5–7 fixed: per-file emit instead of a bundle,
-and no local build plugin. Also related upstream: tjs-lang #1795 (imported Types as
-annotations), #2749 (`.d.ts` specifiers under nodenext), tosijs-ui #1549 (bundled library
-emit).
+22–25 fixed: `bun run check` goes back to `tjs check src --max-warnings 0` and
+`bin/check.ts` goes. 27 and 28 fixed: `tjs emit --dts` types the API, and `src/index.d.ts`
+goes (keep the consumer typecheck; it then checks the generated file). 19 and 20 fixed:
+`wallClock` and the await-into-a-variable spellings can go.
 
-## 21. The runtime is about 38 KB of every app's bundle, before minifying
+## 21. The TJS runtime's share of an app's bundle
 
-**Measured 2026-11-25** (#4272), bundling `src/index.tjs` with Bun and the tjs plugin, by
-module: the TJS runtime that `tjs` emits at the top (`__tjs_rt`: monadic errors, type
-checks, value descriptions) is 37,991 bytes of a 200,908-byte bundle, and the `__tjs`
-metadata on functions another 11,195. That is a quarter of what an app ships for this
-package's API, which is itself small. Not a blocker; a cost to weigh against the checks it
-buys, and worth asking tjs-lang for a production emit without the descriptive parts.
+**Measured 2026-11-25** (#4272) on rc.9: the runtime `tjs` emits at the top of each module
+(`__tjs_rt`: monadic errors, type checks, value descriptions) was 37,991 bytes of a
+200,908-byte bundle, and the `__tjs` metadata on functions another 11,195.
+
+**Measured 2026-12-02** on 0.14.0, what an app ships (`index.js` and the chunks it imports,
+not the contract suite):
+
+| build | raw | minified | minified, gzip |
+|---|---|---|---|
+| a runtime per module (our old plugin, or theirs by default) | 207,723 | 119,948 | 33,793 |
+| `sharedPrelude` (what `bin/build.ts` now does) | 174,023 | 98,153 | 28,441 |
+
+Not a blocker; a cost to weigh against the checks it buys. tjs-lang's `docs/shared-runtime.md`
+proposes one runtime shared by many published libraries, after 1.0.
