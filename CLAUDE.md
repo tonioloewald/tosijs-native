@@ -37,7 +37,8 @@ bun run check                  # tjs check src --max-warnings 0: parses, and run
 bun run typecheck              # build dist/, then tsc a TS consumer (types/consumer.ts)
                                #   against it: the hand-written src/index.d.ts is checked
 bun run make                   # site build (tosijs-ui buildSite) + dist/index.js bundle
-bun run start                  # dev server, port 8046
+bun run start                  # dev server, https on port 8046; needs tls/ (git-ignored),
+                               #   made by the owner with `bunx tosijs-dev-certs`
 bun run format                 # prettier on .ts only (prettier can't parse .tjs; never .md)
 bun run contract:tauri         # the contract suite inside the Tauri shell's own web view
 bun run contract:swift         # ... inside the Swift WKWebView shell's
