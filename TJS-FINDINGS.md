@@ -148,10 +148,8 @@ made possible by TJS's newline rule, which removes the need for semicolons.
     Fixed in tosijs-ui 1.17.0: the build stops before writing anything and prints the install
     command.
 15. ~~**tosijs-ui scrapes `/*# … */` doc blocks, not TJS's own `/# … #/`.**~~ [#3601] Fixed in
-    tosijs-ui 1.17.0, using tjs-lang's grammar to find them. That needs tjs-lang to export
-    `findDocCommentSpans`, which 0.14.0 doesn't yet; until it does, tosijs-ui names each file
-    whose `/#` comments it couldn't read. This project writes `/*#` blocks, which work with
-    either.
+    tosijs-ui 1.17.0, using tjs-lang's grammar to find them (`findDocCommentSpans`, which
+    tjs-lang 0.14.0 exports). This project still writes `/*#` blocks, which also work.
 18. ~~**A relative `logo` path breaks the header on every nested page.**~~ [#3926] Fixed in
     tosijs-ui 1.19 (the path is made root-absolute at build time); the inline-SVG
     workaround is gone.
