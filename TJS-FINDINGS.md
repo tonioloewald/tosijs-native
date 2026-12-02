@@ -114,6 +114,25 @@ there goes when the card is fixed. `bun bin/check.ts --verbose` lists every one.
     functions (`createNative`, the whole API) is `any`. 73 generated lines against 664
     hand-written; `types/consumer.ts` gets 17 errors against them.
 
+29. **A test block that uses an import cannot run in the pass.** [#4583] `tjs check` reports
+    it as "could not run: X is not defined", a warning, and passes the file, even when the
+    test would fail; `tjs test` on such a file runs 0 tests and exits 0. This is why the
+    contract suite stays in `.test.ts` under `bun test`.
+30. **`Date(x)` gets past the raw-Date refusal.** [#4584] `new Date(0)` is refused in a
+    `.tjs` file, but `Date(0)` passes and returns the current time as a string (JavaScript
+    ignores the argument). The `new` warning (22) leads straight to it.
+
+## Suggestions filed (2026-12-02)
+
+What would make the toolchain one round wheel, from this project's experience: one command
+for a whole project, with a table of each lane and what removes it [#4589]; JSON
+diagnostics, each with a line and a rule id [#4585]; TJS-typed arrow functions in examples,
+so an API object's methods can be described and reach `.d.ts` [#4586]; the shared prelude as
+the Bun.build default [#4587]; deciding whether a `let`'s annotation is enforced or
+documentation [#4588]; and evidence and design points for the frozen formatter cards
+(#2170, #2165), gofmt's model: no options, no reflow, a before/after program comparison,
+made possible by TJS's newline rule, which removes the need for semicolons.
+
 ## Not tjs-lang (tosijs-ui)
 
 14. **`buildSite` needs `happy-dom`, which tosijs-ui declares as an *optional* peer.** [#3600] The
