@@ -33,4 +33,11 @@ export default defineSiteConfig({
   },
   generateCssPreload: 'tjs-lang/bun-plugin',
   port: 8046,
+  // Until tosijs-ui #4544 is fixed: the dev server says it serves a test checklist only at
+  // the end of <body>, after the doc site's script has already looked, so the checklist's
+  // badge and menu item never appear. Its own marker (`__tosiDevServer`) comes first in
+  // <head> on every page it serves, so this says the same thing early enough. A deployed
+  // page has neither, and this does nothing there. Delete it when #4544 ships.
+  headExtra:
+    '<script>if (window.__tosiDevServer) window.__tosiChecklist = true</script>',
 })
