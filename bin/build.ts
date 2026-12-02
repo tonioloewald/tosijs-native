@@ -4,13 +4,17 @@
   with the tjs plugin into dist/, with what they share in one chunk. An app imports only
   the first, so it never carries the suite.
 
-  One bundle rather than per-file `tjs emit` output, because `tjs emit` leaves relative
-  `./x.tjs` import specifiers as they are, so per-file output only loads where the tjs
-  loader is installed.
+  The plugin is tjs-lang's own (`tjs-lang/bun-build-plugin`), with the shared prelude: each
+  module imports one copy of the TJS runtime instead of inlining its own, which takes what
+  an app ships from 120 KB to 98 KB minified (TJS-FINDINGS.md, 7). Every bundle of `.tjs`
+  here (the library, the hello page, the headless test) uses `tjsBundler`, so they are built
+  the same way.
 */
 import { copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { tjsBuildPlugin } from './tjs-build-plugin'
+import { tjsPlugin } from 'tjs-lang/bun-build-plugin'
+
+export const tjsBundler = tjsPlugin({ sharedPrelude: true })
 
 export async function buildLibrary(dist: string) {
   const result = await Bun.build({
@@ -20,7 +24,7 @@ export async function buildLibrary(dist: string) {
     naming: { chunk: 'shared-[hash].[ext]' },
     format: 'esm',
     target: 'browser',
-    plugins: [tjsBuildPlugin],
+    plugins: [tjsBundler],
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)

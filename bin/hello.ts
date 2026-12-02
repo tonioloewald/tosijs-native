@@ -6,7 +6,7 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PKG, loadApp, stage, type App } from './app'
-import { tjsBuildPlugin } from './tjs-build-plugin'
+import { tjsBundler } from './build'
 
 const HELLO = join(PKG, 'shells/hello')
 
@@ -17,7 +17,7 @@ export async function buildHello() {
     outdir: join(HELLO, 'dist'),
     format: 'esm',
     target: 'browser',
-    plugins: [tjsBuildPlugin],
+    plugins: [tjsBundler],
   })
   if (!result.success) {
     for (const log of result.logs) console.error(log)

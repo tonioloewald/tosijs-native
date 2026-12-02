@@ -4,14 +4,14 @@
 // `setTimeout`, and nothing else: no DOM, URL, TextEncoder, btoa or setInterval.
 import { expect, test } from 'bun:test'
 import vm from 'node:vm'
-import { tjsBuildPlugin } from '../bin/tjs-build-plugin'
+import { tjsBundler } from '../bin/build'
 
 async function bareContext() {
   const built = await Bun.build({
     entrypoints: [new URL('./headless.entry.ts', import.meta.url).pathname],
     format: 'iife',
     target: 'browser',
-    plugins: [tjsBuildPlugin],
+    plugins: [tjsBundler],
   })
   if (!built.success) throw new Error(built.logs.join('\n'))
   const context = vm.createContext({})
