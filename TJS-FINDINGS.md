@@ -22,10 +22,15 @@ and the `undefined` stand-ins for functions in examples (8). What remains:
 - **Generated `.d.ts` is now correct in structure but too coarse to publish** (1–3 fixed;
   27, 28), so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and
   `bun run typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`).
-  That's an accepted design, not a defect to wait on. TJS's primary goal is to replace
-  TypeScript with JavaScript as it should be; emulating TypeScript is secondary (the owner,
-  2026-12-02). The planned way out is explicit type exports in the `.tjs` file, so these
-  declarations would move next to the code they describe, not perfect inference.
+  That's an accepted state for now. TJS's primary goal is to replace TypeScript with
+  JavaScript as it should be; emulating TypeScript is secondary (the owner, 2026-12-02).
+  The aim is the finessed types written in the TJS source, with the `.d.ts` generated from
+  them: precise types the author states in TJS, not perfect inference. What's missing for
+  this file is on tjs-lang #4569: `Union` not emitted (#4568), async returns without
+  `Promise` (#4590), optional members (#4591), descriptions as doc comments (#4592), typed
+  arrows in examples (#4586), and overloads by event name (#4593). When `types/consumer.ts`
+  compiles against the generated file, `src/index.d.ts` goes, and the status lists can
+  become `Union`s.
 - **Two codegen and tooling bugs still bite** (20; 23 misplaces every line after a wrapped
   signature, including in runtime type errors).
 
