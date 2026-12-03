@@ -131,6 +131,8 @@ class Page(
     val shell = Shell(context, platform, ::emit, headless)
     // Told when the page has finished loading.
     var onLoaded: (() -> Unit)? = null
+    // The page's history changed (a push, a back): the activity's Back follows it.
+    var onHistory: (() -> Unit)? = null
     private val assets = context.assets
 
     // False on a System WebView too old for the bridge: the page says so instead.
@@ -165,7 +167,12 @@ class Page(
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     !ownOrigin(request.url) && (request.isForMainFrame || request.url.scheme !in setOf("about", "blob", "data"))
 
+                override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                    onHistory?.invoke()
+                }
+
                 override fun onPageFinished(view: WebView, url: String) {
+                    tellSafeArea()
                     onLoaded?.invoke()
                 }
 
@@ -240,6 +247,18 @@ class Page(
         } catch (e: IOException) {
             refusal(404, "Not Found")
         }
+    }
+
+    // The system bars' insets in device pixels (top, right, bottom, left), set by the activity.
+    var safeArea = intArrayOf(0, 0, 0, 0)
+
+    // Puts them on the page as CSS custom properties (MainActivity says why).
+    fun tellSafeArea() {
+        val density = view.resources.displayMetrics.density
+        val set = listOf("top", "right", "bottom", "left").mapIndexed { index, side ->
+            "s.setProperty('--tosi-safe-$side','${safeArea[index] / density}px')"
+        }.joinToString(";")
+        view.evaluateJavascript("(()=>{const s=document.documentElement.style;$set})()", null)
     }
 
     // An event for the page: a CustomEvent on window named tosijs-native:<event>, which

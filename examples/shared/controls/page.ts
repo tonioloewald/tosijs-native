@@ -1,0 +1,273 @@
+/*
+  <tosi-page>: one screen of an app, its top bar and its content, which scrolls under the bar.
+
+  The bar follows the platform the look is drawn for (./nav-style.ts):
+
+  - iOS: with `large`, the title is large at the top of the content and hands over to a
+    small centred one in the bar as it scrolls under it. The back button names the page it
+    goes back to. Once content is under the bar, the bar frosts.
+  - Material: a small bar, the title at its start after a back arrow; once content is under
+    it, the bar takes the surface's tint.
+  - plain: as Material, without the tint.
+
+  Buttons go in slot="actions" (the bar's end) or slot="leading" (its start). A nav stack
+  (./nav-stack.ts) sets `has-back` and `back` (the previous page's title) on the pages it
+  pushes; the back button sends a `back` event, which the stack answers.
+
+  The content scrolls in the page, not the window, so pages can sit in a stack, each keeping
+  its place. tosijs virtualizes a list only against itself or the window, so the page passes
+  its scrolling on to the window: a list in a page virtualizes with
+  `virtual: { height, scrollContainer: 'window' }` (./list.ts).
+*/
+import { ElementCreator, ElementsProxy, PartsMap, withAttributes } from 'tosijs'
+import { icons } from 'tosijs-ui/icons'
+import { navStyle } from './nav-style'
+
+interface PageParts extends PartsMap {
+  bar: HTMLElement
+  back: HTMLButtonElement
+  backLabel: HTMLSpanElement
+  title: HTMLElement
+  scroller: HTMLElement
+  largeTitle: HTMLElement
+}
+
+export class TosiPage extends withAttributes({
+  heading: '',
+  large: false,
+  hasBack: false,
+  back: '',
+  // Set by the page itself: content is under the bar; the large title has gone under it.
+  scrolled: false,
+  collapsed: false,
+  // Reflected from the look, for the styles below: 'ios', 'material' or 'plain'.
+  navStyle: '',
+})<PageParts> {
+  static preferredTagName = 'tosi-page'
+
+  private frame = 0
+
+  // The scroller, for a stack or tab bar that scrolls a page back to its top.
+  get scroller(): HTMLElement {
+    return this.parts.scroller
+  }
+
+  private goBack = () => {
+    this.dispatchEvent(new Event('back', { bubbles: true, composed: true }))
+  }
+
+  private handleScroll = () => {
+    // tosijs virtual lists in the page measure themselves against the window.
+    window.dispatchEvent(new Event('scroll'))
+    if (this.frame) return
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0
+      const { scroller, largeTitle } = this.parts
+      const top = scroller.scrollTop
+      const scrolled = top > 0
+      const collapsed =
+        largeTitle.offsetHeight === 0 || top > largeTitle.offsetHeight - 8
+      if (this.scrolled !== scrolled) this.scrolled = scrolled
+      if (this.collapsed !== collapsed) this.collapsed = collapsed
+    })
+  }
+
+  content = ({ header, div, h1, button, span, slot }: ElementsProxy) => [
+    header(
+      { part: 'bar' },
+      div(
+        { part: 'leading' },
+        button(
+          {
+            part: 'back',
+            type: 'button',
+            'aria-label': 'Back',
+            hidden: true,
+            onClick: this.goBack,
+          },
+          span({ part: 'chevron' }, icons.chevronLeft()),
+          span({ part: 'arrow' }, icons.arrowLeft()),
+          span({ part: 'backLabel' })
+        ),
+        slot({ name: 'leading' })
+      ),
+      h1({ part: 'title' }),
+      div({ part: 'actions' }, slot({ name: 'actions' }))
+    ),
+    div(
+      { part: 'scroller', onScroll: this.handleScroll },
+      h1({ part: 'largeTitle', 'aria-hidden': 'true' }),
+      slot()
+    ),
+  ]
+
+  connectedCallback(): void {
+    super.connectedCallback()
+    this.queueRender()
+  }
+
+  render(): void {
+    super.render()
+    const style = navStyle(this)
+    if (this.navStyle !== style) this.navStyle = style
+    const { title, largeTitle, back, backLabel } = this.parts
+    title.textContent = this.heading
+    largeTitle.textContent = this.heading
+    back.hidden = !this.hasBack
+    backLabel.textContent = this.back
+    if (!this.large || style !== 'ios') {
+      if (!this.collapsed) this.collapsed = true
+    } else if (this.parts.scroller.scrollTop === 0 && this.collapsed) {
+      this.collapsed = false
+    }
+  }
+
+  static shadowStyleSpec = {
+    ':host': {
+      position: 'absolute',
+      inset: '0',
+      display: 'block',
+      overflow: 'hidden',
+      color: 'var(--tosi-text, inherit)',
+      _tosiPageBarHeight: '52px',
+    },
+    ':host([nav-style="ios"])': { _tosiPageBarHeight: '44px' },
+    ':host([nav-style="material"])': { _tosiPageBarHeight: '64px' },
+
+    // The bar: over the content, which scrolls under it.
+    '[part="bar"]': {
+      position: 'absolute',
+      top: '0',
+      left: '0',
+      right: '0',
+      zIndex: '2',
+      boxSizing: 'border-box',
+      display: 'grid',
+      gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+      alignItems: 'center',
+      gap: '4px',
+      height: 'calc(var(--tosi-page-bar-height) + max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)))',
+      padding:
+        'max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) max(8px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 0 max(8px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      transition: 'background 0.2s, box-shadow 0.2s',
+    },
+    ':host(:not([nav-style="ios"])) [part="bar"]': {
+      gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+      paddingLeft: 'max(4px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      paddingRight: 'max(4px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))',
+    },
+    ':host([nav-style="ios"][scrolled]) [part="bar"]': {
+      background: 'var(--tosi-page-bar-scrolled, #ffffffb3)',
+      backdropFilter: 'blur(20px) saturate(1.6)',
+      WebkitBackdropFilter: 'blur(20px) saturate(1.6)',
+      boxShadow: '0 0.5px 0 var(--tosi-separator, #0000002e)',
+    },
+    ':host([nav-style="material"][scrolled]) [part="bar"]': {
+      background: 'var(--tosi-page-bar-scrolled, #f3edf7)',
+    },
+    ':host([nav-style="plain"][scrolled]) [part="bar"]': {
+      background: 'var(--tosi-page-bar-scrolled, #fff)',
+      boxShadow: '0 1px 0 var(--tosi-separator, #0000001f)',
+    },
+    '[part="leading"], [part="actions"]': {
+      display: 'flex',
+      alignItems: 'center',
+      minWidth: '0',
+    },
+    '[part="actions"]': { justifyContent: 'flex-end' },
+
+    '[part="title"]': {
+      margin: '0',
+      minWidth: '0',
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+      textOverflow: 'ellipsis',
+      fontSize: '17px',
+      fontWeight: '600',
+      textAlign: 'center',
+      transition: 'opacity 0.15s',
+    },
+    ':host(:not([nav-style="ios"])) [part="title"]': {
+      textAlign: 'start',
+      fontSize: '22px',
+      fontWeight: '400',
+      paddingInlineStart: '12px',
+    },
+    ':host([nav-style="material"][has-back]) [part="title"], :host([nav-style="plain"][has-back]) [part="title"]':
+      { paddingInlineStart: '4px' },
+    ':host([nav-style="ios"][large]:not([collapsed])) [part="title"]': {
+      opacity: '0',
+    },
+
+    // Back: a chevron and the previous page's title on iOS, an arrow elsewhere.
+    '[part="back"]': {
+      display: 'inline-flex',
+      alignItems: 'center',
+      minWidth: '0',
+      minHeight: '44px',
+      padding: '0',
+      border: '0',
+      background: 'none',
+      font: 'inherit',
+      color: 'inherit',
+      cursor: 'pointer',
+      WebkitTapHighlightColor: 'transparent',
+    },
+    '[part="back"][hidden]': { display: 'none' },
+    '[part="chevron"], [part="arrow"]': { display: 'inline-flex' },
+    ':host([nav-style="ios"]) [part="arrow"], :host(:not([nav-style="ios"])) [part="chevron"], :host(:not([nav-style="ios"])) [part="backLabel"]':
+      { display: 'none' },
+    ':host([nav-style="ios"]) [part="back"]': {
+      color: 'var(--tosi-accent, #007aff)',
+      fontSize: '17px',
+      gap: '2px',
+      paddingRight: '8px',
+      _tosiIconSize: '24px',
+      _tosiIconStroke: 'currentColor',
+    },
+    ':host([nav-style="ios"]) [part="back"]:active': { opacity: '0.4' },
+    '[part="backLabel"]': {
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+      textOverflow: 'ellipsis',
+    },
+    ':host(:not([nav-style="ios"])) [part="back"]': {
+      justifyContent: 'center',
+      width: '48px',
+      height: '48px',
+      borderRadius: '50%',
+      _tosiIconSize: '24px',
+      _tosiIconStroke: 'currentColor',
+    },
+    ':host(:not([nav-style="ios"])) [part="back"]:active': {
+      background: 'color-mix(in srgb, currentColor 12%, transparent)',
+    },
+
+    // The content: the whole page, padded below the bar (and above a tab bar or the home
+    // indicator), so it scrolls under both.
+    '[part="scroller"]': {
+      position: 'absolute',
+      inset: '0',
+      boxSizing: 'border-box',
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+      WebkitOverflowScrolling: 'touch',
+      paddingTop:
+        'calc(var(--tosi-page-bar-height) + max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)))',
+      paddingBottom:
+        'var(--tosi-page-bottom-inset, max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
+    },
+    '[part="largeTitle"]': {
+      display: 'none',
+      margin: '0',
+      padding: '2px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))) 8px',
+      fontSize: '34px',
+      lineHeight: '41px',
+      fontWeight: '700',
+      letterSpacing: '0.4px',
+    },
+    ':host([nav-style="ios"][large]) [part="largeTitle"]': { display: 'block' },
+  }
+}
+
+export const tosiPage = TosiPage.elementCreator() as ElementCreator<TosiPage>

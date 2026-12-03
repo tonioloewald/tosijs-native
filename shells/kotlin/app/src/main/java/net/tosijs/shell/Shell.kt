@@ -56,6 +56,13 @@ interface Platform {
 
     /** The page is ready: the launch screen over it goes. */
     fun hideSplash()
+
+    /**
+     * One press of Back, as the player's: full screen ends, or the page goes back in its
+     * history. False when there was nothing to go back to (the player's Back would leave the
+     * app; this does not).
+     */
+    fun back(): Boolean
 }
 
 // The capability each gated method belongs to: METHOD_CAPABILITY in src/bridge.tjs.

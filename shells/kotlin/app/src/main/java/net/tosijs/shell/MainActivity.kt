@@ -130,8 +130,25 @@ class MainActivity : Activity(), Platform {
         }
         page = next
         root.addView(next.view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // The system bars, for the page. A WebView before 136 tells the page only the display
+        // cutout through env(safe-area-inset-*), and from 136 to 143 only when full screen, so
+        // nothing kept a page's bottom bar clear of the navigation bar: the shell sets the
+        // bars' insets as --tosi-safe-top, -right, -bottom and -left, in CSS pixels, for the
+        // page to take with env(). The insets go on to the WebView as they came.
+        next.view.setOnApplyWindowInsetsListener { view, insets ->
+            next.safeArea = if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                intArrayOf(bars.top, bars.right, bars.bottom, bars.left)
+            } else {
+                @Suppress("DEPRECATION")
+                intArrayOf(insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom, insets.systemWindowInsetLeft)
+            }
+            next.tellSafeArea()
+            view.onApplyWindowInsets(insets)
+        }
         // A page that never says it is ready (`native.ready()`) still gets the screen.
         next.onLoaded = { main.postDelayed({ hideSplash() }, 3000) }
+        next.onHistory = { updateBack() }
         if (!next.ready) return
         next.view.webChromeClient = object : WebChromeClient() {
             // The page's camera or microphone request: granted to the app's own origin, for
@@ -161,7 +178,7 @@ class MainActivity : Activity(), Platform {
                     view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 )
                 systemBars(false)
-                backLeavesFullscreen(true)
+                updateBack()
             }
 
             override fun onHideCustomView() = leaveFullscreen()
@@ -252,26 +269,37 @@ class MainActivity : Activity(), Platform {
         super.onDestroy()
     }
 
-    // Back leaves full screen before it leaves the app. Android 13 and later hear of Back
-    // through a registered callback (the only way once an app targets Android 16); earlier
-    // ones through onBackPressed.
-    private fun backLeavesFullscreen(on: Boolean) {
+    // Back leaves full screen, then goes back in the page's history (a nav stack's pages: each
+    // push is an entry), and only then leaves the app. Android 13 and later hear of Back
+    // through a registered callback (the only way once an app targets Android 16), registered
+    // only while there is somewhere to go back to, so that otherwise the system's predictive
+    // back shows the app being left; earlier ones through onBackPressed.
+    private fun updateBack() {
         if (Build.VERSION.SDK_INT < 33) return
-        if (on && backCallback == null) {
-            val callback = OnBackInvokedCallback { leaveFullscreen() }
+        val wanted = fullscreen != null || webView.canGoBack()
+        if (wanted && backCallback == null) {
+            val callback = OnBackInvokedCallback { back() }
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
             backCallback = callback
-        } else if (!on) {
+        } else if (!wanted && backCallback != null) {
             (backCallback as? OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
             backCallback = null
         }
     }
 
+    // One Back: false when there is nothing left to go back to in the app.
+    override fun back(): Boolean {
+        when {
+            fullscreen != null -> leaveFullscreen()
+            webView.canGoBack() -> webView.goBack()
+            else -> return false
+        }
+        return true
+    }
+
     @Deprecated("the platform's own back callback before Android 13")
     override fun onBackPressed() {
-        if (fullscreen != null) {
-            leaveFullscreen()
-        } else {
+        if (!back()) {
             @Suppress("DEPRECATION")
             super.onBackPressed()
         }
@@ -290,7 +318,7 @@ class MainActivity : Activity(), Platform {
         }
         fullscreenEnded = null
         systemBars(true)
-        backLeavesFullscreen(false)
+        updateBack()
     }
 
     private fun systemBars(show: Boolean) {

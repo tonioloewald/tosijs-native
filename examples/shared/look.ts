@@ -34,6 +34,13 @@ function material(accent: string): { light: Vars; dark: Vars } {
   return {
     light: {
       backdrop: '#fef7ff',
+      solid: '#fef7ff',
+      'nav-style': 'material',
+      'bar-scrolled': '#f3edf7',
+      'tab-bar-bg': '#f3edf7',
+      'tab-indicator': `color-mix(in srgb, ${accent} 22%, #f3edf7)`,
+      separator: '#cac4d0',
+      'row-pressed': '#1d1b201f',
       'bar-bg': '#fef7ff',
       'bar-filter': 'none',
       text: '#1d1b20',
@@ -71,6 +78,12 @@ function material(accent: string): { light: Vars; dark: Vars } {
     },
     dark: {
       backdrop: '#141218',
+      solid: '#141218',
+      'bar-scrolled': '#211f26',
+      'tab-bar-bg': '#211f26',
+      'tab-indicator': `color-mix(in srgb, ${lighter(accent)} 30%, #211f26)`,
+      separator: '#49454f',
+      'row-pressed': '#e6e0e91f',
       'bar-bg': '#141218',
       text: '#e6e0e9',
       muted: '#cac4d0',
@@ -93,6 +106,13 @@ function glass(accent: string): { light: Vars; dark: Vars } {
   return {
     light: {
       backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 45%, white), color-mix(in srgb, ${accent} 10%, white))`,
+      solid: '#f2f2f7',
+      'nav-style': 'ios',
+      'bar-scrolled': '#ffffff99',
+      'tab-bar-bg': '#ffffff8c',
+      'tab-indicator': '#0000000f',
+      separator: '#3c3c4349',
+      'row-pressed': '#0000001a',
       'bar-bg': 'transparent',
       'bar-filter': 'none',
       text: '#1d1d1f',
@@ -130,6 +150,12 @@ function glass(accent: string): { light: Vars; dark: Vars } {
     },
     dark: {
       backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 70%, black), #0b0f1a)`,
+      solid: '#000000',
+      'bar-scrolled': '#1c1c1e99',
+      'tab-bar-bg': '#1c1c1e8c',
+      'tab-indicator': '#ffffff1f',
+      separator: '#54545899',
+      'row-pressed': '#ffffff1f',
       text: '#f5f5f7',
       muted: '#f5f5f7a6',
       accent: lighter(accent),
@@ -153,6 +179,13 @@ function plain(accent: string): { light: Vars; dark: Vars } {
   return {
     light: {
       backdrop: '#f6f6f6',
+      solid: '#f6f6f6',
+      'nav-style': 'plain',
+      'bar-scrolled': '#f6f6f6',
+      'tab-bar-bg': '#ffffff',
+      'tab-indicator': `color-mix(in srgb, ${accent} 12%, transparent)`,
+      separator: '#0000001f',
+      'row-pressed': '#0000000f',
       'bar-bg': '#f6f6f6',
       'bar-filter': 'none',
       text: '#1a1a1a',
@@ -190,6 +223,12 @@ function plain(accent: string): { light: Vars; dark: Vars } {
     },
     dark: {
       backdrop: '#121212',
+      solid: '#121212',
+      'bar-scrolled': '#121212',
+      'tab-bar-bg': '#1e1e1e',
+      'tab-indicator': `color-mix(in srgb, ${lighter(accent)} 16%, transparent)`,
+      separator: '#ffffff1f',
+      'row-pressed': '#ffffff14',
       'bar-bg': '#121212',
       text: '#ececec',
       muted: '#a8a8a8',
@@ -223,6 +262,19 @@ const asProperties = (values: Vars): Vars => {
     'elevation-high': '--tosi-elevation-high',
     easing: '--tosi-easing',
     backdrop: '--tosi-backdrop',
+    // tosijs-ui's base colours, again for dark mode (createTheme gives only the light ones),
+    // and what the native controls read (./controls).
+    solid: '--tosi-bg',
+    text: '--tosi-text',
+    muted: '--tosi-text-muted',
+    accent: '--tosi-accent',
+    'on-accent': '--tosi-accent-text',
+    'nav-style': '--tosi-nav-style',
+    'bar-scrolled': '--tosi-page-bar-scrolled',
+    'tab-bar-bg': '--tosi-tab-bar-bg',
+    'tab-indicator': '--tosi-tab-bar-indicator',
+    separator: '--tosi-separator',
+    'row-pressed': '--tosi-row-pressed',
   }
   for (const [name, property] of Object.entries(chain))
     if (values[name] != null) out[property] = values[name]
@@ -253,7 +305,7 @@ const RULES = {
     gap: '8px',
     minHeight: '56px',
     padding:
-      'calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left))',
+      'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px) max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 8px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
     background: 'var(--app-bar-bg)',
   },
   '.app-bar h1': {
@@ -270,7 +322,7 @@ const RULES = {
     maxWidth: '40rem',
     marginInline: 'auto',
     padding:
-      '8px max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))',
+      '8px max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) calc(24px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))) max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
   },
   '.card': {
     display: 'grid',
@@ -348,6 +400,31 @@ const RULES = {
     borderRadius: 'var(--app-field-radius)',
   },
   'input:focus, textarea:focus': { boxShadow: 'var(--app-field-focus)' },
+  select: {
+    font: 'inherit',
+    color: 'inherit',
+    width: '100%',
+    padding: '12px 14px',
+    border: 0,
+    background: 'var(--app-field-bg)',
+    boxShadow: 'var(--app-field-border)',
+    borderRadius: 'var(--app-field-radius)',
+  },
+  'input[type="range"], progress, input[type="checkbox"]': {
+    accentColor: 'var(--app-accent)',
+  },
+  'input[type="range"], progress': { width: '100%', padding: 0, boxShadow: 'none' },
+  // An app whose pages scroll themselves (../shared/controls): the window never scrolls.
+  'body.fills': { position: 'fixed', inset: 0, overflow: 'hidden' },
+  // A page's content column (../shared/controls/page.ts).
+  '.page-body': {
+    display: 'grid',
+    gap: '16px',
+    maxWidth: '40rem',
+    marginInline: 'auto',
+    padding:
+      '8px max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 24px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+  },
   textarea: { minHeight: '12rem', resize: 'vertical' },
   '.list': {
     display: 'grid',
@@ -418,6 +495,36 @@ const RULES = {
 export type App = { look: Look; bar: HTMLElement; main: HTMLElement }
 
 /*
+  Puts the look for `target` on the page: its variables, light and dark, and the rules for the
+  examples' own elements. Returns which look it is. `startApp` calls it; an app that builds its
+  own frame (the catalog, with ./controls) calls it alone.
+*/
+export function applyLook(target: string, accent: string): Look {
+  // On the web, ?look=glass (or material) previews another platform's look in a browser.
+  const asked = new URLSearchParams(globalThis.location?.search).get('look')
+  const look =
+    target === 'web' && asked != null && asked in LOOKS
+      ? (asked as Look)
+      : lookFor(target)
+  const { light, dark } = LOOKS[look](accent)
+  // tosijs-ui's base variables (spacing, type, its accent) from the look's solid colours.
+  const base = createTheme({
+    accent: Color.fromCss(accent),
+    background: Color.fromCss(light.solid),
+    text: Color.fromCss(light.text),
+  })
+  replaceStyleSheet('example-look', {
+    ':root': { ...base[':root'], ...asProperties(light) },
+    '@media (prefers-color-scheme: dark)': {
+      ':root': asProperties({ ...light, ...dark }),
+    },
+    ...RULES,
+  })
+  document.documentElement.dataset.look = look
+  return look
+}
+
+/*
   Puts the look for `target` on the page and builds its frame: a bar with the title (and any
   `actions`, such as an icon button) and a main column for the app's cards. Returns both.
 */
@@ -432,25 +539,7 @@ export function startApp({
   accent: string
   actions?: HTMLElement[]
 }): App {
-  const look = lookFor(target)
-  const { light, dark } = LOOKS[look](accent)
-  const solid = (value: string, fallback: string) =>
-    value.startsWith('#') ? value : fallback
-  // tosijs-ui's base variables (spacing, type, its accent) from the look's solid colours.
-  const base = createTheme({
-    accent: Color.fromCss(accent),
-    background: Color.fromCss(solid(light.backdrop, '#ffffff')),
-    text: Color.fromCss(light.text),
-  })
-  replaceStyleSheet('example-look', {
-    ':root': { ...base[':root'], ...asProperties(light) },
-    '@media (prefers-color-scheme: dark)': {
-      ':root': asProperties({ ...light, ...dark }),
-    },
-    ...RULES,
-  })
-  document.documentElement.dataset.look = look
-
+  const look = applyLook(target, accent)
   const { header, h1, main } = elements
   const bar = header({ class: 'app-bar' }, h1(title), ...actions)
   const column = main({ class: 'app-main' })

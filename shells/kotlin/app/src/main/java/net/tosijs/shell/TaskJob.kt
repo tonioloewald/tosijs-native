@@ -126,6 +126,7 @@ class TaskJob : JobService() {
 // What a page with no window can do: run, and nothing that needs the player.
 class Headless(private val context: Context) : Platform {
     override fun keepAwake(on: Boolean) = false
+    override fun back() = false
 
     override fun open(link: String) = false
 

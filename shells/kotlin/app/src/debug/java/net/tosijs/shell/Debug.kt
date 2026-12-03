@@ -92,6 +92,10 @@ object Debug {
                 shell.wake(deadline) { }
                 answer(JSONObject())
             }
+            "debug.back" -> {
+                // The player presses Back (or makes the back gesture).
+                answer(JSONObject().put("handled", shell.platform.back()))
+            }
             "debug.notification" -> {
                 // The player opens the app through this notification.
                 Notices.wasOpened(arg("id"))
