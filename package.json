@@ -15,7 +15,7 @@
     "happy-dom": "^21.0.4",
     "marked": "^18.2.1",
     "prettier": "2.8.8",
-    "tjs-lang": "0.14.0",
+    "tjs-lang": "0.14.1",
     "tosijs": "^1.10.12",
     "tosijs-ui": "^1.20.1",
     "typescript": "^5.9.3"
@@ -27,7 +27,7 @@
     "start": "bun bin/site.ts",
     "make": "bun bin/site.ts --build",
     "test": "bun test",
-    "check": "bun bin/check.ts",
+    "check": "tjs check src --max-warnings 0",
     "format": "prettier --write \"**/*.ts\"",
     "format:check": "prettier --check \"**/*.ts\"",
     "typecheck": "bun bin/build.ts && tsc -p types",

@@ -1,10 +1,11 @@
 // The published types for tosijs-native, written by hand.
 //
-// Hand-written because `tjs emit --dts` cannot yet produce them: it drops re-exports
-// (tjs-lang #3587), types imported across files become `any` (#3588), and Types inside
-// examples become `any[]` (#3589). Two tests keep this honest: `exports.test.ts` checks the
+// Hand-written because `tjs emit --dts` is still too coarse (TJS-FINDINGS.md, 28): on
+// tjs-lang 0.14.1 `createNative` comes out as `Promise<Record<string, any>>` and the status
+// lists as `any[]` (tjs-lang #4569). Two tests keep this honest: `exports.test.ts` checks the
 // export names match the runtime's, and `bun run typecheck` compiles a TypeScript consumer
-// (`types/consumer.ts`) against the built package. Delete this file when tjs emits it.
+// (`types/consumer.ts`) against the built package. Delete this file when the consumer
+// compiles against what tjs emits.
 
 export type Target =
   | 'web'

@@ -21,21 +21,20 @@ scratch. Native shells will be Swift (WKWebView) and Rust (Tauri) where those fi
 example, not a type, and `:` on a return is a worked example that `tjs check` runs (use `:!`
 for a type-only return).
 
-Whether TJS is viable here is an open question, answered by evidence in
-**`TJS-FINDINGS.md`**. When TJS gets in the way, add a finding there (reproduced, with the
-exact error) rather than working around it silently. If it proves unviable, the plan is to
-switch to Bun + TypeScript and file the findings on tjs-lang. Don't fix tjs-lang or
-tosijs-ui from here.
+Whether TJS is viable here is answered by evidence in **`TJS-FINDINGS.md`** (viable, as of
+tjs-lang 0.14.1; only the generated `.d.ts` is still short). This project is part of
+tjs-lang's test suite. When TJS gets in the way, add a finding there (reproduced, with the
+exact error) and file it on tjs-lang, rather than working around it silently. Don't fix
+tjs-lang or tosijs-ui from here.
 
 ## Commands
 
 ```bash
 bun test                       # contract suite (web fallback) + config + contract-teeth
 bun test src/config.test.ts    # one file
-bun run check                  # tjs check src, failing on any warning but the linter's
-                               #   known false positives (bin/check.ts, each tied to a
-                               #   tjs-lang card; --verbose lists them): parses, and runs the
+bun run check                  # tjs check src --max-warnings 0: parses, lints, and runs the
                                #   signature/return examples, which bun test does NOT run
+                               #   (a false positive: `// tjs-ignore <rule>: <reason>`)
 bun run typecheck              # build dist/, then tsc a TS consumer (types/consumer.ts)
                                #   against it: the hand-written src/index.d.ts is checked
 bun run make                   # site build (tosijs-ui buildSite) + dist/index.js bundle

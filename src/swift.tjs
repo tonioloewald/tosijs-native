@@ -27,8 +27,6 @@ lets "save when paused" finish.
 
 import { Bridge, bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
 
-const wallClock = globalThis.Date
-
 export function isSwift():! true {
   return globalThis.webkit?.messageHandlers?.tosijsNative != null
 }
@@ -50,7 +48,7 @@ export function swiftBridge(options = { document: null }):! Bridge {
   // shell hears how many were listening (none: the page has no handler yet, and will ask).
   globalThis.__tosijsNative = {
     pause: () => pausing(10000),
-    task: (deadline) => waiting('task', { deadline }, deadline - wallClock.now()),
+    task: (deadline) => waiting('task', { deadline }, deadline - Date.now()),
   }
 
   // Motion has no system permission. WebKit gates it itself, and only lets the page ask

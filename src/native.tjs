@@ -277,14 +277,10 @@ import {
 } from './bridge.tjs'
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
 
-// The wall clock, on purpose: it keeps counting while the process is frozen, which is the
-// time `resume` reports. Read through a name because writing the usual call fails
-// `tjs check --max-warnings 0` (TJS-FINDINGS.md, finding 19).
-const wallClock = globalThis.Date
-
-// The clock and a repeating timer, replaceable in tests (`options.clock`).
+// The clock and a repeating timer, replaceable in tests (`options.clock`). The wall clock, on
+// purpose: it keeps counting while the process is frozen, which is the time `resume` reports.
 const systemClock = {
-  now: () => wallClock.now(),
+  now: () => Date.now(),
   every: (ms, tick) => {
     // A host with no timers gets no heartbeat; nothing else here needs one.
     if (typeof globalThis.setInterval != 'function') return () => undefined

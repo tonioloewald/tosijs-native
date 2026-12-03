@@ -25,7 +25,7 @@ export function memoryFiles():! {} {
       })),
     read: async (name) => (files.has(name) ? files.get(name).bytes.slice() : null),
     write: async (name, bytes) => {
-      files.set(name, { bytes: bytes.slice(), modified: wallClock.now() })
+      files.set(name, { bytes: bytes.slice(), modified: Date.now() })
     },
     remove: async (name) => {
       files.delete(name)
@@ -39,9 +39,6 @@ export function memoryFiles():! {} {
     },
   }
 }
-
-// Read through a name: see TJS-FINDINGS.md, finding 19.
-const wallClock = globalThis.Date
 
 // The origin private file system, one folder per namespace; null where the browser cannot
 // write to it from a page.

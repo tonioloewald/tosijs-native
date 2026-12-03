@@ -127,8 +127,6 @@ const FORBIDDEN_LINKS = [
 
 export const SKIP = Symbol.for('tosijs-native.contract.skip')
 
-// The wall clock, read through a name (TJS-FINDINGS.md, finding 19).
-const wallClock = globalThis.Date
 const HOUR = 3600 * 1000
 
 function check(condition, message) {
@@ -187,7 +185,7 @@ export const contractCases = [
         'files.remove': { name: 'contract-any.txt' },
         'permissions.query': { name: 'notifications' },
         'permissions.request': { name: 'notifications' },
-        'notifications.schedule': { id: 'contract-any', title: 'Any', body: '', at: wallClock.now() + HOUR },
+        'notifications.schedule': { id: 'contract-any', title: 'Any', body: '', at: Date.now() + HOUR },
         'notifications.cancel': { id: 'contract-any' },
         'tasks.schedule': { every: TASK_MIN_INTERVAL, network: false },
         'tasks.done': { ok: true },
@@ -497,7 +495,6 @@ export const contractCases = [
       await new Promise((resolve) => setTimeout(resolve, 50))
       check(await harness.holding(), 'not holding while a pause listener is still running')
       finish()
-      // (No `await` on the right of `&&`: TJS-FINDINGS.md, finding 20.)
       let held = true
       for (let i = 0; i < 200 && held; i++) {
         await new Promise((resolve) => setTimeout(resolve, 10))
@@ -635,7 +632,7 @@ export const contractCases = [
     name: 'a notification is scheduled, listed, replaced and cancelled',
     run: async (harness) => {
       const n = await native(harness)
-      const soon = wallClock.now() + HOUR
+      const soon = Date.now() + HOUR
       if (!n.can('notifications')) {
         same(await n.notifications.schedule({ id: 'contract-a', title: 'A', at: soon }), { status: 'unavailable' }, 'without the capability')
         same(await n.notifications.pending(), [], 'pending without the capability')
@@ -665,8 +662,8 @@ export const contractCases = [
     name: 'scheduling refuses a time that has passed, a missing title and a bad id',
     run: async (harness) => {
       const n = await native(harness)
-      const soon = wallClock.now() + HOUR
-      await rejects(n.notifications.schedule({ id: 'contract-a', title: 'A', at: wallClock.now() - 1000 }), /future/, 'the past')
+      const soon = Date.now() + HOUR
+      await rejects(n.notifications.schedule({ id: 'contract-a', title: 'A', at: Date.now() - 1000 }), /future/, 'the past')
       await rejects(n.notifications.schedule({ id: 'contract-a', title: 'A' }), /future/, 'no time')
       await rejects(n.notifications.schedule({ id: 'contract-a', at: soon }), /title/, 'no title')
       await rejects(n.notifications.schedule({ id: '', title: 'A', at: soon }), /id/, 'an empty id')
@@ -682,13 +679,13 @@ export const contractCases = [
       const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
       if (!n.can('notifications')) return SKIP
       if ((await n.permissions.request('notifications')) != 'granted') return SKIP
-      await n.notifications.schedule({ id: 'contract-a', title: 'A', at: wallClock.now() + 40 })
+      await n.notifications.schedule({ id: 'contract-a', title: 'A', at: Date.now() + 40 })
       await harness.simulate.opened(bridge, 'contract-a')
       await new Promise((resolve) => setTimeout(resolve, 60))
       const seen = []
       const off = n.notifications.onOpen((id) => seen.push(id))
       await until(() => seen.length == 1, 'the notification opened before anyone listened never arrived')
-      await n.notifications.schedule({ id: 'contract-b', title: 'B', at: wallClock.now() + 40 })
+      await n.notifications.schedule({ id: 'contract-b', title: 'B', at: Date.now() + 40 })
       await harness.simulate.opened(bridge, 'contract-b')
       await until(() => seen.length == 2, 'the notification opened while listening never arrived')
       same(seen, ['contract-a', 'contract-b'], 'opened, each once')
@@ -838,7 +835,7 @@ export const contractCases = [
         'files.read': { name: 'contract-none.txt' },
         'files.write': { name: 'contract-any.txt', base64: 'AAAA' },
         'files.remove': { name: 'contract-any.txt' },
-        'notifications.schedule': { id: 'contract-any', title: 'Any', body: '', at: wallClock.now() + HOUR },
+        'notifications.schedule': { id: 'contract-any', title: 'Any', body: '', at: Date.now() + HOUR },
         'notifications.cancel': { id: 'contract-any' },
         'notifications.pending': {},
         'notifications.opened': {},
@@ -1009,7 +1006,7 @@ export const contractCases = [
       if (!n.can('tasks')) return SKIP
       await n.tasks.schedule({ every: TASK_MIN_INTERVAL })
       const runs = []
-      const before = wallClock.now()
+      const before = Date.now()
       n.tasks.onRun(async (run) => {
         runs.push(run)
       })
@@ -1045,7 +1042,7 @@ export const contractCases = [
       const first = await createNative(CONTRACT_CONFIG, cold, { heartbeat: 0 })
       if (!first.can('tasks')) return SKIP
       await first.tasks.schedule({ every: TASK_MIN_INTERVAL })
-      const deadline = wallClock.now() + 20000
+      const deadline = Date.now() + 20000
       await harness.simulate.woken(cold, deadline)
       const coldRuns = []
       first.tasks.onRun(async (run) => {
@@ -1064,7 +1061,7 @@ export const contractCases = [
         liveRuns.push(run)
       })
       await until(() => liveRuns.length > 0, 'the overdue run did not happen first')
-      await harness.simulate.woken(live, wallClock.now() + 20000)
+      await harness.simulate.woken(live, Date.now() + 20000)
       await until(() => liveRuns.length > 1, 'a background run did not reach a live page')
       same(liveRuns[1].reason, 'background', 'why the second run ran')
     },
@@ -1146,7 +1143,7 @@ export const contractCases = [
       const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
       if (!n.can('location')) return SKIP
       await n.location.watch({ distance: 0 })
-      const start = wallClock.now() - 10000
+      const start = Date.now() - 10000
       const fix = (i) => ({
         latitude: 47.3769 + i / 10000,
         longitude: 8.5417,
@@ -1183,7 +1180,7 @@ export const contractCases = [
       const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
       if (!n.can('location')) return SKIP
       await n.location.watch({ distance: 0 })
-      const kept = { latitude: -33.8688, longitude: 151.2093, accuracy: 12, altitude: null, altitudeAccuracy: null, heading: null, speed: null, at: wallClock.now() - 5000 }
+      const kept = { latitude: -33.8688, longitude: 151.2093, accuracy: 12, altitude: null, altitudeAccuracy: null, heading: null, speed: null, at: Date.now() - 5000 }
       await harness.simulate.located(bridge, [kept])
       const again = await createNative(CONTRACT_CONFIG, await harness.reopen(bridge), { heartbeat: 0 })
       const got = []

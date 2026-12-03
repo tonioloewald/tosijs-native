@@ -97,9 +97,6 @@ function defaultStorage() {
   }
 }
 
-// Read through a name: see TJS-FINDINGS.md, finding 19.
-const wallClock = globalThis.Date
-
 export function webBridge(
   options = {
     namespace: 'tosijs-native',
@@ -416,7 +413,7 @@ export function webBridge(
       if (!supported.notifications()) return { status: 'unavailable' }
       if (Notify.permission != 'granted') return { status: 'denied' }
       if (timers.has(id)) clearTimeout(timers.get(id))
-      const delay = Math.max(0, at - wallClock.now())
+      const delay = Math.max(0, at - Date.now())
       timers.set(id, setTimeout(() => showNotification(id, title, body), delay))
       return { status: 'scheduled' }
     },
@@ -481,7 +478,7 @@ export function webBridge(
     },
     'tasks.done': () => {
       dueRun = null
-      writeTasks({ ...readTasks(), lastRun: wallClock.now() })
+      writeTasks({ ...readTasks(), lastRun: Date.now() })
       return {}
     },
     'media.update': ({ title, artist, album, duration, position, playing }) => {
@@ -525,7 +522,6 @@ export function webBridge(
     },
     'location.current': async () => {
       if (!supported.location()) return { fix: null }
-      // Awaited on its own line: TJS-FINDINGS.md, finding 20.
       const state = await geolocationState()
       if (state != 'granted') return { fix: null }
       try {
