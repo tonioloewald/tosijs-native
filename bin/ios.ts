@@ -123,6 +123,32 @@ export function testStoreEnvironment(): Record<string, string> {
   }
 }
 
+// The App ID prefix the named profile grants this app. The app's application-identifier
+// must carry it or a phone refuses the install, and it is not always the team's id: a
+// team's wildcard profile can carry an older prefix (`E5ZY5BQFN8.*` on a team whose id is
+// TSAD7CQ4HH). Read from the profile the caller named, never looked for.
+export function profilePrefix(profile: string, id: string): string {
+  const plist = join(mkdtempSync(join(tmpdir(), 'tosijs-profile-')), 'p.plist')
+  run(['security', 'cms', '-D', '-i', profile, '-o', plist])
+  const granted = run([
+    'plutil',
+    '-extract',
+    'Entitlements.application-identifier',
+    'raw',
+    '-o',
+    '-',
+    plist,
+  ]).trim()
+  const prefix = granted.slice(0, granted.indexOf('.'))
+  const pattern = granted.slice(prefix.length + 1)
+  const covers = pattern.endsWith('*')
+    ? id.startsWith(pattern.slice(0, -1))
+    : pattern === id
+  if (!prefix || !covers)
+    throw new Error(`the profile ${profile} is for ${pattern}, not ${id}`)
+  return prefix
+}
+
 // Builds the app and returns the .app's path.
 export async function buildIosApp(
   app: App,
@@ -152,7 +178,10 @@ export async function buildIosApp(
     )
   if (sign)
     entitlements.push(
-      `<key>application-identifier</key><string>${sign.team}.${app.id}</string>`,
+      `<key>application-identifier</key><string>${profilePrefix(
+        sign.profile,
+        app.id
+      )}.${app.id}</string>`,
       `<key>com.apple.developer.team-identifier</key><string>${sign.team}</string>`
     )
   // The test store (see TEST STORE above): only a debug Simulator build of an app with

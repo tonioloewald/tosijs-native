@@ -8,8 +8,9 @@ never edits it.
 
 **Status (2026-11-30, board #4247, #4435):** it builds for iOS, macOS and Android. Every build it
 makes has run in the Simulator, in the emulator or on this Mac, and the Android builds of the
-examples install and open on a Samsung Galaxy A17 (with the debug key, 2026-12-03). None has
-been signed for a store or installed on an iPhone. The package is not published yet, so an app outside
+examples install and open on a Samsung Galaxy A17 (with the debug key), and the iOS device
+builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
+None has been signed for a store. The package is not published yet, so an app outside
 this repo installs it from a packed copy.
 
 ## The shortest app
@@ -105,7 +106,13 @@ The command uses only what it is told, and never looks in a keychain.
 
 - **iOS device:** `--device --identity "<name>" --profile <file> --team <id>` (or
   `APPLE_SIGNING_IDENTITY`, `APPLE_PROVISIONING_PROFILE`, `APPLE_TEAM_ID`). Without all
-  three the app is built unsigned and will not install. **Not yet tried on a phone.**
+  three the app is built unsigned and will not install. The app's `application-identifier`
+  takes its prefix from the profile, which is not always the team's id: Xcode's team wildcard
+  profile (`iOS Team Provisioning Profile: *`, which covers every registered device and any
+  bundle id) can carry an older one. With two certificates of the same name in the keychain,
+  give the identity as its SHA-1 (`security find-identity -v -p codesigning`). Install with
+  `xcrun devicectl device install app --device <id> <Name>.app`; `run` opens the Simulator
+  only.
 - **Android:** `--keystore <file> --key-alias <alias>`, with the passwords in
   `TOSIJS_KEYSTORE_PASSWORD` and `TOSIJS_KEY_PASSWORD`. Without them the release build is
   signed with the debug key: it installs on a test device, and a store refuses it.
