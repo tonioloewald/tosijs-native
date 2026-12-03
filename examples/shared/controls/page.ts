@@ -130,6 +130,10 @@ export class TosiPage extends withAttributes({
       display: 'block',
       overflow: 'hidden',
       color: 'var(--tosi-text, inherit)',
+      // Opaque: a page slides over the one below, which must not show through it. The
+      // look's backdrop (a gradient for Glass) is drawn on each page, so it moves with it.
+      background:
+        'var(--tosi-page-bg, var(--tosi-backdrop, var(--tosi-bg, #fff)))',
       _tosiPageBarHeight: '52px',
     },
     ':host([nav-style="ios"])': { _tosiPageBarHeight: '44px' },
