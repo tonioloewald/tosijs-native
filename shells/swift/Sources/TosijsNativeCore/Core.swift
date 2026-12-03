@@ -88,7 +88,44 @@ let methodCapability = [
     "files.read": "files",
     "files.write": "files",
     "files.remove": "files",
+    "settings.values": "settings",
+    "settings.set": "settings",
 ]
+
+// The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
+// its properties, and a titled group's (`display.size`).
+func declaredSettingKinds(_ schema: Any?) -> [String: String] {
+    guard let properties = (schema as? [String: Any])?["properties"] as? [String: Any] else { return [:] }
+    func kind(_ setting: [String: Any]) -> String {
+        if setting["anyOf"] != nil || setting["oneOf"] != nil || setting["enum"] != nil { return "choice" }
+        switch setting["type"] as? String {
+        case "boolean": return "toggle"
+        case "number", "integer": return "number"
+        default: return "text"
+        }
+    }
+    var kinds: [String: String] = [:]
+    for (key, value) in properties {
+        guard let setting = value as? [String: Any] else { continue }
+        if setting["type"] as? String == "object" {
+            for (child, inner) in setting["properties"] as? [String: Any] ?? [:] {
+                if let inner = inner as? [String: Any] { kinds["\(key).\(child)"] = kind(inner) }
+            }
+        } else {
+            kinds[key] = kind(setting)
+        }
+    }
+    return kinds
+}
+
+// A JSON boolean arrives as an NSNumber, as a JSON number does: CFBoolean tells them apart.
+func isBoolean(_ value: Any) -> Bool {
+    (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false
+}
+
+func isNumber(_ value: Any) -> Bool {
+    (value as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } ?? false
+}
 
 // The link if the config's openExternal entries allow it. The page sends a link as a
 // browser writes it, so anything that would resolve somewhere other than it reads is
@@ -189,6 +226,13 @@ final class Shell {
     private var memory: MemoryCloud?
     #endif
     private var folder: AppFolder?
+    // Settings: kept in UserDefaults, where the iOS Settings app writes the app's own page
+    // (bin/ios.ts makes its Settings.bundle). The stored values as JSON, to tell what
+    // changed outside; whether the system asked to show them before the page asked.
+    private var settingKinds: [String: String] = [:]
+    private var settingsSeen: [String: String] = [:]
+    var settingsShowPending = false
+    private var settingsObserver: NSObjectProtocol?
     // Makes the app's folder on first use, not at launch: on the Mac, the first look in
     // Documents is what raises the system's prompt.
     private var makeFolder: (() async -> AppFolder)?
@@ -275,6 +319,18 @@ final class Shell {
         }
         reported = durability
 
+        settingKinds = declaredSettingKinds(capabilities["settings"])
+        settingsSeen = storedSettings()
+        if settingsObserver == nil {
+            // A change in the Settings app is posted when the app is next in front; the app's
+            // own writes are posted too, and are no news (settingsSeen is updated first).
+            settingsObserver = NotificationCenter.default.addObserver(
+                forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.settingsMayHaveChanged() }
+            }
+        }
+
         folder?.close()
         folder = nil
         makeFolder = nil
@@ -348,11 +404,34 @@ final class Shell {
         try JSONEncoder().encode(data).write(to: url, options: .atomic)
     }
 
-    // The app is back: catch up with the cloud.
+    // The app is back: catch up with the cloud, and with the Settings app.
     func resumed() {
         store?.reconcile()
         noteDurability()
+        settingsMayHaveChanged()
         activated()
+    }
+
+    // Each declared setting's stored value, as JSON.
+    private func storedSettings() -> [String: String] {
+        var seen: [String: String] = [:]
+        for key in settingKinds.keys {
+            guard let value = UserDefaults.standard.object(forKey: key),
+                  let data = try? JSONSerialization.data(withJSONObject: [value]),
+                  let json = String(data: data, encoding: .utf8)
+            else { continue }
+            seen[key] = json
+        }
+        return seen
+    }
+
+    // Tells the page which settings changed since it last heard, if any did.
+    func settingsMayHaveChanged() {
+        guard !settingKinds.isEmpty else { return }
+        let now = storedSettings()
+        let keys = settingKinds.keys.filter { now[$0] != settingsSeen[$0] }.sorted()
+        settingsSeen = now
+        if !keys.isEmpty { emit("settings.changed", ["keys": keys]) }
     }
 
     // The app is in front again: catch up with the App Store.
@@ -376,7 +455,7 @@ final class Shell {
     // store and a signed-in account; a capture permission needs its usage string in the
     // build (asking without one terminates the app); notifications need a bundle.
     var has: [String] {
-        var has = ["backgroundAudio", "files", "keepAwake", "network", "openExternal", "share", "tasks"]
+        var has = ["backgroundAudio", "files", "keepAwake", "network", "openExternal", "settings", "share", "tasks"]
             .filter { capabilities[$0] != nil }
         if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
         if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
@@ -630,6 +709,34 @@ final class Shell {
         case "files.remove":
             try await files(method).remove(try arg("name"))
             return [:]
+        case "settings.values":
+            var values: [String: Any] = [:]
+            for key in settingKinds.keys {
+                if let value = UserDefaults.standard.object(forKey: key),
+                   JSONSerialization.isValidJSONObject([value]) { values[key] = value }
+            }
+            let show = settingsShowPending
+            settingsShowPending = false
+            return ["values": values, "show": show]
+        case "settings.set":
+            let key = try arg("key")
+            guard let kind = settingKinds[key] else {
+                throw BridgeError(message: "settings.set: \"\(key)\" is not a declared setting")
+            }
+            let value = args["value"] as Any
+            let fits: Bool
+            switch kind {
+            case "toggle": fits = isBoolean(value)
+            case "number": fits = isNumber(value)
+            case "choice": fits = value is String || isNumber(value)
+            default: fits = value is String
+            }
+            guard fits else {
+                throw BridgeError(message: "settings.set: that is the wrong kind of value for \"\(key)\"")
+            }
+            UserDefaults.standard.set(value, forKey: key)
+            settingsSeen = storedSettings()
+            return [:]
         #if DEBUG
         case "debug.mode":
             // `try` names a button of the hello page to press at launch, so a capability
@@ -644,6 +751,12 @@ final class Shell {
             ]
         case "debug.reset":
             data = Persisted()
+            // The settings this run declared, and the ones it is about to, start unset.
+            let resetKinds = declaredSettingKinds((args["capabilities"] as? [String: Any] ?? bundled)["settings"])
+            for key in Set(settingKinds.keys).union(resetKinds.keys) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            settingsShowPending = false
             NowPlaying.shared.stop()
             Location.shared.reset()
             due = nil
@@ -674,6 +787,20 @@ final class Shell {
             #else
             throw BridgeError(message: "debug.store.refund: this build has no test store")
             #endif
+        case "debug.setting":
+            // The player changes a setting in the system's own page (the iOS Settings app):
+            // stored as that page stores it, with no check; nil removes it.
+            let key = try arg("key")
+            if let value = args["value"], !(value is NSNull) {
+                UserDefaults.standard.set(value, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            return [:]
+        case "debug.showSettings":
+            // The system asks the app to show its settings (the Mac's Settings…).
+            emit("settings.show", [:])
+            return [:]
         case "debug.notification":
             // The player opens the app through this notification.
             Notices.shared.wasOpened(try arg("id"))
@@ -945,6 +1072,16 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             "return await globalThis.__tosijsNative?.task(deadline)", arguments: ["deadline": deadline], in: nil,
             in: .page
         ) { _ in }
+    }
+
+    /// The system asks the app to show its settings: the Mac's Settings… (⌘,).
+    public func showSettings() {
+        emit("settings.show", [:])
+    }
+
+    /// The config declares settings, so the app offers Settings….
+    public var declaresSettings: Bool {
+        shell.capabilities["settings"] != nil
     }
 
     /// The app is back.

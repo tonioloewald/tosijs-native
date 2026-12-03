@@ -45,6 +45,7 @@ const EXPECTS: Record<string, string[]> = {
     'keepAwake',
     'network',
     'openExternal',
+    'settings',
     'share',
   ],
   'swift/ios': [
@@ -58,6 +59,7 @@ const EXPECTS: Record<string, string[]> = {
     'notifications',
     'openExternal',
     'reviews',
+    'settings',
     'share',
   ],
   'kotlin/android': [
@@ -70,9 +72,10 @@ const EXPECTS: Record<string, string[]> = {
     'network',
     'notifications',
     'openExternal',
+    'settings',
     'share',
   ],
-  'tauri/mac-direct': ['files', 'keepAwake', 'network', 'openExternal'],
+  'tauri/mac-direct': ['files', 'keepAwake', 'network', 'openExternal', 'settings'],
   'tauri/android': ['files', 'network', 'openExternal'],
   'tauri/linux': ['files', 'network', 'openExternal'],
   'tauri/windows': ['files', 'network', 'openExternal'],
@@ -141,6 +144,8 @@ async function secondLaunch() {
       if (filed !== token)
         throw new Error(`the file holds ${JSON.stringify(filed)}`)
     }
+    if (n.can('settings') && n.settings.values().name !== token.slice(0, 20))
+      throw new Error(`the setting is ${JSON.stringify(n.settings.values().name)}`)
     const unlocked = await n.achievements.unlocked()
     if (!unlocked.includes('contract_second'))
       throw new Error(`unlocked: ${JSON.stringify(unlocked)}`)
@@ -219,6 +224,11 @@ const report = release
               // The player opens the app through a notification.
               opened: (_: unknown, id: string) =>
                 bridge.call('debug.notification', { id }),
+              // The player changes a setting in the system's own settings page.
+              setting: (_: unknown, key: string, value: unknown) =>
+                bridge.call('debug.setting', { key, value }),
+              // The system asks the app to show its settings.
+              showSettings: () => bridge.call('debug.showSettings', {}),
               // The store refunds a purchase, and the shell hears of it as it would in the wild.
               ...(testStore
                 ? {
@@ -460,6 +470,7 @@ if (phase === 'first') {
     const n = await createNative(CONTRACT_CONFIG, freshView(), { heartbeat: 0 })
     await n.saves.set('contract-relaunch', token)
     if (n.can('files')) await n.files.writeText('contract-relaunch.txt', token)
+    if (n.can('settings')) await n.settings.set('name', token.slice(0, 20))
     await n.achievements.unlock('contract_second')
     if (n.can('location'))
       await bridge.call('debug.location', { fixes: [RELAUNCH_FIX] })

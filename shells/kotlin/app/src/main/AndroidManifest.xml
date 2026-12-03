@@ -35,6 +35,20 @@
             </intent-filter>
         </activity>
 
+        <!-- The gear on the app's App info screen, "Additional settings in the app": opens the
+             app, which asks the page to show its settings. Only in an app whose config
+             declares settings. -->
+        <activity-alias
+            android:name=".AppSettings"
+            android:enabled="${settings}"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Shares a file the page supplied: only cache/share/, only to the app the player picks. -->
         <provider
             android:name=".ShareFiles"

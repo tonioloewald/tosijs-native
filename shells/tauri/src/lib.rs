@@ -38,6 +38,41 @@ struct Persisted {
     // The app's task: its interval and last run, in ms. Absent in a save file from before.
     #[serde(default)]
     tasks: TaskRecord,
+    // The declared settings' values, by stored key (`display.size` in a group). This shell
+    // has no system settings page; the page draws its own.
+    #[serde(default)]
+    settings: BTreeMap<String, Value>,
+}
+
+// The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
+// its properties, and a titled group's.
+fn setting_kinds(schema: Option<&Value>) -> BTreeMap<String, &'static str> {
+    fn kind(setting: &Value) -> &'static str {
+        if setting.get("anyOf").is_some() || setting.get("oneOf").is_some() || setting.get("enum").is_some() {
+            return "choice";
+        }
+        match setting.get("type").and_then(Value::as_str) {
+            Some("boolean") => "toggle",
+            Some("number") | Some("integer") => "number",
+            _ => "text",
+        }
+    }
+    let mut kinds = BTreeMap::new();
+    let Some(properties) = schema.and_then(|s| s.get("properties")).and_then(Value::as_object) else {
+        return kinds;
+    };
+    for (key, setting) in properties {
+        if setting.get("type").and_then(Value::as_str) == Some("object") {
+            if let Some(inner) = setting.get("properties").and_then(Value::as_object) {
+                for (child, value) in inner {
+                    kinds.insert(format!("{key}.{child}"), kind(value));
+                }
+            }
+        } else {
+            kinds.insert(key.clone(), kind(setting));
+        }
+    }
+    kinds
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -85,6 +120,7 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "files.info" | "files.list" | "files.read" | "files.write" | "files.remove" => {
             Some("files")
         }
+        "settings.values" | "settings.set" => Some("settings"),
         "notifications.schedule"
         | "notifications.cancel"
         | "notifications.pending"
@@ -337,6 +373,9 @@ impl Shell {
         if self.declares("openExternal") {
             has.push("openExternal");
         }
+        if self.declares("settings") {
+            has.push("settings");
+        }
         has
     }
 
@@ -556,6 +595,55 @@ fn bridge(
             if file.is_file() {
                 fs::remove_file(&file).map_err(|e| e.to_string())?;
             }
+            Ok(json!({}))
+        }
+        "settings.values" => {
+            let kinds = setting_kinds(shell.capabilities.get("settings"));
+            let values: serde_json::Map<String, Value> = shell
+                .data
+                .settings
+                .iter()
+                .filter(|(key, _)| kinds.contains_key(*key))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            Ok(json!({ "values": values, "show": false }))
+        }
+        "settings.set" => {
+            let key = arg(&args, "key")?.to_string();
+            let kinds = setting_kinds(shell.capabilities.get("settings"));
+            let kind = *kinds
+                .get(&key)
+                .ok_or_else(|| format!("settings.set: \"{key}\" is not a declared setting"))?;
+            let value = args.get("value").cloned().unwrap_or(Value::Null);
+            let fits = match kind {
+                "toggle" => value.is_boolean(),
+                "number" => value.is_number(),
+                "choice" => value.is_string() || value.is_number(),
+                _ => value.is_string(),
+            };
+            if !fits {
+                return Err(format!("settings.set: that is the wrong kind of value for \"{key}\""));
+            }
+            shell.data.settings.insert(key, value);
+            shell.persist()?;
+            Ok(json!({}))
+        }
+        // The player changes a setting outside the page (as a system page would): no check.
+        #[cfg(debug_assertions)]
+        "debug.setting" => {
+            let key = arg(&args, "key")?.to_string();
+            match args.get("value") {
+                Some(value) if !value.is_null() => shell.data.settings.insert(key.clone(), value.clone()),
+                _ => shell.data.settings.remove(&key),
+            };
+            shell.persist()?;
+            send(&app, "settings.changed", json!({ "keys": [key] }))?;
+            Ok(json!({}))
+        }
+        // The system asks the app to show its settings.
+        #[cfg(debug_assertions)]
+        "debug.showSettings" => {
+            send(&app, "settings.show", json!({}))?;
             Ok(json!({}))
         }
         // A file arrives in the folder from outside the app. Nothing watches this private

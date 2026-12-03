@@ -153,6 +153,66 @@ let platform = MacPlatform()
 let bridge = Bridge(platform: platform)
 platform.bridge = bridge
 delegate.bridge = bridge
+// The menu bar. The app's menu has Settings… (⌘,) when the config declares settings, which
+// asks the page to show them; Edit gives the web view's fields the usual keys for cut, copy,
+// paste and undo, which a menu bar without it does not.
+@MainActor
+final class SettingsTarget: NSObject {
+    weak var bridge: Bridge?
+    @objc func show() { bridge?.showSettings() }
+}
+let settingsTarget = SettingsTarget()
+settingsTarget.bridge = bridge
+
+@MainActor
+func makeMenu() -> NSMenu {
+    let name = appName()
+    let bar = NSMenu()
+    func submenu(_ title: String) -> NSMenu {
+        let item = NSMenuItem()
+        bar.addItem(item)
+        let menu = NSMenu(title: title)
+        item.submenu = menu
+        return menu
+    }
+    let appMenu = submenu(name)
+    appMenu.addItem(
+        withTitle: "About \(name)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+        keyEquivalent: "")
+    if bridge.declaresSettings {
+        appMenu.addItem(.separator())
+        let settings = NSMenuItem(title: "Settings…", action: #selector(SettingsTarget.show), keyEquivalent: ",")
+        settings.target = settingsTarget
+        appMenu.addItem(settings)
+    }
+    appMenu.addItem(.separator())
+    appMenu.addItem(withTitle: "Hide \(name)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    appMenu.addItem(
+        withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h"
+    ).keyEquivalentModifierMask = [.command, .option]
+    appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+    appMenu.addItem(.separator())
+    appMenu.addItem(withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+    let edit = submenu("Edit")
+    edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+    edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z").keyEquivalentModifierMask = [
+        .command, .shift,
+    ]
+    edit.addItem(.separator())
+    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+    let windows = submenu("Window")
+    windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+    windows.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    app.windowsMenu = windows
+    return bar
+}
+app.mainMenu = makeMenu()
+
 let window = NSWindow(
     contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)

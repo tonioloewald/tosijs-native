@@ -51,7 +51,10 @@ object Debug {
                 shell.listing().filter { it.name.startsWith("contract-") }.forEach { it.delete() }
                 shell.ownChange()
                 Notices.removeContractNotices(shell.context)
-                shell.capabilities = args.optJSONObject("capabilities") ?: shell.bundled
+                val next = args.optJSONObject("capabilities") ?: shell.bundled
+                shell.resetSettings(next)
+                shell.capabilities = next
+                shell.settingsReset()
                 shell.platform.keepAwake(false)
                 answer(JSONObject())
             }
@@ -90,6 +93,16 @@ object Debug {
                 // The system wakes the app for a background run, as TaskJob does.
                 val deadline = (args.opt("deadline") as? Number)?.toLong() ?: throw BridgeError("debug.task: deadline")
                 shell.wake(deadline) { }
+                answer(JSONObject())
+            }
+            "debug.setting" -> {
+                // The player changes a setting as a system page would store it: no check.
+                shell.storeSetting(arg("key"), args.opt("value"))
+                answer(JSONObject())
+            }
+            "debug.showSettings" -> {
+                // The system asks the app to show its settings (the gear on App info).
+                shell.emit("settings.show", JSONObject())
                 answer(JSONObject())
             }
             "debug.back" -> {

@@ -1253,7 +1253,7 @@ export const contractCases = [
       same(await n.settings.set('name', 'Ada ✓'), true, 'text')
       same(await n.settings.set('display.size', 5), true, 'a setting in a group')
       const changed = { sound: false, speed: 'fast', volume: 30.5, name: 'Ada ✓', display: { size: 5 } }
-      same(JSON.stringify(n.settings.values()), JSON.stringify(changed), 'straight after')
+      same(JSON.stringify(n.settings.values()), JSON.stringify(changed), `straight after (the shell holds ${JSON.stringify((await bridge.call('settings.values', {})).values)})`)
       // A new API reads them from the shell, not from the first one's memory.
       const again = await createNative(CONTRACT_CONFIG, harness.reopen ? await harness.reopen(bridge) : bridge, {
         heartbeat: 0,

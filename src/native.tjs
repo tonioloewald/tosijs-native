@@ -590,11 +590,18 @@ export async function createNative(
     takeSettings(first.values)
     showPending = first.show === true
   }
-  bridge.on('settings.changed', () => {
-    if (!has('settings')) return
+  // The page's own writes, counted: a read that began before one ended is older than the
+  // cache, and is asked again rather than taken.
+  let settingsWrites = 0
+  const rereadSettings = () => {
     const before = effectiveSettings()
+    const asked = settingsWrites
     bridge.call('settings.values', {}).then(
       (answer) => {
+        if (asked != settingsWrites) {
+          rereadSettings()
+          return
+        }
         takeSettings(answer.values)
         const after = effectiveSettings()
         const keys = fields.map((field) => field.key).filter((key) => before[key] !== after[key])
@@ -609,6 +616,9 @@ export async function createNative(
       },
       (e) => logError(e)
     )
+  }
+  bridge.on('settings.changed', () => {
+    if (has('settings')) rereadSettings()
   })
   bridge.on('settings.show', tellShow)
 
@@ -1274,11 +1284,14 @@ export async function createNative(
         // Kept before the shell has it, so the shell's own news of the change is no news.
         const before = storedSettings
         storedSettings = { ...storedSettings, [key]: value }
+        settingsWrites += 1
         try {
           await bridge.call('settings.set', { key, value })
         } catch (e) {
           storedSettings = before
           throw e
+        } finally {
+          settingsWrites += 1
         }
         return true
       },

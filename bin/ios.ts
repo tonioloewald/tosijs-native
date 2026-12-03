@@ -32,6 +32,7 @@ import {
 } from './app'
 import { appIcons } from './icons'
 import { iosLaunch } from './launch'
+import { iosSettingsBundle } from './settings-bundle'
 
 const DIR = join(PKG, 'shells/swift')
 
@@ -258,6 +259,8 @@ export async function buildIosApp(
     `${bundle}/${executable}`,
   ])
   await copyFolder(staged, `${bundle}/web`)
+  // The app's page in the Settings app, when the config declares settings.
+  await iosSettingsBundle(app, bundle)
 
   // The icon, for iPhone and iPad; actool's partial plist names it (CFBundleIcons). The
   // layered icon when the app has one, otherwise the square as a one-size app icon.

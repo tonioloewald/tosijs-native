@@ -102,6 +102,9 @@ class MainActivity : Activity(), Platform {
         root = FrameLayout(this)
         setContentView(root)
         start()
+        // Opened from the gear on the app's App info screen: the page shows its settings
+        // once it asks (settings.values says so).
+        if (intent?.action == Intent.ACTION_APPLICATION_PREFERENCES) shell.settingsShowPending = true
         splash = launchView()?.also { root.addView(it) }
         live = java.lang.ref.WeakReference(this)
         // A notification started the app: keep its id for the page that is about to load.
@@ -114,6 +117,8 @@ class MainActivity : Activity(), Platform {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // The gear on App info, while the app was already running.
+        if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) shell.emit("settings.show", JSONObject())
         Notices.openedBy(intent)?.let(Notices::wasOpened)
     }
 

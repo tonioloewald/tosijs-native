@@ -119,6 +119,8 @@ android {
         manifestPlaceholders["notifications"] = (declared["notifications"] != null).toString()
         // The job that runs the app's task, likewise.
         manifestPlaceholders["tasks"] = declaresTasks.toString()
+        // The App info gear that opens the app's settings: only with settings declared.
+        manifestPlaceholders["settings"] = (declared["settings"] != null).toString()
         // And the service that keeps audio the player started playing on.
         manifestPlaceholders["backgroundAudio"] = declaresAudio.toString()
         // And the one that keeps a route the player started recording.

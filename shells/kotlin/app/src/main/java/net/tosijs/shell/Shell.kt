@@ -15,6 +15,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -92,7 +93,32 @@ val methodCapability = mapOf(
     "files.read" to "files",
     "files.write" to "files",
     "files.remove" to "files",
+    "settings.values" to "settings",
+    "settings.set" to "settings",
 )
+
+// The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
+// its properties, and a titled group's (`display.size`).
+fun declaredSettingKinds(schema: JSONObject?): Map<String, String> {
+    val properties = schema?.optJSONObject("properties") ?: return emptyMap()
+    fun kind(setting: JSONObject) = when {
+        setting.has("anyOf") || setting.has("oneOf") || setting.has("enum") -> "choice"
+        setting.optString("type") == "boolean" -> "toggle"
+        setting.optString("type") == "number" || setting.optString("type") == "integer" -> "number"
+        else -> "text"
+    }
+    val kinds = mutableMapOf<String, String>()
+    for (key in properties.keys()) {
+        val setting = properties.optJSONObject(key) ?: continue
+        if (setting.optString("type") == "object") {
+            val inner = setting.optJSONObject("properties") ?: continue
+            for (child in inner.keys()) inner.optJSONObject(child)?.let { kinds["$key.$child"] = kind(it) }
+        } else {
+            kinds[key] = kind(setting)
+        }
+    }
+    return kinds
+}
 
 // The permissions `permissions.*` knows, each also the capability that gates it.
 val permissionNames = listOf("camera", "location", "microphone", "motion", "notifications")
@@ -230,7 +256,50 @@ class Shell(
         }
     }
 
+    // Settings, in their own preferences, each value as JSON so a number stays a number.
+    // Android has no settings page of its own for an app: the gear on its App info screen
+    // opens the app (MainActivity), which asks the page to show them. What was stored when the
+    // page last heard, to tell a change from outside (another shell, a debug write) from the
+    // page's own; the listener is held here because SharedPreferences holds it only weakly.
+    private val settingsStore: SharedPreferences =
+        context.getSharedPreferences("tosijs-native.settings", Context.MODE_PRIVATE)
+    internal var settingsShowPending = false
+    private var settingsSeen: Map<String, String> = emptyMap()
+    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> settingsMayHaveChanged() }
+    internal fun settingKinds() = declaredSettingKinds(capabilities.optJSONObject("settings"))
+
+    private fun storedSettings(): Map<String, String> =
+        settingKinds().keys.mapNotNull { key -> settingsStore.getString(key, null)?.let { key to it } }.toMap()
+
+    internal fun settingsMayHaveChanged() {
+        val now = storedSettings()
+        val keys = settingKinds().keys.filter { now[it] != settingsSeen[it] }.sorted()
+        settingsSeen = now
+        if (keys.isNotEmpty()) emit("settings.changed", JSONObject().put("keys", JSONArray(keys)))
+    }
+
+    // A value as the page sees it: no check, as the system's own page would store it (debug).
+    internal fun storeSetting(key: String, value: Any?) {
+        val edit = settingsStore.edit()
+        if (value == null || value == JSONObject.NULL) edit.remove(key) else edit.putString(key, JSONArray().put(value).toString())
+        edit.commit()
+    }
+
+    // The declared settings, and those of `next` (a contract case's config), unset.
+    internal fun resetSettings(next: JSONObject) {
+        val edit = settingsStore.edit()
+        (settingKinds().keys + declaredSettingKinds(next.optJSONObject("settings")).keys).forEach { edit.remove(it) }
+        edit.commit()
+        settingsShowPending = false
+    }
+
+    internal fun settingsReset() {
+        settingsSeen = storedSettings()
+    }
+
     init {
+        settingsStore.registerOnSharedPreferenceChangeListener(settingsListener)
+        settingsSeen = storedSettings()
         try {
             val data = JSONObject(file.readText())
             saves = data.optJSONObject("saves") ?: JSONObject()
@@ -290,7 +359,7 @@ class Shell(
     // The declared capabilities this install really has. Never cloudSaves: Android does not
     // sync live. A capture permission needs its line in the manifest and the hardware.
     internal fun has(): List<String> {
-        val has = mutableListOf("files", "keepAwake", "openExternal", "share")
+        val has = mutableListOf("files", "keepAwake", "openExternal", "settings", "share")
         if (built("camera") && feature(PackageManager.FEATURE_CAMERA_ANY)) has.add("camera")
         if (built("microphone") && feature(PackageManager.FEATURE_MICROPHONE)) has.add("microphone")
         if (feature(PackageManager.FEATURE_SENSOR_ACCELEROMETER, PackageManager.FEATURE_SENSOR_GYROSCOPE)) has.add("motion")
@@ -578,6 +647,36 @@ class Shell(
                 val target = named(method, args)
                 if (target.isFile && !target.delete()) throw BridgeError("files.remove: could not remove \"${target.name}\"")
                 ownChange()
+                answer(JSONObject())
+            }
+            "settings.values" -> {
+                val values = JSONObject()
+                for ((key, json) in storedSettings()) {
+                    try {
+                        values.put(key, JSONArray(json).get(0))
+                    } catch (e: Exception) {
+                        // Not ours to read: left out, so the page reads the default.
+                    }
+                }
+                val show = settingsShowPending
+                settingsShowPending = false
+                answer(JSONObject().put("values", values).put("show", show))
+            }
+            "settings.set" -> {
+                val key = args.opt("key") as? String ?: throw BridgeError("missing string argument \"key\"")
+                val kind = settingKinds()[key] ?: throw BridgeError("settings.set: \"$key\" is not a declared setting")
+                val value = args.opt("value")
+                val fits = when (kind) {
+                    "toggle" -> value is Boolean
+                    "number" -> value is Number
+                    "choice" -> value is String || value is Number
+                    else -> value is String
+                }
+                if (!fits) throw BridgeError("settings.set: that is the wrong kind of value for \"$key\"")
+                val json = JSONArray().put(value).toString()
+                // What the page will be told it changed: nothing, since it made the change.
+                settingsSeen = storedSettings() + (key to json)
+                settingsStore.edit().putString(key, json).commit()
                 answer(JSONObject())
             }
             // debug.* exists only in the debug build's Debug (src/debug); the release one has none.
