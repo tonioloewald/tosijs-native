@@ -1,6 +1,8 @@
 // A catalog of the native controls (../../shared/controls), written as an app using
-// tosijs-native would be: a tab bar over three stacks of pages, in the look of the shell it
-// runs in. Lists push pages, and one list has 10,000 rows, virtualized by tosijs.
+// tosijs-native would be: a tab bar over four stacks of pages, in the look of the shell it
+// runs in. Lists push pages, and one list has 10,000 rows, virtualized by tosijs. Its
+// settings are declared in its config: the Settings tab draws them, and on iOS so does the
+// Settings app.
 import { createNative, nativeBridge } from 'tosijs-native'
 import { bind, elements, getListItem, tosi } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
@@ -11,6 +13,7 @@ import { applyLook, card } from '../../shared/look'
 import {
   row,
   rowHeight,
+  settingsPage,
   tosiList,
   tosiNavStack,
   tosiPage,
@@ -120,9 +123,10 @@ const appearancePage = () =>
 
 const heading = (text: string) => p({ class: 'tosi-list-heading' }, text)
 
-const settingsPage = () =>
+// Grouped rows with values, as a settings page looks (the real one is the Settings tab).
+const groupedPage = () =>
   tosiPage(
-    { heading: 'Settings' },
+    { heading: 'Grouped' },
     heading('Display'),
     tosiList(
       { inset: true },
@@ -210,10 +214,10 @@ lists.append(
       row({
         icon: icons.settings(),
         tile: '#8e8e93',
-        title: 'Settings',
-        subtitle: 'Grouped rows, with values',
+        title: 'Grouped rows',
+        subtitle: 'With values, as a settings page has',
         opens: true,
-        onClick: () => lists.push(settingsPage()),
+        onClick: () => lists.push(groupedPage()),
       }),
       row({
         icon: icons.layers(),
@@ -312,6 +316,14 @@ const measure = () => {
 addEventListener('resize', measure)
 setTimeout(measure, 500)
 
+// The settings as the app reads them, live: a change in the iOS Settings app shows here.
+const settingsNow = p({ class: 'muted' })
+const showSettings = () => {
+  settingsNow.textContent = JSON.stringify(native.settings.values())
+}
+showSettings()
+native.settings.onChange(showSettings)
+
 const about = tosiNavStack({ name: 'about', label: 'About', icon: 'info' })
 about.append(
   tosiPage(
@@ -335,12 +347,35 @@ about.append(
         ),
         p({ class: 'muted' }, `Target: ${native.target}. Look: ${look}.`),
         insets
-      )
+      ),
+      card('Settings now', settingsNow)
     )
   )
 )
 
-document.body.append(tosiTabBar(lists, controls, about))
+// --- Settings: drawn from the config's schema, as the iOS Settings app draws them ---------
+
+const settingsTab = tosiNavStack({
+  name: 'settings',
+  label: 'Settings',
+  icon: 'settings',
+})
+settingsTab.append(
+  settingsPage({
+    native,
+    schema: config.capabilities.settings,
+    stack: settingsTab,
+  })
+)
+
+const tabs = tosiTabBar(lists, controls, settingsTab, about)
+// Android's App info gear and the Mac's Settings… ask for them.
+native.settings.onShow(() => {
+  tabs.value = 'settings'
+})
+// The app's own changes (the Settings tab) are not news to onChange: About reads again when shown.
+tabs.addEventListener('change', showSettings)
+document.body.append(tabs)
 await native.ready()
 
 const mode = await bridge.call('debug.mode', {}).catch(() => null)

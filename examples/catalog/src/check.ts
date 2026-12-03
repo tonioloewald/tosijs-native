@@ -25,13 +25,22 @@ export async function checkShell(
 ): Promise<Outcome[]> {
   const cases: [string, () => Promise<void>][] = [
     [
-      'the shell has no capabilities, as this app declares none',
+      'the shell has settings and nothing else, as this app declares',
       async () => {
         const info = await bridge.call('info', {})
-        if (info.capabilities.length > 0)
-          throw new Error(`it has ${info.capabilities.join(', ')}`)
-        if (Object.keys(config.capabilities ?? {}).length > 0)
-          throw new Error('the config declares some')
+        if (info.capabilities.join() !== 'settings')
+          throw new Error(`it has ${info.capabilities.join(', ') || 'nothing'}`)
+      },
+    ],
+    [
+      'a setting is kept by the shell and read back with its default filled in',
+      async () => {
+        if (!(await native.settings.set('volume', 25))) throw new Error('not set')
+        const { values } = await bridge.call('settings.values', {})
+        if (values.volume !== 25) throw new Error(`the shell holds ${JSON.stringify(values)}`)
+        if (native.settings.values().display.textSize !== 3)
+          throw new Error('the default was not filled in')
+        await native.settings.set('volume', 70)
       },
     ],
     [

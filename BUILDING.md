@@ -88,11 +88,15 @@ the app with only what the config declares:
 - **Apple:** a usage string for each declared device permission and no others (location's
   "while using" reason, and the `location` background mode only for `background: true`),
   the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files` (on
-  the Mac, the reason macOS shows when the app first opens its folder in Documents).
+  the Mac, the reason macOS shows when the app first opens its folder in Documents), and
+  only with `settings` a Settings bundle (the app's page in the iOS Settings app, made from
+  the settings schema, one specifier per setting) and the Mac's Settings… menu item.
 - **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service
-  only for `background: true`), backup only with `cloudSaves`.
+  only for `background: true`), backup only with `cloudSaves`, and the gear on App info
+  ("Additional settings in the app", an activity alias for `APPLICATION_PREFERENCES`) only
+  with `settings`.
 - **Every shell:** the bridge refuses the methods of an undeclared capability, and the
   page can load data only from the app itself and the addresses `network` lists.
 

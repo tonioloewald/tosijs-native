@@ -51,6 +51,44 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Settings, where each platform shows them (the catalog example)",
+      "items": [
+        {
+          "id": "settings-ios-app",
+          "text": "On an iPhone, the Settings app has a page for Catalog with its settings, and a change there shows in Catalog when you go back to it",
+          "steps": [
+            "Open the Settings app, then Apps (at the bottom), then Catalog.",
+            "It should show Appearance (a list of choices), Sounds, a Volume slider, Nickname, a Display group with its note, and Version.",
+            "Change Sounds and Appearance there, then open Catalog: its Settings tab and the 'Settings now' card on About should show the change."
+          ]
+        },
+        {
+          "id": "settings-in-app",
+          "text": "Catalog's Settings tab feels like the platform's own settings on both phones, and what you change there is still set after quitting and reopening",
+          "steps": [
+            "Open the Settings tab: change Appearance (it opens a page of choices), Sounds, the sliders and Nickname.",
+            "Swipe the app away and open it again: the values are still there."
+          ]
+        },
+        {
+          "id": "settings-android-gear",
+          "text": "On the Galaxy A17, Catalog's App info has 'Additional settings in the app', which opens Catalog at its Settings tab",
+          "steps": [
+            "Long-press Catalog's icon, then App info (or Settings, Apps, Catalog Example).",
+            "Tap Additional settings in the app."
+          ]
+        },
+        {
+          "id": "settings-mac-menu",
+          "text": "On the Mac, Catalog has a menu bar; Settings… (⌘,) opens its Settings tab, and copy and paste work in Nickname",
+          "steps": [
+            "Open examples/catalog/native/mac/Catalog Example.app (already built).",
+            "Press ⌘, (or Catalog, Settings…). In Nickname, type something, select it, ⌘C, then ⌘V."
+          ]
+        }
+      ]
     }
   ]
 }

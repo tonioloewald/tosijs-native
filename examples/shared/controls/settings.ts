@@ -1,0 +1,174 @@
+/*
+  settingsPage(): the app's settings page, drawn from the same schema the system's settings
+  page is made from (the iOS Settings app's, src/settings.tjs), so the two always agree. An
+  app shows it where the platform has no settings page of its own (Android's App info gear,
+  the Mac's Settings…, the web: native.settings.onShow says when the system asks), and
+  wherever else it likes.
+
+  Each setting is a row for its kind: a switch; a choice, which opens a page of its choices;
+  a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
+  its own rows, with its description under them. The rows follow native.settings: a change
+  made elsewhere (the iOS Settings app, another window) shows here.
+*/
+import { elements } from 'tosijs'
+import { icons } from 'tosijs-ui/icons'
+import {
+  settingChoices,
+  settingFields,
+  type Native,
+  type SettingField,
+  type SettingsSchema,
+} from 'tosijs-native'
+import { tosiPage } from './page'
+import { row, tosiList } from './list'
+import type { TosiNavStack } from './nav-stack'
+
+type Value = boolean | number | string
+
+export function settingsPage({
+  native,
+  schema,
+  stack,
+  heading = 'Settings',
+  large = true,
+}: {
+  native: Native
+  schema: SettingsSchema
+  /** where a choice's page of choices is pushed */
+  stack: TosiNavStack
+  heading?: string
+  large?: boolean
+}): HTMLElement {
+  const { div, p, span, input } = elements
+  const fields = settingFields(schema)
+  const valueOf = (key: string): Value =>
+    key
+      .split('.')
+      .reduce((at: any, part) => at?.[part], native.settings.values())
+  const titleOf = (field: SettingField) =>
+    field.schema.title ?? field.key.split('.').at(-1)!
+  const shown = (field: SettingField, value: Value) =>
+    field.kind === 'choice'
+      ? settingChoices(field.schema).find((choice) => choice.value === value)
+          ?.title ?? String(value)
+      : String(value)
+
+  // Each row's way of showing the current value, run now and on every change.
+  const updates: (() => void)[] = []
+  const refresh = () => updates.forEach((update) => update())
+  const set = async (field: SettingField, value: Value) => {
+    try {
+      await native.settings.set(field.key, value)
+    } catch (e) {
+      // A value the schema refuses (text over its maximum length): the row shows what is
+      // kept instead.
+      console.warn((e as Error).message)
+    }
+    refresh()
+  }
+
+  const choicesPage = (field: SettingField) =>
+    tosiPage(
+      { heading: titleOf(field) },
+      tosiList(
+        { inset: true, style: { marginTop: '16px' } },
+        ...settingChoices(field.schema).map((choice) =>
+          row({
+            title: choice.title,
+            value:
+              choice.value === valueOf(field.key) ? icons.check() : span(),
+            onClick: async () => {
+              await set(field, choice.value)
+              stack.pop()
+            },
+          })
+        )
+      )
+    )
+
+  const rowFor = (field: SettingField): HTMLElement => {
+    const setting = field.schema
+    const title = titleOf(field)
+    if (setting.readOnly || field.kind === 'choice') {
+      const value = span()
+      updates.push(() => {
+        value.textContent = shown(field, valueOf(field.key))
+      })
+      return setting.readOnly
+        ? row({ title, value })
+        : row({
+            title,
+            value,
+            opens: true,
+            onClick: () => stack.push(choicesPage(field)),
+          })
+    }
+    if (field.kind === 'toggle') {
+      const toggle = input({
+        type: 'checkbox',
+        class: 'tosi-switch',
+        'aria-label': title,
+        onChange: () => set(field, toggle.checked),
+      }) as HTMLInputElement
+      updates.push(() => {
+        toggle.checked = valueOf(field.key) === true
+      })
+      return row({ title, value: toggle })
+    }
+    if (
+      field.kind === 'number' &&
+      setting.minimum != null &&
+      setting.maximum != null
+    ) {
+      const slider = input({
+        type: 'range',
+        min: setting.minimum,
+        max: setting.maximum,
+        step: setting.multipleOf ?? (setting.type === 'integer' ? 1 : 'any'),
+        'aria-label': title,
+        onChange: () => set(field, Number(slider.value)),
+      }) as HTMLInputElement
+      updates.push(() => {
+        slider.value = String(valueOf(field.key))
+      })
+      return row({ title, value: slider })
+    }
+    // Text, or a number with no bounds to slide between.
+    const number = field.kind === 'number'
+    const text = input({
+      class: 'tosi-row-field',
+      type: setting.format === 'email' ? 'email' : setting.format === 'uri' ? 'url' : 'text',
+      inputMode: number ? (setting.type === 'integer' ? 'numeric' : 'decimal') : undefined,
+      placeholder: String(setting.default) || 'Not set',
+      'aria-label': title,
+      onChange: () => set(field, number ? Number(text.value) : text.value),
+    }) as HTMLInputElement
+    updates.push(() => {
+      if (document.activeElement !== text) text.value = String(valueOf(field.key))
+    })
+    return row({ title, value: text })
+  }
+
+  // The settings outside any group in one list, then each group under its heading.
+  const sections: HTMLElement[] = []
+  let at = 0
+  while (at < fields.length) {
+    const group = fields[at].group
+    const members: SettingField[] = []
+    while (at < fields.length && fields[at].group?.key === group?.key)
+      members.push(fields[at++])
+    if (group) sections.push(p({ class: 'tosi-list-heading' }, group.title))
+    sections.push(
+      tosiList(
+        { inset: true, style: group ? {} : { marginTop: '8px' } },
+        ...members.map(rowFor)
+      )
+    )
+    if (group?.description)
+      sections.push(p({ class: 'tosi-list-footer' }, group.description))
+  }
+
+  refresh()
+  native.settings.onChange(refresh)
+  return tosiPage({ heading, large }, ...sections, div({ class: 'page-body' }))
+}

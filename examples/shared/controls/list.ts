@@ -218,6 +218,84 @@ export class TosiList extends withAttributes({
     ':host[nav-style="ios"] .tosi-row:last-child::after, :host[nav-style="ios"] .tosi-row:has(+ :not(.tosi-row))::after':
       { display: 'none' },
 
+    // A switch (an <input type=checkbox class=tosi-switch>): iOS's pill with a white knob,
+    // green when on; Material's outlined track whose thumb grows and takes the accent.
+    '.tosi-switch': {
+      appearance: 'none',
+      WebkitAppearance: 'none',
+      position: 'relative',
+      flex: 'none',
+      width: '51px',
+      height: '31px',
+      margin: '0',
+      borderRadius: '16px',
+      background: 'var(--tosi-switch-off, #78788029)',
+      cursor: 'pointer',
+      transition: 'background 0.2s',
+    },
+    '.tosi-switch::before': {
+      content: '""',
+      position: 'absolute',
+      top: '2px',
+      left: '2px',
+      width: '27px',
+      height: '27px',
+      borderRadius: '50%',
+      background: '#fff',
+      boxShadow: '0 3px 8px #00000026, 0 1px 1px #00000029',
+      transition: 'transform 0.2s',
+    },
+    '.tosi-switch:checked': { background: 'var(--tosi-switch-on, #34c759)' },
+    '.tosi-switch:checked::before': { transform: 'translateX(20px)' },
+    ':root[data-look="material"] .tosi-switch, :root[data-look="plain"] .tosi-switch': {
+      width: '52px',
+      height: '32px',
+      background: 'var(--tosi-tab-bar-bg, #e6e0e9)',
+      boxShadow: 'inset 0 0 0 2px var(--tosi-text-muted, #79747e)',
+    },
+    ':root[data-look="material"] .tosi-switch::before, :root[data-look="plain"] .tosi-switch::before':
+      {
+        top: '8px',
+        left: '8px',
+        width: '16px',
+        height: '16px',
+        background: 'var(--tosi-text-muted, #79747e)',
+        boxShadow: 'none',
+        transition: 'transform 0.2s, width 0.2s, height 0.2s, top 0.2s, left 0.2s',
+      },
+    ':root[data-look="material"] .tosi-switch:checked, :root[data-look="plain"] .tosi-switch:checked':
+      { background: 'var(--tosi-accent, #6750a4)', boxShadow: 'none' },
+    ':root[data-look="material"] .tosi-switch:checked::before, :root[data-look="plain"] .tosi-switch:checked::before':
+      {
+        top: '4px',
+        left: '4px',
+        width: '24px',
+        height: '24px',
+        background: 'var(--tosi-accent-text, #fff)',
+        transform: 'translateX(20px)',
+      },
+    // A row's own field: a slider across it, or text at its end.
+    ':host .tosi-row-value:has(input)': { flex: '1', maxWidth: '60%', display: 'flex', justifyContent: 'flex-end' },
+    ':host .tosi-row-value:has(.tosi-switch)': { flex: 'none' },
+    ':host .tosi-row input[type="range"]': { flex: '1', minWidth: '0' },
+    ':host .tosi-row input.tosi-row-field': {
+      flex: '1',
+      minWidth: '0',
+      padding: '0',
+      border: '0',
+      boxShadow: 'none',
+      background: 'transparent',
+      font: 'inherit',
+      color: 'var(--tosi-text-muted, #666)',
+      textAlign: 'end',
+    },
+
+    // What a group's description says, under its list.
+    '.tosi-list-footer': {
+      margin: '-16px max(32px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))) 24px',
+      fontSize: '13px',
+      color: 'var(--tosi-text-muted, #666)',
+    },
     // A list's heading, above it.
     '.tosi-list-heading': {
       margin: '0',

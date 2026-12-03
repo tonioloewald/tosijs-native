@@ -17,7 +17,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { PKG, fileName, loadApp, run, type App } from './app'
+import { PKG, api, fileName, loadApp, run, type App } from './app'
 import { SHELLS, runInShell } from './contract-shell'
 
 const TARGETS = ['mac', 'ios', 'android']
@@ -112,6 +112,21 @@ function inspect(app: App, target: string): Record<string, any> {
       // Play's review library brings its own activity with it.
       playLibrary: tree.includes('com.google.android.play'),
       debuggable: /debuggable\([^)]*\)=true/.test(tree),
+      // The App info gear: the activity alias for APPLICATION_PREFERENCES, and whether the
+      // build switched it on (its own enabled attribute, not a later element's).
+      settingsGear: (() => {
+        const start = tree.indexOf('E: activity-alias')
+        if (start < 0) return false
+        const rest = tree.slice(start)
+        const end = rest
+          .slice(1)
+          .search(/\n\s*E: (activity|provider|receiver|service)\b/)
+        const alias = end < 0 ? rest : rest.slice(0, end + 1)
+        return (
+          alias.includes('AppSettings') &&
+          /enabled\([^)]*\)=(true|\(type 0x12\)0xffffffff)/.test(alias)
+        )
+      })(),
       bundle: existsSync(apk.replace(/\.apk$/, '.aab')),
     }
   }
@@ -152,6 +167,21 @@ function inspect(app: App, target: string): Record<string, any> {
     ),
     configId: config.appId,
     capabilities: Object.keys(config.capabilities).sort(),
+    // The app's page in the Settings app: how many settings it shows (groups aside).
+    settingsShown: existsSync(join(bundle, 'Settings.bundle', 'Root.plist'))
+      ? JSON.parse(
+          run([
+            'plutil',
+            '-convert',
+            'json',
+            '-o',
+            '-',
+            join(bundle, 'Settings.bundle', 'Root.plist'),
+          ])
+        ).PreferenceSpecifiers.filter(
+          (item: { Type: string }) => item.Type !== 'PSGroupSpecifier'
+        ).length
+      : null,
   }
 }
 
@@ -238,6 +268,12 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         } it`
       )
       check(made.bundle, 'there is a bundle for the store (.aab) beside it')
+      check(
+        made.settingsGear === declared.includes('settings'),
+        `App info ${
+          declared.includes('settings') ? 'has a' : 'has no'
+        } gear for its settings`
+      )
       const held = { any: -1, portrait: 12, landscape: 11 }[app.orientation]
       check(
         made.orientation === held,
@@ -260,6 +296,15 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
       )
     }
     if (target === 'ios') {
+      const settings = declared.includes('settings')
+        ? (await api()).settingFields(app.shell.capabilities.settings).length
+        : null
+      check(
+        made.settingsShown === settings,
+        settings == null
+          ? `it has no page in the Settings app (${made.settingsShown ?? 'none'})`
+          : `its page in the Settings app shows its ${settings} settings (${made.settingsShown})`
+      )
       check(
         made.filesApp === declared.includes('files'),
         `its folder ${
