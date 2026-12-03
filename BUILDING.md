@@ -7,8 +7,9 @@ holding `tosijs-native.config.ts` and a web build; the command wraps what is the
 never edits it.
 
 **Status (2026-11-30, board #4247, #4435):** it builds for iOS, macOS and Android. Every build it
-makes has run in the Simulator, in the emulator or on this Mac; none has been signed for a
-store or installed on a real device. The package is not published yet, so an app outside
+makes has run in the Simulator, in the emulator or on this Mac, and the Android builds of the
+examples install and open on a Samsung Galaxy A17 (with the debug key, 2026-12-03). None has
+been signed for a store or installed on an iPhone. The package is not published yet, so an app outside
 this repo installs it from a packed copy.
 
 ## The shortest app

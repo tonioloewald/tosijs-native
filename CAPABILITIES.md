@@ -330,7 +330,9 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. Nothing here has run on a real device.
+watched it work in a screenshot. Only one real device so far: the Kotlin shell passes the
+contract on a Samsung Galaxy A17 (2026-12-03), 62 passed and 7 skipped, the same cases as
+on the emulator. Nothing has been installed on an iPhone.
 
 | | Swift, macOS | Swift, iOS | Kotlin, Android | Tauri, desktop | web |
 |---|---|---|---|---|---|

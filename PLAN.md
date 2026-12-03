@@ -2,7 +2,7 @@
 
 # tosijs-native — plan
 
-**Status:** the contract and web fallback exist; hello world runs natively on macOS (Swift and Tauri), iOS and iPadOS (Swift, Simulator), Android (Kotlin, emulator) and Linux arm64 (Tauri), each passing the contract in its own web view (see `SHELLS.md`). The contract now also covers the capabilities in `CAPABILITIES.md`. Nothing has run on a real device.
+**Status:** the contract and web fallback exist; hello world runs natively on macOS (Swift and Tauri), iOS and iPadOS (Swift, Simulator), Android (Kotlin, emulator) and Linux arm64 (Tauri), each passing the contract in its own web view (see `SHELLS.md`). The contract now also covers the capabilities in `CAPABILITIES.md`. On a real device, only Android so far: the contract passes on a Samsung Galaxy A17 (2026-12-03).
 
 Adopt one package, get a working native project for each store you target — App Store,
 Mac App Store, Steam, direct download — whether the shell underneath is Tauri, Electron,

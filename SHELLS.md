@@ -10,7 +10,7 @@ sent to another site. `CAPABILITIES.md` has the table of what each can do.
 
 | | Swift | Kotlin | Tauri |
 |---|---|---|---|
-| contract in its web view | macOS and iOS, see `CAPABILITIES.md` | Android 16 emulator | macOS, and Linux in a container |
+| contract in its web view | macOS and iOS, see `CAPABILITIES.md` | Android 16 emulator, and a Samsung Galaxy A17 | macOS, and Linux in a container |
 | release build of the hello app | 336 KB plus icons | 367 KB | 5.4 MB plus icons (macOS), 7.9 MB (Android) |
 | clean debug build | 3.6 s | 6 s | about 34 s |
 | native code, ours | Swift, shared by both Apple apps | Kotlin | Rust |
