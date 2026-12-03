@@ -59,6 +59,8 @@ is the only place the protocol is written down.
 | `files.read` | `{ name }` | `{ base64 }`, `null` for a file that is not there |
 | `files.write` | `{ name, base64 }` | `{}`; replaces the whole file, or leaves the old one |
 | `files.remove` | `{ name }` | `{}`; a file that is not there is not an error |
+| `settings.values` | `{}` | `{ values: { key: value }, show }`: what is stored, by stored key (`display.size`), and whether the app was opened to show its settings |
+| `settings.set` | `{ key, value }` | `{}`; `value` is a boolean, a number or a string |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
@@ -117,6 +119,16 @@ The `files.*` methods work in one folder, the app's own. `kind` says what it is:
 a leading dot whatever the page says. `files.list` leaves out anything the app did not
 write under such a name. Bytes cross as base64, because the bridge moves strings.
 
+The `settings.*` methods keep the values of the settings the config's `settings` schema
+declares, where the platform keeps an app's settings (`UserDefaults` on Apple platforms, which
+the iOS Settings app writes too; `SharedPreferences` on Android; the page's storage on the
+web). `settings.values` answers only what is stored: the API fills in defaults and reads each
+value against the schema, since a platform's own page may store anything its field allows. A
+shell refuses `settings.set` for a key the schema does not declare and for a value of the
+wrong kind (a toggle's must be a boolean, a number's a number, the rest a string). `show` is
+true once, when the system opened the app to show its settings (Android's App info gear): a
+`settings.show` event can come before any page exists.
+
 `lifecycle.settled` tells the shell the page has finished its pause work (its `pause`
 listeners and its save queue). A shell that holds the app awake while it is being
 backgrounded stops holding when it hears it; every other shell answers `{}`.
@@ -134,6 +146,8 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `task` | `{ deadline }` (the system woke the app for its background task) |
 | `media` | `{ command, position? }` (one of the system's media buttons) |
 | `location` | `{}` (the shell has fixes for the page: take them with `location.fixes`) |
+| `settings.changed` | `{ keys: [key] }` (settings changed outside this page: in the iOS Settings app, by another window; read them again) |
+| `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -193,6 +207,8 @@ export const BRIDGE_METHODS = [
   'files.read',
   'files.write',
   'files.remove',
+  'settings.values',
+  'settings.set',
 ]
 
 export const METHOD_CAPABILITY = {
@@ -221,6 +237,8 @@ export const METHOD_CAPABILITY = {
   'files.read': 'files',
   'files.write': 'files',
   'files.remove': 'files',
+  'settings.values': 'settings',
+  'settings.set': 'settings',
 }
 
 // Methods gated by the capability their `name` argument names (a permission).
@@ -236,6 +254,8 @@ export const BRIDGE_EVENTS = [
   'task',
   'media',
   'location',
+  'settings.changed',
+  'settings.show',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']

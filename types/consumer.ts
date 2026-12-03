@@ -8,6 +8,7 @@ import {
   memoryStorage,
   nativeBridge,
   isSwift,
+  settingFields,
   type Fix,
   type LocationStatus,
   type Native,
@@ -64,6 +65,13 @@ export async function boot(): Promise<boolean> {
   const names: string[] = (await native.files.list()).map((file) => file.name)
   const place = await native.files.info()
   void [model, names, place.kind === 'icloud' && place.synced]
+  // Settings: typed by the app, set by key, told of changes and of the system asking.
+  const settings = native.settings.values<{ sound: boolean; display: { size: number } }>()
+  const loud: boolean = settings.sound
+  const set: boolean = await native.settings.set('display.size', 4)
+  const unheard: () => void = native.settings.onChange((keys: string[]) => void keys.join())
+  native.settings.onShow(() => void 0)
+  void [loud, set, unheard, settingFields({ type: 'object', properties: {} }).map((field) => field.kind)]
   if ((await native.permissions.request('notifications')) === 'granted') {
     const { status } = await native.notifications.schedule({
       id: 'fleet-back',
@@ -113,6 +121,8 @@ void (async (n: Native) => n.saves.set('slot-1', { planet: 'kepler' }))
 void ((n: Native) => n.on('owned', () => undefined))
 // @ts-expect-error not a target
 defineConfig({ ...config, targets: ['xbox'] })
+// @ts-expect-error a setting's value is a boolean, a number or a string
+void ((n: Native) => n.settings.set('display', { size: 2 }))
 // @ts-expect-error not a capability
 void ((n: Native) => n.can('teleport'))
 // @ts-expect-error not a permission

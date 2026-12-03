@@ -15,6 +15,7 @@
         "prettier": "2.8.8",
         "tjs-lang": "0.14.1",
         "tosijs": "^1.10.12",
+        "tosijs-schema": "1.14.0",
         "tosijs-ui": "^1.20.1",
         "typescript": "^5.9.3",
       },

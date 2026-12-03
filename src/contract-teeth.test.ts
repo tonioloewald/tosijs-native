@@ -85,6 +85,13 @@ function broken(
         else storage.setItem(stored, value)
         window.storageEvent(stored)
       },
+      setting: async (bridge: unknown, key: string, value: unknown) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = 'tosijs-native/settings'
+        const values = JSON.parse(storage.getItem(stored) ?? '{}')
+        storage.setItem(stored, JSON.stringify({ ...values, [key]: value }))
+        window.storageEvent(stored)
+      },
       filed: async (bridge: unknown, name: string, base64: string) => {
         const { files } = made.get(bridge)!
         await files.write(
@@ -864,4 +871,39 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
     'share reports a known status that agrees with can()'
   )
   expect(report.filter((r: any) => r.outcome === 'failed')).toEqual([])
+})
+
+const KEEPS = 'settings start at their defaults, and set() keeps them in the shell'
+const REFUSES =
+  'settings refuse a key that is not one and a value the schema refuses, and so does the shell'
+const OUTSIDE =
+  'a setting changed outside the app reaches values() and onChange; one the schema refuses reads as its default'
+
+test('a shell that drops a setting, or forgets what it stored, fails', async () => {
+  const drops = broken((method) =>
+    method === 'settings.set' ? Promise.resolve({}) : undefined
+  )
+  expect(await failures(drops, KEEPS)).toContain(KEEPS)
+  const forgets = broken((method) =>
+    method === 'settings.values'
+      ? Promise.resolve({ values: {}, show: false })
+      : undefined
+  )
+  expect(await failures(forgets, KEEPS)).toContain(KEEPS)
+})
+
+test('a shell that stores an undeclared setting, or a value of the wrong kind, fails', async () => {
+  const takesAnything = broken((method) =>
+    method === 'settings.set' ? Promise.resolve({}) : undefined
+  )
+  expect(await failures(takesAnything, REFUSES)).toContain(REFUSES)
+})
+
+test('a shell that never says a setting changed outside the app fails', async () => {
+  const silent = broken(
+    () => undefined,
+    (real) => (event: string, listener: any) =>
+      event === 'settings.changed' ? () => undefined : real.on(event, listener)
+  )
+  expect(await failures(silent, OUTSIDE)).toContain(OUTSIDE)
 })

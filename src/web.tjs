@@ -53,6 +53,10 @@ import { Bridge, bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bri
 import { allowedLink, locationOptions, PERMISSIONS } from './config.tjs'
 import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
 import { memoryFiles, privateFiles } from './web-files.tjs'
+import { settingFields } from './settings.tjs'
+
+// The kinds of value each kind of setting stores (what a shell checks on its own side).
+const SETTING_VALUE_TYPES = { toggle: ['boolean'], number: ['number'], choice: ['string', 'number'], text: ['string'] }
 
 /*#
 ## memoryStorage
@@ -141,6 +145,8 @@ export function webBridge(
     tasks: () => true,
     backgroundAudio: () => nav?.mediaSession != null,
     location: () => typeof nav?.geolocation?.getCurrentPosition == 'function',
+    // In the page's storage; the page draws its own settings page.
+    settings: () => true,
   }
   const capabilities = () =>
     Object.keys(supported).filter((name) => declares(name) && supported[name]())
@@ -153,6 +159,15 @@ export function webBridge(
 
   const saveKey = (key) => `${namespace}:${key}`
   const recordKey = (name) => `${namespace}/${name}`
+
+  const readSettings = () => {
+    try {
+      const values = JSON.parse(storage.getItem(recordKey('settings')) ?? '{}')
+      return values != null && LegacyTypeOf(values) === 'object' ? values : {}
+    } catch (e) {
+      return {}
+    }
+  }
 
   const readList = (name) => {
     const raw = storage.getItem(recordKey(name))
@@ -341,6 +356,9 @@ export function webBridge(
     } else if (e.key == recordKey('owned')) {
       // The other tab bought something, or lost it: ownership changed outside this one.
       emit('owned', { owned: readList('owned') })
+    } else if (e.key == recordKey('settings')) {
+      // The other tab changed a setting.
+      emit('settings.changed', { keys: Object.keys(readSettings()) })
     }
   })
 
@@ -438,6 +456,17 @@ export function webBridge(
     },
     'files.remove': async ({ name }) => {
       await (await files()).remove(plainName('files.remove', name))
+      return {}
+    },
+    // Settings in one stored record. A browser has no settings page of its own, so nothing
+    // ever asks the page to show them (show is false).
+    'settings.values': () => ({ values: readSettings(), show: false }),
+    'settings.set': ({ key, value }) => {
+      const field = settingFields(declared?.settings).find((each) => each.key == key)
+      if (declared != null && field == null) throw Error(`webBridge: settings.set: "${key}" is not a declared setting`)
+      const types = field == null ? ['boolean', 'number', 'string'] : SETTING_VALUE_TYPES[field.kind]
+      if (!types.includes(typeof value)) throw Error(`webBridge: settings.set: ${JSON.stringify(value)} is the wrong kind of value for "${key}"`)
+      storage.setItem(recordKey('settings'), JSON.stringify({ ...readSettings(), [key]: value }))
       return {}
     },
     'awake.set': async ({ on }) => {

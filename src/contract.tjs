@@ -68,6 +68,7 @@ import {
 } from './bridge.tjs'
 import { createNative } from './native.tjs'
 import { defineConfig, SAVE_LIMITS } from './config.tjs'
+import { s } from 'tosijs-schema'
 
 // The hello app's config (shells/hello): the app every shell is built as to run this suite,
 // so a store set up for it uses this id and these products.
@@ -100,8 +101,22 @@ export const CONTRACT_CONFIG = defineConfig({
     tasks: true,
     backgroundAudio: true,
     location: { reason: 'The contract suite checks what is answered.', background: true },
+    // One setting of each kind, and a group.
+    settings: s.object({
+      sound: s.boolean.title('Sound').default(true),
+      speed: s
+        .union([s.const('slow').title('Slow'), s.const('fast').title('Fast')])
+        .title('Speed')
+        .default('slow'),
+      volume: s.number.min(0).max(100).title('Volume').default(70),
+      name: s.string.max(20).title('Name').default(''),
+      display: s.object({ size: s.integer.min(1).max(5).title('Text size').default(3) }).title('Display'),
+    }),
   },
 })
+
+// What the contract's settings are before anything is set.
+const SETTING_DEFAULTS = { sound: true, speed: 'slow', volume: 70, name: '', display: { size: 3 } }
 
 // The same app with nothing declared.
 const BARE_CONFIG = defineConfig({ ...CONTRACT_CONFIG, capabilities: {} })
@@ -191,6 +206,7 @@ export const contractCases = [
         'tasks.done': { ok: true },
         'media.update': { title: 'Contract', playing: false },
         'location.watch': { distance: 0 },
+        'settings.set': { key: 'volume', value: 70 },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
@@ -839,6 +855,8 @@ export const contractCases = [
         'notifications.cancel': { id: 'contract-any' },
         'notifications.pending': {},
         'notifications.opened': {},
+        'settings.values': {},
+        'settings.set': { key: 'volume', value: 1 },
       }
       for (const method of Object.keys(METHOD_CAPABILITY)) {
         check(args[method] != null, `the contract has no arguments for ${method}`)
@@ -875,6 +893,15 @@ export const contractCases = [
       check(refused, 'tasks.onRun accepted a handler with tasks undeclared')
       check(!n.can('backgroundAudio'), "can('backgroundAudio') said yes")
       await rejects(n.media.update({ title: 'x', playing: true }), /backgroundAudio/, 'media.update')
+      check(!n.can('settings'), "can('settings') said yes")
+      let settingsRefused = false
+      try {
+        n.settings.values()
+      } catch (e) {
+        settingsRefused = /settings/.test(e.message)
+      }
+      check(settingsRefused, 'settings.values() answered with settings undeclared')
+      await rejects(n.settings.set('volume', 1), /settings/, 'settings.set')
       check(!n.can('location'), "can('location') said yes")
       await rejects(n.location.current(), /location/, 'location.current')
       await rejects(n.location.watch(), /location/, 'location.watch')
@@ -1208,6 +1235,97 @@ export const contractCases = [
       // an answer, never an error.
       const again = await n.reviews.request()
       check(REVIEW_STATUSES.includes(again.status), `asked again, unknown status "${again.status}"`)
+    },
+  },
+  {
+    name: 'settings start at their defaults, and set() keeps them in the shell',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      same(JSON.stringify(n.settings.values()), JSON.stringify(SETTING_DEFAULTS), 'before anything is set')
+      if (!n.can('settings')) {
+        same(await n.settings.set('volume', 30), false, 'set() without the capability')
+        return SKIP
+      }
+      same(await n.settings.set('sound', false), true, 'a toggle')
+      same(await n.settings.set('speed', 'fast'), true, 'a choice')
+      same(await n.settings.set('volume', 30.5), true, 'a number')
+      same(await n.settings.set('name', 'Ada ✓'), true, 'text')
+      same(await n.settings.set('display.size', 5), true, 'a setting in a group')
+      const changed = { sound: false, speed: 'fast', volume: 30.5, name: 'Ada ✓', display: { size: 5 } }
+      same(JSON.stringify(n.settings.values()), JSON.stringify(changed), 'straight after')
+      // A new API reads them from the shell, not from the first one's memory.
+      const again = await createNative(CONTRACT_CONFIG, harness.reopen ? await harness.reopen(bridge) : bridge, {
+        heartbeat: 0,
+      })
+      same(JSON.stringify(again.settings.values()), JSON.stringify(changed), 'read back from the shell')
+    },
+  },
+  {
+    name: 'settings refuse a key that is not one and a value the schema refuses, and so does the shell',
+    run: async (harness) => {
+      const n = await native(harness)
+      await rejects(n.settings.set('nope', 1), /the settings are/, 'a key that is not a setting')
+      await rejects(n.settings.set('display', { size: 2 }), /the settings are/, 'a group')
+      await rejects(n.settings.set('volume', 101), /not a value/, 'over the maximum')
+      await rejects(n.settings.set('sound', 'yes'), /not a value/, 'a string for a toggle')
+      await rejects(n.settings.set('speed', 'medium'), /not a value/, 'not one of the choices')
+      await rejects(n.settings.set('name', 'x'.repeat(21)), /not a value/, 'over maxLength')
+      await rejects(n.settings.set('display.size', 2.5), /not a value/, 'a fraction for an integer')
+      if (!n.can('settings')) return SKIP
+      // Straight to the bridge: the shell checks again on its own side.
+      const bridge = await harness.make()
+      await rejects(bridge.call('settings.set', { key: 'nope', value: 1 }), /nope/, 'the shell, a key not declared')
+      await rejects(bridge.call('settings.set', { key: 'sound', value: 'yes' }), /sound/, 'the shell, a string for a toggle')
+      await rejects(bridge.call('settings.set', { key: 'volume', value: '30' }), /volume/, 'the shell, a string for a number')
+      await rejects(bridge.call('settings.set', { key: 'name', value: true }), /name/, 'the shell, a boolean for text')
+    },
+  },
+  {
+    name: 'a setting changed outside the app reaches values() and onChange; one the schema refuses reads as its default',
+    run: async (harness) => {
+      if (!harness.simulate || !harness.simulate.setting) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('settings')) return SKIP
+      const heard = []
+      const off = n.settings.onChange((keys) => {
+        heard.push(...keys)
+      })
+      await n.settings.set('speed', 'fast')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      same(heard.length, 0, "onChange calls after the app's own set()")
+      await harness.simulate.setting(bridge, 'sound', false)
+      await until(() => heard.includes('sound'), 'onChange never heard of sound')
+      same(n.settings.values().sound, false, 'the toggle changed outside')
+      // The iOS Settings app's text field stores a number as text.
+      await harness.simulate.setting(bridge, 'volume', '42')
+      await until(() => heard.includes('volume'), 'onChange never heard of volume')
+      same(n.settings.values().volume, 42, 'a number stored as text')
+      // A text field also takes what the schema refuses: read as the default.
+      await harness.simulate.setting(bridge, 'display.size', 9)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      same(n.settings.values().display.size, 3, 'a value over the maximum, read as the default')
+      off()
+    },
+  },
+  {
+    name: 'the system asking the app to show its settings reaches onShow, even before anyone listened',
+    run: async (harness) => {
+      if (!harness.simulate || !harness.simulate.showSettings) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('settings')) return SKIP
+      await harness.simulate.showSettings(bridge)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      let shown = 0
+      const off = n.settings.onShow(() => {
+        shown += 1
+      })
+      await until(() => shown == 1, 'onShow was not told of the request made before it listened')
+      await harness.simulate.showSettings(bridge)
+      await until(() => shown == 2, 'onShow was not told of the second request')
+      off()
     },
   },
   {

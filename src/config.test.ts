@@ -10,6 +10,7 @@ import {
   launchScreen,
 } from './index.tjs'
 import { CONTRACT_CONFIG } from './contract.tjs'
+import { s } from 'tosijs-schema'
 
 const base = {
   appId: 'net.tosijs.game',
@@ -84,10 +85,46 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: backgroundAudio, camera, cloudSaves, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, share, tasks',
+    'capability "teleport" is not one of: backgroundAudio, camera, cloudSaves, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
+})
+
+test('settings are a schema a settings page can show; anything else is refused, naming the setting', () => {
+  const settings = s.object({
+    sound: s.boolean.title('Sound').default(true),
+    speed: s.union([s.const('slow').title('Slow'), s.const('fast').title('Fast')]).default('slow'),
+    level: s.enum(['easy', 'hard']).default('easy'),
+    volume: s.number.min(0).max(100).default(70),
+    name: s.string.max(20).default(''),
+    email: s.email.default('a@b.co'),
+    version: s.string.meta({ readOnly: true }).default('1.0'),
+    display: s.object({ size: s.integer.min(1).max(5).default(3) }).title('Display'),
+  })
+  expect(configProblems({ ...base, capabilities: { settings } })).toEqual([])
+  expect(configProblems({ ...base, capabilities: { settings: settings.schema } })).toEqual([])
+  const refused = (properties: Record<string, unknown>) =>
+    configProblems({ ...base, capabilities: { settings: { type: 'object', properties } } })
+  expect(refused({ tags: { type: 'array', items: { type: 'string' }, default: [] } })[0]).toMatch(
+    /^settings\.tags is not a setting a settings page can show/
+  )
+  expect(refused({ sound: { type: 'boolean' } })).toEqual(['settings.sound (a toggle setting): Missing default'])
+  expect(refused({ size: { type: 'integer', minimum: 1, maximum: 5, default: 9 } })).toEqual([
+    'settings.size: its default 9 is not a value it allows',
+  ])
+  expect(refused({ name: { type: 'string', default: '', widget: 'big' } })).toEqual([
+    'settings.name (a text setting): Unexpected widget',
+  ])
+  expect(refused({ 'two words': { type: 'boolean', default: true } })[0]).toMatch(/is not a plain name/)
+  expect(refused({ shape: { anyOf: [{ type: 'object' }], default: {} } })[0]).toMatch(/^settings\.shape \(a choice setting\)/)
+  expect(
+    refused({ outer: { type: 'object', title: 'Outer', properties: { inner: { type: 'object', title: 'In', properties: {} } } } })
+  ).toEqual(['settings.outer.inner: a group holds settings, not groups'])
+  expect(refused({ group: { type: 'object', properties: {} } })).toEqual(['settings.group (a group): Missing title'])
+  expect(configProblems({ ...base, capabilities: { settings: { type: 'array' } } })[0]).toMatch(
+    /capability "settings" is an object schema of settings/
+  )
 })
 
 test('an openExternal entry that could match more than it says is refused', () => {
@@ -174,6 +211,8 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
         background: true,
         approximate: false,
       },
+      // As plain JSON Schema, though the config wrote it with tosijs-schema's builders.
+      settings: (CONTRACT_CONFIG.capabilities as any).settings.schema,
     },
     appStoreId: null,
     csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://allowed.invalid/; media-src 'self' data: blob: https://allowed.invalid/; font-src 'self' data: https://allowed.invalid/; worker-src 'self' blob:; connect-src 'self' https://allowed.invalid/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",

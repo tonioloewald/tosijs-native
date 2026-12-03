@@ -62,6 +62,13 @@ export interface Capabilities {
   /** `native.media`: audio the player started plays on in the background, with system controls */
   backgroundAudio?: boolean
   /**
+   * `native.settings`: the app's settings, as an object schema (a tosijs-schema builder, or
+   * the JSON Schema it makes), shown where the platform shows an app's settings (the iOS
+   * Settings app, Android's App info gear, the Mac's Settings…). See SETTINGS_SCHEMA for
+   * what a settings page can show.
+   */
+  settings?: SettingsSchema | false
+  /**
    * Links the app may open outside itself: `'mailto:'`, `'https://'` (any https link), or
    * an https prefix that ends its host with `/`, e.g. `'https://example.com/'`.
    */
@@ -159,6 +166,14 @@ export declare const SAVE_LIMITS: {
   totalBytes: number
 }
 export declare function defineConfig<T extends NativeConfig>(config: T): T
+/** What is wrong with a settings schema, each problem naming its setting. */
+export declare function settingsProblems(schema: SettingsSchema): string[]
+/** Every setting in order, flat. */
+export declare function settingFields(schema: SettingsSchema | null | undefined): SettingField[]
+/** A choice setting's options, in order, with their titles. */
+export declare function settingChoices(setting: Record<string, any>): { value: string | number; title: string }[]
+/** The schema a settings schema must fit (a tosijs-schema builder). */
+export declare const SETTINGS_SCHEMA: { schema: Record<string, any> }
 export declare function configProblems(config: NativeConfig): string[]
 export declare function entitlementsFor(
   config: NativeConfig,
@@ -495,6 +510,37 @@ export interface Native {
     /** The folder changed from outside the app: list again. */
     onChange(listener: () => void): () => void
   }
+
+  /**
+   * The settings the config's `settings` schema declares. values() is synchronous and always
+   * complete (a setting never set is its default; a stored value the schema refuses reads as
+   * its default). Give it the schema's type: `values<Infer<typeof settings>>()`.
+   */
+  settings: {
+    values<T = Record<string, any>>(): T
+    /**
+     * Checked against the setting's schema, then stored where the platform keeps it.
+     * `key` is the stored key: `'display.size'` in a group. False: no settings here.
+     */
+    set(key: string, value: boolean | number | string): Promise<boolean>
+    /** Settings changed outside this page (the iOS Settings app, another window): their keys. */
+    onChange(listener: (keys: string[]) => void): () => void
+    /** The system asks the app to show its settings (Android's App info gear, the Mac's ⌘,). */
+    onShow(listener: () => void): () => void
+  }
+}
+
+/** An object schema of settings: a tosijs-schema builder, or its plain JSON Schema. */
+export type SettingsSchema = { schema: object } | Record<string, unknown>
+
+/** One setting, flat: `key` is the stored key (`display.size` in a group). */
+export interface SettingField {
+  key: string
+  kind: 'toggle' | 'choice' | 'number' | 'text'
+  /** the setting's own JSON Schema */
+  schema: Record<string, any>
+  /** the group it is in, or null */
+  group: { key: string; title: string; description: string | null } | null
 }
 
 export interface FileEntry {

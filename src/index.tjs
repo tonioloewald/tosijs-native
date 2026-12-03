@@ -27,6 +27,7 @@ export {
   PERMISSIONS,
   SAVE_LIMITS,
 } from './config.tjs'
+export { settingsProblems, settingFields, settingChoices, SETTINGS_SCHEMA } from './settings.tjs'
 export {
   BRIDGE_METHODS,
   BRIDGE_EVENTS,

@@ -56,6 +56,7 @@ capabilities: {
 | `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
 | `backgroundAudio` | `true` | `native.media`: audio the player started keeps playing in the background, with the system's media controls |
+| `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -188,6 +189,8 @@ a context with only that.
 */
 /*{ "parent": "index.tjs", "order": 2, "description": "defineConfig and what a tosijs-native config declares: products, achievements, capabilities, links, the network and the launch screen." }*/
 
+import { settingsProblems, settingsSchemaOf } from './settings.tjs'
+
 export Type Product {
   description: 'a store product, and the entitlements owning it grants'
   example: {
@@ -234,6 +237,7 @@ export const CAPABILITIES = [
   'notifications',
   'openExternal',
   'reviews',
+  'settings',
   'share',
   'tasks',
 ]
@@ -353,6 +357,8 @@ export function configProblems(config: NativeConfig):! [''] {
       for (const problem of linkEntryProblems(value, name, true)) problems.push(problem)
     } else if (name == 'network') {
       for (const problem of linkEntryProblems(value, name, false)) problems.push(problem)
+    } else if (name == 'settings') {
+      for (const problem of settingsProblems(value)) problems.push(problem)
     }
   }
   return problems
@@ -472,6 +478,9 @@ export function declaredCapabilities(config: NativeConfig):! {} {
   }
   // Location in one shape, whichever way it was written.
   if (declared.location != null) declared.location = locationOptions(declared.location)
+  // Settings as plain JSON Schema, as a shell is given them, whether written with
+  // tosijs-schema's builders or as the schema itself.
+  if (declared.settings != null) declared.settings = settingsSchemaOf(declared.settings)
   return declared
 }
 

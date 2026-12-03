@@ -88,6 +88,14 @@ function webHarness() {
         else storage.setItem(stored, value)
         window.storageEvent(stored)
       },
+      // Another tab changes a setting, and the browser tells this one.
+      setting: async (bridge: unknown, key: string, value: unknown) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = 'tosijs-native/settings'
+        const values = JSON.parse(storage.getItem(stored) ?? '{}')
+        storage.setItem(stored, JSON.stringify({ ...values, [key]: value }))
+        window.storageEvent(stored)
+      },
       // Something else puts a file in the folder, and the folder's watcher notices.
       filed: async (bridge: unknown, name: string, base64: string) => {
         const { files } = made.get(bridge)!
@@ -124,6 +132,8 @@ function webHarness() {
 // What a browser cannot do at all: nothing holds a page awake once its tab is hidden.
 const NOT_ON_THE_WEB = [
   'the shell holds the app awake until the page has settled, and no longer',
+  // Nor has a browser a settings page of its own that could ask the page to show its own.
+  'the system asking the app to show its settings reaches onShow, even before anyone listened',
 ]
 
 describe('contract: web fallback', () => {

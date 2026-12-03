@@ -276,6 +276,7 @@ import {
   NOTIFICATION_STATUSES,
 } from './bridge.tjs'
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
+import { settingAllows, settingFields, settingsFrom, settingValue } from './settings.tjs'
 
 // The clock and a repeating timer, replaceable in tests (`options.clock`). The wall clock, on
 // purpose: it keeps counting while the process is frozen, which is the time `resume` reports.
@@ -544,6 +545,72 @@ export async function createNative(
       }
     }
   })
+
+  // Settings: what the shell has stored, read before createNative resolves so values() can
+  // answer synchronously; defaults and the schema's reading are applied on the way out.
+  const settingsSchema = declared.settings ?? null
+  const fields = settingFields(settingsSchema)
+  let storedSettings = {}
+  let showPending = false
+  const settingListeners = new Set()
+  const showListeners = new Set()
+  const warnedSettings = new Set()
+  const effectiveSettings = () => {
+    const out = {}
+    for (const field of fields) out[field.key] = settingValue(field, storedSettings[field.key]).value
+    return out
+  }
+  // A value the platform's own page stored that the schema refuses is read as the default,
+  // and said once.
+  const takeSettings = (values) => {
+    storedSettings = values ?? {}
+    for (const field of fields) {
+      if (settingValue(field, storedSettings[field.key]).valid || warnedSettings.has(field.key)) continue
+      warnedSettings.add(field.key)
+      console.warn(
+        `tosijs-native: settings: "${field.key}" holds ${JSON.stringify(storedSettings[field.key])}, which its schema refuses; read as its default`
+      )
+    }
+  }
+  const tellShow = () => {
+    if (showListeners.size == 0) {
+      showPending = true
+      return
+    }
+    for (const listener of [...showListeners]) {
+      try {
+        listener()
+      } catch (e) {
+        logError(e)
+      }
+    }
+  }
+  if (has('settings')) {
+    const first = await bridge.call('settings.values', {})
+    takeSettings(first.values)
+    showPending = first.show === true
+  }
+  bridge.on('settings.changed', () => {
+    if (!has('settings')) return
+    const before = effectiveSettings()
+    bridge.call('settings.values', {}).then(
+      (answer) => {
+        takeSettings(answer.values)
+        const after = effectiveSettings()
+        const keys = fields.map((field) => field.key).filter((key) => before[key] !== after[key])
+        if (keys.length == 0) return
+        for (const listener of [...settingListeners]) {
+          try {
+            listener(keys)
+          } catch (e) {
+            logError(e)
+          }
+        }
+      },
+      (e) => logError(e)
+    )
+  })
+  bridge.on('settings.show', tellShow)
 
   // Lifecycle: one paused flag here, so listeners see pause and resume strictly alternate
   // however many times, and from wherever, the bridge reports them.
@@ -1183,6 +1250,54 @@ export async function createNative(
         fileListeners.add(listener)
         return () => {
           fileListeners.delete(listener)
+        }
+      },
+    },
+
+    settings: {
+      values: () => {
+        need('settings')
+        return settingsFrom(settingsSchema, storedSettings)
+      },
+      set: async (key, value) => {
+        need('settings')
+        const field = fields.find((each) => each.key == key)
+        if (field == null) {
+          throw Error(
+            `tosijs-native: settings.set("${key}"): the settings are ${fields.map((each) => each.key).join(', ')}`
+          )
+        }
+        if (!settingAllows(field, value)) {
+          throw Error(`tosijs-native: settings.set("${key}", ${JSON.stringify(value)}): not a value its schema allows`)
+        }
+        if (!has('settings')) return false
+        // Kept before the shell has it, so the shell's own news of the change is no news.
+        const before = storedSettings
+        storedSettings = { ...storedSettings, [key]: value }
+        try {
+          await bridge.call('settings.set', { key, value })
+        } catch (e) {
+          storedSettings = before
+          throw e
+        }
+        return true
+      },
+      onChange: (listener) => {
+        need('settings')
+        settingListeners.add(listener)
+        return () => {
+          settingListeners.delete(listener)
+        }
+      },
+      onShow: (listener) => {
+        need('settings')
+        showListeners.add(listener)
+        if (showPending) {
+          showPending = false
+          Promise.resolve().then(tellShow)
+        }
+        return () => {
+          showListeners.delete(listener)
         }
       },
     },
