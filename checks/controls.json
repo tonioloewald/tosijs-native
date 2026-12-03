@@ -1,0 +1,56 @@
+{
+  "title": "Native controls (the catalog example): what only a person can check",
+  "sections": [
+    {
+      "title": "Pages, bars and lists, in each platform's way",
+      "items": [
+        {
+          "id": "catalog-ios-feel",
+          "text": "On an iPhone, Catalog feels like an iOS app: the large title shrinks into the bar as you scroll, pages slide in from the right over the last, and a swipe from the left edge takes a page back, following your finger",
+          "steps": [
+            "Catalog is installed on both iPhones. Open it, then Lists, 10,000 rows, and any row; then Open row … a few times.",
+            "Swipe from the very left edge slowly, let go before halfway (it should spring back), then again past halfway (it should go back).",
+            "Tap the back button (it names the page it goes back to). In Controls, scroll: the big title should hand over to a small one in the bar."
+          ]
+        },
+        {
+          "id": "catalog-android-feel",
+          "text": "On the Galaxy A17, Catalog feels like a Material app: pages pass each other with a short slide and fade, Back goes back a page and leaves the app only from the start, and the tab bar sits clear of the system's buttons",
+          "steps": [
+            "Catalog is installed on the A17. Open Lists, 10,000 rows, a row, Open row … a few times.",
+            "Press Back (or use the back gesture) until you are at Lists; one more Back should leave the app."
+          ]
+        },
+        {
+          "id": "catalog-tabs",
+          "text": "Each tab keeps its own pages, and tapping the shown tab again goes back to its start, on both phones",
+          "steps": [
+            "Open a few pages in Lists, switch to Controls and back: Lists is where you left it.",
+            "Tap Lists again: back to its first page. On a first page, tapping it again scrolls to the top."
+          ]
+        },
+        {
+          "id": "catalog-virtual",
+          "text": "The 10,000 rows scroll smoothly on both phones, with no blank rows once the list stops",
+          "steps": [
+            "Lists, 10,000 rows: fling it hard several times, then stop. Only the rows on screen exist, so a gap during a very fast fling can happen; one that stays is a failure."
+          ]
+        },
+        {
+          "id": "catalog-settings",
+          "text": "Settings looks like the platform's own settings: grouped rounded sections, coloured icon tiles on iOS, and choosing an Appearance goes back with the new value shown",
+          "steps": [
+            "Lists, Settings, Appearance: pick Dark. It should go back, with Appearance now saying Dark."
+          ]
+        },
+        {
+          "id": "catalog-pickers",
+          "text": "In Controls, the select and the date field open the system's own pickers, and the slider moves the progress bar",
+          "steps": [
+            "Controls: tap the select (One), then the date field, then drag Volume."
+          ]
+        }
+      ]
+    }
+  ]
+}

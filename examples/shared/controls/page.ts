@@ -17,7 +17,8 @@
   The content scrolls in the page, not the window, so pages can sit in a stack, each keeping
   its place. tosijs virtualizes a list only against itself or the window, so the page passes
   its scrolling on to the window: a list in a page virtualizes with
-  `virtual: { height, scrollContainer: 'window' }` (./list.ts).
+  `virtual: { height, scrollContainer: 'window' }` (./list.ts). tosijs #4685 asks for an
+  element as the container, which would end the relay.
 */
 import { ElementCreator, ElementsProxy, PartsMap, withAttributes } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'

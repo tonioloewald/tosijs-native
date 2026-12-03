@@ -152,6 +152,12 @@ only a shell's author needs: an app must not carry it).
   per bundle); `tjsBundler` there is the one configured plugin, which the hello page and the
   headless test use too. tosijs-ui's `libraryBuild` hook calls it. `bunfig.toml` preloads
   `tjs-lang/bun-plugin` for tests and the dev server.
+- **Examples** (`examples/*`): apps built with tosijs and tosijs-ui by the `tosijs-native`
+  command, each with a `check.ts` its debug shell runs. `examples/shared/look.ts` gives them
+  each platform's look (Material on Android, Glass on Apple; `?look=` on the web), and
+  `examples/shared/controls` native controls written as tosijs-ui components to offer it
+  (page and top bar, nav stack, tab bar, list rows; board #4678), shown by `examples/catalog`.
+  Nothing there is part of the package.
 - **Docs**: `/*# … */` blocks in `.tjs` become site pages. TJS's own `/# … #/` blocks are
   not scraped by tosijs-ui. Code fences in doc blocks are `typescript` (display-only),
   because `ts` fences run live and are checked at build.

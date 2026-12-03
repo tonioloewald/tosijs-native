@@ -414,6 +414,15 @@ const RULES = {
     accentColor: 'var(--app-accent)',
   },
   'input[type="range"], progress': { width: '100%', padding: 0, boxShadow: 'none' },
+  // tosijs-ui's segmented control reads older names than the tosi-* theme (tosijs-ui
+  // #4683): given the look here until it reads the theme.
+  'tosi-segmented': {
+    _segmentedOptionsBackground: 'var(--app-field-bg)',
+    _segmentedOptionColor: 'var(--app-text)',
+    _segmentedOptionCurrentBackground: 'var(--app-accent)',
+    _segmentedOptionCurrentColor: 'var(--app-on-accent)',
+    _segmentedOptionsBorderRadius: 'var(--app-button-radius)',
+  },
   // An app whose pages scroll themselves (../shared/controls): the window never scrolls.
   'body.fills': { position: 'fixed', inset: 0, overflow: 'hidden' },
   // A page's content column (../shared/controls/page.ts).

@@ -43,13 +43,21 @@ bunx tosijs-native run --target ios # build, install and open it in the Simulato
 
 `examples/notes` is this app, whole. `examples/feed` checks a site every 15 minutes in the
 background and notifies on a change, `examples/radio` plays on in the background with
-the system's media controls, and `examples/trail` records a route, in the background too.
+the system's media controls, `examples/trail` records a route, in the background too, and
+`examples/catalog` shows the native controls the examples share (below).
 The config's fields are on the Config page.
 
 The examples are built with tosijs and tosijs-ui, and look native where they run:
 Material on Android, Glass on iOS and macOS, chosen from `native.target` by
 `examples/shared/look.ts` (each passes its icon's colour as the accent). That file is the
-examples' own, not part of the package: an app chooses its look.
+examples' own, not part of the package: an app chooses its look. On the web, `?look=glass`
+or `?look=material` previews another platform's look in a browser.
+
+`examples/shared/controls` holds native controls written as tosijs-ui components, offered to
+it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
+platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
+Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists.
+Each follows the platform its look is drawn for, read from `--tosi-nav-style`.
 
 ## What it makes
 

@@ -41,6 +41,14 @@
           "steps": [
             "In Notes on an iPhone and on the A17, type some text and tap Share."
           ]
+        },
+        {
+          "id": "notes-mac-documents",
+          "text": "On the Mac, Notes asks once to use Documents, then a saved note is a file in ~/Documents/Notes Example, in Finder",
+          "steps": [
+            "Quit Notes if it is open. Run: bun bin/cli.ts run --target mac --dir examples/notes",
+            "Allow Documents when macOS asks, save a note, and look in Documents in Finder."
+          ]
         }
       ]
     },
@@ -75,6 +83,13 @@
           "text": "In Notes, Save shows a short “Saved.” message and puts the note in the list; tapping it in the list opens it, highlighted; + starts a new one",
           "steps": [
             "Type a name and some text, tap Save, then tap + and then the note in the list."
+          ]
+        },
+        {
+          "id": "radio-play-centred",
+          "text": "In Radio, the play triangle looks centred in its button, on the iPhones and the A17",
+          "steps": [
+            "Open Radio; the triangle was nudged right (its weight sits left of its box)."
           ]
         }
       ]
