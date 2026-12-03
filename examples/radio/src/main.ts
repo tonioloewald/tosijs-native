@@ -73,8 +73,13 @@ const playButton = button({
   onClick: () => (audio.paused ? play() : pause()),
 })
 bind(playButton, app.playing, {
-  toDOM: (element: Element, playing: boolean) =>
-    element.replaceChildren(playing ? icons.pause() : icons.play()),
+  toDOM: (element: Element, playing: boolean) => {
+    const icon = playing ? icons.pause() : icons.play()
+    // A triangle's weight sits left of its box's centre: nudged right, it looks centred
+    // (tosijs-ui #4676).
+    if (!playing) (icon as SVGElement).style.transform = 'translateX(9%)'
+    element.replaceChildren(icon)
+  },
 })
 main.append(
   card(
