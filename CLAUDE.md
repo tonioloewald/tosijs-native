@@ -79,10 +79,14 @@ bun run linux deb              # arm64 .deb into shells/linux/out/ (needs `conta
 
 `check`, `test` and `typecheck` must all pass: they cover different things.
 
-**What only a person can check** (feel on a real device, the app on the Pi, how an icon
-reads): don't ask in chat and don't call it verified. Post a test checklist on the dev site
-(`tosijs-checklist post checks.json`, then `tosijs-checklist wait --timeout=3600`; see
-tosijs-ui's test-checklists docs) and wait on it like CI.
+**Features and fixes the owner will judge, and what only a person can check** (feel on a
+real device, the app on the Pi, how an icon reads): don't ask in chat and don't call it
+verified. Hand them over as a test checklist on the dev site (`tosijs-checklist post
+checks/<list>.json`, then `tosijs-checklist wait --timeout=3600`; see tosijs-ui's
+test-checklists docs), wait on it like CI, treat a 👎 as a failing test, and put the
+answers on the card as its acceptance record. The owner answers on the real devices (two
+iPhones, a Galaxy A17, this Mac), so steps say what to open on which, already installed.
+Apps on a device answering in the app itself: tosijs-ui #4680.
 
 **`src/index.d.ts` and `src/contract.d.ts` are hand-written** (tjs emit can't generate them
 yet, see TJS-FINDINGS.md). Change them with the API: `exports.test.ts` fails on a missing or
