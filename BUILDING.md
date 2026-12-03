@@ -10,6 +10,8 @@ never edits it.
 makes has run in the Simulator, in the emulator or on this Mac, and the Android builds of the
 examples install and open on a Samsung Galaxy A17 (with the debug key), and the iOS device
 builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
+On those phones the owner saw Notes' own icon and name on the iPhone, and the Material look
+on the A17 and Glass on the iPhones, in light and dark.
 None has been signed for a store. The package is not published yet, so an app outside
 this repo installs it from a packed copy.
 

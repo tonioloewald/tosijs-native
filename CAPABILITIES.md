@@ -334,7 +334,10 @@ watched it work in a screenshot. Real devices so far (2026-12-03): the Kotlin sh
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
 checks only a person can make; the contract has not run on an iPhone (a contract run reads
-its report back through the Simulator).
+its report back through the Simulator). The owner checked on those phones and this Mac: the
+share sheet opens with the note's text on both iPhones and the A17, a note saved on an
+iPhone is a file in the Files app under On My iPhone, and the Mac app saves its notes (in
+its private folder, which Finder does not show; files are not shared between devices yet).
 
 | | Swift, macOS | Swift, iOS | Kotlin, Android | Tauri, desktop | web |
 |---|---|---|---|---|---|

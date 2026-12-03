@@ -8,24 +8,22 @@
           "id": "notes-ios-icon",
           "text": "On the iPhone home screen the example has its own icon (a note on dark blue) and is named Notes",
           "steps": [
-            "Run: bun examples/notes/build.ts && bun bin/cli.ts run --target ios --dir examples/notes",
-            "Go to the home screen (Shift+Cmd+H) and find Notes."
+            "Notes is installed on both iPhones. Find it on the home screen or in the App Library."
           ]
         },
         {
           "id": "notes-ios-files",
           "text": "A note saved in the example is a text file in the Files app, under On My iPhone, Notes",
           "steps": [
-            "In the app, type a name and some text and tap Save.",
+            "In Notes on an iPhone, type a name and some text and tap Save.",
             "Open the Files app, Browse, On My iPhone, Notes. The note should be there as <name>.txt."
           ]
         },
         {
           "id": "notes-android-icon",
-          "text": "In the Android app drawer the example's icon is the whole note inside the circle, on dark blue, and is named Notes",
+          "text": "In the Galaxy A17's app drawer the example's icon is the whole note inside the circle, on dark blue, and is named Notes",
           "steps": [
-            "Run: bun bin/cli.ts run --target android --dir examples/notes",
-            "Open the app drawer and find Notes. This icon is made from a plain square, with no layers: the square is shrunk to fit the launcher's mask."
+            "Open the app drawer on the A17 and find Notes. This icon is made from a plain square, with no layers: the square is shrunk to fit the launcher's mask."
           ]
         },
         {
@@ -33,7 +31,7 @@
           "text": "The Mac app opens titled Notes Example, saves a note, and its Dock icon is the note",
           "steps": [
             "Run: bun bin/cli.ts run --target mac --dir examples/notes",
-            "Save a note. It is a file in ~/Library/Application Support/net.tosijs.example-notes/files.",
+            "Save a note. It is a file in ~/Library/Application Support/net.tosijs.example-notes/files, which Finder hides (a visible or shared folder is not built yet).",
             "The icon has no layered version, so macOS 26 shows the plain square its own way: say if that looks wrong."
           ]
         },
@@ -41,7 +39,7 @@
           "id": "notes-share",
           "text": "Share in the example opens the system share sheet with the note's text, on iPhone and Android",
           "steps": [
-            "Type some text and tap Share on each."
+            "In Notes on an iPhone and on the A17, type some text and tap Share."
           ]
         }
       ]
@@ -88,7 +86,7 @@
           "id": "review-ios-device",
           "text": "On an iPhone with a development build, 'Ask for a review' shows Apple's star prompt, and after a star it offers to write a review",
           "steps": [
-            "Install the hello app on a phone (a signed device build: BUILDING.md, Signing).",
+            "Needs the hello app on an iPhone, which is not installed yet: ask for it first.",
             "Tap 'Ask for a review'. The prompt shows every time in a development build; in TestFlight it never shows, which is expected."
           ]
         },
@@ -96,7 +94,7 @@
           "id": "review-android-play",
           "text": "On an Android phone with the Play Store, an app installed from Play (an internal testing track) shows Play's review card",
           "steps": [
-            "Play shows the card only to an app installed from Play, so this needs a Play Console app (#4249).",
+            "Play shows the card only to an app installed from Play, so this needs a Play Console app (#4249). Not possible yet.",
             "Tap 'Ask for a review'. The card may not show if Play's quota is used up: that is not a failure."
           ]
         }
@@ -109,34 +107,32 @@
           "id": "radio-mac-nowplaying",
           "text": "On the Mac, the radio example shows in Control Center's Now Playing, and the keyboard's play/pause key pauses it",
           "steps": [
-            "Run: bun bin/cli.ts run --target mac --dir examples/radio (after: bun examples/radio/build.ts)",
+            "Run: bun bin/cli.ts run --target mac --dir examples/radio",
             "Press Play, then open Control Center: Now Playing should say 'Silence One, Radio Example'.",
             "Press the play/pause key: the app should say Paused."
           ]
         },
         {
           "id": "radio-ios-lock",
-          "text": "In the iPhone Simulator, the radio example shows on the lock screen and its buttons work",
+          "text": "On an iPhone, the radio example shows on the lock screen and its buttons work",
           "steps": [
-            "Run: bun bin/cli.ts run --target ios --dir examples/radio",
-            "Press Play, then lock the Simulator (Device, Lock).",
-            "The lock screen should show the track; its pause button should pause the app."
+            "Open Radio on an iPhone and press Play (the tracks are silence, so there is nothing to hear).",
+            "Lock the phone and wake the screen: the lock screen should show Silence One, Radio Example.",
+            "Its pause button should pause the app, and next should move it to Silence Two."
           ]
         },
         {
           "id": "radio-android-card",
-          "text": "On Android, the radio example's media card pauses and skips it from the notification shade",
+          "text": "On the Galaxy A17, the radio example's media card pauses and skips it from the notification shade",
           "steps": [
-            "Run: bun bin/cli.ts run --target android --dir examples/radio",
-            "Press Play, go home, pull down the shade: the card should show the track; try pause, next and previous."
+            "Open Radio on the A17 and press Play, go home, pull down the shade: the card should show the track; try pause, next and previous."
           ]
         },
         {
           "id": "feed-android-natural",
-          "text": "On Android, the feed example checks by itself in the background within about half an hour",
+          "text": "On the Galaxy A17, the feed example checks by itself in the background",
           "steps": [
-            "Run: bun bin/cli.ts run --target android --dir examples/feed, then go home and leave the emulator alone for 30 minutes.",
-            "Open the app: the list should show a run marked 'with no window' that you did not trigger."
+            "Open Feed on the A17: the Checks list should show runs marked 'with no window', which ran while the app was closed (it had two by 8 pm on 2026-12-03)."
           ]
         }
       ]
@@ -148,34 +144,32 @@
           "id": "trail-ios-launch",
           "text": "On the iPhone, the trail example opens on dark green with a pale green map pin in the middle, and the page appears with no white flash in between",
           "steps": [
-            "Run: bun examples/trail/build.ts && bun bin/cli.ts run --target ios --dir examples/trail",
-            "Quit it (swipe it away in the app switcher) and open it again from its icon, watching the screen from the tap until the page shows."
+            "Swipe Trail away in the app switcher if it is open, then open it from its icon, watching the screen from the tap until the page shows."
           ]
         },
         {
           "id": "trail-ios-record",
           "text": "On the iPhone, Record asks for location once (while using the app), then records; going home shows the location indicator in the status bar, and coming back the walk is there",
           "steps": [
-            "In the Simulator: Features, Location, City Run.",
-            "Open Trail and tap Record; allow While Using the App.",
-            "Go home for half a minute, then open Trail again. The number of points should have grown while you were away."
+            "Open Trail on an iPhone and tap Record; allow While Using the App.",
+            "Go home and walk for a few minutes, with the phone locked for part of it.",
+            "Open Trail again: the metres and points should have grown while you were away."
           ]
         },
         {
           "id": "trail-android-launch",
-          "text": "On Android, the trail example opens on dark green, the pin appears a moment later, and the page follows with no white flash",
+          "text": "On the Galaxy A17, the trail example opens on dark green, the pin appears a moment later, and the page follows with no white flash",
           "steps": [
-            "Run: ANDROID_SERIAL=emulator-5554 bun bin/cli.ts run --target android --dir examples/trail",
-            "Close it from the recent apps and open it again from the app drawer."
+            "Close Trail from the recent apps if it is open, then open it from the app drawer."
           ]
         },
         {
           "id": "trail-android-record",
-          "text": "On Android, Record offers Precise or Approximate, and while it records there is a notification saying the app is using your location, which goes when you tap Stop",
+          "text": "On the Galaxy A17, Record offers Precise or Approximate, and while it records there is a notification saying the app is using your location, which goes when you tap Stop",
           "steps": [
             "Open Trail, tap Record, choose Precise and While using the app.",
-            "Pull down the notification shade: Trail Example, Using your location.",
-            "Tap Stop in the app; the notification should go."
+            "Go home and walk for a few minutes: pull down the shade, which should say Trail Example is using your location.",
+            "Open Trail again (the points should have grown), and tap Stop; the notification should go."
           ]
         }
       ]
