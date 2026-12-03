@@ -40,9 +40,14 @@ bunx tosijs-native run --target ios # build, install and open it in the Simulato
 ```
 
 `examples/notes` is this app, whole. `examples/feed` checks a site every 15 minutes in the
-background and notifies on a change, and `examples/radio` plays on in the background with
-the system's media controls. The config's fields are on
-the Config page.
+background and notifies on a change, `examples/radio` plays on in the background with
+the system's media controls, and `examples/trail` records a route, in the background too.
+The config's fields are on the Config page.
+
+The examples are built with tosijs and tosijs-ui, and look native where they run:
+Material on Android, Glass on iOS and macOS, chosen from `native.target` by
+`examples/shared/look.ts` (each passes its icon's colour as the accent). That file is the
+examples' own, not part of the package: an app chooses its look.
 
 ## What it makes
 

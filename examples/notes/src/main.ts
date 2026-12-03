@@ -1,78 +1,161 @@
 // A tiny notes app, written as any app that uses tosijs-native is: the config, one API
-// over whichever bridge the page finds, and no platform checks.
+// over whichever bridge the page finds, and no platform checks. The page is tosijs and
+// tosijs-ui, in the look of the shell it runs in (../../shared/look.ts).
 import { createNative, nativeBridge, type Bridge } from 'tosijs-native'
+import { elements, getListItem, tosi } from 'tosijs'
+import { icons } from 'tosijs-ui/icons'
+import { postNotification } from 'tosijs-ui/notifications'
 import config from '../tosijs-native.config'
+import { card, startApp } from '../../shared/look'
 import { checkShell } from './check'
-
-const $ = <T extends HTMLElement>(id: string) =>
-  document.getElementById(id) as T
 
 const bridge: Bridge = nativeBridge({ capabilities: config.capabilities })
 const native = await createNative(config, bridge)
 const { files } = native
 
+const { notesExample: app } = tosi({
+  notesExample: {
+    where: '',
+    // The notes, each marked current when it is the one being edited.
+    titles: [] as { title: string; current: boolean }[],
+    name: '',
+    text: '',
+  },
+})
+const say = (message: string, type: 'success' | 'info' | 'warn' = 'info') =>
+  postNotification({ message, type, duration: 2 })
+
+// A note's name is its file's, less the extension; a file name may not be a path.
+const fileOf = (title: string) =>
+  `${title.trim().replace(/[^\p{L}\p{N} _-]/gu, '')}.txt`
+
+const marked = (titles: string[]) =>
+  titles.map((title) => ({ title, current: title === app.name.value }))
+async function list() {
+  app.titles.value = marked(
+    (await files.list())
+      .filter((file) => file.name.endsWith('.txt'))
+      .map((file) => file.name.slice(0, -'.txt'.length))
+  )
+}
+// The name changed (typed, opened or cleared): mark the note it names, if any.
+const mark = () => {
+  app.titles.value = marked(app.titles.value.map(({ title }) => title))
+}
+async function open(title: string) {
+  app.name.value = title
+  app.text.value = (await files.readText(`${title}.txt`)) ?? ''
+  mark()
+}
+function fresh() {
+  app.name.value = ''
+  app.text.value = ''
+  mark()
+}
+async function save() {
+  if (fileOf(app.name.value) === '.txt')
+    return say('Give the note a name first.', 'warn')
+  const saved = await files.writeText(fileOf(app.name.value), app.text.value)
+  if (saved) say('Saved.', 'success')
+  else say('Not saved: this device has nowhere to keep notes.', 'warn')
+  await list()
+}
+async function remove() {
+  if (fileOf(app.name.value) === '.txt') return
+  await files.remove(fileOf(app.name.value))
+  fresh()
+  say('Deleted.')
+  await list()
+}
+async function share() {
+  if (!native.can('share'))
+    return say('This device has no way to share.', 'warn')
+  const { status } = await native.share({
+    title: app.name.value || 'A note',
+    text: app.text.value,
+  })
+  if (status === 'shared') say('Shared.', 'success')
+}
+
+const { main } = startApp({
+  title: 'Notes',
+  target: native.target,
+  accent: config.icon.background,
+  actions: [
+    elements.button(
+      { class: 'icon text', title: 'New note', onClick: fresh },
+      icons.plus()
+    ),
+  ],
+})
+const { p, ul, button, input, textarea, div } = elements
+const unnamed = app.name.tosi.as((name: string) => fileOf(name) === '.txt')
+main.append(
+  card(
+    null,
+    p({ class: 'muted' }, app.where),
+    ul(
+      { class: 'list' },
+      ...app.titles.tosi.listBinding(
+        ({ li, button }, note) =>
+          li(
+            button(
+              {
+                // A row is stamped from this template: its own note comes from the row.
+                bind: {
+                  value: '^.current',
+                  binding: {
+                    toDOM: (row: Element, current: boolean) =>
+                      row.setAttribute('aria-current', String(current)),
+                  },
+                },
+                onClick: (event: Event) =>
+                  open(getListItem(event.target as Element).title),
+              },
+              icons.fileText(),
+              note.title
+            )
+          ),
+        { idPath: 'title' }
+      )
+    ),
+    p(
+      {
+        class: 'empty',
+        hidden: app.titles.tosi.as((t: unknown[]) => t.length > 0),
+      },
+      'No notes yet.'
+    )
+  ),
+  card(
+    null,
+    input({
+      placeholder: 'Name',
+      autocomplete: 'off',
+      bindValue: app.name,
+      onInput: mark,
+    }),
+    textarea({ placeholder: 'Write something', bindValue: app.text })
+  ),
+  div(
+    { class: 'row' },
+    button({ class: 'filled', onClick: save }, icons.save(), 'Save'),
+    button({ onClick: share }, icons.share(), 'Share'),
+    button(
+      { class: 'text danger', disabled: unnamed, onClick: remove },
+      icons.trash(),
+      'Delete'
+    )
+  )
+)
+
 const where = await files.info()
-$('where').textContent =
+app.where.value =
   where.kind === 'none'
     ? 'This device has nowhere to keep notes.'
     : where.visible
     ? 'Notes are files in a folder of this app that you can open yourself.'
     : 'Notes are files that this app keeps to itself.'
-
-const name = $<HTMLInputElement>('name')
-const text = $<HTMLTextAreaElement>('text')
-const say = (message: string) => ($('said').textContent = message)
-// A note's name is its file's, less the extension; a file name may not be a path.
-const fileOf = (title: string) =>
-  `${title.trim().replace(/[^\p{L}\p{N} _-]/gu, '')}.txt`
-
-async function list() {
-  const notes = (await files.list()).filter((file) =>
-    file.name.endsWith('.txt')
-  )
-  $('notes').replaceChildren(
-    ...notes.map((file) => {
-      const title = file.name.slice(0, -'.txt'.length)
-      const button = document.createElement('button')
-      button.textContent = title
-      button.setAttribute('aria-current', String(title === name.value))
-      button.onclick = async () => {
-        name.value = title
-        text.value = (await files.readText(file.name)) ?? ''
-        await list()
-      }
-      const item = document.createElement('li')
-      item.append(button)
-      return item
-    })
-  )
-}
-
-$('save').onclick = async () => {
-  if (fileOf(name.value) === '.txt') return say('Give the note a name first.')
-  const saved = await files.writeText(fileOf(name.value), text.value)
-  say(saved ? 'Saved.' : 'Not saved: this device has nowhere to keep notes.')
-  await list()
-}
-$('remove').onclick = async () => {
-  await files.remove(fileOf(name.value))
-  name.value = text.value = ''
-  say('Deleted.')
-  await list()
-}
-$('fresh').onclick = async () => {
-  name.value = text.value = ''
-  say('')
-  await list()
-}
-$('share').onclick = async () => {
-  if (!native.can('share')) return say('This device has no way to share.')
-  const { status } = await native.share({
-    title: name.value || 'A note',
-    text: text.value,
-  })
-  say(status === 'shared' ? 'Shared.' : '')
-}
 // Another window, or the Files app, changed the folder.
 files.onChange(list)
 

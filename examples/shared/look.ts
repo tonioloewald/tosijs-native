@@ -1,0 +1,467 @@
+/*
+  How the examples look: native on each platform. An example is a small app built with tosijs
+  and tosijs-ui, and `startApp` gives it the look of the shell it runs in, chosen from the
+  API's `target` (never from the user agent): Material on Android, Glass on iOS and macOS, and
+  a plain look on the web and elsewhere.
+
+  A look is CSS variables, light and dark: the tosi-* chain that tosijs-ui's own components
+  read, so a notification or a dialog matches the app, and the app's own (--app-*) for its
+  bar, cards, buttons and fields. Each example passes its accent (its icon's background), and
+  the look derives the rest from it.
+
+  The Glass and Material values follow tosijs-ui's doc-site presets. They move to tosijs-ui's
+  own exports when it has them for apps (tosijs-ui #4670, promised for 1.20.2).
+*/
+import { Color, elements } from 'tosijs'
+import { createTheme, replaceStyleSheet } from 'tosijs-ui/theme'
+
+export type Look = 'material' | 'glass' | 'plain'
+
+export const lookFor = (target: string): Look =>
+  target === 'android'
+    ? 'material'
+    : target === 'ios' || target.startsWith('mac')
+    ? 'glass'
+    : 'plain'
+
+type Vars = Record<string, string>
+
+// A tone of the accent for dark mode: lighter, so it reads on a dark backdrop.
+const lighter = (accent: string, by = 55) =>
+  `color-mix(in srgb, ${accent} ${100 - by}%, white)`
+
+function material(accent: string): { light: Vars; dark: Vars } {
+  return {
+    light: {
+      backdrop: '#fef7ff',
+      'bar-bg': '#fef7ff',
+      'bar-filter': 'none',
+      text: '#1d1b20',
+      muted: '#49454f',
+      accent,
+      'on-accent': '#ffffff',
+      danger: '#b3261e',
+      surface: '#f7f2fa',
+      'surface-filter': 'none',
+      'card-radius': '12px',
+      'card-shadow': '0 1px 2px #0000004d, 0 1px 3px 1px #00000026',
+      'button-bg': `color-mix(in srgb, ${accent} 14%, #fef7ff)`,
+      'button-text': accent,
+      'button-shadow': 'none',
+      'button-radius': '20px',
+      'button-height': '40px',
+      'button-padding': '24px',
+      'button-size': '14px',
+      'button-weight': '500',
+      'button-tracking': '0.1px',
+      big: '96px',
+      'big-radius': '28px',
+      'field-bg': 'transparent',
+      'field-border': 'inset 0 0 0 1px #79747e',
+      'field-focus': `inset 0 0 0 2px ${accent}`,
+      'field-radius': '4px',
+      selected: `color-mix(in srgb, ${accent} 12%, transparent)`,
+      font: 'Roboto, system-ui, sans-serif',
+      'title-size': '22px',
+      'title-weight': '400',
+      'title-tracking': '0',
+      radius: '12px',
+      'elevation-high': '0 4px 4px #0000004d, 0 8px 12px 6px #00000026',
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    },
+    dark: {
+      backdrop: '#141218',
+      'bar-bg': '#141218',
+      text: '#e6e0e9',
+      muted: '#cac4d0',
+      accent: lighter(accent),
+      'on-accent': `color-mix(in srgb, ${accent} 70%, black)`,
+      danger: '#f2b8b5',
+      surface: '#1d1b20',
+      'button-bg': `color-mix(in srgb, ${accent} 40%, #141218)`,
+      'button-text': lighter(accent, 70),
+      'field-border': 'inset 0 0 0 1px #938f99',
+      'field-focus': `inset 0 0 0 2px ${lighter(accent)}`,
+      selected: `color-mix(in srgb, ${lighter(accent)} 16%, transparent)`,
+    },
+  }
+}
+
+function glass(accent: string): { light: Vars; dark: Vars } {
+  const highlights = (top: string, bottom: string, drop: string) =>
+    `inset 1px 1.5px 1px 0 ${top}, inset -1px -1.5px 1px 0 ${bottom}, 0 2px 6px ${drop}`
+  return {
+    light: {
+      backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 45%, white), color-mix(in srgb, ${accent} 10%, white))`,
+      'bar-bg': 'transparent',
+      'bar-filter': 'none',
+      text: '#1d1d1f',
+      muted: '#1d1d1fa6',
+      accent,
+      'on-accent': '#ffffff',
+      danger: '#d70015',
+      surface: '#ffffffb3',
+      'surface-filter': 'blur(16px) saturate(1.4)',
+      'card-radius': '22px',
+      'card-shadow': 'inset 0 0 0 1px #ffffffcc, 0 12px 32px #00000026',
+      'button-bg': '#ffffff59',
+      'button-text': accent,
+      'button-shadow': highlights('#ffffffb3', '#ffffff66', '#0002'),
+      'button-radius': '999px',
+      'button-height': '44px',
+      'button-padding': '20px',
+      'button-size': '17px',
+      'button-weight': '600',
+      'button-tracking': '-0.2px',
+      big: '76px',
+      'big-radius': '999px',
+      'field-bg': '#ffffff73',
+      'field-border': 'inset 0 0 0 1px #ffffff99',
+      'field-focus': `inset 0 0 0 2px ${accent}`,
+      'field-radius': '12px',
+      selected: '#ffffff80',
+      font: "system-ui, -apple-system, 'Helvetica Neue', sans-serif",
+      'title-size': '34px',
+      'title-weight': '700',
+      'title-tracking': '0.4px',
+      radius: '10px',
+      'elevation-high': 'inset 0 0 0 1px #ffffffcc, 0 12px 32px #00000033',
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    },
+    dark: {
+      backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 70%, black), #0b0f1a)`,
+      text: '#f5f5f7',
+      muted: '#f5f5f7a6',
+      accent: lighter(accent),
+      'on-accent': '#000000',
+      danger: '#ff6961',
+      surface: '#1c1c1ecc',
+      'card-shadow': 'inset 0 0 0 1px #ffffff33, 0 12px 32px #00000099',
+      'button-bg': '#ffffff1a',
+      'button-text': lighter(accent),
+      'button-shadow': highlights('#ffffff33', '#ffffff1a', '#0006'),
+      'field-bg': '#0000004d',
+      'field-border': 'inset 0 0 0 1px #ffffff26',
+      'field-focus': `inset 0 0 0 2px ${lighter(accent)}`,
+      selected: '#ffffff1f',
+      'elevation-high': 'inset 0 0 0 1px #ffffff33, 0 12px 32px #00000099',
+    },
+  }
+}
+
+function plain(accent: string): { light: Vars; dark: Vars } {
+  return {
+    light: {
+      backdrop: '#f6f6f6',
+      'bar-bg': '#f6f6f6',
+      'bar-filter': 'none',
+      text: '#1a1a1a',
+      muted: '#5c5c5c',
+      accent,
+      'on-accent': '#ffffff',
+      danger: '#b00020',
+      surface: '#ffffff',
+      'surface-filter': 'none',
+      'card-radius': '8px',
+      'card-shadow': '0 0 0 1px #0000001a',
+      'button-bg': '#ffffff',
+      'button-text': accent,
+      'button-shadow': 'inset 0 0 0 1px #00000033',
+      'button-radius': '6px',
+      'button-height': '36px',
+      'button-padding': '14px',
+      'button-size': '15px',
+      'button-weight': '500',
+      'button-tracking': '0',
+      big: '64px',
+      'big-radius': '999px',
+      'field-bg': '#ffffff',
+      'field-border': 'inset 0 0 0 1px #00000033',
+      'field-focus': `inset 0 0 0 2px ${accent}`,
+      'field-radius': '6px',
+      selected: `color-mix(in srgb, ${accent} 10%, transparent)`,
+      font: 'system-ui, sans-serif',
+      'title-size': '20px',
+      'title-weight': '600',
+      'title-tracking': '0',
+      radius: '6px',
+      'elevation-high': '0 8px 24px #00000033',
+      easing: 'ease',
+    },
+    dark: {
+      backdrop: '#121212',
+      'bar-bg': '#121212',
+      text: '#ececec',
+      muted: '#a8a8a8',
+      accent: lighter(accent),
+      'on-accent': '#000000',
+      danger: '#ff8a80',
+      surface: '#1e1e1e',
+      'card-shadow': '0 0 0 1px #ffffff1f',
+      'button-bg': '#1e1e1e',
+      'button-text': lighter(accent),
+      'button-shadow': 'inset 0 0 0 1px #ffffff33',
+      'field-bg': '#1e1e1e',
+      'field-border': 'inset 0 0 0 1px #ffffff33',
+      'field-focus': `inset 0 0 0 2px ${lighter(accent)}`,
+    },
+  }
+}
+
+const LOOKS = { material, glass, plain }
+
+// A look's values as CSS custom properties: the app's own, and the tosi-* chain tosijs-ui's
+// components read (with fallbacks, so only what differs from their defaults is set).
+const asProperties = (values: Vars): Vars => {
+  const out: Vars = {}
+  for (const [name, value] of Object.entries(values))
+    out[`--app-${name}`] = value
+  const chain: Vars = {
+    radius: '--tosi-radius',
+    surface: '--tosi-surface',
+    'surface-filter': '--tosi-surface-filter',
+    'elevation-high': '--tosi-elevation-high',
+    easing: '--tosi-easing',
+    backdrop: '--tosi-backdrop',
+  }
+  for (const [name, property] of Object.entries(chain))
+    if (values[name] != null) out[property] = values[name]
+  return out
+}
+
+const RULES = {
+  html: {
+    background: 'var(--app-backdrop)',
+    backgroundAttachment: 'fixed',
+    minHeight: '100%',
+    colorScheme: 'light dark',
+  },
+  body: {
+    margin: 0,
+    minHeight: '100vh',
+    fontFamily: 'var(--app-font)',
+    color: 'var(--app-text)',
+    WebkitFontSmoothing: 'antialiased',
+    WebkitTapHighlightColor: 'transparent',
+  },
+  '.app-bar': {
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    minHeight: '56px',
+    padding:
+      'calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left))',
+    background: 'var(--app-bar-bg)',
+  },
+  '.app-bar h1': {
+    flex: 1,
+    margin: 0,
+    fontSize: 'var(--app-title-size)',
+    fontWeight: 'var(--app-title-weight)',
+    letterSpacing: 'var(--app-title-tracking)',
+    lineHeight: 1.2,
+  },
+  '.app-main': {
+    display: 'grid',
+    gap: '16px',
+    maxWidth: '40rem',
+    marginInline: 'auto',
+    padding:
+      '8px max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))',
+  },
+  '.card': {
+    display: 'grid',
+    gap: '12px',
+    padding: '16px',
+    background: 'var(--app-surface)',
+    backdropFilter: 'var(--app-surface-filter)',
+    WebkitBackdropFilter: 'var(--app-surface-filter)',
+    borderRadius: 'var(--app-card-radius)',
+    boxShadow: 'var(--app-card-shadow)',
+  },
+  '.card h2': { margin: 0, fontSize: '1.0625rem', fontWeight: 600 },
+  p: { margin: 0 },
+  '.muted': { color: 'var(--app-muted)', fontSize: '0.875rem' },
+  '.row': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: '8px',
+  },
+  '.row.center': { justifyContent: 'center', gap: '24px' },
+  button: {
+    font: 'inherit',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    minHeight: 'var(--app-button-height)',
+    padding: '0 var(--app-button-padding)',
+    border: 0,
+    borderRadius: 'var(--app-button-radius)',
+    background: 'var(--app-button-bg)',
+    color: 'var(--app-button-text)',
+    boxShadow: 'var(--app-button-shadow)',
+    fontSize: 'var(--app-button-size)',
+    fontWeight: 'var(--app-button-weight)',
+    letterSpacing: 'var(--app-button-tracking)',
+    cursor: 'pointer',
+    transition: 'transform 0.12s var(--app-easing), filter 0.12s',
+    _tosiIconSize: '20px',
+    _tosiIconStroke: 'currentColor',
+  },
+  'button:active': { transform: 'scale(0.96)', filter: 'brightness(0.94)' },
+  'button:disabled': { opacity: 0.4, pointerEvents: 'none' },
+  'button.filled': {
+    background: 'var(--app-accent)',
+    color: 'var(--app-on-accent)',
+  },
+  'button.text': {
+    background: 'transparent',
+    boxShadow: 'none',
+    padding: '0 12px',
+  },
+  'button.danger': { color: 'var(--app-danger)' },
+  'button.icon': { width: 'var(--app-button-height)', padding: 0 },
+  'button.big': {
+    width: 'var(--app-big)',
+    height: 'var(--app-big)',
+    padding: 0,
+    borderRadius: 'var(--app-big-radius)',
+    background: 'var(--app-accent)',
+    color: 'var(--app-on-accent)',
+    _tosiIconSize: '36px',
+  },
+  'input, textarea': {
+    font: 'inherit',
+    color: 'inherit',
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '12px 14px',
+    border: 0,
+    outline: 'none',
+    background: 'var(--app-field-bg)',
+    boxShadow: 'var(--app-field-border)',
+    borderRadius: 'var(--app-field-radius)',
+  },
+  'input:focus, textarea:focus': { boxShadow: 'var(--app-field-focus)' },
+  textarea: { minHeight: '12rem', resize: 'vertical' },
+  '.list': {
+    display: 'grid',
+    gap: '2px',
+    margin: 0,
+    padding: 0,
+    listStyle: 'none',
+  },
+  // tosijs marks a list bound to an empty array: the card's empty line says so instead.
+  '.list.-tosi-empty-list': { display: 'none' },
+  '.list button': {
+    justifyContent: 'flex-start',
+    width: '100%',
+    background: 'transparent',
+    boxShadow: 'none',
+    color: 'var(--app-text)',
+    fontWeight: 400,
+    borderRadius: 'var(--app-field-radius)',
+    padding: '0 12px',
+  },
+  '.list button[aria-current="true"]': {
+    background: 'var(--app-selected)',
+    fontWeight: 600,
+  },
+  '.empty': { color: 'var(--app-muted)', padding: '8px 12px' },
+  // A large square in the accent, for what is playing (radio).
+  '.hero': {
+    display: 'grid',
+    placeItems: 'center',
+    justifySelf: 'center',
+    width: 'min(100%, 240px)',
+    aspectRatio: '1',
+    borderRadius: 'var(--app-card-radius)',
+    background:
+      'linear-gradient(135deg, var(--app-accent), color-mix(in srgb, var(--app-accent) 45%, white))',
+    color: 'white',
+    _tosiIconSize: '96px',
+    _tosiIconStroke: 'currentColor',
+  },
+  '.center': { textAlign: 'center' },
+  // Numbers side by side, each over its label (trail).
+  '.stats': { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' },
+  '.stats strong': {
+    display: 'block',
+    fontSize: '2rem',
+    fontWeight: 600,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  // (Not a span: tosijs renders a bound value as one.)
+  '.stats small': {
+    display: 'block',
+    color: 'var(--app-muted)',
+    fontSize: '0.875rem',
+  },
+  // Rows of what happened, newest first (feed).
+  '.rows': { display: 'grid', margin: 0, padding: 0, listStyle: 'none' },
+  '.rows.-tosi-empty-list': { display: 'none' },
+  '.rows li': {
+    display: 'grid',
+    gap: '2px',
+    padding: '10px 0',
+    borderTop: '1px solid color-mix(in srgb, var(--app-text) 12%, transparent)',
+  },
+  '.rows li:first-child': { borderTop: 0 },
+  '.rows small': { color: 'var(--app-muted)', fontSize: '0.8125rem' },
+}
+
+export type App = { look: Look; bar: HTMLElement; main: HTMLElement }
+
+/*
+  Puts the look for `target` on the page and builds its frame: a bar with the title (and any
+  `actions`, such as an icon button) and a main column for the app's cards. Returns both.
+*/
+export function startApp({
+  title,
+  target,
+  accent,
+  actions = [],
+}: {
+  title: string
+  target: string
+  accent: string
+  actions?: HTMLElement[]
+}): App {
+  const look = lookFor(target)
+  const { light, dark } = LOOKS[look](accent)
+  const solid = (value: string, fallback: string) =>
+    value.startsWith('#') ? value : fallback
+  // tosijs-ui's base variables (spacing, type, its accent) from the look's solid colours.
+  const base = createTheme({
+    accent: Color.fromCss(accent),
+    background: Color.fromCss(solid(light.backdrop, '#ffffff')),
+    text: Color.fromCss(light.text),
+  })
+  replaceStyleSheet('example-look', {
+    ':root': { ...base[':root'], ...asProperties(light) },
+    '@media (prefers-color-scheme: dark)': {
+      ':root': asProperties({ ...light, ...dark }),
+    },
+    ...RULES,
+  })
+  document.documentElement.dataset.look = look
+
+  const { header, h1, main } = elements
+  const bar = header({ class: 'app-bar' }, h1(title), ...actions)
+  const column = main({ class: 'app-main' })
+  document.body.replaceChildren(bar, column)
+  return { look, bar, main: column }
+}
+
+// A card: a titled group of the app's content.
+export const card = (title: string | null, ...children: (Node | string)[]) =>
+  elements.section(
+    { class: 'card' },
+    ...(title ? [elements.h2(title)] : []),
+    ...children
+  )

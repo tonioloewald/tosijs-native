@@ -10,6 +10,7 @@ const result = await Bun.build({
   outdir: join(dir, 'dist'),
   format: 'esm',
   target: 'browser',
+  minify: true,
 })
 if (!result.success) {
   for (const log of result.logs) console.error(log)

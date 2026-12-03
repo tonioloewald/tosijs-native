@@ -47,6 +47,41 @@
       ]
     },
     {
+      "title": "How the examples look (tosijs-ui, native per platform)",
+      "items": [
+        {
+          "id": "looks-android-material",
+          "text": "On the Galaxy A17, each example (Notes, Radio, Trail, Feed) feels like a Material app: a plain title bar, tinted cards with soft shadows, pill buttons and outlined text fields, in the example’s own colour",
+          "steps": [
+            "Open each example from the app drawer.",
+            "Judge it against a Google app on the same phone: what feels off?"
+          ]
+        },
+        {
+          "id": "looks-iphone-glass",
+          "text": "On both iPhones, each example feels like a Glass app: a large title, frosted translucent cards over a tinted gradient, and capsule buttons",
+          "steps": [
+            "Open each example from the home screen.",
+            "Judge it against Apple’s own apps on iOS 26/27: what feels off?"
+          ]
+        },
+        {
+          "id": "looks-dark",
+          "text": "In dark mode, on either phone, the examples stay readable and keep their colour",
+          "steps": [
+            "Turn on dark mode in Settings (or Control Center) and open the examples again."
+          ]
+        },
+        {
+          "id": "notes-flow",
+          "text": "In Notes, Save shows a short “Saved.” message and puts the note in the list; tapping it in the list opens it, highlighted; + starts a new one",
+          "steps": [
+            "Type a name and some text, tap Save, then tap + and then the note in the list."
+          ]
+        }
+      ]
+    },
+    {
       "title": "Reviews (needs a real device, a store install, or both)",
       "items": [
         {

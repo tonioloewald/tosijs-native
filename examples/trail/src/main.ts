@@ -1,17 +1,28 @@
 // A route recorder, written as an app using tosijs-native would be: it asks for location
 // when the player presses Record, keeps every fix it is given in its saves, and with
-// `background` declared goes on recording when the player leaves the app.
+// `background` declared goes on recording when the player leaves the app. The page is tosijs
+// and tosijs-ui, in the look of the shell it runs in (../../shared/look.ts).
 import { createNative, nativeBridge, type Fix } from 'tosijs-native'
+import { bind, elements, tosi } from 'tosijs'
+import { icons } from 'tosijs-ui/icons'
 import config from '../tosijs-native.config'
+import { card, startApp } from '../../shared/look'
 import { checkShell } from './check'
-
-const $ = (id: string) => document.getElementById(id)!
 
 const bridge = nativeBridge({ capabilities: config.capabilities })
 const native = await createNative(config, bridge)
 const store = native.saves.storage()
 const route = (): Fix[] => JSON.parse(store.getItem('route') ?? '[]')
-let recording = false
+
+const { trailExample: app } = tosi({
+  trailExample: {
+    recording: false,
+    points: 0,
+    metres: 0,
+    last: '',
+    status: '',
+  },
+})
 
 // Metres between two fixes, on a sphere the size of the Earth.
 const metres = (a: Fix, b: Fix) => {
@@ -28,19 +39,16 @@ const show = () => {
   let walked = 0
   for (let i = 1; i < fixes.length; i++)
     walked += metres(fixes[i - 1], fixes[i])
-  $('route').textContent =
-    fixes.length === 0
-      ? 'No route yet'
-      : `${fixes.length} points, ${Math.round(walked)} m`
+  app.points.value = fixes.length
+  app.metres.value = Math.round(walked)
   const last = fixes.at(-1)
-  $('last').textContent = last
+  app.last.value = last
     ? `Last: ${last.latitude.toFixed(5)}, ${last.longitude.toFixed(
         5
       )} (±${Math.round(last.accuracy)} m) at ${new Date(
         last.at
       ).toLocaleTimeString()}`
-    : ''
-  $('record').textContent = recording ? 'Stop' : 'Record'
+    : 'No route yet'
 }
 
 // Every fix, as it arrives: kept at once, so nothing is lost if the app is ended.
@@ -51,32 +59,72 @@ native.location.onFix((fix) => {
 
 const record = async () => {
   if ((await native.permissions.request('location')) !== 'granted') {
-    $('status').textContent = 'Location is not allowed.'
+    app.status.value = 'Location is not allowed.'
     return
   }
   const { status } = await native.location.watch({ distance: 5 })
   store.setItem('status', status)
-  recording = status === 'background' || status === 'foreground'
-  $('status').textContent =
+  app.recording.value = status === 'background' || status === 'foreground'
+  app.status.value =
     status === 'background'
       ? 'Keeps recording when you leave the app.'
       : status === 'foreground'
       ? 'Records while the app is open.'
       : `Cannot record (${status}).`
-  show()
 }
 const stop = async () => {
   await native.location.stop()
-  recording = false
+  app.recording.value = false
+  app.status.value = ''
   store.setItem('status', 'stopped')
-  show()
 }
 
-$('record').onclick = () => (recording ? stop() : record())
-$('clear').onclick = () => {
-  store.removeItem('route')
-  show()
-}
+const { main } = startApp({
+  title: 'Trail',
+  target: native.target,
+  accent: config.icon.background,
+})
+const { div, p, strong, small, button } = elements
+const recordButton = button({
+  class: 'filled',
+  onClick: () => (app.recording.value ? stop() : record()),
+})
+bind(recordButton, app.recording, {
+  toDOM: (element: Element, recording: boolean) =>
+    element.replaceChildren(
+      recording ? icons.stopCircle() : icons.mapPin(),
+      recording ? 'Stop' : 'Record'
+    ),
+})
+main.append(
+  card(
+    null,
+    div(
+      { class: 'stats' },
+      div(strong(app.metres), small('metres walked')),
+      div(strong(app.points), small('points'))
+    ),
+    p({ class: 'muted' }, app.last)
+  ),
+  div(
+    { class: 'row' },
+    recordButton,
+    button(
+      {
+        class: 'text danger',
+        disabled: app.points.tosi.as((n: number) => n === 0),
+        onClick: () => {
+          store.removeItem('route')
+          show()
+        },
+      },
+      icons.trash(),
+      'Clear'
+    )
+  ),
+  p({ class: 'muted' }, app.status)
+)
+
 // The page's own heartbeat, kept in the saves: shows from outside that it is still running.
 setInterval(() => store.setItem('alive', String(Date.now())), 1000)
 show()

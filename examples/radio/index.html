@@ -4,25 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Radio Example</title>
-    <style>
-      :root { color-scheme: light dark; font: 16px/1.4 system-ui, sans-serif; }
-      body { margin: 0; padding: max(16px, env(safe-area-inset-top)) 16px 16px; display: grid; gap: 12px; max-width: 40rem; margin-inline: auto; }
-      h1 { font-size: 1.25rem; margin: 0; }
-      .row { display: flex; gap: 8px; }
-      button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); background: transparent; color: inherit; }
-      p { margin: 0; }
-      .note { opacity: 0.7; font-size: 0.875rem; }
-    </style>
   </head>
   <body>
-    <h1>Radio</h1>
-    <p id="track">Not playing</p>
-    <div class="row">
-      <button id="previous">Previous</button>
-      <button id="play">Play</button>
-      <button id="next">Next</button>
-    </div>
-    <p id="status" class="note"></p>
+    <!-- Built by src/main.ts, in the look of the shell it runs in (../shared/look.ts). -->
     <script type="module" src="./main.js"></script>
   </body>
 </html>
