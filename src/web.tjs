@@ -47,6 +47,7 @@ the app), so it exists to make a mistake fail in the browser too, before it fail
 Storage keys are namespaced (`namespace` defaults to `tosijs-native`), and the bridge's own
 records are kept apart from game saves, so `store.keys` lists only what the game wrote.
 */
+/*{ "parent": "index.tjs", "order": 5 }*/
 
 import { Bridge, bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
 import { allowedLink, locationOptions, PERMISSIONS } from './config.tjs'

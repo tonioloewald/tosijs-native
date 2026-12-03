@@ -11,6 +11,7 @@ closes.
 `files` option: `list()`, `read(name)`, `write(name, bytes)`, `remove(name)`, and optionally
 `watch(listener)` to say the files changed from outside.
 */
+/*{ "parent": "index.tjs", "order": 6 }*/
 
 export function memoryFiles():! {} {
   const files = new Map()

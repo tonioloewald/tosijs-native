@@ -1,3 +1,5 @@
+<!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }-->
+
 # Capabilities: design and status
 
 **Status (2026-11-30, board #4236, #4434, #4435):** in the contract and passing in every shell, except

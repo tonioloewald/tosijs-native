@@ -1,3 +1,5 @@
+<!--{ "title": "Plan", "pin": "bottom", "order": 1, "description": "The plan: one contract, shells generated from config, per-target choices settled by spikes, and the sequence of work." }-->
+
 # tosijs-native — plan
 
 **Status:** the contract and web fallback exist; hello world runs natively on macOS (Swift and Tauri), iOS and iPadOS (Swift, Simulator), Android (Kotlin, emulator) and Linux arm64 (Tauri), each passing the contract in its own web view (see `SHELLS.md`). The contract now also covers the capabilities in `CAPABILITIES.md`. Nothing has run on a real device.

@@ -151,6 +151,7 @@ one that settles after the game's own pause listeners and its queued saves.
 A method that fails rejects its promise with an `Error` whose `message` says why. A purchase
 the player cancels is **not** an error, it is `{ status: 'cancelled' }`.
 */
+/*{ "parent": "index.tjs", "order": 3 }*/
 
 export const BRIDGE_METHODS = [
   'info',

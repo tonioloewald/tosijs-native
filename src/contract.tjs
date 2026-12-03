@@ -45,6 +45,7 @@ those, so running it never touches a file the player made.
 A case that needs something the harness lacks is **skipped and reported as skipped**, never
 passed.
 */
+/*{ "parent": "index.tjs", "order": 9 }*/
 
 import {
   BRIDGE_METHODS,

@@ -1,3 +1,5 @@
+<!--{ "pin": "bottom", "order": 2 }-->
+
 # TJS findings
 
 tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.0

@@ -247,6 +247,7 @@ A product or achievement id that is not in the config is refused at the call, wi
 naming the id: a typo should fail loudly in development, not silently never unlock on a
 player's device.
 */
+/*{ "parent": "index.tjs", "order": 1 }*/
 
 import {
   NativeConfig,

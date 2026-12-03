@@ -1,3 +1,5 @@
+<!--{ "pin": "top", "order": 5, "description": "Hello-world demo builds of tosijs-native, one per native shell, each running the contract suite in its own web view." }-->
+
 # Downloads
 
 Hello-world demo builds of tosijs-native 0.1.0: the same page in each native shell,

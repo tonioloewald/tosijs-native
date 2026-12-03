@@ -10,6 +10,7 @@ const native = await createNative(config, nativeBridge())
 
 The options are the web fallback's, and apply only when no shell is found.
 */
+/*{ "parent": "index.tjs", "order": 4, "description": "nativeBridge() returns the bridge of the shell the page runs in, or the web fallback, so a game writes one line for every target." }*/
 
 import { Bridge } from './bridge.tjs'
 import { isSwift, swiftBridge } from './swift.tjs'

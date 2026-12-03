@@ -1,3 +1,5 @@
+<!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }-->
+
 # Building an app
 
 `tosijs-native build` makes an app's native shells from its config. The app is a folder

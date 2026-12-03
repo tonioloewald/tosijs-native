@@ -186,6 +186,7 @@ with no web view offers. Timers are used where they exist (the heartbeat that no
 sleep), and the contract suite needs `setTimeout`. `src/headless.test.ts` runs the suite in
 a context with only that.
 */
+/*{ "parent": "index.tjs", "order": 2, "description": "defineConfig and what a tosijs-native config declares: products, achievements, capabilities, links, the network and the launch screen." }*/
 
 export Type Product {
   description: 'a store product, and the entitlements owning it grants'

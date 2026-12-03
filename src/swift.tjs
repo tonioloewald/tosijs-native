@@ -23,6 +23,7 @@ resolves when everything listening for the pause has finished (the API runs the 
 pause listeners and writes its saves), or after ten seconds. That one pending call is what
 lets "save when paused" finish.
 */
+/*{ "parent": "index.tjs", "order": 7, "description": "swiftBridge(), the JS half of the Swift WKWebView shell on macOS, iOS and iPadOS, and how the shell's pause hold works." }*/
 
 import { Bridge, bridgeEvents, BRIDGE_EVENTS } from './bridge.tjs'
 
