@@ -48,13 +48,15 @@ const APPLE_NEEDS = {
   microphone: ['NSMicrophoneUsageDescription'],
   location: ['NSLocationWhenInUseUsageDescription'],
 }
-// macOS reads location's reason under a second key too.
+// macOS reads location's reason under a second key too, and keeps files in Documents, which
+// it asks for.
 const MAC_NEEDS = {
   ...APPLE_NEEDS,
   location: [
     'NSLocationUsageDescription',
     'NSLocationWhenInUseUsageDescription',
   ],
+  files: ['NSDocumentsFolderUsageDescription'],
 }
 // The orientations an iPhone app lists for each config value.
 const IPHONE_ORIENTATIONS = {

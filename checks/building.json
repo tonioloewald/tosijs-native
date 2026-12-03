@@ -31,7 +31,7 @@
           "text": "The Mac app opens titled Notes Example, saves a note, and its Dock icon is the note",
           "steps": [
             "Run: bun bin/cli.ts run --target mac --dir examples/notes",
-            "Save a note. It is a file in ~/Library/Application Support/net.tosijs.example-notes/files, which Finder hides (a visible or shared folder is not built yet).",
+            "Save a note. macOS asks once for Documents: allow it, and the note is a file in ~/Documents/Notes Example (refused, it goes to a private folder Finder does not show).",
             "The icon has no layered version, so macOS 26 shows the plain square its own way: say if that looks wrong."
           ]
         },

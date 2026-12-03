@@ -189,6 +189,11 @@ final class Shell {
     private var memory: MemoryCloud?
     #endif
     private var folder: AppFolder?
+    // Makes the app's folder on first use, not at launch: on the Mac, the first look in
+    // Documents is what raises the system's prompt.
+    private var makeFolder: (() async -> AppFolder)?
+    // The app's name, from its config: the Mac names its folder in Documents after it.
+    private let appName: String?
 
     init(root: URL) {
         // No config in the bundle means nothing is declared: closed by default.
@@ -207,6 +212,7 @@ final class Shell {
         }
         capabilities = bundled
         launch = config?["launch"] as? [String: Any]
+        appName = config?["name"] as? String
         appStore = Store(productIds: config?["products"] as? [String] ?? [])
         configure()
         appStore.quiet = unattended
@@ -271,23 +277,46 @@ final class Shell {
 
         folder?.close()
         folder = nil
+        makeFolder = nil
         if capabilities["files"] != nil {
             #if os(macOS)
-            // Private for now. A folder the player can see (iCloud Drive, or Documents) needs
-            // an entitlement or raises a consent prompt: see CAPABILITIES.md.
-            let made = AppFolder(
-                url: url.deletingLastPathComponent().appendingPathComponent("files", isDirectory: true),
-                kind: "private", visible: false)
+            let hidden = url.deletingLastPathComponent().appendingPathComponent("files", isDirectory: true)
+            // An app keeps the player's files in Documents, in a folder named after it, where
+            // Finder shows them. macOS asks the player the first time (the Info.plist's
+            // NSDocumentsFolderUsageDescription, from bin/mac.ts); refused, the files stay in a
+            // private folder. The unbundled debug binary has no app to name, and a contract run
+            // nobody to ask, so theirs is private from the start.
+            let documents = Bundle.main.bundleURL.pathExtension == "app" && !unattended
+                ? appName.flatMap { AppFolder.plain($0) ? $0 : nil }.map {
+                    FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                        .appendingPathComponent($0, isDirectory: true)
+                }
+                : nil
+            let make: () async -> AppFolder = {
+                // Off the main thread: the prompt holds the call until the player answers.
+                if let documents, await Task.detached(operation: {
+                    (try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)) != nil
+                        && (try? FileManager.default.contentsOfDirectory(atPath: documents.path)) != nil
+                }).value {
+                    return AppFolder(url: documents, kind: "folder", visible: true)
+                }
+                return AppFolder(url: hidden, kind: "private", visible: false)
+            }
             #else
             // The app's Documents: shown in the Files app when the build says so (bin/ios.ts
             // writes UIFileSharingEnabled when the config declares files).
             let shared = Bundle.main.object(forInfoDictionaryKey: "UIFileSharingEnabled") as? Bool == true
-            let made = AppFolder(
-                url: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
-                kind: shared ? "folder" : "private", visible: shared)
+            let make: () async -> AppFolder = {
+                AppFolder(
+                    url: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
+                    kind: shared ? "folder" : "private", visible: shared)
+            }
             #endif
-            made.onChange = { [weak self] in self?.emit("files.changed", [:]) }
-            folder = made
+            makeFolder = { [weak self] in
+                let made = await make()
+                made.onChange = { [weak self] in self?.emit("files.changed", [:]) }
+                return made
+            }
         }
     }
 
@@ -394,9 +423,17 @@ final class Shell {
         }
     }
 
-    private func files(_ method: String) throws -> AppFolder {
-        guard let folder else { throw BridgeError(message: "\(method): this app has no files folder") }
-        return folder
+    private func files(_ method: String) async throws -> AppFolder {
+        if let folder { return folder }
+        guard let makeFolder else { throw BridgeError(message: "\(method): this app has no files folder") }
+        let made = await makeFolder()
+        // Two first calls can overlap while the prompt is up: the first folder made is kept.
+        if let folder {
+            made.close()
+            return folder
+        }
+        folder = made
+        return made
     }
 
     func call(_ method: String, _ args: [String: Any]) async throws -> [String: Any] {
@@ -576,22 +613,22 @@ final class Shell {
         case "notifications.opened":
             return ["ids": Notices.shared.takeOpened()]
         case "files.info":
-            let folder = try files(method)
+            let folder = try await files(method)
             return ["kind": folder.kind, "visible": folder.visible, "synced": false]
         case "files.list":
-            return ["files": try files(method).list()]
+            return ["files": try await files(method).list()]
         case "files.read":
-            let data = try files(method).read(try arg("name"))
+            let data = try await files(method).read(try arg("name"))
             return ["base64": data?.base64EncodedString() ?? NSNull()]
         case "files.write":
             let name = try arg("name")
             guard let data = Data(base64Encoded: try arg("base64")) else {
                 throw BridgeError(message: "files.write: \"\(name)\" is not base64")
             }
-            try files(method).write(name, data)
+            try await files(method).write(name, data)
             return [:]
         case "files.remove":
-            try files(method).remove(try arg("name"))
+            try await files(method).remove(try arg("name"))
             return [:]
         #if DEBUG
         case "debug.mode":
@@ -617,7 +654,7 @@ final class Shell {
                 at: url.deletingLastPathComponent().appendingPathComponent("tosijs-native.cloud.json"))
             capabilities = args["capabilities"] as? [String: Any] ?? bundled
             configure()
-            folder?.removeContractFiles()
+            if makeFolder != nil { try? await files(method).removeContractFiles() }
             await Notices.shared.removeContractNotices()
             _ = platform?.keepAwake(false)
             #if STOREKIT_TEST && canImport(StoreKitTest)
@@ -655,7 +692,7 @@ final class Shell {
             guard let data = Data(base64Encoded: try arg("base64")) else {
                 throw BridgeError(message: "debug.file: not base64")
             }
-            try files(method).writeFromOutside(name, data)
+            try await files(method).writeFromOutside(name, data)
             return [:]
         case "debug.emit":
             // Sends an event to the page the way the shell's own lifecycle does.

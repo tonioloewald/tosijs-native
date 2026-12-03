@@ -336,8 +336,8 @@ emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Ma
 checks only a person can make; the contract has not run on an iPhone (a contract run reads
 its report back through the Simulator). The owner checked on those phones and this Mac: the
 share sheet opens with the note's text on both iPhones and the A17, a note saved on an
-iPhone is a file in the Files app under On My iPhone, and the Mac app saves its notes (in
-its private folder, which Finder does not show; files are not shared between devices yet).
+iPhone is a file in the Files app under On My iPhone, and the Mac app saves its notes (then
+in a private folder, which Finder does not show; files are not shared between devices yet).
 
 | | Swift, macOS | Swift, iOS | Kotlin, Android | Tauri, desktop | web |
 |---|---|---|---|---|---|
@@ -352,7 +352,7 @@ its private folder, which Finder does not show; files are not shared between dev
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
 | launch screen, orientation | the overlay (no system launch screen) | a storyboard and the overlay, seen with no white frame; orientation keys read back | the theme's colour and the overlay, seen with no white frame; `screenOrientation` read back | the window's own (not yet from the config) | the app's own page |
-| `files` | contract, a private folder | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
+| `files` | contract; an app's folder is `~/Documents/<name>/`, made on first use, when macOS's prompt is answered (a private folder if refused, and for the contract's unbundled binary) | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
@@ -373,8 +373,8 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
 
 ## Not built yet
 
-- **A files folder the player can see on the Mac**, and the iCloud Drive folder on both
-  Apple platforms: they need a consent prompt or an entitlement and a profile. Open and save
+- **The iCloud Drive folder on both Apple platforms**, so a player's files are on all their
+  devices: it needs an iCloud container, an entitlement and a profile for each. Open and save
   dialogs, and bundled assets served at the URLs an app already uses. (#3741)
 - **Location while the app is closed**: "always" permission, geofences, location in a
   background task run. Each costs a second prompt and a store review of its own.
@@ -414,6 +414,6 @@ an account, a device or a decision:
    a device and a sandbox account. For Android, a Play Console app and a licence tester.
 7. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
    iCloud~net~tosijs~spike~files`, in the iCloud account: keep or remove.
-8. **Decisions:** whether the Mac files folder should be `~/Documents/<App name>/` (the
-   first write raises the system's Documents prompt). Location on the Mac has not been
-   asked for (it prompts on this Mac), so whether an ad hoc build gets it is not seen.
+8. **Location on the Mac** has not been asked for (it prompts on this Mac), so whether an
+   ad hoc build gets it is not seen. (The Mac files folder is decided: `~/Documents/<App
+   name>/`, 2026-12-03.)

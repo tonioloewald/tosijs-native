@@ -79,7 +79,8 @@ the app with only what the config declares:
 
 - **Apple:** a usage string for each declared device permission and no others (location's
   "while using" reason, and the `location` background mode only for `background: true`),
-  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files`.
+  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files` (on
+  the Mac, the reason macOS shows when the app first opens its folder in Documents).
 - **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service

@@ -97,6 +97,14 @@ export async function buildMacApp(app: App): Promise<string> {
     location.reason
   )}</string>`
     : ''
+  // Files: the shell keeps them in Documents, in a folder named after the app, and macOS
+  // asks the player once with this reason.
+  const filesKey = declares(app, 'files')
+    ? `
+  <key>NSDocumentsFolderUsageDescription</key><string>${xml(
+    `${app.name} keeps your files in Documents, in a folder named ${app.name}.`
+  )}</string>`
+    : ''
   await writeFile(
     `${bundle}/Contents/Info.plist`,
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -122,7 +130,7 @@ export async function buildMacApp(app: App): Promise<string> {
       ([capability, key]) => `
   <key>${key}</key><string>${xml(app.shell.capabilities[capability])}</string>`
     )
-    .join('')}${locationKeys}
+    .join('')}${locationKeys}${filesKey}
 </dict>
 </plist>
 `
