@@ -8,6 +8,7 @@
 // background mode, which an app gets only when its config declares backgroundAudio
 // (bin/ios.ts), and whether a device then keeps the page running is still to be seen.
 
+import AVFoundation
 import Foundation
 import MediaPlayer
 #if os(iOS)
@@ -106,6 +107,26 @@ final class NowPlaying {
                 NowPlaying.shared.emit("media", payload)
             }
         }
+        #if os(iOS)
+        // Another app, or a call, takes the audio: WebKit suspends the page's element without a
+        // pause event (it still says it is playing: the owner's Play button stayed at Pause), so
+        // the page is told, as the system's pause button would tell it; and told to play again
+        // when the interruption ends and the system says to resume (after a call).
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if type == .began {
+                send("pause", nil)
+            } else if type == .ended {
+                let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
+                if AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
+                    send("play", nil)
+                }
+            }
+        }
+        #endif
         center.playCommand.addTarget { _ in
             send("play", nil)
             return .success

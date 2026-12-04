@@ -219,6 +219,13 @@ const report = release
               // The player presses one of the system's media buttons.
               media: (_: unknown, command: string, position?: number) =>
                 bridge.call('debug.media', { command, position }),
+              // Another app takes the audio, or gives it back (an iPhone's audio session).
+              ...(where.shell === 'swift' && where.target === 'ios'
+                ? {
+                    interrupt: (_: unknown, phase: string, resume?: boolean) =>
+                      bridge.call('debug.interrupt', { phase, resume }),
+                  }
+                : {}),
               // The device reports positions, as the system's location service would.
               located: (_: unknown, fixes: unknown[]) =>
                 bridge.call('debug.location', { fixes }),

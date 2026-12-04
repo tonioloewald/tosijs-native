@@ -380,6 +380,17 @@ test('a bridge that reads any address it is given fails', async () => {
   )
 })
 
+test('a shell that does not pass an audio interruption on to the page fails', async () => {
+  const name =
+    'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume'
+  const base = broken(() => undefined)
+  const harness = {
+    ...base,
+    simulate: { ...base.simulate, interrupt: async () => undefined },
+  }
+  expect(await failures(harness, name)).toContain(name)
+})
+
 test('a bridge that downloads from anywhere, or under any name, fails', async () => {
   const name =
     'downloads refuse an address the network does not allow and a name that is not plain, and so does the shell'

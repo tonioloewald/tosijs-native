@@ -1256,6 +1256,25 @@ export const contractCases = [
     },
   },
   {
+    name: 'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume',
+    run: async (harness) => {
+      if (!harness.simulate?.interrupt) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('backgroundAudio')) return SKIP
+      const heard = []
+      n.media.onCommand((command) => heard.push(command))
+      await n.media.update({ title: 'Contract track', duration: 120, position: 0, playing: true })
+      await harness.simulate.interrupt(bridge, 'began')
+      await harness.simulate.interrupt(bridge, 'ended', true)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await harness.simulate.interrupt(bridge, 'ended', false)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      same(heard.join(' '), 'pause play', 'what reached onCommand')
+      await n.media.stop()
+    },
+  },
+  {
     name: "the system's media buttons reach onCommand, with the position for a seek and the seconds for a skip",
     run: async (harness) => {
       if (!harness.simulate?.media) return SKIP

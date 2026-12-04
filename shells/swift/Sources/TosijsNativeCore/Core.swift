@@ -888,6 +888,23 @@ final class Shell {
             // The system asks the app to show its settings (the Mac's Settings…).
             emit("settings.show", [:])
             return [:]
+        case "debug.interrupt":
+            // Another app takes the audio (began), or gives it back (ended, resuming or not): the
+            // notification the system would post, so the shell's own handling is what runs.
+            #if os(iOS)
+            let began = (args["phase"] as? String) != "ended"
+            var info: [AnyHashable: Any] = [
+                AVAudioSessionInterruptionTypeKey: (began ? AVAudioSession.InterruptionType.began : .ended).rawValue,
+            ]
+            if !began, args["resume"] as? Bool == true {
+                info[AVAudioSessionInterruptionOptionKey] = AVAudioSession.InterruptionOptions.shouldResume.rawValue
+            }
+            NotificationCenter.default.post(
+                name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), userInfo: info)
+            return [:]
+            #else
+            throw BridgeError(message: "debug.interrupt: a Mac's audio is not interrupted by another app")
+            #endif
         case "debug.notification":
             // The player opens the app through this notification.
             Notices.shared.wasOpened(try arg("id"))
