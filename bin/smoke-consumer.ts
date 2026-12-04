@@ -91,7 +91,21 @@ writeFileSync(
 
 try {
   step('installs from the tarball', ['bun', 'add', tarball])
-  step('the installed command answers', ['bunx', 'tosijs-native', 'doctor'])
+  // doctor answers, whether or not this machine has everything (a ✗ is an answer; a crash
+  // is not).
+  const doctor = Bun.spawnSync(['bunx', 'tosijs-native', 'doctor'], {
+    cwd: app,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const said = `${doctor.stdout}${doctor.stderr}`
+  if (![0, 1].includes(doctor.exitCode ?? -1) || !/[✓✗] /.test(said)) {
+    console.error(
+      `✗ the installed command answers\n${said}\n(the app is left in ${app})`
+    )
+    process.exit(1)
+  }
+  console.log('✓ the installed command answers')
   // What each target leaves, as the command names it.
   // The Mac and iOS builds need Xcode, so macOS: elsewhere (CI's Linux runners) they are
   // skipped and say so. The release machine runs all three before it tags.

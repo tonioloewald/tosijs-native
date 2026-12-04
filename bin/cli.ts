@@ -174,18 +174,35 @@ async function doctor(flags: Flags) {
   } catch {
     console.log('(no app here: checking for every target)')
   }
-  const has = (cmd: string[]) =>
-    Bun.spawnSync(cmd, { stdout: 'pipe', stderr: 'pipe' })
+  // A tool that is not there answers as a failed one (Bun throws for a missing executable:
+  // doctor crashed on Linux, where there is no xcode-select).
+  const has = (cmd: string[]) => {
+    try {
+      return Bun.spawnSync(cmd, { stdout: 'pipe', stderr: 'pipe' })
+    } catch {
+      return { exitCode: 127, stdout: Buffer.from('') }
+    }
+  }
   const lines: [boolean, string][] = []
   const check = (ok: boolean, what: string, fix: string) =>
     lines.push([ok, ok ? what : `${what}: ${fix}`])
 
+  // As numbers: as strings, 1.10 is older than 1.3.
+  const [major, minor] = Bun.version.split('.').map(Number)
   check(
-    Bun.version >= '1.3',
+    major > 1 || (major === 1 && minor >= 3),
     `bun ${Bun.version}`,
     'tosijs-native needs Bun 1.3 or later'
   )
-  if (targets.some((t) => ['ios', 'mac', 'mac-direct'].includes(t))) {
+  const apple = targets.filter((t) => ['ios', 'mac', 'mac-direct'].includes(t))
+  if (apple.length > 0 && process.platform !== 'darwin') {
+    lines.push([
+      false,
+      `${apple.join(', ')}: built on macOS, with Xcode (this is ${
+        process.platform
+      })`,
+    ])
+  } else if (apple.length > 0) {
     const xcode = has(['xcode-select', '-p'])
     check(
       xcode.exitCode === 0 && xcode.stdout.toString().includes('Xcode'),
