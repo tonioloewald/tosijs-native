@@ -71,6 +71,12 @@ bun bin/location-ios.ts        # background location end to end in the Simulator
 bun bin/location-android.ts    # the same on the emulator, 90 s after HOME (needs an emulator)
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
                                #   every shell's contract first. Builds only, never publishes
+bun run test-consumer          # SMOKE_TARBALL=<packed .tgz>: install it into a new app and
+                               #   build its Mac, iOS and Android apps (Android on an SDK
+                               #   with no NDK) with the installed command
+bun run hello                  # stage the hello app's web build (shells/hello)
+bun run format:check           # prettier --check, as format writes
+bun run android:tauri          # the superseded Tauri Android app (its CLI is `bun run tauri`)
 bun run linux contract         # Tauri contract in Linux WebKitGTK (Debian container, arm64)
 bun run icons                  # app icons: layered macOS 26 Assets.car from shells/icon/AppIcon.icon
                                #   (Icon Composer), the rest from the square app-icon.svg
@@ -150,7 +156,12 @@ only a shell's author needs: an app must not carry it).
   script: the hello app is `shells/hello/tosijs-native.config.ts` (the contract's config),
   built exactly as `examples/notes` is. The Tauri shell is the exception: it embeds the
   hello app when compiled (`tauri.conf.json`). What the CLI imports must not need the tjs
-  plugin (it runs from `node_modules`, on `dist/index.js`): import `./hello` dynamically.
+  plugin (it runs from `node_modules`, on `dist/index.js`), and the build scripts it ships
+  (`bin/ios.ts`, `bin/mac.ts`, `bin/android-kotlin.ts`, `bin/android.ts`) are modules only:
+  this repo's own runs of the hello app are `bin/hello-run.ts`, which is not shipped.
+  Release-doctor's "shipped relative specifiers resolve" fails if a shipped file imports one
+  the package does not carry, and `bun run test-consumer` installs a packed tarball into a new
+  app and builds its Mac, iOS and Android apps with the installed command.
 - **Build**: `bin/build.ts` bundles `src/index.tjs` and `src/contract.tjs`, sharing one
   chunk, with tjs-lang's `tjs-lang/bun-build-plugin` and its shared prelude (one TJS runtime
   per bundle); `tjsBundler` there is the one configured plugin, which the hello page and the
@@ -175,8 +186,12 @@ only a shell's author needs: an app must not carry it).
 - **Shells are generated from config and owned by this package**, with one escape hatch
   for extra entitlements or custom plugins. Don't add a second. A new thing an app can
   choose goes in the config and through `bin/app.ts`, and gets a check in `bin/examples.ts`.
-- **The native bridge is a trust boundary.** Declare it in `releaseDoctor.securityEntries`
-  and keep shell permissions closed by default.
+- **The native bridge is a trust boundary.** Every file on it is in
+  `releaseDoctor.securityEntries` (package.json): the protocol, API, policy and web fallback in
+  `src/`, each shell's bridge, page and file server (Kotlin's `Page.kt` is its web view's entry
+  point), what reaches the network or the system, and the builds that write what an app is
+  allowed. A new file there goes in the list, or the security review never sees it. Keep shell
+  permissions closed by default.
 - **Per-target shell choices are decided by the spikes in PLAN.md**, not by preference.
 - **manta-recon is the first adopter, not the design.** Keep its internals out of the
   contract's shape. Problems in manta-recon get an issue filed there, not a fix from here.

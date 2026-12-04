@@ -40,7 +40,8 @@ test('every `bun run <script>` a doc cites is a script', () => {
     for (const m of readFileSync(doc, 'utf8').matchAll(
       /bun run ([a-z][\w:-]*)/g
     ))
-      if (!(m[1] in pkg.scripts)) missing.push(`${doc}: bun run ${m[1]}`)
+      if (!(m[1].replace(/:$/, '') in pkg.scripts))
+        missing.push(`${doc}: bun run ${m[1]}`)
   expect(missing).toEqual([])
 })
 
