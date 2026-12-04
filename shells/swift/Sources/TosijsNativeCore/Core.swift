@@ -1118,6 +1118,7 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         Downloads.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
         if !headless {
             NowPlaying.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
+            NowPlaying.shared.emitHeld = { [weak self] event, payload in self?.emitHeld(event, payload) }
             Location.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
         }
         shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
@@ -1210,6 +1211,28 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         else { return }
         webView.evaluateJavaScript(
             "window.dispatchEvent(new CustomEvent('tosijs-native:\(event)', { detail: \(detail) }))")
+    }
+
+    // An event the page must act on before iOS suspends it: delivered in a call the page owes
+    // an answer to (WebKit keeps a page running only while it does, as for the pause), which
+    // gives it `seconds` to act, beside the platform's own hold on the process.
+    func emitHeld(_ event: String, _ payload: [String: Any], seconds: Double = 1.5) {
+        guard let webView, event.allSatisfy({ $0.isLetter || $0 == "." }),
+              let detail = (try? JSONSerialization.data(withJSONObject: payload))
+                  .flatMap({ String(data: $0, encoding: .utf8) })
+        else { return }
+        let release = shell.platform?.holdAwake()
+        holds += 1
+        webView.callAsyncJavaScript(
+            "window.dispatchEvent(new CustomEvent('tosijs-native:\(event)', { detail: \(detail) })); "
+                + "await new Promise((done) => setTimeout(done, \(Int(seconds * 1000)))); return true",
+            arguments: [:], in: nil, in: .page
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.holds -= 1
+                release?()
+            }
+        }
     }
 
     public func userContentController(

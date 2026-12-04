@@ -23,6 +23,8 @@ typealias ArtworkImage = NSImage
 final class NowPlaying {
     static let shared = NowPlaying()
     var emit: (String, [String: Any]) -> Void = { _, _ in }
+    // An event the page must act on before iOS suspends it (an interruption's pause): held.
+    var emitHeld: (String, [String: Any]) -> Void = { _, _ in }
     private var hooked = false
     private var playing = false
     // The artwork drawn last, and its address: fetched once, not on every update.
@@ -118,7 +120,9 @@ final class NowPlaying {
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             if type == .began {
-                send("pause", nil)
+                // Held: the page pauses, saves the place and redraws while still awake in the
+                // background, so it is right the moment the app is back (not half a second on).
+                Task { @MainActor in NowPlaying.shared.emitHeld("media", ["command": "pause"]) }
             } else if type == .ended {
                 let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
                 if AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) {
