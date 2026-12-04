@@ -1,0 +1,29 @@
+{
+  "title": "Trail on the Galaxy A17: recording a walk",
+  "sections": [
+    {
+      "title": "Galaxy A17, the Trail Example app (already installed)",
+      "items": [
+        {
+          "id": "a17-trail-off",
+          "text": "With Location switched off, Record says so instead of pretending to record",
+          "steps": [
+            "Location is switched off on the A17 right now; leave it off for this step.",
+            "Open Trail Example and press Record.",
+            "Under the buttons it should say: Location is off on this device. Turn it on in Settings, then press Record. The button should still say Record."
+          ]
+        },
+        {
+          "id": "a17-trail-walk",
+          "text": "With Location on, a walk with the screen locked is recorded",
+          "steps": [
+            "Swipe down from the top of the screen and turn Location on (the Location tile in Quick Settings).",
+            "Open Trail Example, press Clear if it shows anything, then press Record. If Android asks, allow location while using the app, with Precise on. The button should change to Stop.",
+            "Lock the phone and walk for at least five minutes (a few hundred metres).",
+            "Unlock and open Trail Example. Metres walked should roughly match the walk, and points should be well above one. Then press Stop."
+          ]
+        }
+      ]
+    }
+  ]
+}
