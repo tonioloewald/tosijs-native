@@ -13,6 +13,16 @@
     `inset` makes a rounded group, as Android 16's settings have.
 
   `row()` makes one: a button when it does something, otherwise a div.
+
+  Swipe actions (`swipe`): the row slides aside under the finger to show actions under it, as
+  in iOS's lists and Android's. `leading` actions lie under the start edge (a swipe towards the
+  end shows them: the kind thing, as marking played), `trailing` under the end (a swipe towards
+  the start: the drastic thing, as unfollowing). A tap on an action runs it; a swipe past half
+  the row runs that side's first action at once, unless it says `full: false` (for what is hard
+  to undo). A vertical drag still scrolls; a tap elsewhere, or a scroll, closes an open row.
+  Bound rows are clones of one row, so `swipe` may be a function of the row, asked as the swipe
+  starts, and an action is given the row (getListItem(row) finds its item). Pass the same
+  object or function for every row of a list: each new one is remembered for good.
 */
 import { ElementCreator, ElementPart, elements, withAttributes } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
@@ -30,6 +40,258 @@ export const rowHeight = (subtitle = false): number =>
 
 type Child = ElementPart
 
+export interface SwipeAction {
+  label: string
+  icon?: () => Element
+  /** its colour (a CSS colour); the accent if none */
+  color?: string
+  /** false: a long swipe does not run it (it must be tapped) */
+  full?: boolean
+  run: (row: HTMLElement) => unknown
+}
+export interface Swipe {
+  leading?: SwipeAction[]
+  trailing?: SwipeAction[]
+}
+export type SwipeSource = Swipe | ((row: HTMLElement) => Swipe | null)
+
+// Each swipe source has an id, which a row (and so each clone of it) carries.
+const swipeIds = new WeakMap<object, string>()
+const swipeSources = new Map<string, SwipeSource>()
+const swipeIdOf = (source: SwipeSource): string => {
+  let id = swipeIds.get(source)
+  if (id == null) {
+    id = String(swipeSources.size + 1)
+    swipeIds.set(source, id)
+    swipeSources.set(id, source)
+  }
+  installSwipes()
+  return id
+}
+const swipeOf = (row: HTMLElement): Swipe | null => {
+  const source = swipeSources.get(row.dataset.swipe ?? '')
+  return typeof source === 'function' ? source(row) : source ?? null
+}
+
+// The width an action takes when a row is left open.
+const ACTION_WIDTH = 76
+type Side = 'leading' | 'trailing'
+const sideOf = (offset: number): Side => (offset > 0 ? 'leading' : 'trailing')
+
+let opened: { row: HTMLElement; offset: number; swipe: Swipe } | null = null
+let drag: {
+  row: HTMLElement
+  x: number
+  y: number
+  id: number
+  base: number
+  offset: number
+  swipe: Swipe | null
+} | null = null
+let tapped: { action: HTMLElement; id: number } | null = null
+// A tap that closed an open row does nothing else.
+let quietUntil = 0
+
+const longEnough = (swipe: Swipe, offset: number, width: number) => {
+  const first = swipe[sideOf(offset)]?.[0]
+  return (
+    first != null && first.full !== false && Math.abs(offset) > width * 0.55
+  )
+}
+
+// The actions under a row, made when it is first swiped (not in a bound list's template).
+function panels(row: HTMLElement, swipe: Swipe) {
+  const { span } = elements
+  for (const side of ['leading', 'trailing'] as Side[]) {
+    row.querySelector(`:scope > .tosi-row-actions.${side}`)?.remove()
+    const actions = swipe[side] ?? []
+    if (actions.length === 0) continue
+    row.append(
+      span(
+        { class: `tosi-row-actions ${side}`, 'aria-hidden': 'true' },
+        ...actions.map((action, index) =>
+          span(
+            {
+              class: 'tosi-row-action',
+              'data-side': side,
+              'data-index': String(index),
+              style: {
+                background: action.color ?? 'var(--tosi-accent, #007aff)',
+              },
+            },
+            ...(action.icon ? [action.icon()] : []),
+            span({ class: 'tosi-row-action-label' }, action.label)
+          )
+        )
+      )
+    )
+  }
+}
+
+function place(
+  row: HTMLElement,
+  offset: number,
+  animate: boolean,
+  long = false
+) {
+  row.classList.toggle('tosi-row-animate', animate)
+  row.classList.toggle('tosi-row-long', long)
+  row.style.setProperty('--tosi-swipe', `${offset}px`)
+  row.style.setProperty('--tosi-swipe-leading', `${Math.max(0, offset)}px`)
+  row.style.setProperty('--tosi-swipe-trailing', `${Math.max(0, -offset)}px`)
+}
+
+function close(row: HTMLElement, animate = true) {
+  place(row, 0, animate)
+  if (opened?.row === row) opened = null
+}
+
+function run(row: HTMLElement, action: SwipeAction) {
+  Promise.resolve()
+    .then(() => action.run(row))
+    .catch((e) => console.error(e))
+}
+
+// The click that ends a swipe, or a tap on an action, is not a tap on the row.
+function hush(row: HTMLElement) {
+  row.dataset.swiped = '1'
+  setTimeout(() => delete row.dataset.swiped, 600)
+}
+
+const hushed = (event: Event): boolean => {
+  const line = (event.target as Element | null)?.closest?.(
+    '.tosi-row'
+  ) as HTMLElement | null
+  if (line?.dataset.swiped) {
+    delete line.dataset.swiped
+    return true
+  }
+  if (Date.now() < quietUntil) return true
+  if (line != null && opened?.row === line) {
+    close(line)
+    return true
+  }
+  return false
+}
+
+let installed = false
+function installSwipes() {
+  if (installed || typeof document === 'undefined') return
+  installed = true
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      const target = event.target as Element
+      const action = target.closest?.('.tosi-row-action') as HTMLElement | null
+      if (action != null) {
+        tapped = { action, id: event.pointerId }
+        return
+      }
+      if (opened != null && !opened.row.contains(target)) {
+        close(opened.row)
+        quietUntil = Date.now() + 500
+        return
+      }
+      const row = target.closest?.(
+        '.tosi-row[data-swipe]'
+      ) as HTMLElement | null
+      if (row == null) return
+      drag = {
+        row,
+        x: event.clientX,
+        y: event.clientY,
+        id: event.pointerId,
+        base: opened?.row === row ? opened.offset : 0,
+        offset: 0,
+        swipe: null,
+      }
+    },
+    true
+  )
+  document.addEventListener(
+    'pointermove',
+    (event) => {
+      if (drag == null || event.pointerId !== drag.id) return
+      const dx = event.clientX - drag.x
+      const dy = event.clientY - drag.y
+      if (drag.swipe == null) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+        // Mostly up or down: a scroll, not a swipe.
+        const swipe = Math.abs(dx) > Math.abs(dy) ? swipeOf(drag.row) : null
+        if (swipe == null) {
+          drag = null
+          return
+        }
+        drag.swipe = swipe
+        if (opened != null && opened.row !== drag.row) close(opened.row)
+        panels(drag.row, swipe)
+        drag.row.classList.add('tosi-row-swiping')
+        try {
+          drag.row.setPointerCapture(event.pointerId)
+        } catch (e) {
+          // A pointer that has gone already.
+        }
+      }
+      const width = drag.row.clientWidth
+      let offset = Math.max(-width, Math.min(width, drag.base + dx))
+      if (offset > 0 && !drag.swipe.leading?.length) offset = 0
+      if (offset < 0 && !drag.swipe.trailing?.length) offset = 0
+      drag.offset = offset
+      place(drag.row, offset, false, longEnough(drag.swipe, offset, width))
+    },
+    true
+  )
+  const end = (event: PointerEvent) => {
+    if (tapped != null && event.pointerId === tapped.id) {
+      const { action } = tapped
+      tapped = null
+      const row = action.closest('.tosi-row') as HTMLElement | null
+      const swipe = opened?.row === row ? opened?.swipe : null
+      const chosen =
+        swipe?.[action.dataset.side as Side]?.[Number(action.dataset.index)]
+      if (row != null && chosen != null && event.type === 'pointerup') {
+        hush(row)
+        close(row)
+        run(row, chosen)
+      }
+      return
+    }
+    if (drag == null || event.pointerId !== drag.id) return
+    const { row, swipe, offset } = drag
+    drag = null
+    if (swipe == null) return
+    row.classList.remove('tosi-row-swiping')
+    hush(row)
+    const width = row.clientWidth
+    const side = sideOf(offset)
+    const actions = swipe[side] ?? []
+    const sign = offset > 0 ? 1 : -1
+    if (event.type === 'pointerup' && longEnough(swipe, offset, width)) {
+      place(row, sign * width, true, true)
+      run(row, actions[0])
+      setTimeout(() => close(row, false), 300)
+    } else if (
+      actions.length > 0 &&
+      Math.abs(offset) > (actions.length * ACTION_WIDTH) / 2
+    ) {
+      const open = sign * actions.length * ACTION_WIDTH
+      place(row, open, true)
+      opened = { row, offset: open, swipe }
+    } else close(row)
+  }
+  document.addEventListener('pointerup', end, true)
+  document.addEventListener('pointercancel', end, true)
+  // Scrolling closes an open row (a bound list may reuse it for another item).
+  document.addEventListener(
+    'scroll',
+    () => {
+      if (opened != null && drag == null) close(opened.row)
+    },
+    true
+  )
+}
+
 export function row({
   icon,
   tile,
@@ -38,6 +300,7 @@ export function row({
   value,
   opens = false,
   onClick,
+  swipe,
 }: {
   icon?: Child
   tile?: string
@@ -46,15 +309,24 @@ export function row({
   value?: Child
   opens?: boolean
   onClick?: (event: Event) => void
+  swipe?: SwipeSource
 }): HTMLElement {
   const { button, div, span } = elements
   const make = onClick || opens ? button : div
+  // A row that swipes ignores the click that ends a swipe, or closes it when it is open.
+  const click =
+    onClick && swipe
+      ? (event: Event) => {
+          if (!hushed(event)) onClick(event)
+        }
+      : onClick
   return make(
     {
       class: subtitle != null ? 'tosi-row two' : 'tosi-row',
       ...(make === button ? { type: 'button' } : {}),
-      ...(onClick ? { onClick } : {}),
+      ...(click ? { onClick: click } : {}),
       ...(tile ? { style: { _tosiRowTile: tile } } : {}),
+      ...(swipe ? { 'data-swipe': swipeIdOf(swipe) } : {}),
     },
     ...(icon != null ? [span({ class: 'tosi-row-icon' }, icon)] : []),
     span(
@@ -154,6 +426,53 @@ export class TosiList extends withAttributes({
       filter: 'none',
     },
     ':host[nav-style="ios"] .tosi-row': { gap: '12px' },
+
+    // Swipe actions: the row's contents slide; its actions show in the space they leave.
+    ':host .tosi-row[data-swipe]': { touchAction: 'pan-y', overflow: 'hidden' },
+    ':host .tosi-row[data-swipe] > :not(.tosi-row-actions)': {
+      transform: 'translateX(var(--tosi-swipe, 0px))',
+    },
+    ':host .tosi-row.tosi-row-animate > :not(.tosi-row-actions), :host .tosi-row.tosi-row-animate > .tosi-row-actions':
+      { transition: 'transform 0.25s ease, width 0.25s ease' },
+    ':host .tosi-row.tosi-row-swiping, :host button.tosi-row.tosi-row-swiping:active':
+      { background: 'transparent' },
+    ':host .tosi-row-actions': {
+      position: 'absolute',
+      top: '0',
+      bottom: '0',
+      display: 'flex',
+      overflow: 'hidden',
+    },
+    ':host .tosi-row-actions.leading': {
+      left: '0',
+      width: 'var(--tosi-swipe-leading, 0px)',
+    },
+    ':host .tosi-row-actions.trailing': {
+      right: '0',
+      width: 'var(--tosi-swipe-trailing, 0px)',
+      flexDirection: 'row-reverse',
+    },
+    ':host .tosi-row-action': {
+      flex: '1 1 0',
+      minWidth: '0',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: '2px',
+      overflow: 'hidden',
+      color: '#fff',
+      fontSize: '13px',
+      fontWeight: '500',
+      whiteSpace: 'nowrap',
+      transition: 'flex-grow 0.2s',
+      _tosiIconSize: '20px',
+      _tosiIconStroke: 'currentColor',
+    },
+    // A long swipe: the first action takes the whole width, to say it will run.
+    ':host .tosi-row-long .tosi-row-action:not(:first-child)': {
+      flexGrow: '0',
+    },
 
     ':host .tosi-row-icon': {
       display: 'inline-flex',
