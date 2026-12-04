@@ -12,5 +12,5 @@ await runShellContract({
     serial = await device()
     adb('-s', serial, 'install', '-r', APK)
   },
-  launch: () => ['bun', 'bin/android.ts', 'report', serial],
+  launch: () => ['bun', 'bin/hello-run.ts', 'android-tauri', 'report', serial],
 })

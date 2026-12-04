@@ -173,25 +173,3 @@ export async function launchOnDevice(apk: string, id: string) {
   launch(serial, id)
   return serial
 }
-
-if (import.meta.main) {
-  const [verb, value, id, session] = process.argv.slice(2)
-  if (verb === 'report') {
-    await reportFromLogcat(value, id, session)
-  } else {
-    const { helloApp } = await import('./hello')
-    const app = await helloApp()
-    const apk = await buildKotlinApk(app, { debug: true })
-    const serial = await target()
-    const s = ['-s', serial]
-    adb(...s, 'install', '-r', apk)
-    adb(...s, 'shell', 'am', 'force-stop', app.androidId)
-    // Not a contract run, whatever an interrupted one left behind.
-    adb(...s, 'shell', 'run-as', app.androidId, 'rm', '-f', 'contract', 'try')
-    if (verb === 'try' && /^[a-z-]+$/.test(value ?? '')) {
-      adb(...s, 'shell', `run-as ${app.androidId} sh -c 'echo ${value} > try'`)
-    }
-    launch(serial, app.androidId)
-    console.log(`launched ${app.androidId} (Kotlin shell) on ${serial}`)
-  }
-}

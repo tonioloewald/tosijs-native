@@ -161,8 +161,3 @@ export async function buildMacApp(app: App): Promise<string> {
   assertNoTestStore(bundle, `${bundle}/Contents/MacOS/${executable}`)
   return bundle
 }
-
-if (import.meta.main) {
-  const { helloApp } = await import('./hello')
-  console.log(`built ${await buildMacApp(await helloApp())}`)
-}

@@ -140,7 +140,8 @@ export const SHELLS = {
       },
       launch: (app, _web, session) => [
         'bun',
-        join(PKG, 'bin/android-kotlin.ts'),
+        join(PKG, 'bin/hello-run.ts'),
+        'android',
         'report',
         serial,
         app.androidId,

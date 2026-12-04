@@ -182,7 +182,7 @@ builds.push({
 })
 
 console.log('macOS, Swift…')
-run(['bun', 'bin/mac.ts'])
+run(['bun', 'bin/hello-run.ts', 'mac'])
 const swiftApp = 'shells/hello/native/mac/tosijs-native hello.app'
 if (!unsigned) notarise(swiftApp)
 builds.push({

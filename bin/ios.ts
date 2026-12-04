@@ -485,12 +485,3 @@ export function launchInSimulator(
   run(['xcrun', 'simctl', 'launch', '--terminate-running-process', udid, id])
   return udid
 }
-
-if (import.meta.main) {
-  const { helloApp } = await import('./hello')
-  const app = await helloApp()
-  const bundle = await buildIosApp(app, { debug: true })
-  run(['open', '-a', 'Simulator'])
-  const udid = launchInSimulator(bundle, app.id)
-  console.log(`launched ${app.id} on simulator ${udid}`)
-}

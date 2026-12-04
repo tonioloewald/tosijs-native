@@ -230,17 +230,3 @@ export async function reportFromLogcat(serial: string) {
   adb(...s, 'shell', 'run-as', PACKAGE, 'rm', '-f', 'contract')
   adb(...s, 'shell', 'am', 'force-stop', PACKAGE)
 }
-
-if (import.meta.main) {
-  if (process.argv[2] === 'report') {
-    await reportFromLogcat(process.argv[3])
-  } else {
-    // tauri.conf.json embeds the hello app's staged web build.
-    await (await import('./hello')).helloApp()
-    buildAndroidApk()
-    const serial = await device()
-    adb('-s', serial, 'install', '-r', APK)
-    launch(serial)
-    console.log(`launched ${PACKAGE} on ${serial}`)
-  }
-}
