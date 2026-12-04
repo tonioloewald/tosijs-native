@@ -430,13 +430,15 @@ export class TosiList extends withAttributes({
       justifyContent: 'flex-start',
       transform: 'none',
       filter: 'none',
-      transition: 'background 0.1s',
+      // Pressed shows at once and fades on release (a quick tap showed nothing eased in).
+      transition: 'background 0.3s',
       WebkitTapHighlightColor: 'transparent',
     },
     ':host[inset] .tosi-row': { paddingLeft: '16px', paddingRight: '16px' },
     ':host .tosi-row.two': { height: 'var(--tosi-row-height-two)' },
     ':host button.tosi-row': { cursor: 'pointer' },
     ':host button.tosi-row:active': {
+      transitionDuration: '0s',
       background: 'var(--tosi-row-pressed, #0000001a)',
       transform: 'none',
       filter: 'none',

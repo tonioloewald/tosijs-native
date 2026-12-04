@@ -407,11 +407,31 @@ const RULES = {
     fontWeight: 'var(--app-button-weight)',
     letterSpacing: 'var(--app-button-tracking)',
     cursor: 'pointer',
-    transition: 'transform 0.12s var(--app-easing), filter 0.12s',
+    // Pressed shows at once, and fades on release, as a native button does: eased in, a quick
+    // tap was over before anything showed (the owner, 2026-12-04).
+    transition:
+      'transform 0.25s var(--app-easing), filter 0.25s, opacity 0.25s, box-shadow 0.25s',
     _tosiIconSize: '20px',
     _tosiIconStroke: 'currentColor',
   },
-  'button:active': { transform: 'scale(0.96)', filter: 'brightness(0.94)' },
+  'button:active': {
+    transitionDuration: '0s',
+    transform: 'scale(0.96)',
+    filter: 'brightness(0.86)',
+  },
+  // iOS dims what is pressed.
+  ':root[data-look="glass"] button:active': {
+    filter: 'none',
+    opacity: 0.55,
+  },
+  // Material lays its content colour over what is pressed, at 12%, and does not shrink it.
+  ':root[data-look="material"] button:active': {
+    filter: 'none',
+    transform: 'none',
+    // (Material's buttons have no shadow: 'none' in a list would void the declaration.)
+    boxShadow:
+      'inset 0 0 0 100vmax color-mix(in srgb, currentColor 12%, transparent)',
+  },
   'button:disabled': { opacity: 0.4, pointerEvents: 'none' },
   'button.filled': {
     background: 'var(--app-accent)',
