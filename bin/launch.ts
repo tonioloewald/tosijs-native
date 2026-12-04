@@ -77,10 +77,20 @@ export async function androidLaunch(app: App): Promise<string> {
   await rm(dir, { recursive: true, force: true })
   const launch = app.launch
   const background = launch?.background ?? '#ffffff'
-  const theme = (splash: string) => `<?xml version="1.0" encoding="utf-8"?>
+  // Light by day, dark by night: the WebView tells the page prefers-color-scheme from the app's
+  // theme (isLightTheme), not from the system, so a theme that is always light kept every page
+  // light with the phone in dark mode (the owner's A17, 2026-12-04). values-night is the dark one.
+  const theme = (
+    splash: string,
+    night = false
+  ) => `<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <color name="launch_background">${background}</color>
-    <style name="Shell" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Shell" parent="${
+      night
+        ? 'android:Theme.Material.NoActionBar'
+        : 'android:Theme.Material.Light.NoActionBar'
+    }">
         <item name="android:windowBackground">@color/launch_background</item>
         <item name="android:windowLightStatusBar">${light(background)}</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">${light(
@@ -89,16 +99,20 @@ export async function androidLaunch(app: App): Promise<string> {
     </style>
 </resources>
 `
-  await mkdir(join(dir, 'values'), { recursive: true })
-  await writeFile(join(dir, 'values/launch.xml'), theme(''))
-  if (launch) {
-    await mkdir(join(dir, 'values-v31'), { recursive: true })
-    await writeFile(
-      join(dir, 'values-v31/launch.xml'),
-      theme(`
+  const splash = `
         <item name="android:windowSplashScreenBackground">@color/launch_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>`)
-    )
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>`
+  for (const night of [false, true]) {
+    const values = night ? 'values-night' : 'values'
+    await mkdir(join(dir, values), { recursive: true })
+    await writeFile(join(dir, values, 'launch.xml'), theme('', night))
+    if (launch) {
+      await mkdir(join(dir, `${values}-v31`), { recursive: true })
+      await writeFile(
+        join(dir, `${values}-v31/launch.xml`),
+        theme(splash, night)
+      )
+    }
   }
   const image = join(dir, 'drawable-nodpi/launch_image.png')
   await mkdir(dirname(image), { recursive: true })
