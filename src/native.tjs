@@ -134,6 +134,25 @@ in front (call `update` from the play button), and Play allows it only for playb
 player started: a game's soundtrack is not background audio, and stops on `pause` as it
 should.
 
+What Apple's web view does with a page's audio, found on iPhones (2026-12-04):
+
+- **The lock screen draws WebKit's own Now Playing**, made from the page's media session, over
+  what the shell tells the system. So in a shell `update` tells the page's
+  `navigator.mediaSession` too, and its buttons reach `onCommand` (a press that arrives both
+  ways counts once). Without that, the lock screen showed the page's title and WebKit's own
+  10-second skips.
+- **Seek only after play.** An audio element loaded while paused (opening on where the listener
+  was, after a restart) and given a `currentTime` before its first `play()` began the seek and
+  never finished it: `play()` then sat "seeking", silent, for good. Set the source and call
+  `play()` together, then seek (on `loadedmetadata` or `canplay`); for audio already loaded
+  paused, set the source again in the play button's handler. Keep the place you want until the
+  audio is playing there, and save that, not `currentTime`, meanwhile: an early seek can also be
+  taken and then ignored, and a save of the audio's 0 loses the listener their place.
+- **A page's audio volume is fixed** (`audio.volume` is ignored), so a fade has to be done
+  some other way, and a page cannot play a `blob:` URL of audio it kept in IndexedDB (it
+  refused, NotSupportedError): kept audio streams instead, until the shell keeps downloads
+  (#4722).
+
 ## Location
 
 With `location` declared, the app asks where the device is through the shell. Only
