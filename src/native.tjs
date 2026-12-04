@@ -387,10 +387,25 @@ export async function createNative(
   }
   bridge.on('owned', (payload) => setOwned(payload.owned))
 
+  // The page's own writes, counted by key. A value read back from the shell after news of a
+  // change from elsewhere is older than the cache when the page wrote that key after the news
+  // arrived: that write is newer, and is on its way to the shell. Saves and settings both
+  // read back this way, and both keep their writes with one of these.
+  const writeCounter = () => {
+    const counts = new Map()
+    return {
+      wrote: (key) => {
+        counts.set(key, (counts.get(key) ?? 0) + 1)
+      },
+      mark: (key) => counts.get(key) ?? 0,
+    }
+  }
+
   // Saves: a cache filled here, so saves.storage() can answer synchronously. Every write
   // updates it at once and queues the bridge call behind earlier ones; a failed write is
   // reported by the next flush().
   const saved = new Map()
+  const saveWrites = writeCounter()
   for (const key of (await bridge.call('store.keys', {})).keys) {
     saved.set(key, (await bridge.call('store.get', { key })).value)
   }
@@ -450,10 +465,12 @@ export async function createNative(
   const setSave = (key, value) => {
     saveString(key, value)
     fits(key, value)
+    saveWrites.wrote(key)
     saved.set(key, value)
     return write('store.set', { key, value })
   }
   const removeSave = (key) => {
+    saveWrites.wrote(key)
     saved.delete(key)
     return write('store.remove', { key })
   }
@@ -481,10 +498,13 @@ export async function createNative(
   bridge.on('store.changed', (payload) => {
     if (DURABILITIES.includes(payload.durability)) durability = payload.durability
     const keys = [...(payload.keys ?? [])]
+    // As the news arrives: a write after this is newer than what the shell will answer.
+    const marks = keys.map((key) => saveWrites.mark(key))
     writes = writes.then(async () => {
       const changed = []
-      for (const key of keys) {
+      for (const [i, key] of keys.entries()) {
         const value = (await bridge.call('store.get', { key })).value
+        if (saveWrites.mark(key) != marks[i]) continue
         if (value == null ? saved.has(key) : saved.get(key) !== value) changed.push(key)
         if (value == null) saved.delete(key)
         else saved.set(key, value)
@@ -647,15 +667,15 @@ export async function createNative(
     takeSettings(first.values)
     showPending = first.show === true
   }
-  // The page's own writes, counted: a read that began before one ended is older than the
-  // cache, and is asked again rather than taken.
-  let settingsWrites = 0
+  // The page's own writes (writeCounter): a read that began before one ended is older than
+  // the cache, and is asked again rather than taken.
+  const settingsWrites = writeCounter()
   const rereadSettings = () => {
     const before = effectiveSettings()
-    const asked = settingsWrites
+    const asked = settingsWrites.mark('settings')
     bridge.call('settings.values', {}).then(
       (answer) => {
-        if (asked != settingsWrites) {
+        if (asked != settingsWrites.mark('settings')) {
           rereadSettings()
           return
         }
@@ -1503,14 +1523,14 @@ export async function createNative(
         // Kept before the shell has it, so the shell's own news of the change is no news.
         const before = storedSettings
         storedSettings = { ...storedSettings, [key]: value }
-        settingsWrites += 1
+        settingsWrites.wrote('settings')
         try {
           await bridge.call('settings.set', { key, value })
         } catch (e) {
           storedSettings = before
           throw e
         } finally {
-          settingsWrites += 1
+          settingsWrites.wrote('settings')
         }
         return true
       },

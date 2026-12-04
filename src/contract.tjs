@@ -554,6 +554,24 @@ export const contractCases = [
     },
   },
   {
+    name: 'a save written here while one from another device is read back stays the newer one, in the cache and the shell',
+    run: async (harness) => {
+      if (!harness.simulate || !harness.simulate.saved) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const storage = n.saves.storage()
+      await harness.simulate.saved(bridge, 'contract-race', 'theirs')
+      // At once, while the news of theirs is still being read back.
+      storage.setItem('contract-race', 'mine')
+      await n.saves.flush()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const kept = (await bridge.call('store.get', { key: 'contract-race' })).value
+      same(storage.getItem('contract-race'), kept, 'the cache and the shell agree')
+      same(kept, 'mine', 'the newer write is the one kept')
+      await n.saves.remove('contract-race')
+    },
+  },
+  {
     name: 'a save from another device reaches the cache and saves.onChange',
     run: async (harness) => {
       if (!harness.simulate || !harness.simulate.saved) return SKIP
