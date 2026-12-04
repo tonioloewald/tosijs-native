@@ -226,7 +226,9 @@ function plain(accent: string): { light: Vars; dark: Vars } {
       solid: '#121212',
       'bar-scrolled': '#121212',
       'tab-bar-bg': '#1e1e1e',
-      'tab-indicator': `color-mix(in srgb, ${lighter(accent)} 16%, transparent)`,
+      'tab-indicator': `color-mix(in srgb, ${lighter(
+        accent
+      )} 16%, transparent)`,
       separator: '#ffffff1f',
       'row-pressed': '#ffffff14',
       'bar-bg': '#121212',
@@ -305,7 +307,7 @@ const RULES = {
     gap: '8px',
     minHeight: '56px',
     padding:
-      'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px) max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 8px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px) max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) 8px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
     background: 'var(--app-bar-bg)',
   },
   '.app-bar h1': {
@@ -322,7 +324,7 @@ const RULES = {
     maxWidth: '40rem',
     marginInline: 'auto',
     padding:
-      '8px max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) calc(24px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))) max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      '8px max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) calc(24px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))) max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
   },
   '.card': {
     display: 'grid',
@@ -413,7 +415,11 @@ const RULES = {
   'input[type="range"], progress, input[type="checkbox"]': {
     accentColor: 'var(--app-accent)',
   },
-  'input[type="range"], progress': { width: '100%', padding: 0, boxShadow: 'none' },
+  'input[type="range"], progress': {
+    width: '100%',
+    padding: 0,
+    boxShadow: 'none',
+  },
   // tosijs-ui's segmented control reads older names than the tosi-* theme (tosijs-ui
   // #4683): given the look here until it reads the theme.
   'tosi-segmented': {
@@ -432,7 +438,7 @@ const RULES = {
     maxWidth: '40rem',
     marginInline: 'auto',
     padding:
-      '8px max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 24px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      '8px max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) 24px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
   },
   textarea: { minHeight: '12rem', resize: 'vertical' },
   '.list': {

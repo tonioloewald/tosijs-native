@@ -49,6 +49,16 @@
           "steps": [
             "Controls: tap the select (One), then the date field, then drag Volume."
           ]
+        },
+        {
+          "id": "catalog-columns",
+          "text": "When there is room, Catalog's Lists keeps the list beside what you open in it: one page at a time on an upright phone, two columns sideways, up to three in a wide Mac window, and the chosen row stays marked",
+          "steps": [
+            "On either phone, open Lists and turn the phone sideways: the lists stay on the left, and 'Choose a list, then something in it.' fills the rest.",
+            "Tap 10,000 rows, then a row: the row opens beside the list, and the list's row stays marked. Tap another row: it replaces the first, no pile of pages.",
+            "Turn the phone upright again: you see the row's page, and Back goes to the list, then to Lists.",
+            "On the Mac, open Catalog Example.app and widen the window: three columns (lists, the list, the row); narrow it and they fold back to two, then one."
+          ]
         }
       ]
     },

@@ -65,7 +65,9 @@ export function row({
         : [])
     ),
     ...(value != null ? [span({ class: 'tosi-row-value' }, value)] : []),
-    ...(opens ? [span({ class: 'tosi-row-chevron' }, icons.chevronRight())] : [])
+    ...(opens
+      ? [span({ class: 'tosi-row-chevron' }, icons.chevronRight())]
+      : [])
   )
 }
 
@@ -106,7 +108,8 @@ export class TosiList extends withAttributes({
       _tosiRowHeightTwo: '72px',
     },
     ':host([inset])': {
-      margin: '0 max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 24px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      margin:
+        '0 max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) 24px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
       borderRadius: '12px',
       overflow: 'hidden',
       background: 'var(--tosi-surface, #fff)',
@@ -125,7 +128,8 @@ export class TosiList extends withAttributes({
       boxSizing: 'border-box',
       height: 'var(--tosi-row-height)',
       margin: '0',
-      padding: '0 max(16px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 0 max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      padding:
+        '0 max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) 0 max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
       border: '0',
       borderRadius: '0',
       boxShadow: 'none',
@@ -247,12 +251,13 @@ export class TosiList extends withAttributes({
     },
     '.tosi-switch:checked': { background: 'var(--tosi-switch-on, #34c759)' },
     '.tosi-switch:checked::before': { transform: 'translateX(20px)' },
-    ':root[data-look="material"] .tosi-switch, :root[data-look="plain"] .tosi-switch': {
-      width: '52px',
-      height: '32px',
-      background: 'var(--tosi-tab-bar-bg, #e6e0e9)',
-      boxShadow: 'inset 0 0 0 2px var(--tosi-text-muted, #79747e)',
-    },
+    ':root[data-look="material"] .tosi-switch, :root[data-look="plain"] .tosi-switch':
+      {
+        width: '52px',
+        height: '32px',
+        background: 'var(--tosi-tab-bar-bg, #e6e0e9)',
+        boxShadow: 'inset 0 0 0 2px var(--tosi-text-muted, #79747e)',
+      },
     ':root[data-look="material"] .tosi-switch::before, :root[data-look="plain"] .tosi-switch::before':
       {
         top: '8px',
@@ -261,7 +266,8 @@ export class TosiList extends withAttributes({
         height: '16px',
         background: 'var(--tosi-text-muted, #79747e)',
         boxShadow: 'none',
-        transition: 'transform 0.2s, width 0.2s, height 0.2s, top 0.2s, left 0.2s',
+        transition:
+          'transform 0.2s, width 0.2s, height 0.2s, top 0.2s, left 0.2s',
       },
     ':root[data-look="material"] .tosi-switch:checked, :root[data-look="plain"] .tosi-switch:checked':
       { background: 'var(--tosi-accent, #6750a4)', boxShadow: 'none' },
@@ -275,7 +281,12 @@ export class TosiList extends withAttributes({
         transform: 'translateX(20px)',
       },
     // A row's own field: a slider across it, or text at its end.
-    ':host .tosi-row-value:has(input)': { flex: '1', maxWidth: '60%', display: 'flex', justifyContent: 'flex-end' },
+    ':host .tosi-row-value:has(input)': {
+      flex: '1',
+      maxWidth: '60%',
+      display: 'flex',
+      justifyContent: 'flex-end',
+    },
     ':host .tosi-row-value:has(.tosi-switch)': { flex: 'none' },
     ':host .tosi-row input[type="range"]': { flex: '1', minWidth: '0' },
     ':host .tosi-row input.tosi-row-field': {
@@ -292,20 +303,23 @@ export class TosiList extends withAttributes({
 
     // What a group's description says, under its list.
     '.tosi-list-footer': {
-      margin: '-16px max(32px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))) 24px',
+      margin:
+        '-16px max(32px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))) 24px',
       fontSize: '13px',
       color: 'var(--tosi-text-muted, #666)',
     },
     // A list's heading, above it.
     '.tosi-list-heading': {
       margin: '0',
-      padding: '16px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))) 8px',
+      padding:
+        '16px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))) 8px',
       fontSize: '14px',
       fontWeight: '500',
       color: 'var(--tosi-accent, inherit)',
     },
     ':root[data-look="glass"] .tosi-list-heading': {
-      padding: '8px max(32px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))) 6px',
+      padding:
+        '8px max(32px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))) 6px',
       fontSize: '13px',
       fontWeight: '400',
       textTransform: 'uppercase',

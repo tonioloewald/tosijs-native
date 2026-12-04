@@ -14,6 +14,9 @@
   (./nav-stack.ts) sets `has-back` and `back` (the previous page's title) on the pages it
   pushes; the back button sends a `back` event, which the stack answers.
 
+  Its sides keep clear of the safe area through --tosi-inset-left and --tosi-inset-right,
+  which content in the page reads too (./list.ts, the look's .page-body).
+
   The content scrolls in the page, not the window, so pages can sit in a stack, each keeping
   its place. tosijs virtualizes a list only against itself or the window, so the page passes
   its scrolling on to the window: a list in a page virtualizes with
@@ -135,6 +138,13 @@ export class TosiPage extends withAttributes({
       background:
         'var(--tosi-page-bg, var(--tosi-backdrop, var(--tosi-bg, #fff)))',
       _tosiPageBarHeight: '52px',
+      // What the page and its content keep clear of at each side: the safe area, unless a
+      // stack has put the page in a column away from that edge (./nav-stack.ts), which sets
+      // these to 0 on the page.
+      _tosiInsetLeft:
+        'max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))',
+      _tosiInsetRight:
+        'max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))',
     },
     ':host([nav-style="ios"])': { _tosiPageBarHeight: '44px' },
     ':host([nav-style="material"])': { _tosiPageBarHeight: '64px' },
@@ -151,15 +161,16 @@ export class TosiPage extends withAttributes({
       gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
       alignItems: 'center',
       gap: '4px',
-      height: 'calc(var(--tosi-page-bar-height) + max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)))',
+      height:
+        'calc(var(--tosi-page-bar-height) + max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)))',
       padding:
-        'max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) max(8px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))) 0 max(8px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+        'max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) max(8px, var(--tosi-inset-right)) 0 max(8px, var(--tosi-inset-left))',
       transition: 'background 0.2s, box-shadow 0.2s',
     },
     ':host(:not([nav-style="ios"])) [part="bar"]': {
       gridTemplateColumns: 'auto minmax(0, 1fr) auto',
-      paddingLeft: 'max(4px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
-      paddingRight: 'max(4px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))',
+      paddingLeft: 'max(4px, var(--tosi-inset-left))',
+      paddingRight: 'max(4px, var(--tosi-inset-right))',
     },
     ':host([nav-style="ios"][scrolled]) [part="bar"]': {
       background: 'var(--tosi-page-bar-scrolled, #ffffffb3)',
@@ -265,7 +276,7 @@ export class TosiPage extends withAttributes({
     '[part="largeTitle"]': {
       display: 'none',
       margin: '0',
-      padding: '2px max(16px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))) 8px',
+      padding: '2px max(16px, var(--tosi-inset-left)) 8px',
       fontSize: '34px',
       lineHeight: '41px',
       fontWeight: '700',

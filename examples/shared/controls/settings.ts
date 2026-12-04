@@ -75,8 +75,7 @@ export function settingsPage({
         ...settingChoices(field.schema).map((choice) =>
           row({
             title: choice.title,
-            value:
-              choice.value === valueOf(field.key) ? icons.check() : span(),
+            value: choice.value === valueOf(field.key) ? icons.check() : span(),
             onClick: async () => {
               await set(field, choice.value)
               stack.pop()
@@ -137,14 +136,24 @@ export function settingsPage({
     const number = field.kind === 'number'
     const text = input({
       class: 'tosi-row-field',
-      type: setting.format === 'email' ? 'email' : setting.format === 'uri' ? 'url' : 'text',
-      inputMode: number ? (setting.type === 'integer' ? 'numeric' : 'decimal') : undefined,
+      type:
+        setting.format === 'email'
+          ? 'email'
+          : setting.format === 'uri'
+          ? 'url'
+          : 'text',
+      inputMode: number
+        ? setting.type === 'integer'
+          ? 'numeric'
+          : 'decimal'
+        : undefined,
       placeholder: String(setting.default) || 'Not set',
       'aria-label': title,
       onChange: () => set(field, number ? Number(text.value) : text.value),
     }) as HTMLInputElement
     updates.push(() => {
-      if (document.activeElement !== text) text.value = String(valueOf(field.key))
+      if (document.activeElement !== text)
+        text.value = String(valueOf(field.key))
     })
     return row({ title, value: text })
   }

@@ -69,10 +69,13 @@ export class TosiTabBar extends withAttributes({
     const style = navStyle(this)
     if (this.navStyle !== style) this.navStyle = style
     const tabs = this.tabs
-    if (!this.value && tabs.length) this.value = tabs[0].getAttribute('name') ?? ''
+    if (!this.value && tabs.length)
+      this.value = tabs[0].getAttribute('name') ?? ''
     // The bar's buttons, made again only when the tabs change.
     const signature = tabs
-      .map((tab) => ['name', 'label', 'icon'].map((key) => tab.getAttribute(key)))
+      .map((tab) =>
+        ['name', 'label', 'icon'].map((key) => tab.getAttribute(key))
+      )
       .join('|')
     if (signature !== this.built) {
       this.built = signature
@@ -101,7 +104,8 @@ export class TosiTabBar extends withAttributes({
       tab.toggleAttribute('covered', !chosen)
       tab.inert = !chosen
     }
-    for (const button of this.parts.bar.children as HTMLCollectionOf<HTMLElement>)
+    for (const button of this.parts.bar
+      .children as HTMLCollectionOf<HTMLElement>)
       button.setAttribute(
         'aria-selected',
         String(button.dataset.name === this.value)
@@ -120,14 +124,16 @@ export class TosiTabBar extends withAttributes({
       inset: '0',
       display: 'block',
       overflow: 'hidden',
-      _tosiPageBottomInset: 'calc(56px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
+      _tosiPageBottomInset:
+        'calc(56px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
     },
     ':host([nav-style="ios"])': {
       _tosiPageBottomInset:
         'calc(80px + max(0px, max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)) - 12px))',
     },
     ':host([nav-style="material"])': {
-      _tosiPageBottomInset: 'calc(80px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
+      _tosiPageBottomInset:
+        'calc(80px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
     },
     '[part="tabs"]': { position: 'absolute', inset: '0' },
     '::slotted([covered])': { visibility: 'hidden' },
@@ -140,16 +146,20 @@ export class TosiTabBar extends withAttributes({
       bottom: '0',
       boxSizing: 'border-box',
       display: 'flex',
-      height: 'calc(56px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
-      paddingBottom: 'max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))',
+      height:
+        'calc(56px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
+      paddingBottom:
+        'max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))',
       background: 'var(--tosi-tab-bar-bg, #fff)',
       boxShadow: '0 -1px 0 var(--tosi-separator, #0000001f)',
     },
     // iOS 26: a floating capsule of glass above the home indicator.
     ':host([nav-style="ios"]) [part="bar"]': {
       left: 'max(20px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
-      right: 'max(20px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))',
-      bottom: 'max(10px, calc(max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)) - 12px))',
+      right:
+        'max(20px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))',
+      bottom:
+        'max(10px, calc(max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)) - 12px))',
       height: '62px',
       padding: '4px',
       borderRadius: '999px',
@@ -159,7 +169,8 @@ export class TosiTabBar extends withAttributes({
         'inset 0 0 0 0.5px #ffffff80, 0 8px 24px #0000001f, 0 1px 3px #00000014',
     },
     ':host([nav-style="material"]) [part="bar"]': {
-      height: 'calc(80px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
+      height:
+        'calc(80px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
       boxShadow: 'none',
     },
 
@@ -235,4 +246,5 @@ export class TosiTabBar extends withAttributes({
   }
 }
 
-export const tosiTabBar = TosiTabBar.elementCreator() as ElementCreator<TosiTabBar>
+export const tosiTabBar =
+  TosiTabBar.elementCreator() as ElementCreator<TosiTabBar>

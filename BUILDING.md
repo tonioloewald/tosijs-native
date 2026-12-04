@@ -57,7 +57,11 @@ or `?look=material` previews another platform's look in a browser.
 it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
 Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists.
-Each follows the platform its look is drawn for, read from `--tosi-nav-style`.
+Each follows the platform its look is drawn for, read from `--tosi-nav-style`. A stack can
+show several pages side by side (`columns`), as iPadOS's split view, the Mac's sidebar and
+Material's list-detail layout do: as many as the width fits, so the same stack pushes on a
+phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
+window. The catalog's Lists tab shows three.
 
 ## What it makes
 

@@ -26,15 +26,16 @@ const native = await createNative(config, bridge)
 const look = applyLook(native.target, config.icon.background)
 document.body.classList.add('fills')
 
-const { div, p, h2, button, input, select, option, label, progress } =
-  elements
+const { div, p, h2, button, input, select, option, label, progress } = elements
 
 const { catalogExample: app } = tosi({
   catalogExample: {
     rows: Array.from({ length: 10000 }, (_, index) => ({
       id: index + 1,
       title: `Row ${(index + 1).toLocaleString()}`,
-      detail: `${['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Violet'][index % 6]}, number ${index + 1}`,
+      detail: `${
+        ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Violet'][index % 6]
+      }, number ${index + 1}`,
     })),
     appearance: 'Automatic',
     volume: 70,
@@ -46,7 +47,15 @@ const say = (message: string) =>
 
 // --- Lists: a stack of pages pushed from lists ----------------------------------------
 
-const lists = tosiNavStack({ name: 'lists', label: 'Lists', icon: 'list' })
+// Up to three columns, as Mail and Music have on an iPad: the lists, a list, and what was
+// chosen in it. A phone held upright shows one at a time; sideways, two.
+const lists = tosiNavStack({
+  name: 'lists',
+  label: 'Lists',
+  icon: 'list',
+  columns: 3,
+})
+lists.empty.append(p('Choose a list, then something in it.'))
 
 // A page for one row, from which the next row can be opened: as deep as the player likes.
 const rowPage = (id: number) =>
@@ -67,7 +76,10 @@ const rowPage = (id: number) =>
             {
               class: 'filled',
               disabled: id >= 10000,
-              onClick: () => lists.push(rowPage(id + 1)),
+              onClick: (event: Event) =>
+                lists.push(rowPage(id + 1), {
+                  from: event.target as Element,
+                }),
             },
             icons.chevronRight(),
             `Open row ${(id + 1).toLocaleString()}`
@@ -92,7 +104,9 @@ const rowsPage = () =>
             subtitle: item.detail,
             opens: true,
             onClick: (event) =>
-              lists.push(rowPage(getListItem(event.target as Element).id)),
+              lists.push(rowPage(getListItem(event.target as Element).id), {
+                from: event.target as Element,
+              }),
           }),
         {
           idPath: 'id',
@@ -136,7 +150,10 @@ const groupedPage = () =>
         title: 'Appearance',
         value: app.appearance,
         opens: true,
-        onClick: () => lists.push(appearancePage()),
+        onClick: (event) =>
+          lists.push(appearancePage(), {
+            from: event.target as Element,
+          }),
       }),
       row({
         icon: icons.type(),
@@ -187,7 +204,10 @@ const deepPage = (level: number): HTMLElement =>
         tile: '#ff9500',
         title: `Go to level ${level + 1}`,
         opens: true,
-        onClick: () => lists.push(deepPage(level + 1)),
+        onClick: (event) =>
+          lists.push(deepPage(level + 1), {
+            from: event.target as Element,
+          }),
       }),
       row({
         icon: icons.home(),
@@ -209,7 +229,8 @@ lists.append(
         title: '10,000 rows',
         subtitle: 'Only the rows on screen exist',
         opens: true,
-        onClick: () => lists.push(rowsPage()),
+        onClick: (event) =>
+          lists.push(rowsPage(), { from: event.target as Element }),
       }),
       row({
         icon: icons.settings(),
@@ -217,7 +238,8 @@ lists.append(
         title: 'Grouped rows',
         subtitle: 'With values, as a settings page has',
         opens: true,
-        onClick: () => lists.push(groupedPage()),
+        onClick: (event) =>
+          lists.push(groupedPage(), { from: event.target as Element }),
       }),
       row({
         icon: icons.layers(),
@@ -225,14 +247,15 @@ lists.append(
         title: 'Pages within pages',
         subtitle: 'As deep as you like',
         opens: true,
-        onClick: () => lists.push(deepPage(1)),
+        onClick: (event) =>
+          lists.push(deepPage(1), { from: event.target as Element }),
       })
     ),
     div(
       { class: 'page-body' },
       p(
         { class: 'muted' },
-        `The ${look} look. Each tab keeps its own pages; tap a tab again to go back to its start.`
+        `The ${look} look. Each tab keeps its own pages; tap a tab again to go back to its start. Turn the phone sideways, or widen the window, and the lists stay beside what you open.`
       )
     )
   )
@@ -265,16 +288,15 @@ controls.append(
       ),
       card(
         'Segmented',
-        tosiSegmented({ value: 'day', choices: 'day=Day, week=Week, month=Month' })
+        tosiSegmented({
+          value: 'day',
+          choices: 'day=Day, week=Week, month=Month',
+        })
       ),
       card(
         'Fields (the system pickers)',
         input({ placeholder: 'Text' }),
-        select(
-          option('One'),
-          option('Two'),
-          option('Three')
-        ),
+        select(option('One'), option('Two'), option('Three')),
         input({ type: 'date' }),
         label(
           { class: 'muted' },
@@ -303,14 +325,22 @@ const measure = () => {
       position: 'fixed',
       visibility: 'hidden',
       padding: ['top', 'right', 'bottom', 'left']
-        .map((side) => `max(env(safe-area-inset-${side}), var(--tosi-safe-${side}, 0px))`)
+        .map(
+          (side) =>
+            `max(env(safe-area-inset-${side}), var(--tosi-safe-${side}, 0px))`
+        )
         .join(' '),
     },
   })
   document.body.append(probe)
   const style = getComputedStyle(probe)
-  const px = (side: string) => parseFloat(style.getPropertyValue(`padding-${side}`))
-  insets.textContent = `Safe area: top ${px('top')}, right ${px('right')}, bottom ${px('bottom')}, left ${px('left')} (CSS px, ${devicePixelRatio}× pixels).`
+  const px = (side: string) =>
+    parseFloat(style.getPropertyValue(`padding-${side}`))
+  insets.textContent = `Safe area: top ${px('top')}, right ${px(
+    'right'
+  )}, bottom ${px('bottom')}, left ${px(
+    'left'
+  )} (CSS px, ${devicePixelRatio}× pixels).`
   probe.remove()
 }
 addEventListener('resize', measure)
