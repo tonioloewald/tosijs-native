@@ -90,6 +90,7 @@ let methodCapability = [
     "files.remove": "files",
     "settings.values": "settings",
     "settings.set": "settings",
+    "net.text": "network",
 ]
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -125,6 +126,47 @@ func isBoolean(_ value: Any) -> Bool {
 
 func isNumber(_ value: Any) -> Bool {
     (value as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } ?? false
+}
+
+// The most net.text reads, and for how long: a podcast feed of a thousand episodes is a few
+// megabytes.
+let netTextLimit = 25 * 1024 * 1024
+let netTextTimeout: TimeInterval = 30
+
+// Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS header):
+// an https address the config's network allows, by allowedLink's rule, and again where any
+// redirect led. The answer is net.text's: ok with the text, failed with a reason.
+func readText(_ link: String, entries: [String]) async -> [String: Any] {
+    guard link.hasPrefix("https://"), let url = allowedLink(link, entries: entries) else {
+        return ["status": "failed", "reason": "\(link) is not an https address the config's network allows"]
+    }
+    do {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: netTextTimeout)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            return ["status": "failed", "reason": "the server sent no HTTP answer"]
+        }
+        let landed = http.url?.absoluteString ?? link
+        guard landed.hasPrefix("https://"), allowedLink(landed, entries: entries) != nil else {
+            return ["status": "failed", "reason": "it redirected to \(landed), which the network does not allow"]
+        }
+        guard data.count <= netTextLimit else {
+            return ["status": "failed", "reason": "it is larger than 25 MB"]
+        }
+        let encoding = http.textEncodingName.flatMap { name -> String.Encoding? in
+            let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+            return cf == kCFStringEncodingInvalidId ? nil : String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+        } ?? .utf8
+        let text = String(data: data, encoding: encoding) ?? String(decoding: data, as: UTF8.self)
+        return [
+            "status": "ok",
+            "code": http.statusCode,
+            "type": http.value(forHTTPHeaderField: "Content-Type") ?? "",
+            "text": text,
+        ]
+    } catch {
+        return ["status": "failed", "reason": error.localizedDescription]
+    }
 }
 
 // The link if the config's openExternal entries allow it. The page sends a link as a
@@ -607,6 +649,13 @@ final class Shell {
             return [:]
         case "share.open":
             return ["status": try await share(args)]
+        case "net.text":
+            let link = try arg("url")
+            let entries = capabilities["network"] as? [String] ?? []
+            guard link.hasPrefix("https://"), allowedLink(link, entries: entries) != nil else {
+                throw BridgeError(message: "net.text: \"\(link)\" is not an https address the config's network allows")
+            }
+            return await readText(link, entries: entries)
         case "media.update":
             guard let title = args["title"] as? String, !title.isEmpty, args["playing"] is Bool else {
                 throw BridgeError(message: "media.update: a title, and playing true or false")

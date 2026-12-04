@@ -64,6 +64,9 @@ const SETTING_VALUE_TYPES = { toggle: ['boolean'], number: ['number'], choice: [
 The slice of `localStorage` the bridge uses, backed by a `Map`. Also what the bridge falls
 back to.
 */
+// The most net.text reads: a podcast feed of a thousand episodes is a few megabytes.
+const NET_TEXT_LIMIT = 25 * 1024 * 1024
+
 export function memoryStorage():! {} {
   const map = new Map()
   return {
@@ -487,6 +490,22 @@ export function webBridge(
       if (!supported.openExternal()) throw Error('webBridge: links.open: this page cannot open a window')
       win.open(href, '_blank', 'noopener,noreferrer')
       return {}
+    },
+    // In a page, plain fetch: it fails where the server sends no CORS header, which is why a
+    // shell reads natively. A context with no fetch at all has no way to read.
+    'net.text': async ({ url }) => {
+      const entries = declared?.network ?? ['https://']
+      const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, url) : null
+      if (href == null) throw Error(`webBridge: net.text: "${url}" is not an https address the config's network allows`)
+      if (typeof globalThis.fetch != 'function') return { status: 'unavailable' }
+      try {
+        const response = await globalThis.fetch(href)
+        const text = await response.text()
+        if (text.length > NET_TEXT_LIMIT) return { status: 'failed', reason: 'it is larger than 25 MB' }
+        return { status: 'ok', code: response.status, type: response.headers.get('content-type') ?? '', text }
+      } catch (e) {
+        return { status: 'failed', reason: e?.message ?? String(e) }
+      }
     },
     'tasks.schedule': ({ every }) => {
       writeTasks({ ...readTasks(), every })

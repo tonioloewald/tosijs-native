@@ -61,6 +61,7 @@ is the only place the protocol is written down.
 | `files.remove` | `{ name }` | `{}`; a file that is not there is not an error |
 | `settings.values` | `{}` | `{ values: { key: value }, show }`: what is stored, by stored key (`display.size`), and whether the app was opened to show its settings |
 | `settings.set` | `{ key, value }` | `{}`; `value` is a boolean, a number or a string |
+| `net.text` | `{ url }` | `{ status: 'ok', code, type, text }`, `{ status: 'failed', reason }` or `{ status: 'unavailable' }` |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
@@ -97,6 +98,13 @@ A declared capability the target lacks is not an error. The method answers anywa
 `{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`. `links.open`
 rejects a URL the config's `openExternal` list does not allow, and anything that is not an
 `https:` or `mailto:` link.
+
+`net.text` reads text (a feed, a page) in the shell's own code, where a page's CORS rules do
+not apply, so it can read what the page itself may not: most podcast feeds send no CORS
+header. It is the `network` capability's, and reads only what the config's `network` list
+allows, by `allowedLink`'s rule, checked again by the shell and again on where any redirect
+leads; https only, at most 25 MB, for at most 30 seconds. A shell with no HTTP client of its
+own (Tauri, for now) answers `{ status: 'unavailable' }`.
 
 The `permissions.*` methods take the name of a permission, which is also the capability that
 gates them: a shell refuses a `name` the config does not declare, and any name that is not a
@@ -209,6 +217,7 @@ export const BRIDGE_METHODS = [
   'files.remove',
   'settings.values',
   'settings.set',
+  'net.text',
 ]
 
 export const METHOD_CAPABILITY = {
@@ -239,6 +248,7 @@ export const METHOD_CAPABILITY = {
   'files.remove': 'files',
   'settings.values': 'settings',
   'settings.set': 'settings',
+  'net.text': 'network',
 }
 
 // Methods gated by the capability their `name` argument names (a permission).
@@ -271,6 +281,8 @@ export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
 // What asking for a review can answer. Never whether the prompt was shown, or what the
 // player chose: no store says.
 export const REVIEW_STATUSES = ['requested', 'unavailable']
+// What net.text answers: the text, a failure (the network, the server, too big), or no client.
+export const NET_STATUSES = ['ok', 'failed', 'unavailable']
 
 // Where a scheduled task can run: also in the background, or only while the app is open
 // (and in catch-up when it starts or comes back).

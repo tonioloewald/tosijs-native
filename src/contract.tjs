@@ -95,8 +95,9 @@ export const CONTRACT_CONFIG = defineConfig({
     share: true,
     openExternal: ['https://tosijs.net/native/', 'mailto:'],
     // A host that can never exist (the .invalid domain), so a shell's check that it is
-    // allowed sends nothing anywhere.
-    network: ['https://allowed.invalid/'],
+    // allowed sends nothing anywhere; and IANA, whose robots.txt (24 bytes, no CORS header)
+    // net.text reads where a harness completes 'internet'.
+    network: ['https://allowed.invalid/', 'https://www.iana.org/'],
     reviews: true,
     tasks: true,
     backgroundAudio: true,
@@ -207,6 +208,8 @@ export const contractCases = [
         'media.update': { title: 'Contract', playing: false },
         'location.watch': { distance: 0 },
         'settings.set': { key: 'volume', value: 70 },
+        // Allowed, and a host that cannot exist: answered (failed), with nothing sent.
+        'net.text': { url: 'https://allowed.invalid/feed' },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
@@ -843,6 +846,7 @@ export const contractCases = [
         'media.update': { title: 'Contract', playing: false },
         'media.stop': {},
         'location.current': {},
+        'net.text': { url: 'https://www.iana.org/robots.txt' },
         'location.watch': { distance: 0 },
         'location.stop': {},
         'location.fixes': {},
@@ -957,6 +961,40 @@ export const contractCases = [
       same(await n.openExternal('https://tosijs.net/native/'), true, 'https')
       same(await n.openExternal('https://tosijs.net/native/docs/?page=1#top'), true, 'a deeper https link')
       same(await n.openExternal('mailto:hello@tosijs.net'), true, 'mailto')
+    },
+  },
+  {
+    name: 'net.text refuses an address the network does not allow, and so does the shell',
+    run: async (harness) => {
+      const n = await native(harness)
+      const bridge = await harness.make()
+      const refused = [
+        'https://elsewhere.invalid/feed',
+        'http://www.iana.org/robots.txt',
+        'https://www.iana.org/a/../robots.txt',
+        'https://someone@www.iana.org/robots.txt',
+        'https://www.iana.org\\@elsewhere.invalid/',
+        'ftp://www.iana.org/robots.txt',
+      ]
+      for (const url of refused) {
+        await rejects(n.net.text(url), /not allowed/, url)
+        await rejects(bridge.call('net.text', { url }), /./, `the shell: ${url}`)
+      }
+      await rejects(n.net.text(42), /not allowed/, 'a number')
+    },
+  },
+  {
+    name: 'net.text reads text a page may not read itself (its server sends no CORS header)',
+    run: async (harness) => {
+      if (!completes(harness, 'internet')) return SKIP
+      const n = await native(harness)
+      const answer = await n.net.text('https://www.iana.org/robots.txt')
+      // A shell with no HTTP client of its own says so, and proves nothing either way.
+      if (answer.status == 'unavailable') return SKIP
+      same(answer.status, 'ok', `the status (${answer.reason ?? ''})`)
+      same(answer.code, 200, 'the code')
+      check(typeof answer.type == 'string', `the type: ${JSON.stringify(answer.type)}`)
+      check(/user-agent/i.test(answer.text ?? ''), `the text: ${JSON.stringify(String(answer.text).slice(0, 80))}`)
     },
   },
   {

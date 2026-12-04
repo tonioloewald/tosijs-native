@@ -95,6 +95,7 @@ val methodCapability = mapOf(
     "files.remove" to "files",
     "settings.values" to "settings",
     "settings.set" to "settings",
+    "net.text" to "network",
 )
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -142,6 +143,51 @@ fun allowedLink(link: String, entries: List<String>): Boolean {
         if (plain == "." || plain == "..") return false
     }
     return entries.any { it != "mailto:" && link.startsWith(it) }
+}
+
+// The most net.text reads, and for how long: a podcast feed of a thousand episodes is a few
+// megabytes.
+const val NET_TEXT_LIMIT = 25 * 1024 * 1024
+const val NET_TEXT_TIMEOUT = 30_000
+
+// Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS header):
+// an https address the config's network allows, and again where any redirect led. Blocking:
+// call it off the main thread. The answer is net.text's: ok with the text, failed with a reason.
+fun readText(link: String, entries: List<String>): JSONObject {
+    fun failed(reason: String) = JSONObject().put("status", "failed").put("reason", reason)
+    if (!link.startsWith("https://") || !allowedLink(link, entries)) {
+        return failed("$link is not an https address the config's network allows")
+    }
+    return try {
+        val connection = java.net.URL(link).openConnection() as javax.net.ssl.HttpsURLConnection
+        connection.connectTimeout = NET_TEXT_TIMEOUT
+        connection.readTimeout = NET_TEXT_TIMEOUT
+        connection.instanceFollowRedirects = true
+        connection.useCaches = false
+        val code = connection.responseCode
+        val landed = connection.url.toString()
+        if (!landed.startsWith("https://") || !allowedLink(landed, entries)) {
+            connection.disconnect()
+            return failed("it redirected to $landed, which the network does not allow")
+        }
+        val stream = if (code >= 400) connection.errorStream else connection.inputStream
+        val bytes = java.io.ByteArrayOutputStream()
+        stream?.use {
+            val chunk = ByteArray(64 * 1024)
+            while (true) {
+                val read = it.read(chunk)
+                if (read < 0) break
+                bytes.write(chunk, 0, read)
+                if (bytes.size() > NET_TEXT_LIMIT) return failed("it is larger than 25 MB")
+            }
+        }
+        val type = connection.contentType ?: ""
+        val charset = Regex("charset=\"?([^;\"]+)", RegexOption.IGNORE_CASE).find(type)?.groupValues?.get(1)?.trim()
+            ?.let { runCatching { java.nio.charset.Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
+        JSONObject().put("status", "ok").put("code", code).put("type", type).put("text", String(bytes.toByteArray(), charset))
+    } catch (e: Exception) {
+        failed(e.message ?: e.javaClass.simpleName)
+    }
 }
 
 // One plain file name: not empty, no leading dot, no separator, no control character.
@@ -520,6 +566,19 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
+            "net.text" -> {
+                val link = arg("url")
+                val list = capabilities.optJSONArray("network") ?: JSONArray()
+                val entries = (0 until list.length()).mapNotNull { list.opt(it) as? String }
+                if (!link.startsWith("https://") || !allowedLink(link, entries)) {
+                    throw BridgeError("net.text: \"$link\" is not an https address the config's network allows")
+                }
+                // Android allows no network on the main thread: read on another, answer on this.
+                Thread {
+                    val result = readText(link, entries)
+                    main.post { answer(result) }
+                }.start()
+            }
             "media.update" -> {
                 if (arg("title").isEmpty() || args.opt("playing") !is Boolean) {
                     throw BridgeError("media.update: a title, and playing true or false")

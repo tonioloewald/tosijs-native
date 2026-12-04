@@ -356,6 +356,56 @@ test('a bridge that only compares the start of a link fails', async () => {
   ).toContain('the bridge itself refuses a link the config does not allow')
 })
 
+test('a bridge that reads any address it is given fails', async () => {
+  const harness = broken((method) =>
+    method === 'net.text'
+      ? Promise.resolve({
+          status: 'ok',
+          code: 200,
+          type: 'text/plain',
+          text: 'anything',
+        })
+      : undefined
+  )
+  expect(
+    await failures(
+      harness,
+      'net.text refuses an address the network does not allow, and so does the shell'
+    )
+  ).toContain(
+    'net.text refuses an address the network does not allow, and so does the shell'
+  )
+})
+
+test('a bridge that cannot read, or reads the wrong thing, fails', async () => {
+  const name =
+    'net.text reads text a page may not read itself (its server sends no CORS header)'
+  // Patched, so nothing goes out: a harness that completes 'internet', and a read that fails.
+  const fails = {
+    ...broken((method) =>
+      method === 'net.text'
+        ? Promise.resolve({ status: 'failed', reason: 'no CORS header' })
+        : undefined
+    ),
+    completes: ['links', 'share', 'prompts', 'reviews', 'internet'],
+  }
+  expect(await failures(fails, name)).toContain(name)
+  const wrong = {
+    ...broken((method) =>
+      method === 'net.text'
+        ? Promise.resolve({
+            status: 'ok',
+            code: 200,
+            type: 'text/html',
+            text: '<html>',
+          })
+        : undefined
+    ),
+    completes: ['links', 'share', 'prompts', 'reviews', 'internet'],
+  }
+  expect(await failures(wrong, name)).toContain(name)
+})
+
 test('a bridge that opens no link at all fails', async () => {
   const harness = broken((method) =>
     method === 'links.open' ? Promise.reject(new Error('refused')) : undefined
@@ -873,7 +923,8 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
   expect(report.filter((r: any) => r.outcome === 'failed')).toEqual([])
 })
 
-const KEEPS = 'settings start at their defaults, and set() keeps them in the shell'
+const KEEPS =
+  'settings start at their defaults, and set() keeps them in the shell'
 const REFUSES =
   'settings refuse a key that is not one and a value the schema refuses, and so does the shell'
 const OUTSIDE =

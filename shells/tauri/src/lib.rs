@@ -121,6 +121,7 @@ fn method_capability(method: &str) -> Option<&'static str> {
             Some("files")
         }
         "settings.values" | "settings.set" => Some("settings"),
+        "net.text" => Some("network"),
         "notifications.schedule"
         | "notifications.cancel"
         | "notifications.pending"
@@ -526,6 +527,21 @@ fn bridge(
                 .and_then(Value::as_bool)
                 .ok_or("awake.set: \"on\" must be true or false")?;
             Ok(json!({ "on": shell.keep_awake(on) }))
+        }
+        // No HTTP client in this shell yet: the address is checked as everywhere, and the
+        // answer is that it cannot read (tosijs-native's net.text; reqwest would bring one).
+        "net.text" => {
+            let link = arg(&args, "url")?;
+            let entries: Vec<&str> = shell.capabilities["network"]
+                .as_array()
+                .map(|list| list.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            if !link.starts_with("https://") || !allowed_link(link, &entries) {
+                return Err(format!(
+                    "net.text: \"{link}\" is not an https address the config's network allows"
+                ));
+            }
+            Ok(json!({ "status": "unavailable" }))
         }
         "links.open" => {
             let link = arg(&args, "url")?;

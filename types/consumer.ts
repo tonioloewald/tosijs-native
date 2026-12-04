@@ -30,6 +30,7 @@ const config = defineConfig({
     notifications: true,
     share: true,
     openExternal: ['https://tosijs.net/', 'mailto:'],
+    network: ['https://'],
     location: { reason: 'Find the nearest launch pad.', background: true },
   },
   orientation: 'landscape',
@@ -66,12 +67,24 @@ export async function boot(): Promise<boolean> {
   const place = await native.files.info()
   void [model, names, place.kind === 'icloud' && place.synced]
   // Settings: typed by the app, set by key, told of changes and of the system asking.
-  const settings = native.settings.values<{ sound: boolean; display: { size: number } }>()
+  const settings = native.settings.values<{
+    sound: boolean
+    display: { size: number }
+  }>()
   const loud: boolean = settings.sound
   const set: boolean = await native.settings.set('display.size', 4)
-  const unheard: () => void = native.settings.onChange((keys: string[]) => void keys.join())
+  const unheard: () => void = native.settings.onChange(
+    (keys: string[]) => void keys.join()
+  )
   native.settings.onShow(() => void 0)
-  void [loud, set, unheard, settingFields({ type: 'object', properties: {} }).map((field) => field.kind)]
+  void [
+    loud,
+    set,
+    unheard,
+    settingFields({ type: 'object', properties: {} }).map(
+      (field) => field.kind
+    ),
+  ]
   if ((await native.permissions.request('notifications')) === 'granted') {
     const { status } = await native.notifications.schedule({
       id: 'fleet-back',
@@ -94,6 +107,15 @@ export async function boot(): Promise<boolean> {
     'https://tosijs.net/privacy/'
   )
   void [awake, opened]
+  const feed = await native.net.text('https://feeds.example.com/show.xml')
+  if (feed.status === 'ok') {
+    const text: string = feed.text
+    const code: number = feed.code
+    void [text, code]
+  } else if (feed.status === 'failed') {
+    const why: string = feed.reason
+    void why
+  }
   if ((await native.permissions.request('location')) === 'granted') {
     const here: Fix | null = await native.location.current()
     void here?.latitude.toFixed()

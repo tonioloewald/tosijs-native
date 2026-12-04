@@ -134,6 +134,8 @@ const NOT_ON_THE_WEB = [
   'the shell holds the app awake until the page has settled, and no longer',
   // Nor has a browser a settings page of its own that could ask the page to show its own.
   'the system asking the app to show its settings reaches onShow, even before anyone listened',
+  // A unit test does not go out to the internet (and a page could not read it anyway).
+  'net.text reads text a page may not read itself (its server sends no CORS header)',
 ]
 
 describe('contract: web fallback', () => {

@@ -274,6 +274,7 @@ import {
   DURABILITIES,
   PERMISSION_STATES,
   NOTIFICATION_STATUSES,
+  NET_STATUSES,
 } from './bridge.tjs'
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
 import { settingAllows, settingFields, settingsFrom, settingValue } from './settings.tjs'
@@ -1090,6 +1091,24 @@ export async function createNative(
       if (!has('openExternal')) return false
       await bridge.call('links.open', { url: href })
       return true
+    },
+
+    // Text read by the shell, past the page's CORS rules: what `network` allows, https only.
+    net: {
+      text: async (url) => {
+        const entries = need('network')
+        const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, url) : null
+        if (href == null) {
+          throw Error(
+            `tosijs-native: net.text("${url}") is not allowed by config.capabilities.network (${entries.join(', ')}); an https address, written in full`
+          )
+        }
+        const result = await bridge.call('net.text', { url: href })
+        if (!NET_STATUSES.includes(result?.status)) {
+          throw Error(`tosijs-native: net.text answered ${JSON.stringify(result?.status)}, not one of ${NET_STATUSES.join(', ')}`)
+        }
+        return result
+      },
     },
 
     reviews: {

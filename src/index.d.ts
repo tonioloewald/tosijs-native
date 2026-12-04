@@ -169,9 +169,13 @@ export declare function defineConfig<T extends NativeConfig>(config: T): T
 /** What is wrong with a settings schema, each problem naming its setting. */
 export declare function settingsProblems(schema: SettingsSchema): string[]
 /** Every setting in order, flat. */
-export declare function settingFields(schema: SettingsSchema | null | undefined): SettingField[]
+export declare function settingFields(
+  schema: SettingsSchema | null | undefined
+): SettingField[]
 /** A choice setting's options, in order, with their titles. */
-export declare function settingChoices(setting: Record<string, any>): { value: string | number; title: string }[]
+export declare function settingChoices(
+  setting: Record<string, any>
+): { value: string | number; title: string }[]
 /** The schema a settings schema must fit (a tosijs-schema builder). */
 export declare const SETTINGS_SCHEMA: { schema: Record<string, any> }
 export declare function configProblems(config: NativeConfig): string[]
@@ -253,6 +257,9 @@ export type BridgeMethod =
   | 'files.read'
   | 'files.write'
   | 'files.remove'
+  | 'settings.values'
+  | 'settings.set'
+  | 'net.text'
 export type BridgeEvent =
   | 'pause'
   | 'resume'
@@ -283,6 +290,13 @@ export declare const NAMED_CAPABILITY: BridgeMethod[]
 export declare const SHARE_STATUSES: ShareStatus[]
 export type ReviewStatus = 'requested' | 'unavailable'
 export declare const REVIEW_STATUSES: ReviewStatus[]
+/** What `net.text` answers: the text, a failure, or no HTTP client in this shell. */
+export type NetStatus = 'ok' | 'failed' | 'unavailable'
+export declare const NET_STATUSES: NetStatus[]
+export type NetText =
+  | { status: 'ok'; code: number; type: string; text: string }
+  | { status: 'failed'; reason: string }
+  | { status: 'unavailable' }
 /** Where a scheduled task can run: also in the background, or only while the app is open. */
 export type TaskStatus = 'background' | 'foreground' | 'unavailable'
 export declare const TASK_STATUSES: TaskStatus[]
@@ -396,6 +410,13 @@ export interface Native {
   keepAwake(on: boolean): Promise<boolean>
   /** Opens a link the config allows in the system browser or mail app. False: unavailable here. */
   openExternal(url: string): Promise<boolean>
+  /**
+   * Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS
+   * header): an https address the config's `network` allows. At most 25 MB and 30 seconds.
+   */
+  net: {
+    text(url: string): Promise<NetText>
+  }
   /** Opens the system share sheet. */
   share(content: ShareContent): Promise<{ status: ShareStatus }>
   /**

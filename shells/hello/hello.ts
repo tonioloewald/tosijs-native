@@ -75,7 +75,13 @@ const EXPECTS: Record<string, string[]> = {
     'settings',
     'share',
   ],
-  'tauri/mac-direct': ['files', 'keepAwake', 'network', 'openExternal', 'settings'],
+  'tauri/mac-direct': [
+    'files',
+    'keepAwake',
+    'network',
+    'openExternal',
+    'settings',
+  ],
   'tauri/android': ['files', 'network', 'openExternal'],
   'tauri/linux': ['files', 'network', 'openExternal'],
   'tauri/windows': ['files', 'network', 'openExternal'],
@@ -145,7 +151,9 @@ async function secondLaunch() {
         throw new Error(`the file holds ${JSON.stringify(filed)}`)
     }
     if (n.can('settings') && n.settings.values().name !== token.slice(0, 20))
-      throw new Error(`the setting is ${JSON.stringify(n.settings.values().name)}`)
+      throw new Error(
+        `the setting is ${JSON.stringify(n.settings.values().name)}`
+      )
     const unlocked = await n.achievements.unlocked()
     if (!unlocked.includes('contract_second'))
       throw new Error(`unlocked: ${JSON.stringify(unlocked)}`)
@@ -177,7 +185,9 @@ const report = release
       // With a person watching, or in a browser, the real thing would open: skip those.
       // Asked for a permission, it answers what is already so (in the Swift shells, quiet
       // notifications are allowed without asking).
-      completes: unattended ? ['links', 'share', 'prompts', 'reviews'] : [],
+      completes: unattended
+        ? ['links', 'share', 'prompts', 'reviews', 'internet']
+        : [],
       make: async (capabilities?: unknown) => {
         if (inShell) {
           await bridge.call(
