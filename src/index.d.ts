@@ -51,6 +51,11 @@ export interface Capabilities {
   cloudSaves?: boolean
   /** `native.files`: a folder of the player's own documents */
   files?: boolean
+  /**
+   * `native.downloads`: files the shell fetches to disk and serves back to the page (audio
+   * Apple's web view will not play from the page's own storage, files too big for it)
+   */
+  downloads?: boolean
   /** the screen stays on while the player plays without touching it */
   keepAwake?: boolean
   /** the system share sheet */
@@ -260,6 +265,9 @@ export type BridgeMethod =
   | 'settings.values'
   | 'settings.set'
   | 'net.text'
+  | 'downloads.start'
+  | 'downloads.list'
+  | 'downloads.remove'
 export type BridgeEvent =
   | 'pause'
   | 'resume'
@@ -270,6 +278,9 @@ export type BridgeEvent =
   | 'task'
   | 'media'
   | 'location'
+  | 'settings.changed'
+  | 'settings.show'
+  | 'downloads'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
@@ -293,6 +304,27 @@ export declare const REVIEW_STATUSES: ReviewStatus[]
 /** What `net.text` answers: the text, a failure, or no HTTP client in this shell. */
 export type NetStatus = 'ok' | 'failed' | 'unavailable'
 export declare const NET_STATUSES: NetStatus[]
+/** What starting a download answers, and how one ends (`downloads.onEnd`). */
+export type DownloadStatus = 'started' | 'unavailable'
+export type DownloadEnd = 'done' | 'failed' | 'cancelled'
+export declare const DOWNLOAD_STATUSES: DownloadStatus[]
+export declare const DOWNLOAD_ENDS: DownloadEnd[]
+/**
+ * A file the shell keeps. `src` is where the page plays or reads it (byte ranges and all);
+ * `total` is the whole file's size, which for a range (`ranged`) is more than `size`.
+ */
+export interface Download {
+  name: string
+  size: number
+  total: number
+  ranged: boolean
+  type: string
+  src: string
+}
+export type DownloadEvent =
+  | ({ status: 'done' } & Download)
+  | { name: string; status: 'failed'; reason: string }
+  | { name: string; status: 'cancelled' }
 export type NetText =
   | { status: 'ok'; code: number; type: string; text: string }
   | { status: 'failed'; reason: string }
@@ -418,6 +450,24 @@ export interface Native {
    */
   net: {
     text(url: string): Promise<NetText>
+  }
+  /**
+   * Files the shell fetches straight to disk (the caches folder, which the system may clear
+   * when space runs short) and serves back at `src`: from an https address `network` allows,
+   * under a plain file name, the whole file or `bytes: [first, last]` of it.
+   */
+  downloads: {
+    /** Starts one; its end comes to `onEnd`. `unavailable` where the shell keeps no files. */
+    start(
+      url: string,
+      name: string,
+      options?: { bytes?: [number, number] }
+    ): Promise<{ status: DownloadStatus }>
+    list(): Promise<Download[]>
+    /** Deletes one, cancelling it if it is still running. */
+    remove(name: string): Promise<void>
+    /** Each download's end. Returns a function that stops listening. */
+    onEnd(listener: (event: DownloadEvent) => void): () => void
   }
   /** Opens the system share sheet. */
   share(content: ShareContent): Promise<{ status: ShareStatus }>

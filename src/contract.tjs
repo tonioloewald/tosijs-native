@@ -98,6 +98,7 @@ export const CONTRACT_CONFIG = defineConfig({
     // allowed sends nothing anywhere; and IANA, whose robots.txt (24 bytes, no CORS header)
     // net.text reads where a harness completes 'internet'.
     network: ['https://allowed.invalid/', 'https://www.iana.org/'],
+    downloads: true,
     reviews: true,
     tasks: true,
     backgroundAudio: true,
@@ -210,6 +211,8 @@ export const contractCases = [
         'settings.set': { key: 'volume', value: 70 },
         // Allowed, and a host that cannot exist: answered (failed), with nothing sent.
         'net.text': { url: 'https://allowed.invalid/feed' },
+        'downloads.start': { url: 'https://allowed.invalid/contract.mp3', name: 'contract-any.mp3' },
+        'downloads.remove': { name: 'contract-any.mp3' },
       }
       for (const method of BRIDGE_METHODS) {
         if (method == 'products.purchase' && harness.purchases != 'approve') continue
@@ -847,6 +850,9 @@ export const contractCases = [
         'media.stop': {},
         'location.current': {},
         'net.text': { url: 'https://www.iana.org/robots.txt' },
+        'downloads.start': { url: 'https://www.iana.org/favicon.ico', name: 'contract-any.ico' },
+        'downloads.list': {},
+        'downloads.remove': { name: 'contract-any.ico' },
         'location.watch': { distance: 0 },
         'location.stop': {},
         'location.fixes': {},
@@ -981,6 +987,79 @@ export const contractCases = [
         await rejects(bridge.call('net.text', { url }), /./, `the shell: ${url}`)
       }
       await rejects(n.net.text(42), /not allowed/, 'a number')
+    },
+  },
+  {
+    name: 'downloads refuse an address the network does not allow and a name that is not plain, and so does the shell',
+    run: async (harness) => {
+      const n = await native(harness)
+      const bridge = await harness.make()
+      const refused = [
+        'https://elsewhere.invalid/a.mp3',
+        'http://www.iana.org/favicon.ico',
+        'https://www.iana.org/a/../favicon.ico',
+        'https://someone@www.iana.org/favicon.ico',
+      ]
+      for (const url of refused) {
+        await rejects(n.downloads.start(url, 'contract.mp3'), /not allowed/, url)
+        await rejects(bridge.call('downloads.start', { url, name: 'contract.mp3' }), /./, `the shell: ${url}`)
+      }
+      const allowed = 'https://www.iana.org/favicon.ico'
+      for (const name of ['../contract.mp3', '.hidden', 'a/b.mp3', '']) {
+        await rejects(n.downloads.start(allowed, name), /plain/, JSON.stringify(name))
+        await rejects(bridge.call('downloads.start', { url: allowed, name }), /./, `the shell: ${JSON.stringify(name)}`)
+        await rejects(bridge.call('downloads.remove', { name }), /./, `the shell removing ${JSON.stringify(name)}`)
+      }
+      await rejects(n.downloads.start(allowed, 'contract.ico', { bytes: [10, 5] }), /bytes/, 'a range backwards')
+    },
+  },
+  {
+    name: 'downloads keep a file on disk and serve it to the page a byte range at a time, whole or in part',
+    run: async (harness) => {
+      if (!completes(harness, 'internet')) return SKIP
+      const n = await native(harness)
+      const url = 'https://www.iana.org/favicon.ico'
+      if (!n.can('downloads')) {
+        same((await n.downloads.start(url, 'contract.ico')).status, 'unavailable', 'a shell without downloads')
+        return SKIP
+      }
+      // The end of one download, by its name (or a timeout, which fails below).
+      const ended = (name = '') =>
+        new Promise((resolve) => {
+          let off = () => {}
+          const timer = setTimeout(() => {
+            off()
+            resolve({ name, status: 'timed out' })
+          }, 30000)
+          off = n.downloads.onEnd((event) => {
+            if (event.name != name) return
+            clearTimeout(timer)
+            off()
+            resolve(event)
+          })
+        })
+      const whole = ended('contract.ico')
+      same((await n.downloads.start(url, 'contract.ico')).status, 'started', 'started')
+      const done = await whole
+      same(done.status, 'done', `the whole file (${done.reason ?? ''})`)
+      check(done.size > 1000 && done.size == done.total, `size ${done.size}, total ${done.total}`)
+      same(done.ranged, false, 'not ranged')
+      const listed = (await n.downloads.list()).find((file) => file.name == 'contract.ico')
+      check(listed != null && listed.size == done.size && typeof listed.src == 'string', `listed: ${JSON.stringify(listed)}`)
+      const response = await globalThis.fetch(listed.src, { headers: { Range: 'bytes=0-9' } })
+      same(response.status, 206, 'a byte range')
+      same((await response.arrayBuffer()).byteLength, 10, 'ten bytes')
+      const part = ended('contract-part.ico')
+      await n.downloads.start(url, 'contract-part.ico', { bytes: [0, 99] })
+      const piece = await part
+      same(piece.status, 'done', `a range of it (${piece.reason ?? ''})`)
+      same(piece.size, 100, 'its size')
+      same(piece.ranged, true, 'ranged')
+      same(piece.total, done.total, `the whole file's size`)
+      await n.downloads.remove('contract.ico')
+      await n.downloads.remove('contract-part.ico')
+      const after = (await n.downloads.list()).map((file) => file.name)
+      check(!after.includes('contract.ico') && !after.includes('contract-part.ico'), `still listed: ${after.join(', ')}`)
     },
   },
   {
@@ -1166,7 +1245,7 @@ export const contractCases = [
       // In a web view, WebKit draws the lock screen from the page's own media session: the API
       // tells it too (an iPhone showed only the page's title).
       const session = globalThis.navigator?.mediaSession
-      if (session != null && n.shell != 'web') {
+      if (session != null && n.shell != 'web' && status != 'unavailable') {
         check(session.metadata?.title == 'Contract track', `the page's media session shows "${session.metadata?.title}"`)
         check(session.playbackState == 'playing', `the page's media session is "${session.playbackState}"`)
       }

@@ -62,6 +62,9 @@ is the only place the protocol is written down.
 | `settings.values` | `{}` | `{ values: { key: value }, show }`: what is stored, by stored key (`display.size`), and whether the app was opened to show its settings |
 | `settings.set` | `{ key, value }` | `{}`; `value` is a boolean, a number or a string |
 | `net.text` | `{ url }` | `{ status: 'ok', code, type, text }`, `{ status: 'failed', reason }` or `{ status: 'unavailable' }` |
+| `downloads.start` | `{ url, name, bytes? }` | `{ status: 'started' }` or `{ status: 'unavailable' }`; the end comes as a `downloads` event |
+| `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
+| `downloads.remove` | `{ name }` | `{}` |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
@@ -105,6 +108,18 @@ notification; `rate`, the playback speed, so the system's progress runs at it; a
 `skip: { back, forward }`, seconds, which puts skip buttons in place of next and previous (a
 podcast's controls, not a playlist's). The system's skip buttons then reach the page as
 `skipForward` and `skipBackward`, with their seconds.
+
+`downloads.start` fetches a file (a podcast episode, a video) straight to disk in the app's
+caches folder, where the system may clear it when space runs short (the app fetches it again),
+under a plain file name, from an https address `network` allows, checked again where a redirect
+lands. `bytes: [first, last]` asks for that range; `total` is then the whole file's size (from
+the Content-Range), and `ranged` true. The page plays or reads it at `src`, an address the shell
+serves with byte ranges (Apple's media stack plays nothing served any other way), in pieces a
+few megabytes long however much is asked for, so a large file never sits in memory whole. A
+`downloads` event says each one ended: `{ name, status: 'done', size, total, ranged, type, src }`,
+`{ name, status: 'failed', reason }` or `{ name, status: 'cancelled' }` (removed while running).
+It exists for what a page cannot keep itself: Apple's web view will not play audio the page
+stored, nor keep a file of hundreds of megabytes.
 
 `net.text` reads text (a feed, a page) in the shell's own code, where a page's CORS rules do
 not apply, so it can read what the page itself may not: most podcast feeds send no CORS
@@ -225,6 +240,9 @@ export const BRIDGE_METHODS = [
   'settings.values',
   'settings.set',
   'net.text',
+  'downloads.start',
+  'downloads.list',
+  'downloads.remove',
 ]
 
 export const METHOD_CAPABILITY = {
@@ -256,6 +274,9 @@ export const METHOD_CAPABILITY = {
   'settings.values': 'settings',
   'settings.set': 'settings',
   'net.text': 'network',
+  'downloads.start': 'downloads',
+  'downloads.list': 'downloads',
+  'downloads.remove': 'downloads',
 }
 
 // Methods gated by the capability their `name` argument names (a permission).
@@ -273,6 +294,7 @@ export const BRIDGE_EVENTS = [
   'location',
   'settings.changed',
   'settings.show',
+  'downloads',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']
@@ -290,6 +312,10 @@ export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
 export const REVIEW_STATUSES = ['requested', 'unavailable']
 // What net.text answers: the text, a failure (the network, the server, too big), or no client.
 export const NET_STATUSES = ['ok', 'failed', 'unavailable']
+
+// What starting a download answers, and how one ends (the downloads event).
+export const DOWNLOAD_STATUSES = ['started', 'unavailable']
+export const DOWNLOAD_ENDS = ['done', 'failed', 'cancelled']
 
 // Where a scheduled task can run: also in the background, or only while the app is open
 // (and in catch-up when it starts or comes back).

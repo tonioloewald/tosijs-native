@@ -96,6 +96,9 @@ val methodCapability = mapOf(
     "settings.values" to "settings",
     "settings.set" to "settings",
     "net.text" to "network",
+    "downloads.start" to "downloads",
+    "downloads.list" to "downloads",
+    "downloads.remove" to "downloads",
 )
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -566,6 +569,23 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
+            // No downloads here yet: the page keeps audio itself, which Android's WebView plays.
+            // The address and the name are refused as in every shell.
+            "downloads.start" -> {
+                val link = arg("url")
+                val list = capabilities.optJSONArray("network") ?: JSONArray()
+                val entries = (0 until list.length()).mapNotNull { list.opt(it) as? String }
+                if (!link.startsWith("https://") || !allowedLink(link, entries)) {
+                    throw BridgeError("downloads.start: \"$link\" is not an https address the config's network allows")
+                }
+                plainName(args.opt("name")) ?: throw BridgeError("downloads.start: that is not a plain file name")
+                answer(JSONObject().put("status", "unavailable"))
+            }
+            "downloads.list" -> answer(JSONObject().put("files", JSONArray()))
+            "downloads.remove" -> {
+                plainName(args.opt("name")) ?: throw BridgeError("downloads.remove: that is not a plain file name")
+                answer(JSONObject())
+            }
             "net.text" -> {
                 val link = arg("url")
                 val list = capabilities.optJSONArray("network") ?: JSONArray()

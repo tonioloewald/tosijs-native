@@ -91,6 +91,9 @@ let methodCapability = [
     "settings.values": "settings",
     "settings.set": "settings",
     "net.text": "network",
+    "downloads.start": "downloads",
+    "downloads.list": "downloads",
+    "downloads.remove": "downloads",
 ]
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -497,7 +500,7 @@ final class Shell {
     // store and a signed-in account; a capture permission needs its usage string in the
     // build (asking without one terminates the app); notifications need a bundle.
     var has: [String] {
-        var has = ["backgroundAudio", "files", "keepAwake", "network", "openExternal", "settings", "share", "tasks"]
+        var has = ["backgroundAudio", "downloads", "files", "keepAwake", "network", "openExternal", "settings", "share", "tasks"]
             .filter { capabilities[$0] != nil }
         if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
         if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
@@ -656,6 +659,34 @@ final class Shell {
                 throw BridgeError(message: "net.text: \"\(link)\" is not an https address the config's network allows")
             }
             return await readText(link, entries: entries)
+        case "downloads.start":
+            let link = try arg("url")
+            let name = try arg("name")
+            let entries = capabilities["network"] as? [String] ?? []
+            guard link.hasPrefix("https://"), allowedLink(link, entries: entries) != nil else {
+                throw BridgeError(message: "downloads.start: \"\(link)\" is not an https address the config's network allows")
+            }
+            guard Downloads.file(name) != nil else {
+                throw BridgeError(message: "downloads.start: that is not a plain file name")
+            }
+            var bytes: [Int]? = nil
+            if let raw = args["bytes"] {
+                guard let pair = raw as? [Any], pair.count == 2,
+                      let first = (pair[0] as? NSNumber)?.intValue, let last = (pair[1] as? NSNumber)?.intValue,
+                      first >= 0, last >= first
+                else { throw BridgeError(message: "downloads.start: bytes is [first, last]") }
+                bytes = [first, last]
+            }
+            return ["status": Downloads.shared.start(link, name, bytes: bytes, entries: entries)]
+        case "downloads.list":
+            return ["files": Downloads.shared.list()]
+        case "downloads.remove":
+            let name = try arg("name")
+            guard Downloads.file(name) != nil else {
+                throw BridgeError(message: "downloads.remove: that is not a plain file name")
+            }
+            Downloads.shared.remove(name)
+            return [:]
         case "media.update":
             guard let title = args["title"] as? String, !title.isEmpty, args["playing"] is Bool else {
                 throw BridgeError(message: "media.update: a title, and playing true or false")
@@ -1067,6 +1098,7 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guardian.loaded = { [weak self] in
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.splash.hide() }
         }
+        Downloads.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
         if !headless {
             NowPlaying.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
             Location.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
@@ -1204,7 +1236,11 @@ let mediaTypes = [
     "otf": "font/otf", "glb": "model/gltf-binary", "gltf": "model/gltf+json",
 ]
 
-// Serves the web build from `root` at tosijs://app/, and nothing outside it.
+// The most of a download one range answer carries.
+let downloadPiece = 4 * 1024 * 1024
+
+// Serves the web build from `root` at tosijs://app/, and nothing outside it, and downloads
+// (Downloads.swift) at tosijs://app/downloads/<name>.
 final class Files: NSObject, WKURLSchemeHandler {
     let root: URL
     // The policy served with every page: the bundled config's, or closed.
@@ -1217,8 +1253,11 @@ final class Files: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         let path = task.request.url?.path ?? "/"
-        let file = root.appendingPathComponent(path == "/" ? "index.html" : path).standardizedFileURL
-        guard task.request.url?.host == appOrigin.host, file.path.hasPrefix(root.path + "/"),
+        // A download (Downloads.swift) is served from the caches, by its plain name.
+        let downloadName = path.hasPrefix("/downloads/") ? String(path.dropFirst("/downloads/".count)) : nil
+        let download = downloadName.flatMap { Downloads.file($0) }
+        let file = download ?? root.appendingPathComponent(path == "/" ? "index.html" : path).standardizedFileURL
+        guard task.request.url?.host == appOrigin.host, download != nil || file.path.hasPrefix(root.path + "/"),
               let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int,
               let handle = try? FileHandle(forReadingFrom: file)
         else {
@@ -1227,8 +1266,11 @@ final class Files: NSObject, WKURLSchemeHandler {
         }
         defer { try? handle.close() }
         let kind = file.pathExtension.lowercased()
+        // The type its host sent, unless that says nothing (octet-stream): then the extension's.
+        let downloadType = downloadName.flatMap { Downloads.type(of: $0) }
+            .flatMap { $0.isEmpty || $0.contains("octet-stream") ? nil : $0 }
         var headers = [
-            "Content-Type": mediaTypes[kind] ?? "application/octet-stream",
+            "Content-Type": downloadType ?? mediaTypes[kind] ?? "application/octet-stream",
             "Accept-Ranges": "bytes",
         ]
         if kind == "html" { headers["Content-Security-Policy"] = policy }
@@ -1239,7 +1281,16 @@ final class Files: NSObject, WKURLSchemeHandler {
         switch byteRange(task.request.value(forHTTPHeaderField: "Range"), size: size) {
         case .whole:
             body = (try? handle.readToEnd()) ?? Data()
-        case .piece(let first, let last):
+        case .piece(let first, var last):
+            // A download is answered a few megabytes at a time, however much is asked for (the
+            // media stack asks again for the rest), so a podcast never sits in memory whole. A
+            // debug build answers every range 1 KB at a time, so the contract's own sounds prove
+            // the media stack takes an answer shorter than it asked for.
+            #if DEBUG
+            last = min(last, first + 1023)
+            #else
+            if download != nil { last = min(last, first + downloadPiece - 1) }
+            #endif
             try? handle.seek(toOffset: UInt64(first))
             body = (try? handle.read(upToCount: last - first + 1)) ?? Data()
             status = 206

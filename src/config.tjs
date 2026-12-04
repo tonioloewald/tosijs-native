@@ -228,6 +228,7 @@ export const CAPABILITIES = [
   'backgroundAudio',
   'camera',
   'cloudSaves',
+  'downloads',
   'files',
   'keepAwake',
   'location',
@@ -246,7 +247,7 @@ export const CAPABILITIES = [
 export const PERMISSIONS = ['camera', 'location', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['backgroundAudio', 'cloudSaves', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
+const FLAGS = ['backgroundAudio', 'cloudSaves', 'downloads', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
 
 // Device permissions, whose config value is the reason the player is shown.
 const REASONED = ['camera', 'microphone', 'motion']

@@ -9,6 +9,7 @@ import {
   nativeBridge,
   isSwift,
   settingFields,
+  type Download,
   type Fix,
   type LocationStatus,
   type Native,
@@ -120,6 +121,24 @@ export async function boot(): Promise<boolean> {
   native.media.onCommand((command, seconds) => {
     if (command === 'skipForward' || command === 'skipBackward') void seconds
   })
+  const stopHearing = native.downloads.onEnd((event) => {
+    if (event.status === 'done') {
+      const src: string = event.src
+      const whole: number = event.total
+      void [src, whole]
+    } else if (event.status === 'failed') {
+      const reason: string = event.reason
+      void reason
+    }
+  })
+  const started = await native.downloads.start(
+    'https://feeds.example.com/episode.mp3',
+    'episode.mp3',
+    { bytes: [0, 999] }
+  )
+  if (started.status === 'started') stopHearing()
+  const kept: Download[] = await native.downloads.list()
+  void kept
   const feed = await native.net.text('https://feeds.example.com/show.xml')
   if (feed.status === 'ok') {
     const text: string = feed.text

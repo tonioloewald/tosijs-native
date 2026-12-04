@@ -85,7 +85,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: backgroundAudio, camera, cloudSaves, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
+    'capability "teleport" is not one of: backgroundAudio, camera, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -231,6 +231,7 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       share: true,
       openExternal: ['https://tosijs.net/native/', 'mailto:'],
       network: ['https://allowed.invalid/', 'https://www.iana.org/'],
+      downloads: true,
       reviews: true,
       tasks: true,
       backgroundAudio: true,

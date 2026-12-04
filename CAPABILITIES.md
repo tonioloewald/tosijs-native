@@ -25,6 +25,7 @@ citizen of its platform:
 | `notifications` | a local notification at a time the app chooses |
 | `location` | where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
+| `downloads` | files the shell fetches straight to disk (the caches folder) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
 | `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header |
 | purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
@@ -371,6 +372,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store) | contract: buy, restore, refund, against a local test store | needs a Play Console app | no store | approve, cancel or fail |
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | `net.text` | contract; reads a page with no CORS header | contract; reads a page with no CORS header | contract; reads a page with no CORS header (off the main thread) | `unavailable`: no HTTP client yet | `fetch`, so only what CORS allows |
+| `downloads` | contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass) | contract; the same | `unavailable` (the page keeps audio itself, which Android's WebView plays) | `unavailable` | `unavailable` (the page keeps files itself) |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
 The numbers, on the final tree: Swift on iOS 69 passed and none skipped; Swift on macOS 60

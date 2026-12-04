@@ -122,6 +122,7 @@ fn method_capability(method: &str) -> Option<&'static str> {
         }
         "settings.values" | "settings.set" => Some("settings"),
         "net.text" => Some("network"),
+        "downloads.start" | "downloads.list" | "downloads.remove" => Some("downloads"),
         "notifications.schedule"
         | "notifications.cancel"
         | "notifications.pending"
@@ -545,6 +546,30 @@ fn bridge(
         }
         // No HTTP client in this shell yet: the address is checked as everywhere, and the
         // answer is that it cannot read (tosijs-native's net.text; reqwest would bring one).
+        // No downloads in this shell yet; the address and the name are refused as everywhere.
+        "downloads.start" => {
+            let link = arg(&args, "url")?;
+            let entries: Vec<&str> = shell.capabilities["network"]
+                .as_array()
+                .map(|list| list.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            if !link.starts_with("https://") || !allowed_link(link, &entries) {
+                return Err(format!(
+                    "downloads.start: \"{link}\" is not an https address the config's network allows"
+                ));
+            }
+            if !plain_name(arg(&args, "name")?) {
+                return Err("downloads.start: that is not a plain file name".into());
+            }
+            Ok(json!({ "status": "unavailable" }))
+        }
+        "downloads.list" => Ok(json!({ "files": [] })),
+        "downloads.remove" => {
+            if !plain_name(arg(&args, "name")?) {
+                return Err("downloads.remove: that is not a plain file name".into());
+            }
+            Ok(json!({}))
+        }
         "net.text" => {
             let link = arg(&args, "url")?;
             let entries: Vec<&str> = shell.capabilities["network"]

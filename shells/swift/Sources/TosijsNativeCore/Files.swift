@@ -31,7 +31,7 @@ final class AppFolder {
     }
 
     // One plain file name: not empty, no leading dot, no separator, no control character.
-    static func plain(_ name: String) -> Bool {
+    nonisolated static func plain(_ name: String) -> Bool {
         !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains("\\")
             && name.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7f }
     }

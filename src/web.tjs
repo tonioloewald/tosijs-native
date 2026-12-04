@@ -509,6 +509,20 @@ export function webBridge(
         return { status: 'failed', reason: e?.message ?? String(e) }
       }
     },
+    // No downloads in a page: it keeps files in its own storage. The address and the name are
+    // checked as in every shell.
+    'downloads.start': ({ url, name }) => {
+      const entries = declared?.network ?? ['https://']
+      const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, url) : null
+      if (href == null) throw Error(`webBridge: downloads.start: "${url}" is not an https address the config's network allows`)
+      plainName('downloads.start', name)
+      return { status: 'unavailable' }
+    },
+    'downloads.list': () => ({ files: [] }),
+    'downloads.remove': ({ name }) => {
+      plainName('downloads.remove', name)
+      return {}
+    },
     'tasks.schedule': ({ every }) => {
       writeTasks({ ...readTasks(), every })
       return { status: 'foreground' }

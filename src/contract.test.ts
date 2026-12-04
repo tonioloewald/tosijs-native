@@ -139,6 +139,8 @@ const NOT_ON_THE_WEB = [
   'the system asking the app to show its settings reaches onShow, even before anyone listened',
   // A unit test does not go out to the internet (and a page could not read it anyway).
   'net.text reads text a page may not read itself (its server sends no CORS header)',
+  // Nor does a page keep files on disk: it keeps them in its own storage.
+  'downloads keep a file on disk and serve it to the page a byte range at a time, whole or in part',
 ]
 
 describe('contract: web fallback', () => {

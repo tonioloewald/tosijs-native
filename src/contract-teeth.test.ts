@@ -380,6 +380,17 @@ test('a bridge that reads any address it is given fails', async () => {
   )
 })
 
+test('a bridge that downloads from anywhere, or under any name, fails', async () => {
+  const name =
+    'downloads refuse an address the network does not allow and a name that is not plain, and so does the shell'
+  const harness = broken((method) =>
+    method === 'downloads.start' || method === 'downloads.remove'
+      ? Promise.resolve({ status: 'started' })
+      : undefined
+  )
+  expect(await failures(harness, name)).toContain(name)
+})
+
 test('a bridge that cannot read, or reads the wrong thing, fails', async () => {
   const name =
     'net.text reads text a page may not read itself (its server sends no CORS header)'

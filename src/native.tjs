@@ -294,6 +294,8 @@ import {
   PERMISSION_STATES,
   NOTIFICATION_STATUSES,
   NET_STATUSES,
+  DOWNLOAD_STATUSES,
+  DOWNLOAD_ENDS,
 } from './bridge.tjs'
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
 import { settingAllows, settingFields, settingsFrom, settingValue } from './settings.tjs'
@@ -556,6 +558,19 @@ export async function createNative(
     return base64 == null ? null : fromBase64(base64)
   }
   const fileListeners = new Set()
+  // Downloads: the shell says when each ends; the page hears it here.
+  const downloadListeners = new Set()
+  bridge.on('downloads', (payload) => {
+    if (typeof payload?.name != 'string' || !DOWNLOAD_ENDS.includes(payload?.status)) return
+    for (const listener of [...downloadListeners]) {
+      try {
+        listener(payload)
+      } catch (e) {
+        logError(e)
+      }
+    }
+  })
+
   bridge.on('files.changed', () => {
     for (const listener of [...fileListeners]) {
       try {
@@ -1209,6 +1224,57 @@ export async function createNative(
           throw Error(`tosijs-native: net.text answered ${JSON.stringify(result?.status)}, not one of ${NET_STATUSES.join(', ')}`)
         }
         return result
+      },
+    },
+
+    /*
+      Files the shell fetches straight to disk and serves back at an address of their own (`src`),
+      for what a page cannot keep: audio Apple's web view will not play from the page's own
+      storage, files of hundreds of megabytes. From an https address `network` allows, under a
+      plain file name, the whole file or `bytes: [first, last]` of it.
+    */
+    downloads: {
+      start: async (url, name, options = LegacyDefault({})) => {
+        need('downloads')
+        const entries = need('network')
+        const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, url) : null
+        if (href == null) {
+          throw Error(
+            `tosijs-native: downloads.start("${url}") is not allowed by config.capabilities.network (${entries.join(', ')}); an https address, written in full`
+          )
+        }
+        fileName(name)
+        const bytes = options?.bytes
+        if (
+          bytes != null &&
+          !(Array.isArray(bytes) && bytes.length == 2 && bytes.every((n) => Number.isInteger(n) && n >= 0) && bytes[1] >= bytes[0])
+        ) {
+          throw Error(`tosijs-native: downloads.start(): bytes is [first, last], whole numbers, first no more than last`)
+        }
+        if (!has('downloads')) return { status: 'unavailable' }
+        const result = await bridge.call('downloads.start', bytes == null ? { url: href, name } : { url: href, name, bytes })
+        if (!DOWNLOAD_STATUSES.includes(result?.status)) {
+          throw Error(`tosijs-native: downloads.start answered ${JSON.stringify(result?.status)}, not one of ${DOWNLOAD_STATUSES.join(', ')}`)
+        }
+        return { status: result.status }
+      },
+      list: async () => {
+        need('downloads')
+        if (!has('downloads')) return []
+        const { files } = await bridge.call('downloads.list', {})
+        return Array.isArray(files) ? files : []
+      },
+      remove: async (name) => {
+        need('downloads')
+        fileName(name)
+        if (!has('downloads')) return
+        await bridge.call('downloads.remove', { name })
+      },
+      // Each download's end: { name, status: 'done' | 'failed' | 'cancelled', … }.
+      onEnd: (listener = LegacyDefault(() => {})) => {
+        need('downloads')
+        downloadListeners.add(listener)
+        return () => downloadListeners.delete(listener)
       },
     },
 
