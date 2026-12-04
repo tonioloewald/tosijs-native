@@ -16,3 +16,5 @@ shells/kotlin/app/build/
 shells/kotlin/local.properties
 # the dev server's local certificate and key (bunx tosijs-dev-certs): never committed
 tls/
+# README images staged for the doc site at the paths the markdown uses (tosijs-site.config.ts)
+.site-static/

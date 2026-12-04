@@ -6,7 +6,11 @@
   `.tjs` at all.
 */
 import { defineSiteConfig } from 'tosijs-ui/site'
+import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { buildLibrary } from './bin/build'
+
+const SITE_STATIC = '.site-static'
 
 export default defineSiteConfig({
   name: 'tosijs-native',
@@ -15,6 +19,18 @@ export default defineSiteConfig({
   // static/favicon.svg (rounded) is the site's favicon and header logo. App icons come
   // from shells/icon/ (`bun run icons`, see bin/icons.ts).
   logo: 'favicon.svg',
+  // A static dir's contents land at the web root, so README's `static/favicon.svg` (right on
+  // GitHub) is staged at that path too, as tjs-lang stages its README's images. Only when it
+  // differs: the dev server watches the static dirs, and a write on every build is a rebuild
+  // on every build, forever.
+  staticDirs: ['static', SITE_STATIC],
+  prebuild() {
+    const from = 'static/favicon.svg'
+    const to = join(SITE_STATIC, from)
+    if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) return
+    mkdirSync(dirname(to), { recursive: true })
+    cpSync(from, to)
+  },
   projectLinks: {
     tosijs: 'https://tosijs.net',
   },
