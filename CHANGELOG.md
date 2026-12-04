@@ -4,9 +4,10 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## [0.5.0] - 2026-12-04
+## [0.5.0-rc.0] - 2026-12-04
 
-The first release on npm: one API, one config and one contract suite for shipping a tosijs web
+A release candidate, published under npm's `next` tag while its pre-release review is dealt
+with; 0.5.0 follows it. The first release on npm: one API, one config and one contract suite for shipping a tosijs web
 build as an iOS, iPadOS, macOS and Android app (and to the web, where the same API falls back to
 the browser). Verified on real devices: two iPhones, a Samsung Galaxy A17 and a Mac, with a real
 app (a podcast player) built on it.
