@@ -6,7 +6,14 @@
   `.tjs` at all.
 */
 import { defineSiteConfig } from 'tosijs-ui/site'
-import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { buildLibrary } from './bin/build'
 
@@ -24,12 +31,17 @@ export default defineSiteConfig({
   // differs: the dev server watches the static dirs, and a write on every build is a rebuild
   // on every build, forever.
   staticDirs: ['static', SITE_STATIC],
+  // Every file under static/ is staged so (README's screenshots as well as the favicon).
   prebuild() {
-    const from = 'static/favicon.svg'
-    const to = join(SITE_STATIC, from)
-    if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) return
-    mkdirSync(dirname(to), { recursive: true })
-    cpSync(from, to)
+    for (const name of readdirSync('static', { recursive: true }) as string[]) {
+      const from = join('static', name)
+      if (!statSync(from).isFile()) continue
+      const to = join(SITE_STATIC, from)
+      if (existsSync(to) && readFileSync(to).equals(readFileSync(from)))
+        continue
+      mkdirSync(dirname(to), { recursive: true })
+      cpSync(from, to)
+    }
   },
   projectLinks: {
     tosijs: 'https://tosijs.net',

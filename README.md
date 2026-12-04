@@ -4,7 +4,60 @@
 
 <p align="center"><img alt="The tosijs-native icon: an owl on a chip" src="static/favicon.svg" width="160" height="160"></p>
 
-Ship a tosijs web build to the App Store, Steam and direct download from one package and one config. See [PLAN.md](PLAN.md).
+Ship a web app to the App Store, Google Play, Steam and direct download from one package and one config. See [PLAN.md](PLAN.md).
+
+- **One codebase.** Your web app is the app: the same HTML, CSS and JavaScript on iOS, iPadOS,
+  macOS, Android, Linux and the web.
+- **Native look and feel.** Liquid Glass on Apple platforms, Material on Android, and the
+  platform's own conventions: the status-bar tap, Back, the lock screen, the Settings app.
+- **Native features.** Purchases, notifications, location, background audio and the rest,
+  through one API that behaves the same in every shell and falls back to the browser on the web.
+- **Lightweight.** No browser engine is bundled: each app uses the platform's own web view.
+  The examples are about 1.3 MB on iOS and macOS, and 0.23 MB as an Android release build.
+
+## How it fits together
+
+```text
+┌──────────────────────────────────────────────────────────────────┐
+│ Your web app: one codebase                                       │
+│ HTML, CSS and JavaScript in any framework. Ours: tjs-lang,       │
+│ tosijs and tosijs-ui web components (native controls in Glass    │
+│ and Material)                                                    │
+│                                                                  │
+│   const native = await createNative(config, nativeBridge())      │
+│   native.products · saves · files · location · media · settings  │
+└────────────────────────────────┬─────────────────────────────────┘
+                                 │ one bridge: call(method, args) and events,
+                                 │ the same in every shell (a contract suite
+                                 │ checks each one against it)
+┌────────────────────────────────┴─────────────────────────────────┐
+│ The platform's own web view                                      │
+│ WKWebView (iOS, iPadOS, macOS) · Android WebView · WebKitGTK     │
+│ (Linux) · on the web, the browser itself (the web fallback)      │
+└────────────────────────────────┬─────────────────────────────────┘
+┌────────────────────────────────┴─────────────────────────────────┐
+│ A thin native shell, built from your config                      │
+│ Swift (Apple) · Kotlin (Android) · Tauri / Rust (Linux)          │
+│ Closed by default: only what the config declares exists          │
+└────────────────────────────────┬─────────────────────────────────┘
+                                 │
+  purchases · cloud saves · files · sharing · notifications · location (and a route
+  in the background) · background audio and the lock screen · background tasks ·
+  downloads · settings in the system's own place · reviews · permissions
+```
+
+Any framework works: the API and the bridge are plain JavaScript, and the page is an ordinary
+web app. The examples here use the toolchain we prefer, [tjs-lang](https://github.com/tonioloewald/tjs-lang),
+[tosijs](https://tosijs.net) and [tosijs-ui](https://ui.tosijs.net)'s web components, with native
+controls (page and top bar, navigation stack, tab bar, list rows) in each platform's look.
+
+<p align="center">
+  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="static/screens/catalog-glass.png" width="300">
+  &nbsp;&nbsp;
+  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="static/screens/catalog-material.png" width="300">
+  <br>
+  <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
+</p>
 
 Status (0.5.0): the contract and its web fallback pass in every shell's own web view: Swift
 on iOS, iPadOS and macOS, Kotlin on Android, and Tauri on Linux and macOS. It is verified on
