@@ -47,8 +47,13 @@ export function settingsPage({
       .reduce((at: any, part) => at?.[part], native.settings.values())
   const titleOf = (field: SettingField) =>
     field.schema.title ?? field.key.split('.').at(-1)!
+  // Picked from a list: a choice, or a stepped number with few values (settingChoices lists
+  // them), as the iOS Settings app does; a slider said nothing of its value.
+  const picked = (field: SettingField) =>
+    field.kind === 'choice' ||
+    (field.kind === 'number' && settingChoices(field.schema).length > 0)
   const shown = (field: SettingField, value: Value) =>
-    field.kind === 'choice'
+    picked(field)
       ? settingChoices(field.schema).find((choice) => choice.value === value)
           ?.title ?? String(value)
       : String(value)
@@ -88,7 +93,7 @@ export function settingsPage({
   const rowFor = (field: SettingField): HTMLElement => {
     const setting = field.schema
     const title = titleOf(field)
-    if (setting.readOnly || field.kind === 'choice') {
+    if (setting.readOnly || picked(field)) {
       const value = span()
       updates.push(() => {
         value.textContent = shown(field, valueOf(field.key))

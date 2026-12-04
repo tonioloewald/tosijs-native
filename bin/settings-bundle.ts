@@ -6,7 +6,7 @@
 
   Each setting becomes the specifier for its kind: a toggle a switch, a choice a list of
   its titles, a stepped number (an integer, or a multipleOf) with a minimum, a maximum and at
-  most LIST_MOST values a list of those numbers, any other number with a minimum and a maximum
+  most 25 values a list of those numbers (settingChoices), any other number with a minimum and a maximum
   a slider (under a group that carries its title, since a slider has no label of its own and
   shows no value: a page of bare sliders told the owner nothing), any other number or text a
   text field
@@ -36,22 +36,6 @@ function plistValue(value: unknown): string {
   throw new Error(`settings: ${JSON.stringify(value)} has no plist form`)
 }
 
-// The most values a stepped number lists before it is a slider.
-export const LIST_MOST = 25
-
-// The values a stepped, bounded number can take, when there are few enough to list.
-export function steppedValues(setting: any): number[] | null {
-  const step =
-    setting.multipleOf ?? (setting.type === 'integer' ? 1 : null)
-  if (step == null || setting.minimum == null || setting.maximum == null)
-    return null
-  const count = Math.floor((setting.maximum - setting.minimum) / step) + 1
-  if (count < 1 || count > LIST_MOST) return null
-  return Array.from({ length: count }, (_, i) =>
-    Number((setting.minimum + i * step).toFixed(6))
-  )
-}
-
 export async function settingsSpecifiers(app: App): Promise<Specifier[]> {
   const { settingFields, settingChoices } = await api()
   const specifiers: Specifier[] = []
@@ -60,9 +44,10 @@ export async function settingsSpecifiers(app: App): Promise<Specifier[]> {
   for (const field of settingFields(app.shell.capabilities.settings)) {
     const setting = field.schema
     const title: string = setting.title ?? field.key.split('.').at(-1)
+    // A stepped number with few values is listed (settingChoices says which).
     const listed =
-      field.kind === 'number' && !setting.readOnly
-        ? steppedValues(setting)
+      field.kind === 'number' && settingChoices(setting).length > 0
+        ? settingChoices(setting)
         : null
     const slider =
       field.kind === 'number' &&
@@ -138,8 +123,8 @@ export async function settingsSpecifiers(app: App): Promise<Specifier[]> {
         Type: 'PSMultiValueSpecifier',
         ...base,
         DefaultValue: setting.default,
-        Titles: listed.map(String),
-        Values: listed,
+        Titles: listed.map((choice: any) => choice.title),
+        Values: listed.map((choice: any) => choice.value),
       })
     } else if (slider) {
       specifiers.push({
