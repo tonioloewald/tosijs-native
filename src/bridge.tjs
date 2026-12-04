@@ -50,6 +50,7 @@ is the only place the protocol is written down.
 | `location.fixes` | `{}` | `{ fixes: [fix] }`: the fixes the shell has kept since the page last asked, oldest first; asking empties the list |
 | `permissions.query` | `{ name }` | `{ state }` |
 | `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform still allows asking |
+| `permissions.settings` | `{ name }` | `{ opened }`: whether the system's page where the player can change it was opened |
 | `notifications.schedule` | `{ id, title, body, at }`, `at` in ms since 1970 | `{ status }` |
 | `notifications.cancel` | `{ id }` | `{}` |
 | `notifications.pending` | `{}` | `{ ids: [id] }` |
@@ -139,7 +140,15 @@ Location never asks the player: `location.current` and `location.watch` answer `
 `denied` until `permissions.request` with `location` has been granted. While the device's
 location is switched off (the player's to turn on, in the system's settings, whatever the
 app's permission), `location.watch` answers `off` and records nothing; a shell must not
-claim a watch it cannot feed. A watch runs until
+claim a watch it cannot feed.
+
+`permissions.settings` opens the system's page where the player can change what stands in
+the way of a permission, for a button beside "not allowed" or "switched off": on Android the
+device's Location page while location is switched off, and otherwise the app's own page
+(its notification settings for `notifications`); on iOS the app's page in Settings (iOS has
+no public way to its Location Services switch); on a Mac the matching pane of Privacy &
+Security, or Notifications. `{ opened: false }` where there is no such page (the web,
+Linux). A run with nobody there answers as if it had opened it. A watch runs until
 `location.stop`, or until the app ends. The shell keeps every fix the watch gets, in order and
 on disk, and tells the page with a `location` event; the page takes them with
 `location.fixes`. A page the system paused or stopped while the watch ran takes what was kept
@@ -231,6 +240,7 @@ export const BRIDGE_METHODS = [
   'location.fixes',
   'permissions.query',
   'permissions.request',
+  'permissions.settings',
   'notifications.schedule',
   'notifications.cancel',
   'notifications.pending',
@@ -283,7 +293,7 @@ export const METHOD_CAPABILITY = {
 }
 
 // Methods gated by the capability their `name` argument names (a permission).
-export const NAMED_CAPABILITY = ['permissions.query', 'permissions.request']
+export const NAMED_CAPABILITY = ['permissions.query', 'permissions.request', 'permissions.settings']
 
 export const BRIDGE_EVENTS = [
   'pause',

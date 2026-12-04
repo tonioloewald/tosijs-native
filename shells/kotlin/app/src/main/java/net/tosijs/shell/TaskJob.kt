@@ -140,5 +140,8 @@ class Headless(private val context: Context) : Platform {
 
     override fun requestReview(done: (Boolean) -> Unit) = done(false)
 
+    // A task runs with nobody looking: no settings page to open.
+    override fun openSettings(page: String) = false
+
     override fun hideSplash() = Unit
 }

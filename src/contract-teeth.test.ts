@@ -819,6 +819,22 @@ test('a bridge that answers for a permission the config does not declare fails',
   )
 })
 
+test('a bridge that opens settings for a permission the config does not declare fails', async () => {
+  const harness = broken((method) =>
+    method === 'permissions.settings'
+      ? Promise.resolve({ opened: true })
+      : undefined
+  )
+  expect(
+    await failures(
+      harness,
+      'the bridge itself refuses a permission the config does not declare'
+    )
+  ).toContain(
+    'the bridge itself refuses a permission the config does not declare'
+  )
+})
+
 test('a bridge with a permission state of its own fails', async () => {
   const harness = broken((method, args) =>
     method === 'permissions.query' && args.name === 'notifications'

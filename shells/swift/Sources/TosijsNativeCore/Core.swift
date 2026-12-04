@@ -14,6 +14,9 @@ import AVFoundation
 import Foundation
 import StoreKit
 import WebKit
+#if os(iOS)
+import UIKit
+#endif
 
 let appOrigin = (scheme: "tosijs", host: "app")
 let startURL = URL(string: "tosijs://app/index.html")!
@@ -752,6 +755,27 @@ final class Shell {
             let page = URL(string: "macappstore://apps.apple.com/app/id\(id)?action=write-review")!
             #else
             let page = URL(string: "https://apps.apple.com/app/id\(id)?action=write-review")!
+            #endif
+            if unattended { return ["opened": true] }
+            return ["opened": await platform.open(page)]
+        case "permissions.settings":
+            let name = try arg("name")
+            guard ["camera", "location", "microphone", "motion", "notifications"].contains(name) else {
+                throw BridgeError(message: "\(method): \"\(name)\" is not a permission")
+            }
+            guard capabilities[name] != nil else {
+                throw BridgeError(message: "\(method): \"\(name)\" is not declared in config.capabilities")
+            }
+            guard has.contains(name), let platform else { return ["opened": false] }
+            #if os(macOS)
+            // System Settings' panes, by the names macOS still answers to.
+            let pane = ["location": "Privacy_LocationServices", "camera": "Privacy_Camera", "microphone": "Privacy_Microphone"][name]
+            let page = name == "notifications"
+                ? URL(string: "x-apple.systempreferences:com.apple.preference.notifications")!
+                : URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane ?? "Privacy")")!
+            #else
+            // The app's own page in Settings: iOS offers no public way to Location Services.
+            let page = URL(string: name == "notifications" ? UIApplication.openNotificationSettingsURLString : UIApplication.openSettingsURLString)!
             #endif
             if unattended { return ["opened": true] }
             return ["opened": await platform.open(page)]

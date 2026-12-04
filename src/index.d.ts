@@ -253,6 +253,7 @@ export type BridgeMethod =
   | 'location.fixes'
   | 'permissions.query'
   | 'permissions.request'
+  | 'permissions.settings'
   | 'notifications.schedule'
   | 'notifications.cancel'
   | 'notifications.pending'
@@ -547,6 +548,11 @@ export interface Native {
     query(name: Permission): Promise<PermissionState>
     /** Asks the player, if the platform still allows asking. */
     request(name: Permission): Promise<PermissionState>
+    /**
+     * Opens the system's page where the player can change it (the device's Location page on
+     * Android while location is switched off); whether it did, false where there is none.
+     */
+    settings(name: Permission): Promise<boolean>
   }
   /** Local notifications. Times are approximate; in a browser, only while the page is open. */
   notifications: {

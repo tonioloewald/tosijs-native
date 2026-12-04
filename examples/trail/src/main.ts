@@ -21,6 +21,8 @@ const { trailExample: app } = tosi({
     metres: 0,
     last: '',
     status: '',
+    // Not allowed, or location switched off: only the system's settings can change it.
+    blocked: false,
   },
 })
 
@@ -64,13 +66,14 @@ const record = async () => {
   const { status } = await native.location.watch({ distance: 5 })
   store.setItem('status', status)
   app.recording.value = status === 'background' || status === 'foreground'
+  app.blocked.value = status === 'off' || status === 'denied'
   app.status.value =
     status === 'background'
       ? 'Keeps recording when you leave the app.'
       : status === 'foreground'
       ? 'Records while the app is open.'
       : status === 'off'
-      ? 'Location is off on this device. Turn it on in Settings, then press Record.'
+      ? 'Location is off on this device. Turn it on, then press Record.'
       : status === 'denied'
       ? 'Location is not allowed.'
       : `Cannot record (${status}).`
@@ -125,7 +128,19 @@ main.append(
       'Clear'
     )
   ),
-  p({ class: 'muted' }, app.status)
+  p({ class: 'muted' }, app.status),
+  button(
+    {
+      class: 'text',
+      hidden: app.blocked.tosi.as((blocked: boolean) => !blocked),
+      onClick: async () => {
+        if (await native.permissions.settings('location'))
+          app.blocked.value = false
+      },
+    },
+    icons.settings(),
+    'Open Settings'
+  )
 )
 
 // The page's own heartbeat, kept in the saves: shows from outside that it is still running.
@@ -136,6 +151,15 @@ await native.ready()
 const mode = await bridge.call('debug.mode', {}).catch(() => null)
 // A debug launch can press Record (bin/location-*.ts), as the player would.
 if (mode?.try === 'record') await record()
+// ... and Record then Open Settings, when recording cannot start.
+if (mode?.try === 'settings') {
+  await record()
+  if (app.blocked.value)
+    store.setItem(
+      'settings',
+      String(await native.permissions.settings('location'))
+    )
+}
 if (mode?.contract)
   await bridge.call('debug.report', {
     report: await checkShell(config, bridge, native),

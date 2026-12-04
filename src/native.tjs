@@ -224,6 +224,12 @@ always reach is fine, so long as it is not a gate in front of the review prompt.
 so call it when the player has just done something that explains why (a platform may only
 let you ask once). Asking about a permission the config does not declare throws.
 
+Once the player has refused, or switched location off for the whole device, only the
+system's settings can change it: `native.permissions.settings(name)` opens the page where
+they can (the device's Location page on Android while location is off, otherwise the app's
+own), and resolves whether it did, `false` where there is none (the web, Linux). Offer it as
+a button beside the explanation, never on its own.
+
 ```typescript
 if ((await native.permissions.request('notifications')) == 'granted') {
   await native.notifications.schedule({
@@ -1354,6 +1360,14 @@ export async function createNative(
     permissions: {
       query: (name) => permission('permissions.query', name),
       request: (name) => permission('permissions.request', name),
+      settings: async (name) => {
+        if (!PERMISSIONS.includes(name)) {
+          throw Error(`tosijs-native: "${name}" is not a permission (${PERMISSIONS.join(', ')})`)
+        }
+        need(name)
+        if (!has(name)) return false
+        return (await bridge.call('permissions.settings', { name })).opened === true
+      },
     },
 
     notifications: {

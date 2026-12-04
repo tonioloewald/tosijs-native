@@ -80,6 +80,20 @@ for (let i = 0; i < 40 && !off; i++) {
   off = saves().status ?? ''
 }
 const service = adb(...s, 'shell', 'dumpsys', 'activity', 'services', id)
+// ... and Open Settings beside the message opens the device's Location page.
+adb(...s, 'shell', 'am', 'force-stop', id)
+adb(...s, 'shell', `run-as ${id} sh -c 'echo settings > try'`)
+launch(serial, id)
+let opened = ''
+for (let i = 0; i < 40 && !opened; i++) {
+  await pause(250)
+  opened = saves().settings ?? ''
+}
+await pause(1000)
+const front = adb(...s, 'shell', 'dumpsys', 'activity', 'activities')
+  .split('\n')
+  .find((line) => /topResumedActivity|mResumedActivity/.test(line))
+adb(...s, 'shell', 'input', 'keyevent', 'KEYCODE_HOME')
 adb(...s, 'shell', 'cmd', 'location', 'set-location-enabled', 'true')
 if (off !== 'off')
   fail(`with location switched off, recording answered "${off}", not off`)
@@ -88,8 +102,17 @@ if (service.includes('LocationService'))
 console.log(
   '✓ location switched off: Record answers off, and no service starts'
 )
+if (opened !== 'true' || !/settings.*Location/i.test(front ?? ''))
+  fail(`Open Settings answered "${opened}", and in front is: ${front?.trim()}`)
+console.log(
+  `✓ Open Settings opens the device's Location page (${front!
+    .trim()
+    .split(' ')
+    .at(-2)})`
+)
 adb(...s, 'shell', 'am', 'force-stop', id)
 adb(...s, 'shell', 'run-as', id, 'rm', '-f', 'tosijs-native.json')
+adb(...s, 'shell', `run-as ${id} sh -c 'echo record > try'`)
 await pause(1000)
 
 adb(...s, 'logcat', '-c')

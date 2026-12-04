@@ -612,7 +612,7 @@ fn bridge(
         // A permission method is gated by the permission it names. This shell has none of
         // them yet (the page's requests are all refused: see `run`), so a declared one is
         // `unavailable`, and there are no notifications to schedule.
-        "permissions.query" | "permissions.request" => {
+        "permissions.query" | "permissions.request" | "permissions.settings" => {
             let name = arg(&args, "name")?;
             if !["camera", "location", "microphone", "motion", "notifications"].contains(&name) {
                 return Err(format!("{method}: \"{name}\" is not a permission"));
@@ -621,6 +621,10 @@ fn bridge(
                 return Err(format!(
                     "{method}: \"{name}\" is not declared in config.capabilities"
                 ));
+            }
+            // No permission here, and no settings page of it to open.
+            if method == "permissions.settings" {
+                return Ok(json!({ "opened": false }));
             }
             Ok(json!({ "state": "unavailable" }))
         }

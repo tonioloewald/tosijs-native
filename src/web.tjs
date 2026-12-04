@@ -432,6 +432,11 @@ export function webBridge(
     'lifecycle.settled': () => ({}),
     'permissions.query': async ({ name }) => ({ state: await permissionState(name, false) }),
     'permissions.request': async ({ name }) => ({ state: await permissionState(name, true) }),
+    // A browser has no page of its settings a site may open.
+    'permissions.settings': async ({ name }) => {
+      await permissionState(name, false)
+      return { opened: false }
+    },
     'notifications.schedule': ({ id, title, body, at }) => {
       if (!supported.notifications()) return { status: 'unavailable' }
       if (Notify.permission != 'granted') return { status: 'denied' }

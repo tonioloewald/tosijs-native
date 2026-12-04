@@ -83,7 +83,7 @@ object Location {
 
     // The device's location switch (Quick Settings, Settings > Location): off, no app gets a
     // fix, whatever its permission, and every provider says it is disabled.
-    private fun switchedOn(context: Context): Boolean =
+    fun switchedOn(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= 28) manager(context).isLocationEnabled
         else manager(context).getProviders(true).any { it != LocationManager.PASSIVE_PROVIDER }
 

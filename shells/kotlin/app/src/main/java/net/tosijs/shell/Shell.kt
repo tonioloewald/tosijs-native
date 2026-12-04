@@ -55,6 +55,13 @@ interface Platform {
     /** Asks Play for its review card; `done` hears whether Play was asked at all. */
     fun requestReview(done: (Boolean) -> Unit)
 
+    /**
+     * Opens a page of the system's settings: "location" (the device's Location switch),
+     * "notifications" (the app's notification settings) or "app" (the app's own page, with its
+     * permissions). Returns whether one opened.
+     */
+    fun openSettings(page: String): Boolean
+
     /** The page is ready: the launch screen over it goes. */
     fun hideSplash()
 
@@ -679,6 +686,20 @@ class Shell(
             "reviews.open" -> {
                 val opened = "reviews" in has() &&
                     (Debug.unattended(context) || platform.open("market://details?id=${context.packageName}"))
+                answer(JSONObject().put("opened", opened))
+            }
+            "permissions.settings" -> {
+                val name = arg("name")
+                if (name !in permissionNames) throw BridgeError("$method: \"$name\" is not a permission")
+                if (!declares(name)) throw BridgeError("$method: \"$name\" is not declared in config.capabilities")
+                // Where the player can change what stands in the way: location switched off for
+                // the whole device is not the app's to grant.
+                val page = when {
+                    name == "location" && !Location.switchedOn(context) -> "location"
+                    name == "notifications" -> "notifications"
+                    else -> "app"
+                }
+                val opened = name in has() && (Debug.unattended(context) || platform.openSettings(page))
                 answer(JSONObject().put("opened", opened))
             }
             "permissions.query", "permissions.request" -> {

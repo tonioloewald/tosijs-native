@@ -22,6 +22,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -351,6 +352,28 @@ class MainActivity : Activity(), Platform {
     }
 
     override fun requestReview(done: (Boolean) -> Unit) = Reviews.request(this, done)
+
+    override fun openSettings(page: String): Boolean {
+        val app = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        val intent = when {
+            page == "location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            page == "notifications" && Build.VERSION.SDK_INT >= 26 ->
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            else -> app
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (e: ActivityNotFoundException) {
+            // A device without that page (some builds lack one): the app's own, then nothing.
+            try {
+                startActivity(app)
+                true
+            } catch (e: ActivityNotFoundException) {
+                false
+            }
+        }
+    }
 
     override fun open(link: String): Boolean {
         val view = Intent(Intent.ACTION_VIEW, Uri.parse(link))

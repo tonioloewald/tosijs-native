@@ -265,6 +265,7 @@ full table is on the bridge page; these are the additions.
 | `media.update`, `media.stop` | `{ status }`: `background`, `foreground` or `unavailable`; `{}` |
 | `location.current`, `.watch`, `.stop`, `.fixes` | `{ fix }` or `null`; `{ status }`: `background`, `foreground`, `denied`, `off` (the device's location switched off) or `unavailable`; `{}`; the fixes kept since the page last asked |
 | `permissions.query`, `permissions.request` | `{ state }`: `granted`, `denied`, `prompt`, `unavailable` |
+| `permissions.settings` | `{ opened }`: the system's page where the player can change it (Android: the device's Location page while location is off, else the app's; iOS: the app's page in Settings; Mac: the Privacy & Security pane); `false` on the web and Linux |
 | `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
 | `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
 

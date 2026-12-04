@@ -202,6 +202,7 @@ export const contractCases = [
         'files.remove': { name: 'contract-any.txt' },
         'permissions.query': { name: 'notifications' },
         'permissions.request': { name: 'notifications' },
+        'permissions.settings': { name: 'notifications' },
         'notifications.schedule': { id: 'contract-any', title: 'Any', body: '', at: Date.now() + HOUR },
         'notifications.cancel': { id: 'contract-any' },
         'tasks.schedule': { every: TASK_MIN_INTERVAL, network: false },
@@ -219,6 +220,7 @@ export const contractCases = [
         if (method == 'links.open' && !completes(harness, 'links')) continue
         if (method == 'share.open' && !completes(harness, 'share')) continue
         if (method == 'permissions.request' && !completes(harness, 'prompts')) continue
+        if (method == 'permissions.settings' && !completes(harness, 'links')) continue
         if (method.startsWith('reviews.') && !completes(harness, 'reviews')) continue
         const result = await bridge.call(method, args[method] ?? {})
         check(result != null && typeof result == 'object', `${method} returned ${JSON.stringify(result)}`)
@@ -626,6 +628,8 @@ export const contractCases = [
       await rejects(n.permissions.query('camera'), /camera/, 'query, undeclared')
       await rejects(n.permissions.request('camera'), /camera/, 'request, undeclared')
       await rejects(n.permissions.query('contract_typo'), /contract_typo/, 'not a permission')
+      await rejects(n.permissions.settings('camera'), /camera/, 'settings, undeclared')
+      await rejects(n.permissions.settings('contract_typo'), /contract_typo/, 'settings, not a permission')
     },
   },
   {
