@@ -67,8 +67,9 @@ The Swift shell runs on iOS with the same core (`TosijsNativeCore`): its own cod
 33-line scene delegate (`shells/swift/ios/main.swift`). One universal build passes the
 contract on the iPhone 17 and iPad (A16) Simulators, 12 passed, 5 skipped, 0 failed, and
 the layered icon shows on the home screen. Tauri's iOS target hasn't been tried; spike 3
-compares the two on a StoreKit purchase. A device build waits on the Apple Developer
-account (signing and a provisioning profile).
+compares the two on a StoreKit purchase. Device builds are signed with a team development
+profile (`tosijs-native build --target ios --device`, BUILDING.md); the examples run on two
+iPhones.
 
 ## Android: Kotlin
 
@@ -96,7 +97,8 @@ should ship from this one.
 
 The Tauri shell runs on Android from the same Rust (`src/lib.rs`, shared with the desktop
 binary). The arm64 debug build passes the contract on an Android 16 emulator, 14 passed,
-5 skipped, 0 failed (`bun run contract:android`). Notes from getting there:
+5 skipped, 0 failed (`bun run contract:android:tauri`; `contract:android` is the Kotlin
+shell's). Notes from getting there:
 
 - **The app gets no environment and no stdout.** Contract mode is a marker file in the
   app's data directory, written with `adb shell run-as` (debug builds only), and the
@@ -139,12 +141,13 @@ binary). The arm64 debug build passes the contract on an Android 16 emulator, 14
 
 The contract suite makes this a per-target choice rather than a project-wide one.
 
-- **Mac direct, Windows, Linux: Tauri stays the default.** It does signing, notarisation,
-  installers and updates already, kith-email and lukko are prior art, and one Rust shell
-  covers all three OSs.
-- **Mac direct: Swift is an option.** Offer it when size matters: it is about 16× smaller,
-  for the cost of owning the bundle, sign and notarise steps (`bin/mac.ts` is the
-  start of that).
+- **Mac: Swift**, which `tosijs-native build --target mac` makes: one shell with iOS, and about
+  16× smaller than Tauri's. The cost is owning the bundle, sign and notarise steps:
+  `bin/mac.ts` builds and ad hoc signs, and signing and notarising for other people is
+  `bun run release`'s, in this repository only, for now.
+- **Windows, Linux: Tauri** stays the plan. It does signing, installers and updates already,
+  kith-email and lukko are prior art, and one Rust shell covers both. Neither is built for an
+  app yet (#4245).
 - **App Store targets (iOS, Mac App Store, visionOS): Swift.** Spike 3 decided it:
   StoreKit 2 is a Swift API, the whole integration is one file of ours, and its purchase
   path can be tested with no person (`spikes/storekit.md`).

@@ -2,10 +2,12 @@
 
 # Capabilities: design and status
 
-**Status (2026-11-30, board #4236, #4434, #4435):** in the contract and passing in every shell, except
-where the table under "Where each stands" says otherwise. Nothing has been run on a real
-device or with a signed-in iCloud account: what that leaves unproven is listed under "What
-needs the owner". The evidence behind each decision is in [`spikes/`](spikes/README.md).
+**Status (2026-12-04, 0.5.0):** in the contract and passing in every shell, except where the
+table under "Where each stands" says otherwise. On real devices: the contract passes in the
+Kotlin shell on a Samsung Galaxy A17, and the owner has checked the capabilities listed under
+"What needs the owner" on two iPhones, the A17 and a Mac. Not run yet: the contract itself on an
+iPhone, and cloud saves with a signed-in iCloud account. The evidence behind each decision is
+in [`spikes/`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/README.md).
 
 The first contract covered what a paid game needs to exist: entitlements, purchases,
 achievements, saves, pause and resume, the splash. This adds what an app needs to be a good
@@ -120,7 +122,7 @@ library is built only into an Android app that declares `reviews` (12 KB).
 Decided by a spike that built both: every Android feature here is a Kotlin API, so under
 Tauri each one crossed Rust only to come back, at twenty times the size and four times the
 build time. `shells/kotlin` is to Android what `shells/swift` is to Apple platforms. Tauri
-stays for the desktop. ([`spikes/android.md`](spikes/android.md))
+stays for the desktop. ([`spikes/android.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/android.md))
 
 ### 10. Background tasks: one task per app, promised only "by the next time the app is open"
 
@@ -137,8 +139,8 @@ the handler runs **at most once per interval**:
 Only the first is a promise. The spikes found no platform that promises when, or whether, a
 background run happens: iOS decides by how the player uses the app, Android defers to Doze
 and standby buckets (once a day in the lowest), and a force-quit stops both until the next
-launch ([`spikes/background-apple.md`](spikes/background-apple.md),
-[`spikes/background-android.md`](spikes/background-android.md)). A run has a deadline
+launch ([`spikes/background-apple.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/background-apple.md),
+[`spikes/background-android.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/background-android.md)). A run has a deadline
 (`run.deadline`), and on iOS a background run is short: plan to finish in 15 seconds.
 Results reach the player through `notifications`; push, which needs a server, is a
 separate question.
@@ -197,8 +199,8 @@ a file, in order, and nudges; the page takes the file with `location.fixes`. A p
 missed a nudge, or an app that was ended, gets the fixes when it next runs, each once.
 `approximate` is coarse only on Android and reduced accuracy on Apple platforms; a
 background watch with it records about one point every ten minutes on Android, which holds
-coarse requests to that. ([`spikes/location-android.md`](spikes/location-android.md),
-[`spikes/location-apple.md`](spikes/location-apple.md))
+coarse requests to that. ([`spikes/location-android.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/location-android.md),
+[`spikes/location-apple.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/location-apple.md))
 
 ### 13. One launch screen, drawn twice
 
@@ -251,7 +253,8 @@ export default defineConfig({
 
 Every shell answers every method. One for a capability the install lacks answers
 `unavailable`; one for a capability the config does not declare is refused, naming it. The
-full table is on the bridge page; these are the additions.
+full table is in [`src/bridge.tjs`](https://github.com/tonioloewald/tosijs-native/blob/main/src/bridge.tjs) (the bridge page on the site); these
+are the additions.
 
 | method | answers |
 |---|---|
@@ -287,7 +290,7 @@ shell check or a test.
 - **On iOS a background task does not keep the page running; a pending call to the page
   does.** WebKit suspends the page about 1.2 s after the app is backgrounded whatever the
   app holds, and the Simulator never shows it. The hold is a `callAsyncJavaScript` that
-  awaits the page's pause work. ([`spikes/lifecycle-apple.md`](spikes/lifecycle-apple.md))
+  awaits the page's pause work. ([`spikes/lifecycle-apple.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/lifecycle-apple.md))
 - **A plain link could take the web view to another site, and that site could then call the
   bridge.** The web view may not leave the app's origin, and the bridge answers only that
   origin's main frame. Checked in every shell by the hello page.

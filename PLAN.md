@@ -108,4 +108,4 @@ the sharpest case.
 - **Out of scope: ariosto.** It is a component for other projects, not a product.
 - **Prior art in the ecosystem:** kith-email and lukko (Tauri: sign, notarise, version sync
   into `tauri.conf.json`, a `bun build --compile` sidecar). See
-  [deployment.md](../tosijs-coding-practices/practices/deployment.md) "Tauri desktop apps".
+  [deployment.md](https://github.com/tonioloewald/tosijs-coding-practices/blob/main/practices/deployment.md) "Tauri desktop apps".

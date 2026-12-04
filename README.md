@@ -2,12 +2,14 @@
 
 # tosijs-native
 
-<p align="center"><img alt="The tosijs-native icon: an owl on a chip" src="static/favicon.svg" width="160" height="160"></p>
+<p align="center"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160"></p>
 
-Ship a web app to the App Store, Google Play, Steam and direct download from one package and one config. See [PLAN.md](PLAN.md).
+Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.5.0
+builds, and what it does not yet, is under Status below.
 
 - **One codebase.** Your web app is the app: the same HTML, CSS and JavaScript on iOS, iPadOS,
-  macOS, Android, Linux and the web.
+  macOS, Android and the web.
 - **Native look and feel.** Liquid Glass on Apple platforms, Material on Android, and the
   platform's own conventions: the status-bar tap, Back, the lock screen, the Settings app.
 - **Native features.** Purchases, notifications, location, background audio and the rest,
@@ -52,22 +54,27 @@ web app. The examples here use the toolchain we prefer, [tjs-lang](https://githu
 controls (page and top bar, navigation stack, tab bar, list rows) in each platform's look.
 
 <p align="center">
-  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="static/screens/catalog-glass.png" width="300">
+  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300">
   &nbsp;&nbsp;
-  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="static/screens/catalog-material.png" width="300">
+  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300">
   <br>
   <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
 </p>
 
-Status (0.5.0): the contract and its web fallback pass in every shell's own web view: Swift
-on iOS, iPadOS and macOS, Kotlin on Android, and Tauri on Linux and macOS. It is verified on
-real devices (two iPhones, a Samsung Galaxy A17, a Mac) and carries a real app, a podcast
-player. Beyond purchases, achievements and saves, it covers cloud saves, files, sharing, links,
-keeping the screen awake, notifications, permissions, reviews, a background task, background
-audio, location (including a route recorded in the background), the app's settings as a schema,
-reading text past CORS, and downloads: [CAPABILITIES.md](CAPABILITIES.md) says how each is
-designed and where each stands. What is not fixed yet is listed in [CHANGELOG.md](CHANGELOG.md).
-The JS side is written in TJS; [TJS-FINDINGS.md](TJS-FINDINGS.md) records how that is going.
+Status (0.5.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
+Android apps (debug-signed, or with your keystore). It does not yet make anything a store
+takes, nor Steam, Windows or Linux builds of your app, nor Mac builds signed for other people.
+The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
+and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository's
+Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17
+and the Mac, including a real one, a podcast player. Beyond purchases, achievements and saves,
+it covers cloud saves, files, sharing, links, keeping the screen awake, notifications,
+permissions, reviews, a background task, background audio, location (including a route recorded
+in the background), the app's settings as a schema, reading text past CORS, and downloads:
+[CAPABILITIES.md](CAPABILITIES.md) says how each is designed and where each stands. What is not
+fixed yet is listed in [CHANGELOG.md](CHANGELOG.md). The JS side is written in TJS;
+[TJS-FINDINGS.md](TJS-FINDINGS.md) records how that is going.
 
 ## Starting an app
 

@@ -12,8 +12,10 @@ examples install and open on a Samsung Galaxy A17 (with the debug key), and the 
 builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
 On those phones the owner saw Notes' own icon and name on the iPhone, and the Material look
 on the A17 and Glass on the iPhones, in light and dark.
-None has been signed for a store. The package is not published yet, so an app outside
-this repo installs it from a packed copy.
+None has been signed for a store. The package is on npm (`bun add tosijs-native`). While
+working on tosijs-native itself, link it into an app (`bun link` in this repo, then
+`bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`
+dependency is a copy, and the command refuses to build from a stale one.
 
 ## The shortest app
 
@@ -34,7 +36,7 @@ export default defineConfig({
 ```
 
 ```bash
-bun run build                       # your own web build, into dist/
+bun build.ts                        # your own web build, into dist/ (whatever builds it)
 bunx tosijs-native doctor           # what this machine is missing, for the config's targets
 bunx tosijs-native build            # every target the config lists that can be made here
 bunx tosijs-native build --target ios
@@ -45,7 +47,8 @@ bunx tosijs-native run --target ios # build, install and open it in the Simulato
 background and notifies on a change, `examples/radio` plays on in the background with
 the system's media controls, `examples/trail` records a route, in the background too, and
 `examples/catalog` shows the native controls the examples share (below).
-The config's fields are on the Config page.
+The config's fields are documented in [`src/config.tjs`](https://github.com/tonioloewald/tosijs-native/blob/main/src/config.tjs) (the Config page
+on the site), and typed in the package's `index.d.ts`.
 
 The examples are built with tosijs and tosijs-ui, and look native where they run:
 Material on Android, Glass on iOS and macOS, chosen from `native.target` by

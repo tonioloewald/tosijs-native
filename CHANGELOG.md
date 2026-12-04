@@ -16,8 +16,9 @@ app (a podcast player) built on it.
 
 - **The API** (`createNative(config, bridge)`, `nativeBridge()`), the same over every shell and
   the web fallback: purchases with entitlements, achievements, saves with a synchronous cache
-  and a stated durability, and a pause/resume pair that strictly alternates and holds the app
-  awake until the page has saved.
+  and a stated durability, and a pause/resume pair that strictly alternates. On iOS and macOS
+  the shell holds the app awake after a pause until the page has saved; elsewhere, save as you
+  go.
 - **Capabilities, declared in the config or absent**: cloud saves, files (the app's own
   folder), sharing, opening links, keeping the screen awake, local notifications, permissions
   (with `permissions.settings` to open the system's page for one), reviews, one background
@@ -44,7 +45,13 @@ app (a podcast player) built on it.
 
 ### Not fixed in this release
 
-Decided, with where each is tracked:
+Decided, with where each is tracked (numbers are this project's task board):
+
+- Not built yet: anything a store takes (App Store and Mac App Store builds, an Android App
+  Bundle), Steam, Windows and Linux builds of an app, and Mac builds signed and notarised for
+  other people. The command builds for the Simulator, your own devices and your own Mac.
+- Android: the shell does not hold the app while the page saves after a pause (#4765); save
+  as you go there.
 
 - Android: every app's manifest declares the location service, even an app that does not
   declare location (#4743). Deferred to 0.5.x: harmless at run time, but Google Play may ask

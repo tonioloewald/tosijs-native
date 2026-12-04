@@ -22,7 +22,7 @@ const SITE_STATIC = '.site-static'
 export default defineSiteConfig({
   name: 'tosijs-native',
   description:
-    'One API, one config and one contract suite for shipping a tosijs web build to the App Store, Steam and direct download.',
+    'iOS, iPadOS, macOS and Android apps from one web app: one API, one config and one contract suite, over native shells in Swift and Kotlin.',
   // static/favicon.svg (rounded) is the site's favicon and header logo. App icons come
   // from shells/icon/ (`bun run icons`, see bin/icons.ts).
   logo: 'favicon.svg',
