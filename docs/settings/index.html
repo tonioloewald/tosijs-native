@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="../doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>Settings — tosijs-native</title>
+  <meta name="description" content="An app&#39;s settings are declared once, as a schema, and shown where each platform shows an app&#39;s settings: on iOS and iPadOS in the Settings app, as the…" />
+  <link rel="alternate" type="text/markdown" href="index.md" title="Settings — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="Settings — tosijs-native" />
+  <meta property="og:description" content="An app&#39;s settings are declared once, as a schema, and shown where each platform shows an app&#39;s settings: on iOS and iPadOS in the Settings app, as the…" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="../favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="../docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="settings.tjs">
+<h1 id="settings">Settings</h1>
+<p>An app&#39;s settings are declared once, as a schema, and shown where each platform shows an
+app&#39;s settings: on iOS and iPadOS in the Settings app, as the app&#39;s own page; on Android
+behind the gear on the app&#39;s App info screen, which opens the app at its settings; on the
+Mac behind Settings… in the app menu (⌘,); on the web wherever the page puts them.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">import</span> <span class="token punctuation">{</span> s <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'tosijs-schema'</span>
+
+capabilities<span class="token operator">:</span> <span class="token punctuation">{</span>
+  settings<span class="token operator">:</span> s<span class="token punctuation">.</span><span class="token function">object</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+    sound<span class="token operator">:</span> s<span class="token punctuation">.</span><span class="token builtin">boolean</span><span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Sound effects'</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">default</span><span class="token punctuation">(</span><span class="token boolean">true</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    speed<span class="token operator">:</span> s
+      <span class="token punctuation">.</span><span class="token function">union</span><span class="token punctuation">(</span><span class="token punctuation">[</span>s<span class="token punctuation">.</span><span class="token function">const</span><span class="token punctuation">(</span><span class="token string">'slow'</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Slow'</span><span class="token punctuation">)</span><span class="token punctuation">,</span> s<span class="token punctuation">.</span><span class="token function">const</span><span class="token punctuation">(</span><span class="token string">'fast'</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Fast'</span><span class="token punctuation">)</span><span class="token punctuation">]</span><span class="token punctuation">)</span>
+      <span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Game speed'</span><span class="token punctuation">)</span>
+      <span class="token punctuation">.</span><span class="token function">default</span><span class="token punctuation">(</span><span class="token string">'slow'</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    volume<span class="token operator">:</span> s<span class="token punctuation">.</span><span class="token builtin">number</span><span class="token punctuation">.</span><span class="token function">min</span><span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">max</span><span class="token punctuation">(</span><span class="token number">100</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Volume'</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">default</span><span class="token punctuation">(</span><span class="token number">70</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    name<span class="token operator">:</span> s<span class="token punctuation">.</span><span class="token builtin">string</span><span class="token punctuation">.</span><span class="token function">max</span><span class="token punctuation">(</span><span class="token number">20</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Your name'</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">default</span><span class="token punctuation">(</span><span class="token string">''</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    display<span class="token operator">:</span> s
+      <span class="token punctuation">.</span><span class="token function">object</span><span class="token punctuation">(</span><span class="token punctuation">{</span> size<span class="token operator">:</span> s<span class="token punctuation">.</span>integer<span class="token punctuation">.</span><span class="token function">min</span><span class="token punctuation">(</span><span class="token number">1</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">max</span><span class="token punctuation">(</span><span class="token number">5</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Text size'</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">default</span><span class="token punctuation">(</span><span class="token number">3</span><span class="token punctuation">)</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
+      <span class="token punctuation">.</span><span class="token function">title</span><span class="token punctuation">(</span><span class="token string">'Display'</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+  <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<p>The schema is a <a href="https://www.npmjs.com/package/tosijs-schema">tosijs-schema</a> builder or the
+plain JSON Schema it makes. Each property is a setting, shown according to what it is:</p>
+<table>
+<thead>
+<tr>
+<th>in the schema</th>
+<th>the setting</th>
+<th>iOS Settings app</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>s.boolean</code></td>
+<td>a toggle</td>
+<td>a switch</td>
+</tr>
+<tr>
+<td>a union of consts, each with a <code>title</code>, or <code>s.enum([...])</code></td>
+<td>a choice</td>
+<td>a list of choices, labelled by the titles</td>
+</tr>
+<tr>
+<td>an integer (or a <code>multipleOf</code>) with a <code>minimum</code> and a <code>maximum</code>, at most 25 values</td>
+<td>a choice of the numbers</td>
+<td>a list of the numbers</td>
+</tr>
+<tr>
+<td>any other number with a <code>minimum</code> and a <code>maximum</code></td>
+<td>a slider, its value said under its title</td>
+<td>a slider, under its title</td>
+</tr>
+<tr>
+<td>a number without both, or <code>s.string</code></td>
+<td>text</td>
+<td>a text field (<code>email</code> and <code>uri</code> formats choose the keyboard)</td>
+</tr>
+<tr>
+<td><code>readOnly</code> (<code>.meta({ readOnly: true })</code>)</td>
+<td>shown, not changed by the player</td>
+<td>a title and its value</td>
+</tr>
+<tr>
+<td>an object with a <code>title</code></td>
+<td>a group of settings</td>
+<td>a titled group, its <code>description</code> under it</td>
+</tr>
+</tbody></table>
+<p>Every setting has a <code>default</code>, a <code>title</code> is its label, and a <code>description</code> is said under it.
+A group holds settings, not groups. <code>SETTINGS_SCHEMA</code> is the schema these schemas must fit:
+<code>defineConfig</code> refuses anything a settings page cannot show (an array, a record, a union of
+shapes, a nested group, a keyword no page would honour), naming the setting. A key is a plain
+name (<code>[A-Za-z][A-Za-z0-9_]*</code>), because it is also the key the platform stores the value
+under: in a group, <code>display.size</code>.</p>
+<p><code>native.settings</code> reads and changes them:</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> settings <span class="token operator">=</span> native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">values</span><span class="token punctuation">(</span><span class="token punctuation">)</span>   <span class="token comment">// { sound: true, speed: 'slow', ..., display: { size: 3 } }</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">set</span><span class="token punctuation">(</span><span class="token string">'volume'</span><span class="token punctuation">,</span> <span class="token number">30</span><span class="token punctuation">)</span>      <span class="token comment">// checked against the schema, then stored</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">set</span><span class="token punctuation">(</span><span class="token string">'display.size'</span><span class="token punctuation">,</span> <span class="token number">4</span><span class="token punctuation">)</span>
+native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">onChange</span><span class="token punctuation">(</span><span class="token punctuation">(</span>keys<span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">apply</span><span class="token punctuation">(</span>native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">values</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">)</span>  <span class="token comment">// changed in the Settings app too</span>
+native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">onShow</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">openSettingsPage</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>  <span class="token comment">// Android's App info gear, the Mac's ⌘,</span>
+</code></pre>
+<p><code>values()</code> is synchronous, filled before <code>createNative</code> resolves, and always complete: a
+setting never changed is its default. A value the platform hands back that the schema would
+refuse (a text field in the Settings app holds whatever was typed into it) is read as the
+setting&#39;s default, and said once in the console. <code>set()</code> refuses a key that is not a setting
+and a value the schema refuses, and the shell refuses an undeclared key and a value of the
+wrong kind again on its own side.</p>
+<p><code>settingsProblems(schema)</code> lists what is wrong with a settings schema, each naming the
+setting it is in; <code>defineConfig</code> reports them with the rest of the config&#39;s.</p>
+<p><code>settingFields(schema)</code> is every setting in order, flat: <code>{ key, kind, schema, group }</code>, where
+<code>key</code> is the stored key (<code>display.size</code> in a group), and <code>group</code> is the group&#39;s key and title,
+or null. The API, the web fallback and the builds (the iOS Settings bundle) all read it.</p>
+<p><code>settingChoices(schema)</code> is a choice setting&#39;s <code>[{ value, title }]</code>, in order: a union of
+consts gives each const and its title, an enum each value as its own title. A stepped number
+(an integer, or one with a <code>multipleOf</code>) between a minimum and a maximum, with at most 25
+values, lists its numbers too, each its own title: it is picked like a choice, since a slider
+says nothing of its value (the owner found a page of them perplexing). Anything else has none.</p>
+<p><code>settingValue(field, raw)</code> is what a stored value means: <code>raw</code> read as the setting&#39;s kind (a
+text field stores a number as a string; a toggle may come back as 0 or 1) and checked against
+its schema. It is <code>{ value, valid }</code>, and the default when <code>raw</code> is missing or refused.</p>
+<p><code>settingsFrom(schema, flat)</code> turns stored values (<code>{ &#39;display.size&#39;: 4 }</code>) into the nested
+object <code>values()</code> answers, every setting present: the default where nothing is stored.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="../">Overview</a></li>
+    <li><a class="doc-link" href="../BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="../CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="../SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="../DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="../index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="../native/">The API</a></li>
+      <li><a class="doc-link" href="../config/">Config</a></li>
+      <li><a class="doc-link" href="../bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="../shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="../web/">The web fallback</a></li>
+      <li><a class="doc-link" href="../web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="../swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="../contract/">The contract suite</a></li>
+      <li><a class="doc-link current" href="../settings/" aria-current="page">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="../PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="../iife.js?v=047274cce7db"></script>
+</body>
+</html>

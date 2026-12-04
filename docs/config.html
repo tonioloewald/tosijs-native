@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>Config — tosijs-native</title>
+  <meta name="description" content="defineConfig and what a tosijs-native config declares: products, achievements, capabilities, links, the network and the launch screen." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="Config — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="Config — tosijs-native" />
+  <meta property="og:description" content="defineConfig and what a tosijs-native config declares: products, achievements, capabilities, links, the network and the launch screen." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="config.tjs">
+<h1 id="config">Config</h1>
+<p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
+from it, and the JS API checks ids against it, so a typo in a product or achievement id fails
+at the call instead of silently never unlocking.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">import</span> <span class="token punctuation">{</span> defineConfig <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'tosijs-native'</span>
+
+<span class="token keyword">export</span> <span class="token keyword">default</span> <span class="token function">defineConfig</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+  appId<span class="token operator">:</span> <span class="token string">'net.tosijs.manta'</span><span class="token punctuation">,</span>
+  name<span class="token operator">:</span> <span class="token string">'Manta'</span><span class="token punctuation">,</span>
+  products<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'full_game'</span><span class="token punctuation">,</span> grants<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">'full_game'</span><span class="token punctuation">]</span> <span class="token punctuation">}</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+  achievements<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'first_flight'</span><span class="token punctuation">,</span> name<span class="token operator">:</span> <span class="token string">'First flight'</span> <span class="token punctuation">}</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+  targets<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">'web'</span><span class="token punctuation">,</span> <span class="token string">'ios'</span><span class="token punctuation">,</span> <span class="token string">'mac'</span><span class="token punctuation">,</span> <span class="token string">'steam'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+</code></pre>
+<h2 id="products-grant-entitlements">Products grant entitlements</h2>
+<p>A <strong>product</strong> is what a store sells; an <strong>entitlement</strong> is what the game asks about. They are
+separate because the store&#39;s ids are not the game&#39;s business: a launch-sale SKU and the
+regular SKU can both grant <code>full_game</code>, and the game still asks one question.
+<code>native.entitlements.has(&#39;full_game&#39;)</code> is manta&#39;s <code>hasFullGame()</code>, generalised.</p>
+<p>Native shells only ever report <strong>product ids</strong>. The mapping to entitlements happens here, in
+JS, once, so no shell re-implements it.</p>
+<h2 id="capabilities-are-declared-or-they-do-not-exist">Capabilities are declared, or they do not exist</h2>
+<p><code>capabilities</code> lists what the app uses beyond the basics. It is optional, and an app that
+leaves it out gets none: a shell is generated with only the entitlements, usage strings and
+permissions the config declares, and its bridge refuses the rest.</p>
+<pre><code class="language-typescript" data-highlighted>capabilities<span class="token operator">:</span> <span class="token punctuation">{</span>
+  keepAwake<span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>                               <span class="token comment">// the screen stays on during play</span>
+  share<span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>                                   <span class="token comment">// the system share sheet</span>
+  openExternal<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">'https://tosijs.net/'</span><span class="token punctuation">,</span> <span class="token string">'mailto:'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>  <span class="token comment">// links the app may open outside itself</span>
+  network<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">'https://cdn.tosijs.net/'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>          <span class="token comment">// where the page may load data from</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>capability</th>
+<th>value</th>
+<th>what it allows</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>camera</code>, <code>microphone</code>, <code>motion</code></td>
+<td>the reason, as the player is shown it</td>
+<td>the web build may use that device permission (<code>getUserMedia</code>, device motion)</td>
+</tr>
+<tr>
+<td><code>location</code></td>
+<td>the reason, or <code>{ reason, background, approximate }</code></td>
+<td><code>native.location</code>: where the device is, while the app is in use, and with <code>background</code> a route the player starts that keeps recording when they leave the app</td>
+</tr>
+<tr>
+<td><code>cloudSaves</code></td>
+<td><code>true</code></td>
+<td>saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store</td>
+</tr>
+<tr>
+<td><code>files</code></td>
+<td><code>true</code></td>
+<td><code>native.files</code>: a folder of the player&#39;s own documents</td>
+</tr>
+<tr>
+<td><code>keepAwake</code></td>
+<td><code>true</code></td>
+<td><code>native.keepAwake(on)</code></td>
+</tr>
+<tr>
+<td><code>share</code></td>
+<td><code>true</code></td>
+<td><code>native.share(content)</code></td>
+</tr>
+<tr>
+<td><code>notifications</code></td>
+<td><code>true</code></td>
+<td><code>native.notifications</code>: a local notification at a time the app chooses</td>
+</tr>
+<tr>
+<td><code>openExternal</code></td>
+<td>a list of link prefixes</td>
+<td><code>native.openExternal(url)</code>, for a URL that starts with one of them</td>
+</tr>
+<tr>
+<td><code>network</code></td>
+<td>a list of https prefixes</td>
+<td>the page may load data from them: <code>fetch</code>, a WebSocket, images, media and fonts</td>
+</tr>
+<tr>
+<td><code>reviews</code></td>
+<td><code>true</code></td>
+<td><code>native.reviews</code>: the store&#39;s own rating prompt, and its write-a-review page</td>
+</tr>
+<tr>
+<td><code>tasks</code></td>
+<td><code>true</code></td>
+<td><code>native.tasks</code>: the app&#39;s one background task, run at most once per interval</td>
+</tr>
+<tr>
+<td><code>backgroundAudio</code></td>
+<td><code>true</code></td>
+<td><code>native.media</code>: audio the player started keeps playing in the background, with the system&#39;s media controls</td>
+</tr>
+<tr>
+<td><code>settings</code></td>
+<td>a schema (tosijs-schema)</td>
+<td><code>native.settings</code>: the app&#39;s settings, shown where the platform shows them (the iOS Settings app, Android&#39;s App info, the Mac&#39;s Settings…); see Settings</td>
+</tr>
+</tbody></table>
+<p>A device permission is declared by giving its reason, because the platform shows the player
+that sentence when it asks (<code>camera: &#39;Scan a code to join a friend&#39;</code>). A build gets the
+usage strings for exactly the permissions declared, and the shell refuses the rest without
+asking the player.</p>
+<h2 id="location">Location</h2>
+<p>Location is a device permission too, declared by its reason. It goes through the shell, never
+the web view&#39;s own <code>navigator.geolocation</code>, which the system web views cannot gate per
+request.</p>
+<pre><code class="language-typescript" data-highlighted>capabilities<span class="token operator">:</span> <span class="token punctuation">{</span>
+  location<span class="token operator">:</span> <span class="token string">'to show the shops near you'</span><span class="token punctuation">,</span>      <span class="token comment">// while the app is in use</span>
+<span class="token punctuation">}</span>
+capabilities<span class="token operator">:</span> <span class="token punctuation">{</span>
+  location<span class="token operator">:</span> <span class="token punctuation">{</span>
+    reason<span class="token operator">:</span> <span class="token string">'to record your route'</span><span class="token punctuation">,</span>            <span class="token comment">// what the player is shown when asked</span>
+    background<span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>                          <span class="token comment">// a route the player starts keeps recording</span>
+                                               <span class="token comment">//   when they leave the app or lock the screen</span>
+    approximate<span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>                         <span class="token comment">// never more precise than about a kilometre</span>
+  <span class="token punctuation">}</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<p><code>background</code> needs only the player&#39;s &quot;while using the app&quot; permission, because the player
+starts the recording while the app is in front and the system shows it while it runs (the
+location indicator on iOS, a notification on Android). Location while the app is closed,
+or &quot;always&quot; permission for geofences and background task runs, is not offered: it costs a
+second permission prompt and a store review of its own.</p>
+<p>An <code>openExternal</code> entry is <code>&#39;mailto:&#39;</code>, an https prefix that ends its host with a <code>/</code>
+(<code>&#39;https://tosijs.net/&#39;</code>, <code>&#39;https://tosijs.net/docs/&#39;</code>), or <code>&#39;https://&#39;</code> alone, which allows
+any https link and says so. The <code>/</code> is required because <code>&#39;https://tosijs.net&#39;</code> would also
+match <code>https://tosijs.net.example.com</code>.</p>
+<h2 id="the-network-is-closed-until-the-config-opens-it">The network is closed until the config opens it</h2>
+<p>A page in a shell is served from the app itself, and by default that is all it can reach:
+a <code>fetch</code> to anywhere else is refused, and so is an image or a stream from another site. An
+app that needs the network says where:</p>
+<pre><code class="language-typescript" data-highlighted>capabilities<span class="token operator">:</span> <span class="token punctuation">{</span>
+  network<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">'https://api.example.com/'</span><span class="token punctuation">,</span> <span class="token string">'https://cdn.example.com/assets/'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<p>An entry is written as an <code>openExternal</code> entry is: an https prefix that ends its host with
+a <code>/</code>, or <code>&#39;https://&#39;</code> alone for any https address, which says so. An entry also allows a
+WebSocket to the same host (<code>wss:</code>). Plain <code>http:</code> is never allowed.</p>
+<p>What an entry opens is <strong>data</strong>: <code>fetch</code>, <code>XMLHttpRequest</code>, WebSocket, images, audio and
+video, fonts. It never opens code. Scripts, stylesheets and frames come from the app&#39;s own
+files whatever the config says, because a remote script would run with the bridge: bundle
+them. On the web the page is the app and nothing enforces this; in a shell the policy is
+served with every page (<code>contentSecurityPolicy</code>), and an Android app that declares no
+network is not given the permission to use one at all.</p>
+<h2 id="what-the-build-needs">What the build needs</h2>
+<p><code>tosijs-native build</code> makes each target&#39;s app from this file and the web build beside it.
+Four optional fields say where things are; each has a default.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">export</span> <span class="token keyword">default</span> <span class="token function">defineConfig</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+  appId<span class="token operator">:</span> <span class="token string">'net.tosijs.manta'</span><span class="token punctuation">,</span>
+  name<span class="token operator">:</span> <span class="token string">'Manta Recon'</span><span class="token punctuation">,</span>
+  shortName<span class="token operator">:</span> <span class="token string">'Manta'</span><span class="token punctuation">,</span>        <span class="token comment">// under the icon, where the full name is too long</span>
+  version<span class="token operator">:</span> <span class="token string">'1.2.0'</span><span class="token punctuation">,</span>          <span class="token comment">// default: the version in the package.json beside this file</span>
+  web<span class="token operator">:</span> <span class="token string">'dist'</span><span class="token punctuation">,</span>               <span class="token comment">// the web build, relative to this file (default 'dist')</span>
+  icon<span class="token operator">:</span> <span class="token punctuation">{</span> square<span class="token operator">:</span> <span class="token string">'icon.svg'</span><span class="token punctuation">,</span> layered<span class="token operator">:</span> <span class="token string">'AppIcon.icon'</span><span class="token punctuation">,</span> background<span class="token operator">:</span> <span class="token string">'#101820'</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token comment">// …products, achievements, targets, capabilities</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>field</th>
+<th>value</th>
+<th>default</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>shortName</code></td>
+<td>the name under the icon</td>
+<td><code>name</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td>three numbers, <code>1.2.3</code>: the stores accept nothing else</td>
+<td>the <code>package.json</code> beside the config</td>
+</tr>
+<tr>
+<td><code>web</code></td>
+<td>the folder with the web build&#39;s <code>index.html</code></td>
+<td><code>dist</code></td>
+</tr>
+<tr>
+<td><code>icon</code></td>
+<td>a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or <code>{ square, layered, background }</code></td>
+<td>a placeholder</td>
+</tr>
+<tr>
+<td><code>appStoreId</code></td>
+<td>the app&#39;s number in the App Store (<code>&#39;1234567890&#39;</code>), once App Store Connect has given it one</td>
+<td>none: on Apple platforms <code>reviews.open()</code> has nowhere to go</td>
+</tr>
+<tr>
+<td><code>orientation</code></td>
+<td><code>&#39;portrait&#39;</code>, <code>&#39;landscape&#39;</code> or <code>&#39;any&#39;</code>: how a phone or tablet may be held</td>
+<td><code>&#39;any&#39;</code></td>
+</tr>
+<tr>
+<td><code>launch</code></td>
+<td>the launch screen: <code>{ background, image, fit, width }</code></td>
+<td>the system&#39;s plain screen</td>
+</tr>
+</tbody></table>
+<p>In <code>icon</code>, <code>layered</code> is an Icon Composer bundle (<code>.icon</code>) for Apple&#39;s layered icons, and
+<code>background</code> is the colour behind the square in Android&#39;s adaptive icon (<code>#rrggbb</code>, white
+if left out). Never give a pre-rounded icon: every system masks it itself.</p>
+<h2 id="the-launch-screen">The launch screen</h2>
+<p>What the player sees from tapping the icon to the page&#39;s first frame. The build draws it
+twice, so it looks like one screen: as the system&#39;s own launch screen (a storyboard on iOS,
+the splash screen on Android), and as the shell&#39;s view over the web view, which stays until
+the page calls <code>native.ready()</code>.</p>
+<pre><code class="language-typescript" data-highlighted>launch<span class="token operator">:</span> <span class="token punctuation">{</span>
+  background<span class="token operator">:</span> <span class="token string">'#101820'</span><span class="token punctuation">,</span>   <span class="token comment">// the colour (default: the icon's background, then white)</span>
+  image<span class="token operator">:</span> <span class="token string">'splash.svg'</span><span class="token punctuation">,</span>     <span class="token comment">// an SVG or PNG, optional</span>
+  fit<span class="token operator">:</span> <span class="token string">'center'</span><span class="token punctuation">,</span>           <span class="token comment">// 'center': `width` points wide, in the middle (default)</span>
+                           <span class="token comment">// 'contain': scaled to fit the screen, the colour around it</span>
+                           <span class="token comment">// 'cover': scaled to fill the screen, cropped</span>
+  width<span class="token operator">:</span> <span class="token number">200</span><span class="token punctuation">,</span>              <span class="token comment">// for 'center' (default 200)</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<p>An SVG is drawn at every size a screen needs; a PNG for <code>contain</code> or <code>cover</code> should be big
+enough for the largest tablet (2732 pixels on its long side). Call <code>native.ready()</code> once
+the first frame is drawn: until then the launch screen covers the page. Android 12 and
+later always open with the system&#39;s own splash, which can only show a colour and an icon,
+so there the image appears a moment after the colour.</p>
+<p><code>orientation</code> holds a phone or tablet the way the app is designed for. iPadOS and Android
+16 on a large screen may still put the app in a window of any shape, so a layout should not
+assume the screen&#39;s aspect.</p>
+<p>The app id is used as it is written on Apple platforms. Android does not allow <code>-</code> in one,
+so there it becomes <code>_</code> (<code>net.tosijs.native-hello</code> is <code>net.tosijs.native_hello</code>).</p>
+<h2 id="what-the-package-needs-from-its-host">What the package needs from its host</h2>
+<p>The language, and nothing else: no DOM, no <code>URL</code>, no <code>fetch</code>. So the same API and config
+run in a browser, in a web view, and in a bare JavaScript engine, which is all a platform
+with no web view offers. Timers are used where they exist (the heartbeat that notices a
+sleep), and the contract suite needs <code>setTimeout</code>. <code>src/headless.test.ts</code> runs the suite in
+a context with only that.</p>
+<h2 id="cloud-saves-have-one-size-everywhere">Cloud saves have one size everywhere</h2>
+<p>With <code>cloudSaves</code> declared, <code>saves</code> enforces <code>SAVE_LIMITS</code> on <strong>every</strong> target, in JS, so a
+save that fits on the desktop fits on the phone. They are the limits of the smallest cloud
+store a shell uses (Apple&#39;s iCloud key-value store, which holds 1024 keys and 1 MB): 256
+keys, a key of at most 64 bytes, and 1,000,000 bytes in total, counted as the UTF-8 bytes of
+every key and value. The margin is real: a removed key keeps counting against the 1024 until
+the removal has synced, and the shell needs room for its own records. A save that would go
+over throws a <code>QuotaExceededError</code>, as <code>localStorage</code> does. Without <code>cloudSaves</code> there is no
+limit. Bigger data belongs in files.</p>
+<h2 id="defineconfig">defineConfig</h2>
+<p>Validates the config and returns it. Beyond the shape, it refuses what the shape cannot say:
+duplicate ids, a product that grants nothing, and an app id that a store would reject.</p>
+<h2 id="what-the-config-declares">What the config declares</h2>
+<p><code>declaredCapabilities(config)</code> is the config&#39;s capabilities with the switched-off ones
+removed: the one reading of &quot;is this declared&quot; that the API, the web fallback and the
+shells&#39; generated config all share.</p>
+<p><code>locationOptions(value)</code> is a <code>location</code> declaration in its long form,
+<code>{ reason, background, approximate }</code>, with the two switches false when left out.</p>
+<h2 id="the-launch-screen-1">The launch screen</h2>
+<p><code>launchScreen(config)</code> is the config&#39;s <code>launch</code> with its defaults filled in, or <code>null</code> when
+the config has none: <code>background</code> falls back to the icon&#39;s background, then white; <code>fit</code> to
+<code>&#39;center&#39;</code> and <code>width</code> to 200 points when there is an image.</p>
+<h2 id="links-the-app-may-open">Links the app may open</h2>
+<p><code>allowedLink(entries, url)</code> returns the link when the <code>openExternal</code> entries allow it, and
+<code>null</code> when they do not. A link is allowed when it starts with an entry and means what it
+reads: it must be written in full, as a browser&#39;s address bar shows it
+(<code>https://tosijs.net/docs/</code>, lower-case host). Anything a browser would quietly turn into a
+different address is refused rather than tidied: a backslash, a user name, a <code>.</code> or <code>..</code>
+step in the path (encoded or not), a space or control character. Only <code>https:</code> and
+<code>mailto:</code> links can ever be allowed.</p>
+<p>The rule is plain string work on purpose. Every shell applies it again natively, because the
+page is on the other side of a trust boundary, and the same few lines in JS, Swift, Rust and
+Kotlin cannot disagree the way four URL parsers can.</p>
+<h2 id="what-the-page-may-load">What the page may load</h2>
+<p><code>contentSecurityPolicy(config)</code> is the policy a shell serves with every page: the app&#39;s own
+files, and the config&#39;s <code>network</code> entries for data. It is made here, once, and each shell
+serves the string it is given, so three shells cannot hold three policies. <code>shell.connect</code>
+adds what a shell&#39;s own bridge needs (Tauri&#39;s talks to the page over a local address). With
+<code>downloads</code> declared, the origin downloads are served from (<code>tosijs://downloads</code>, never the
+page&#39;s own) is listed for media, images and fetch, and nothing else: not script, not frames.</p>
+<h2 id="the-shells-copy-of-the-config">The shell&#39;s copy of the config</h2>
+<p><code>shellConfig(config)</code> is what a shell is built with: a JSON file in the app bundle
+(<code>tosijs-native.config.json</code>) that the page cannot change. A shell reads what it may do from
+this file, never from the page.</p>
+<h2 id="entitlements-from-products">Entitlements from products</h2>
+<p>The one place products become entitlements. Unknown product ids are ignored rather than
+refused: a store can report a product this build no longer sells, and owning it must not
+break the game.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link current" href="config/" aria-current="page">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=047274cce7db"></script>
+</body>
+</html>

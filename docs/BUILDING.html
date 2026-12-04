@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>Building an app — tosijs-native</title>
+  <meta name="description" content="tosijs-native build makes an app&#39;s iOS, macOS and Android apps from its config and web build, and never edits either." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="Building an app — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="Building an app — tosijs-native" />
+  <meta property="og:description" content="tosijs-native build makes an app&#39;s iOS, macOS and Android apps from its config and web build, and never edits either." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="BUILDING.md">
+<!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
+<p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
+holding <code>tosijs-native.config.ts</code> and a web build; the command wraps what is there and
+never edits it.</p>
+<p><strong>Status (2026-11-30, board #4247, #4435):</strong> it builds for iOS, macOS and Android. Every build it
+makes has run in the Simulator, in the emulator or on this Mac, and the Android builds of the
+examples install and open on a Samsung Galaxy A17 (with the debug key), and the iOS device
+builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
+On those phones the owner saw Notes&#39; own icon and name on the iPhone, and the Material look
+on the A17 and Glass on the iPhones, in light and dark.
+None has been signed for a store. The package is on npm (<code>bun add tosijs-native</code>). While
+working on tosijs-native itself, link it into an app (<code>bun link</code> in this repo, then
+<code>bun link tosijs-native</code> in the app) rather than installing it from a folder: a <code>file:</code>
+dependency is a copy, and the command refuses to build from a stale one.</p>
+<h2 id="the-shortest-app">The shortest app</h2>
+<pre><code class="language-typescript" data-highlighted><span class="token comment">// tosijs-native.config.ts</span>
+<span class="token keyword">import</span> <span class="token punctuation">{</span> defineConfig <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'tosijs-native'</span>
+
+<span class="token keyword">export</span> <span class="token keyword">default</span> <span class="token function">defineConfig</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+  appId<span class="token operator">:</span> <span class="token string">'net.example.notes'</span><span class="token punctuation">,</span>
+  name<span class="token operator">:</span> <span class="token string">'Notes Example'</span><span class="token punctuation">,</span>
+  shortName<span class="token operator">:</span> <span class="token string">'Notes'</span><span class="token punctuation">,</span>
+  products<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+  achievements<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+  targets<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">'web'</span><span class="token punctuation">,</span> <span class="token string">'ios'</span><span class="token punctuation">,</span> <span class="token string">'mac-direct'</span><span class="token punctuation">,</span> <span class="token string">'android'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+  capabilities<span class="token operator">:</span> <span class="token punctuation">{</span> files<span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span> share<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  icon<span class="token operator">:</span> <span class="token punctuation">{</span> square<span class="token operator">:</span> <span class="token string">'icon.svg'</span><span class="token punctuation">,</span> background<span class="token operator">:</span> <span class="token string">'#1d3557'</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+</code></pre>
+<pre><code class="language-bash" data-highlighted>bun build.ts                        <span class="token comment"># your own web build, into dist/ (whatever builds it)</span>
+bunx tosijs-native doctor           <span class="token comment"># what this machine is missing, for the config's targets</span>
+bunx tosijs-native build            <span class="token comment"># every target the config lists that can be made here</span>
+bunx tosijs-native build <span class="token parameter variable">--target</span> ios
+bunx tosijs-native run <span class="token parameter variable">--target</span> ios <span class="token comment"># build, install and open it in the Simulator</span>
+</code></pre>
+<p><code>examples/notes</code> is this app, whole. <code>examples/feed</code> checks a site every 15 minutes in the
+background and notifies on a change, <code>examples/radio</code> plays on in the background with
+the system&#39;s media controls, <code>examples/trail</code> records a route, in the background too, and
+<code>examples/catalog</code> shows the native controls the examples share (below).
+The config&#39;s fields are documented in <a href="https://github.com/tonioloewald/tosijs-native/blob/main/src/config.tjs"><code>src/config.tjs</code></a> (the Config page
+on the site), and typed in the package&#39;s <code>index.d.ts</code>.</p>
+<p>The examples are built with tosijs and tosijs-ui, and look native where they run:
+Material on Android, Glass on iOS and macOS, chosen from <code>native.target</code> by
+<code>examples/shared/look.ts</code> (each passes its icon&#39;s colour as the accent). That file is the
+examples&#39; own, not part of the package: an app chooses its look. On the web, <code>?look=glass</code>
+or <code>?look=material</code> previews another platform&#39;s look in a browser.</p>
+<p><code>examples/shared/controls</code> holds native controls written as tosijs-ui components, offered to
+it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
+platform does it (iOS&#39;s edge swipe, Material&#39;s shared axis; every push a history entry, so
+Android&#39;s Back goes back a page), a bottom tab bar, and list rows for tosijs&#39;s virtual lists.
+Each follows the platform its look is drawn for, read from <code>--tosi-nav-style</code>. A stack can
+show several pages side by side (<code>columns</code>), as iPadOS&#39;s split view, the Mac&#39;s sidebar and
+Material&#39;s list-detail layout do: as many as the width fits, so the same stack pushes on a
+phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
+window. The catalog&#39;s Lists tab shows three.</p>
+<h2 id="what-it-makes">What it makes</h2>
+<p>Builds go to <code>native/</code> beside the config. The folder ignores itself in git.</p>
+<table>
+<thead>
+<tr>
+<th>target</th>
+<th>made by</th>
+<th>what you get</th>
+<th>signed with</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ios</code></td>
+<td>the Swift shell</td>
+<td><code>native/ios-simulator/&lt;Name&gt;.app</code></td>
+<td>ad hoc, for the Simulator</td>
+</tr>
+<tr>
+<td><code>ios --device</code></td>
+<td>the Swift shell</td>
+<td><code>native/ios/&lt;Name&gt;.app</code></td>
+<td>the identity and profile you name, or nothing</td>
+</tr>
+<tr>
+<td><code>mac</code>, <code>mac-direct</code></td>
+<td>the Swift shell</td>
+<td><code>native/mac/&lt;Name&gt;.app</code></td>
+<td>ad hoc: it runs on this Mac</td>
+</tr>
+<tr>
+<td><code>android</code></td>
+<td>the Kotlin shell</td>
+<td><code>native/android/&lt;Name&gt;-&lt;version&gt;.apk</code> and <code>.aab</code></td>
+<td>the keystore you name, or the debug key</td>
+</tr>
+<tr>
+<td><code>web</code></td>
+<td>nothing</td>
+<td>the web build is the app</td>
+<td></td>
+</tr>
+<tr>
+<td><code>windows</code>, <code>linux</code>, <code>steam</code></td>
+<td>not yet</td>
+<td><code>build</code> skips them and says so</td>
+<td></td>
+</tr>
+</tbody></table>
+<p><code>native/work/</code> holds intermediates: the staged web build, the icons, compiler caches. It
+can be deleted at any time. The package&#39;s own folder is only read, so it builds the same
+from <code>node_modules</code>.</p>
+<p>A build compiles the shell for the app. From an empty <code>native/</code>, on the Mac this was
+measured on and with the compilers already warm: iOS 6 s, the Mac app 7 s, Android 5 s. The
+first build after a restart is slower (the Mac app took 15 s, all three targets 25 s).</p>
+<h2 id="the-config-decides-what-the-app-may-do">The config decides what the app may do</h2>
+<p>The command writes the config into the app as a file the page cannot change, and builds
+the app with only what the config declares:</p>
+<ul>
+<li><strong>Apple:</strong> a usage string for each declared device permission and no others (location&#39;s
+&quot;while using&quot; reason, and the <code>location</code> background mode only for <code>background: true</code>),
+the iCloud entitlement only with <code>cloudSaves</code>, the Files-app keys only with <code>files</code> (on
+the Mac, the reason macOS shows when the app first opens its folder in Documents), and
+only with <code>settings</code> a Settings bundle (the app&#39;s page in the iOS Settings app, made from
+the settings schema, one specifier per setting) and the Mac&#39;s Settings… menu item.</li>
+<li><strong>Android:</strong> Play&#39;s review library only with <code>reviews</code>; a manifest permission only for a declared capability (an app that declares
+none has no permissions at all, not even the internet, which comes with <code>network</code>;
+location&#39;s fine permission only when it is not <code>approximate</code>, and its foreground service
+only for <code>background: true</code>), backup only with <code>cloudSaves</code>, and the gear on App info
+(&quot;Additional settings in the app&quot;, an activity alias for <code>APPLICATION_PREFERENCES</code>) only
+with <code>settings</code>.</li>
+<li><strong>Every shell:</strong> the bridge refuses the methods of an undeclared capability, and the
+page can load data only from the app itself and the addresses <code>network</code> lists.</li>
+</ul>
+<p><code>bun run examples</code> checks this from both sides for each example: inside a debug shell the
+example&#39;s page asks for what it did not declare and must be refused, and the release build
+is read back (its id, name, version, permissions, background modes, orientation and launch
+screen). <code>bun run examples trail ios</code> runs one example on one target.</p>
+<h2 id="how-it-looks-before-the-page">How it looks before the page</h2>
+<p><code>orientation</code> (<code>&#39;portrait&#39;</code>, <code>&#39;landscape&#39;</code> or <code>&#39;any&#39;</code>) becomes the Info.plist&#39;s supported
+orientations for iPhone and iPad, and Android&#39;s <code>screenOrientation</code> (<code>userPortrait</code>,
+<code>userLandscape</code>: they keep to the player&#39;s rotation lock). iPadOS letterboxes an app that
+will not turn; Android 16 ignores the setting on screens 600 dp and wider for apps that are
+not games.</p>
+<p><code>launch</code> is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
+system&#39;s launch screen (an iOS storyboard compiled with <code>ibtool</code>; Android&#39;s theme, which
+from Android 12 can show only the colour), and as the shell&#39;s own view over the web view
+until the page calls <code>native.ready()</code>, or three seconds after it loaded. The image, SVG or
+PNG, is drawn at each size the platforms need by <code>bin/raster.swift</code> (AppKit), so building
+an app with a launch image needs a Mac, as the iOS and Mac builds do anyway.</p>
+<h2 id="signing">Signing</h2>
+<p>The command uses only what it is told, and never looks in a keychain.</p>
+<ul>
+<li><strong>iOS device:</strong> <code>--device --identity &quot;&lt;name&gt;&quot; --profile &lt;file&gt; --team &lt;id&gt;</code> (or
+<code>APPLE_SIGNING_IDENTITY</code>, <code>APPLE_PROVISIONING_PROFILE</code>, <code>APPLE_TEAM_ID</code>). Without all
+three the app is built unsigned and will not install. The app&#39;s <code>application-identifier</code>
+takes its prefix from the profile, which is not always the team&#39;s id: Xcode&#39;s team wildcard
+profile (<code>iOS Team Provisioning Profile: *</code>, which covers every registered device and any
+bundle id) can carry an older one. With two certificates of the same name in the keychain,
+give the identity as its SHA-1 (<code>security find-identity -v -p codesigning</code>). Install with
+<code>xcrun devicectl device install app --device &lt;id&gt; &lt;Name&gt;.app</code>; <code>run</code> opens the Simulator
+only.</li>
+<li><strong>Android:</strong> <code>--keystore &lt;file&gt; --key-alias &lt;alias&gt;</code>, with the passwords in
+<code>TOSIJS_KEYSTORE_PASSWORD</code> and <code>TOSIJS_KEY_PASSWORD</code>. Without them the release build is
+signed with the debug key: it installs on a test device, and a store refuses it.</li>
+<li><strong>macOS:</strong> ad hoc. Developer ID signing and notarisation are done for the hello app by
+<code>bun run release</code> in this repo, with the entitlements written beside the <code>.app</code>
+(<code>&lt;Name&gt;.entitlements</code>: a hardened runtime needs one for each declared device
+permission). A signing step in this command is still to come.</li>
+</ul>
+<h2 id="not-built-yet">Not built yet</h2>
+<ul>
+<li>A Mac App Store build (sandboxed, with a category): the <code>mac</code> target makes the same app
+as <code>mac-direct</code> today. PLAN.md, spike 4.</li>
+<li>Windows, Linux and Steam through this command. Linux builds only for the hello app
+(<code>bun run linux deb</code>).</li>
+<li>An iOS archive for App Store Connect, and a universal (Intel and Apple silicon) Mac app.</li>
+<li><code>--debug</code> for anything but this package&#39;s own checks, and a way to load the page from a
+dev server while it is being written.</li>
+<li>A launch screen for dark mode, and an app <code>category</code> (Android 16 honours a game&#39;s
+orientation on tablets by it; the Mac App Store needs one).</li>
+</ul>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link current" href="BUILDING/" aria-current="page">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=047274cce7db"></script>
+</body>
+</html>

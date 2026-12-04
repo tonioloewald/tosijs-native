@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="../doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>Plan — tosijs-native</title>
+  <meta name="description" content="The plan: one contract, shells generated from config, per-target choices settled by spikes, and the sequence of work." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="Plan — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="Plan — tosijs-native" />
+  <meta property="og:description" content="The plan: one contract, shells generated from config, per-target choices settled by spikes, and the sequence of work." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="../favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="../docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="PLAN.md">
+<!--{ "title": "Plan", "pin": "bottom", "order": 1, "description": "The plan: one contract, shells generated from config, per-target choices settled by spikes, and the sequence of work." }--><h1 id="tosijs-native--plan">tosijs-native — plan</h1>
+<p><strong>Status:</strong> the contract and web fallback exist; hello world runs natively on macOS (Swift and Tauri), iOS and iPadOS (Swift, Simulator), Android (Kotlin, emulator) and Linux arm64 (Tauri), each passing the contract in its own web view (see <code>SHELLS.md</code>). The contract now also covers the capabilities in <code>CAPABILITIES.md</code>. On real devices (2026-12-03): the contract passes on a Samsung Galaxy A17, and the examples install and open on it and on two iPhones; the contract has not yet run on an iPhone.</p>
+<p>Adopt one package, get a working native project for each store you target — App Store,
+Mac App Store, Steam, direct download — whether the shell underneath is Tauri, Electron,
+a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never edits one.</p>
+<h2 id="the-contract-is-the-product">The contract is the product</h2>
+<ul>
+<li><strong>One JS API</strong>, with a web fallback so the plain web build keeps working:<ul>
+<li>entitlements (manta&#39;s <code>hasFullGame()</code>, generalised);</li>
+<li>purchase and restore;</li>
+<li>achievements;</li>
+<li>saves (and what survives a reinstall);</li>
+<li>lifecycle (pause and resume);</li>
+<li>splash and first frame;</li>
+<li>capabilities, declared in the config or absent: cloud saves, files, share, links,
+keep awake, notifications, device permissions (<code>CAPABILITIES.md</code>).</li>
+</ul>
+</li>
+<li><strong>One config</strong> (<code>tosijs-native.config.ts</code>): app id, name, icons, products and entitlements,
+achievements, targets.</li>
+<li><strong>One contract test suite.</strong> Every shell passes it, and so does the web fallback. That
+suite is what makes &quot;whether it uses Tauri or not&quot; true: swapping a shell is a config
+change backed by a green run.</li>
+<li><strong>CLI:</strong> <code>tosijs-native build --target &lt;t&gt;</code>, <code>run</code> and <code>doctor</code> (<code>BUILDING.md</code>). They
+exist for iOS, macOS and Android. Doctor checks the tools a target needs and says what is
+missing; signing certificates, notarisation credentials and the Steamworks SDK are still
+to come.</li>
+</ul>
+<h2 id="shells-are-generated-and-managed">Shells are generated and managed</h2>
+<ul>
+<li>Native projects are regenerated from config, not handed to the consumer to own (the
+Capacitor <code>ios/</code> folder model). A fix here then reaches every consumer.</li>
+<li>There is one deliberate escape hatch for extra entitlements or a custom plugin.</li>
+<li>The native bridge is a trust boundary from day one. Declare it in
+<code>releaseDoctor.securityEntries</code>, and keep the shell&#39;s permissions closed by default.</li>
+</ul>
+<h2 id="per-target-defaults-set-by-spikes-not-by-preference">Per-target defaults (set by spikes, not by preference)</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Starting default</th>
+<th>What could change it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>iOS / Mac App Store</td>
+<td><strong>Swift WKWebView shell</strong> (decided by spike 3: <code>spikes/storekit.md</code>)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Mac direct</td>
+<td><strong>Swift WKWebView shell</strong>, the same app as the Mac App Store&#39;s. It was Tauri; on the Mac the Swift shell has share, notifications, permissions, purchases and the pause hold, where Tauri&#39;s answers <code>unavailable</code>, at a fifteenth of the size (<code>CAPABILITIES.md</code>, <code>SHELLS.md</code>)</td>
+<td>the owner preferring one desktop shell for all three systems</td>
+</tr>
+<tr>
+<td>Windows direct, Linux</td>
+<td>Tauri</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Steam (Windows, Mac, Steam Deck)</td>
+<td>Tauri + <code>steamworks-rs</code></td>
+<td>The Linux Tauri shell cannot start inside Steam&#39;s Linux runtimes (no WebKitGTK: <code>spikes/platforms-desktop.md</code>), so a Steam Deck needs bundled WebKitGTK, the Windows build under Proton, or Electron. Spike 1 decides</td>
+</tr>
+<tr>
+<td>Android</td>
+<td><strong>Kotlin WebView shell</strong> (decided by the Android spike: <code>spikes/android.md</code>)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Apple TV</td>
+<td>out of scope (no web view on tvOS); the contract stays implementable by a host with none (<code>spikes/platforms-apple-xr.md</code>)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Vision Pro</td>
+<td>the iOS build runs there as it is; a visionOS build of the Swift shell compiles</td>
+<td>a visionOS simulator runtime, to run it</td>
+</tr>
+</tbody></table>
+<h2 id="spikes-each-answers-a-gono-go-question-all-use-manta-recons-web-build">Spikes (each answers a go/no-go question; all use manta-recon&#39;s web build)</h2>
+<ol>
+<li><strong>Tauri on Mac, Windows and Steam Deck:</strong> frame rate, and whether it runs offline.</li>
+<li><strong>Steam:</strong> <code>steamworks-rs</code> init, one achievement, and whether the overlay draws over the web view.</li>
+<li><strong>iOS:</strong> one sandbox purchase and one restore with StoreKit 2, through Tauri and through a
+Swift shell. Which one is less code and fewer surprises? <strong>Answered: Swift</strong>, and its
+purchase path is tested with no person (<code>spikes/storekit.md</code>). A purchase in Apple&#39;s
+real sandbox still needs the owner&#39;s account and a device.</li>
+<li><strong>Mac App Store:</strong> a dry run of sandbox signing and submission.</li>
+</ol>
+<h2 id="sequence">Sequence</h2>
+<ol>
+<li>Contract: API, config schema and contract tests, plus a web fallback that passes them.
+<strong>Done</strong> (#3578).</li>
+<li><strong>Hello world, native, on macOS</strong> (owner, 2026-10-31): a <code>.app</code> that loads the hello page
+(<code>shells/hello</code>), answers the bridge natively, and passes the contract suite <em>inside its
+own web view</em> (<code>bun run contract:tauri</code>). In Tauri first, then a Swift WKWebView shell
+built to compare with it and offered as an option. Swift is the one that could reach
+visionOS, and Apple TV in some form (tvOS has no WKWebView, so it would not be this web
+build).</li>
+<li>Then the same hello world on iOS → Android → Windows → Linux, in that order. Done but
+for Windows, which now comes after the capabilities work (owner, 2026-11-24: Mac, iOS and
+Android first).</li>
+<li><strong>Capabilities</strong> (<code>CAPABILITIES.md</code>, #4236): what an app needs beyond a paid game&#39;s
+basics, designed for every target and built for Mac, iOS and Android first.</li>
+<li><strong>Building from an app&#39;s own config</strong> (<code>BUILDING.md</code>, #4247): one description of an app
+that every shell&#39;s build reads, behind <code>tosijs-native build</code>. Done for the Swift and
+Kotlin shells; the hello app is built this way, and so is <code>examples/notes</code>.</li>
+<li>Spikes 1, 2 and 4, then shells that run manta&#39;s build. A shell lands when it passes the contract
+and manta&#39;s build runs in it.</li>
+</ol>
+<p><strong>Fewest viable targets.</strong> Each OS gets the smallest set of distribution formats that
+reaches its players, chosen deliberately rather than by what a bundler can emit. Linux is
+the sharpest case.</p>
+<ul>
+<li><strong>Linux must install on two of the owner&#39;s machines</strong> (2026-10-31): a Raspberry Pi 5
+(arm64, Raspberry Pi OS, i.e. Debian) and a gaming PC&#39;s Linux partition (x86_64). So Steam
+alone is not enough: Steam has no native arm64 Linux client, and the Pi is the second
+architecture.</li>
+<li><strong>Starting recommendation (#3607):</strong> one <code>.deb</code> per architecture (arm64, x86_64). It covers
+Raspberry Pi OS and the Debian/Ubuntu family. Add Steam for x86_64 players. Add a second
+direct format (Flatpak or AppImage) only when a real machine off the Debian family needs
+it. Which distro the gaming PC runs decides that.</li>
+<li><strong>Linux is built on Linux, in a container on the Mac</strong> (<code>bun run linux contract|deb</code>).
+Tauri doesn&#39;t usefully cross-compile from macOS to WebKitGTK. A Debian trixie container
+(Apple&#39;s <code>container</code>) runs arm64 at native speed. There the contract passes in WebKitGTK
+under Xvfb, and the arm64 <code>.deb</code> is 2.1 MB, built in about a minute. x86_64 needs Rosetta
+for Linux (not installed yet), or an x86_64 CI runner. The Pi and the PC are for
+install and performance checks, not builds.</li>
+<li><strong>For manta, WebKitGTK on the Pi 5&#39;s GPU is a spike question</strong> (WebGL frame rate). It
+joins spike 1.</li>
+</ul>
+<h2 id="scope">Scope</h2>
+<ul>
+<li><strong>First adopter: manta-recon.</strong> Grow only as fast as manta needs, but don&#39;t let one game&#39;s
+internals shape the contract.</li>
+<li><strong>Out of scope: ariosto.</strong> It is a component for other projects, not a product.</li>
+<li><strong>Prior art in the ecosystem:</strong> kith-email and lukko (Tauri: sign, notarise, version sync
+into <code>tauri.conf.json</code>, a <code>bun build --compile</code> sidecar). See
+<a href="https://github.com/tonioloewald/tosijs-coding-practices/blob/main/practices/deployment.md">deployment.md</a> &quot;Tauri desktop apps&quot;.</li>
+</ul>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="../">Overview</a></li>
+    <li><a class="doc-link" href="../BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="../CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="../SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="../DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="../index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="../native/">The API</a></li>
+      <li><a class="doc-link" href="../config/">Config</a></li>
+      <li><a class="doc-link" href="../bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="../shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="../web/">The web fallback</a></li>
+      <li><a class="doc-link" href="../web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="../swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="../contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="../settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link current" href="../PLAN/" aria-current="page">Plan</a></li>
+    <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="../iife.js?v=047274cce7db"></script>
+</body>
+</html>

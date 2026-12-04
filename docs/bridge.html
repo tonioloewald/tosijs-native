@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>The bridge — tosijs-native</title>
+  <meta name="description" content="The bridge is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri shell, and the web fallback in JS." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="The bridge — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="The bridge — tosijs-native" />
+  <meta property="og:description" content="The bridge is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri shell, and the web fallback in JS." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="bridge.tjs">
+<h1 id="the-bridge">The bridge</h1>
+<p>The <strong>bridge</strong> is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
+shell, and the web fallback in JS. It is deliberately small and dumb. It moves product ids,
+achievement ids and strings, and it knows nothing about entitlements, the config or the
+game; the JS API (<code>createNative</code>) does all of that once, on top of it.</p>
+<p>A bridge is two functions:</p>
+<ul>
+<li><code>call(method, args)</code> returns a promise of the method&#39;s result;</li>
+<li><code>on(event, listener)</code> subscribes to an event pushed from the shell and returns an
+unsubscribe function.</li>
+</ul>
+<p><code>BRIDGE_METHODS</code> and <code>BRIDGE_EVENTS</code> are the whole protocol, as data. The contract suite
+checks every bridge against them, and shell code is generated from them, so the list here
+is the only place the protocol is written down.</p>
+<h2 id="methods">Methods</h2>
+<table>
+<thead>
+<tr>
+<th>method</th>
+<th>args</th>
+<th>result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>info</code></td>
+<td><code>{}</code></td>
+<td><code>{ target, shell, durability, capabilities: [name] }</code></td>
+</tr>
+<tr>
+<td><code>products.owned</code></td>
+<td><code>{}</code></td>
+<td><code>{ owned: [productId] }</code></td>
+</tr>
+<tr>
+<td><code>products.purchase</code></td>
+<td><code>{ productId }</code></td>
+<td><code>{ status, owned: [productId] }</code></td>
+</tr>
+<tr>
+<td><code>products.restore</code></td>
+<td><code>{}</code></td>
+<td><code>{ owned: [productId] }</code></td>
+</tr>
+<tr>
+<td><code>achievements.unlocked</code></td>
+<td><code>{}</code></td>
+<td><code>{ unlocked: [achievementId] }</code></td>
+</tr>
+<tr>
+<td><code>achievements.unlock</code></td>
+<td><code>{ achievementId }</code></td>
+<td><code>{ unlocked: [achievementId] }</code></td>
+</tr>
+<tr>
+<td><code>store.get</code></td>
+<td><code>{ key }</code></td>
+<td><code>{ value }</code>, where <code>value</code> is a string or <code>null</code></td>
+</tr>
+<tr>
+<td><code>store.set</code></td>
+<td><code>{ key, value }</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>store.remove</code></td>
+<td><code>{ key }</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>store.keys</code></td>
+<td><code>{}</code></td>
+<td><code>{ keys: [key] }</code></td>
+</tr>
+<tr>
+<td><code>splash.hide</code></td>
+<td><code>{}</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>lifecycle.settled</code></td>
+<td><code>{}</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>awake.set</code></td>
+<td><code>{ on }</code></td>
+<td><code>{ on }</code>, the state the system is really in</td>
+</tr>
+<tr>
+<td><code>links.open</code></td>
+<td><code>{ url }</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>share.open</code></td>
+<td><code>{ title?, text?, url?, files?: [{ name, type, base64 }] }</code></td>
+<td><code>{ status }</code></td>
+</tr>
+<tr>
+<td><code>reviews.request</code></td>
+<td><code>{}</code></td>
+<td><code>{ status }</code>: <code>requested</code> (the store was asked, and decides whether to show its prompt) or <code>unavailable</code></td>
+</tr>
+<tr>
+<td><code>reviews.open</code></td>
+<td><code>{}</code></td>
+<td><code>{ opened }</code>: whether the store&#39;s write-a-review page for this app was opened</td>
+</tr>
+<tr>
+<td><code>tasks.schedule</code></td>
+<td><code>{ every, network }</code>, <code>every</code> in ms (at least 15 minutes)</td>
+<td><code>{ status }</code>: <code>background</code>, <code>foreground</code> or <code>unavailable</code></td>
+</tr>
+<tr>
+<td><code>tasks.cancel</code></td>
+<td><code>{}</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>tasks.info</code></td>
+<td><code>{}</code></td>
+<td><code>{ every, lastRun }</code>, ms, <code>null</code> when not scheduled or never run</td>
+</tr>
+<tr>
+<td><code>tasks.due</code></td>
+<td><code>{}</code></td>
+<td><code>{ due, deadline }</code>: a run the system woke the app for, waiting for the page; asking takes it</td>
+</tr>
+<tr>
+<td><code>tasks.done</code></td>
+<td><code>{ ok }</code></td>
+<td><code>{}</code>: the run is over; the shell records it and tells the system</td>
+</tr>
+<tr>
+<td><code>media.update</code></td>
+<td><code>{ title, artist?, album?, duration?, position?, playing, artwork?, rate?, skip?: { back, forward } }</code>, times in seconds</td>
+<td><code>{ status }</code>: <code>background</code>, <code>foreground</code> or <code>unavailable</code></td>
+</tr>
+<tr>
+<td><code>media.stop</code></td>
+<td><code>{}</code></td>
+<td><code>{}</code>: nothing is playing; the system&#39;s controls go away</td>
+</tr>
+<tr>
+<td><code>location.current</code></td>
+<td><code>{}</code></td>
+<td><code>{ fix }</code>: where the device is now, or <code>null</code> (not allowed, location off, or no fix within 15 s)</td>
+</tr>
+<tr>
+<td><code>location.watch</code></td>
+<td><code>{ distance }</code>, metres between fixes (0 for every one)</td>
+<td><code>{ status }</code>: <code>background</code>, <code>foreground</code>, <code>denied</code>, <code>off</code> or <code>unavailable</code></td>
+</tr>
+<tr>
+<td><code>location.stop</code></td>
+<td><code>{}</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>location.fixes</code></td>
+<td><code>{}</code></td>
+<td><code>{ fixes: [fix] }</code>: the fixes the shell has kept since the page last asked, oldest first; asking empties the list</td>
+</tr>
+<tr>
+<td><code>permissions.query</code></td>
+<td><code>{ name }</code></td>
+<td><code>{ state }</code></td>
+</tr>
+<tr>
+<td><code>permissions.request</code></td>
+<td><code>{ name }</code></td>
+<td><code>{ state }</code>, after asking the player if the platform still allows asking</td>
+</tr>
+<tr>
+<td><code>permissions.settings</code></td>
+<td><code>{ name }</code></td>
+<td><code>{ opened }</code>: whether the system&#39;s page where the player can change it was opened</td>
+</tr>
+<tr>
+<td><code>notifications.schedule</code></td>
+<td><code>{ id, title, body, at }</code>, <code>at</code> in ms since 1970</td>
+<td><code>{ status }</code></td>
+</tr>
+<tr>
+<td><code>notifications.cancel</code></td>
+<td><code>{ id }</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>notifications.pending</code></td>
+<td><code>{}</code></td>
+<td><code>{ ids: [id] }</code></td>
+</tr>
+<tr>
+<td><code>notifications.opened</code></td>
+<td><code>{}</code></td>
+<td><code>{ ids: [id] }</code>: the notifications the player opened the app through that the page has not been told about, oldest first; asking empties the list</td>
+</tr>
+<tr>
+<td><code>files.info</code></td>
+<td><code>{}</code></td>
+<td><code>{ kind, visible, synced }</code></td>
+</tr>
+<tr>
+<td><code>files.list</code></td>
+<td><code>{}</code></td>
+<td><code>{ files: [{ name, size, modified }] }</code>, <code>modified</code> in ms since 1970</td>
+</tr>
+<tr>
+<td><code>files.read</code></td>
+<td><code>{ name }</code></td>
+<td><code>{ base64 }</code>, <code>null</code> for a file that is not there</td>
+</tr>
+<tr>
+<td><code>files.write</code></td>
+<td><code>{ name, base64 }</code></td>
+<td><code>{}</code>; replaces the whole file, or leaves the old one</td>
+</tr>
+<tr>
+<td><code>files.remove</code></td>
+<td><code>{ name }</code></td>
+<td><code>{}</code>; a file that is not there is not an error</td>
+</tr>
+<tr>
+<td><code>settings.values</code></td>
+<td><code>{}</code></td>
+<td><code>{ values: { key: value }, show }</code>: what is stored, by stored key (<code>display.size</code>), and whether the app was opened to show its settings</td>
+</tr>
+<tr>
+<td><code>settings.set</code></td>
+<td><code>{ key, value }</code></td>
+<td><code>{}</code>; <code>value</code> is a boolean, a number or a string</td>
+</tr>
+<tr>
+<td><code>net.text</code></td>
+<td><code>{ url }</code></td>
+<td><code>{ status: &#39;ok&#39;, code, type, text }</code>, <code>{ status: &#39;failed&#39;, reason }</code> or <code>{ status: &#39;unavailable&#39; }</code></td>
+</tr>
+<tr>
+<td><code>downloads.start</code></td>
+<td><code>{ url, name, bytes? }</code></td>
+<td><code>{ status: &#39;started&#39; }</code> or <code>{ status: &#39;unavailable&#39; }</code>; the end comes as a <code>downloads</code> event</td>
+</tr>
+<tr>
+<td><code>downloads.list</code></td>
+<td><code>{}</code></td>
+<td><code>{ files: [{ name, size, total, ranged, type, src }] }</code></td>
+</tr>
+<tr>
+<td><code>downloads.remove</code></td>
+<td><code>{ name }</code></td>
+<td><code>{}</code></td>
+</tr>
+</tbody></table>
+<p>A purchase <code>status</code> is <code>purchased</code>, <code>cancelled</code>, <code>pending</code> (e.g. Ask to Buy) or <code>failed</code>.
+A share <code>status</code> is <code>shared</code>, <code>cancelled</code> or <code>unavailable</code>.
+A permission <code>state</code> is <code>granted</code>, <code>denied</code>, <code>prompt</code> (the player has not been asked, or may
+be asked again) or <code>unavailable</code> (this install has no such thing).
+A notification <code>status</code> is <code>scheduled</code>, <code>denied</code> (the player has not allowed notifications)
+or <code>unavailable</code>.
+A <code>fix</code> is <code>{ latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed, at }</code>:
+degrees, metres (accuracy is the radius the device is within), degrees from north, metres per
+second, and <code>at</code> in ms since 1970, with <code>null</code> for what the device does not know. A watch
+<code>status</code> is <code>background</code> (fixes keep coming when the player leaves the app), <code>foreground</code>
+(only while the app is in front), <code>denied</code> (the player has not allowed location: nothing is
+asked, <code>permissions.request</code> does that) or <code>unavailable</code>.</p>
+<p><code>durability</code> says what survives: <code>reinstall</code> (a cloud store holds the saves now: iCloud,
+Steam Cloud), <code>backup</code> (they are in the device&#39;s own backup, so they come back with a
+reinstall or a new phone if the player has backups on, perhaps a day old: Android),
+<code>device</code> (they survive a restart but not a reinstall) or <code>session</code> (memory only, e.g. a
+locked-down web view). It can change while the app runs (the player signs in to iCloud), and
+a <code>store.changed</code> event carries the new value when it does.</p>
+<p><code>capabilities</code> lists the capabilities this install really has: the ones the app&#39;s config
+declares (see Config), less any this target or this install lacks.</p>
+<h2 id="capabilities-gate-methods">Capabilities gate methods</h2>
+<p><code>METHOD_CAPABILITY</code> says which capability each gated method belongs to. A shell is built with
+the app&#39;s config and <strong>refuses a gated method whose capability the config does not declare</strong>,
+with an error naming the capability. That check is the shell&#39;s own: the page is on the other
+side of a trust boundary, so a shell never takes the page&#39;s word for what is declared.</p>
+<p>A declared capability the target lacks is not an error. The method answers anyway:
+<code>awake.set</code> with <code>{ on: false }</code>, <code>share.open</code> and <code>reviews.request</code> with
+<code>{ status: &#39;unavailable&#39; }</code>, <code>reviews.open</code> with <code>{ opened: false }</code>. <code>links.open</code>
+rejects a URL the config&#39;s <code>openExternal</code> list does not allow, and anything that is not an
+<code>https:</code> or <code>mailto:</code> link.</p>
+<p><code>media.update</code> can say more than the title: <code>artwork</code>, an https image the config&#39;s <code>network</code>
+allows, which the shell fetches and shows on the lock screen, in Now Playing and in the
+notification; <code>rate</code>, the playback speed, so the system&#39;s progress runs at it; and
+<code>skip: { back, forward }</code>, seconds, which puts skip buttons in place of next and previous (a
+podcast&#39;s controls, not a playlist&#39;s). The system&#39;s skip buttons then reach the page as
+<code>skipForward</code> and <code>skipBackward</code>, with their seconds.</p>
+<p><code>downloads.start</code> fetches a file (a podcast episode, a video) straight to disk in the app&#39;s
+caches folder, where the system may clear it when space runs short (the app fetches it again),
+under a plain file name, from an https address <code>network</code> allows, checked again where a redirect
+lands. <code>bytes: [first, last]</code> asks for that range; <code>total</code> is then the whole file&#39;s size (from
+the Content-Range), and <code>ranged</code> true. The page plays or reads it at <code>src</code>, an address the shell
+serves with byte ranges (Apple&#39;s media stack plays nothing served any other way), in pieces a
+few megabytes long however much is asked for, so a large file never sits in memory whole. A
+<code>downloads</code> event says each one ended: <code>{ name, status: &#39;done&#39;, size, total, ranged, type, src }</code>,
+<code>{ name, status: &#39;failed&#39;, reason }</code> or <code>{ name, status: &#39;cancelled&#39; }</code> (removed while running).
+It exists for what a page cannot keep itself: Apple&#39;s web view will not play audio the page
+stored, nor keep a file of hundreds of megabytes.</p>
+<p><code>net.text</code> reads text (a feed, a page) in the shell&#39;s own code, where a page&#39;s CORS rules do
+not apply, so it can read what the page itself may not: most podcast feeds send no CORS
+header. It is the <code>network</code> capability&#39;s, and reads only what the config&#39;s <code>network</code> list
+allows, by <code>allowedLink</code>&#39;s rule, checked again by the shell and again on where any redirect
+leads; https only, at most 25 MB, for at most 30 seconds. A shell with no HTTP client of its
+own (Tauri, for now) answers <code>{ status: &#39;unavailable&#39; }</code>.</p>
+<p>The <code>permissions.*</code> methods take the name of a permission, which is also the capability that
+gates them: a shell refuses a <code>name</code> the config does not declare, and any name that is not a
+permission. <code>notifications.schedule</code> with an <code>id</code> already pending replaces that
+notification. A notification the player taps is reported twice over, so it cannot be missed:
+as a <code>notification</code> event if the page is listening, and in <code>notifications.opened</code>, which
+holds it until the page asks (a tap can start the app before any page exists).</p>
+<p>Location never asks the player: <code>location.current</code> and <code>location.watch</code> answer <code>null</code> and
+<code>denied</code> until <code>permissions.request</code> with <code>location</code> has been granted. While the device&#39;s
+location is switched off (the player&#39;s to turn on, in the system&#39;s settings, whatever the
+app&#39;s permission), <code>location.watch</code> answers <code>off</code> and records nothing; a shell must not
+claim a watch it cannot feed.</p>
+<p><code>permissions.settings</code> opens the system&#39;s page where the player can change what stands in
+the way of a permission, for a button beside &quot;not allowed&quot; or &quot;switched off&quot;: on Android the
+device&#39;s Location page while location is switched off, and otherwise the app&#39;s own page
+(its notification settings for <code>notifications</code>); on iOS the app&#39;s page in Settings (iOS has
+no public way to its Location Services switch); on a Mac the matching pane of Privacy &amp;
+Security, or Notifications. <code>{ opened: false }</code> where there is no such page (the web,
+Linux). A run with nobody there answers as if it had opened it. A watch runs until
+<code>location.stop</code>, or until the app ends. The shell keeps every fix the watch gets, in order and
+on disk, and tells the page with a <code>location</code> event; the page takes them with
+<code>location.fixes</code>. A page the system paused or stopped while the watch ran takes what was kept
+when it runs again, so a fix is never lost and never delivered twice.</p>
+<p>The <code>files.*</code> methods work in one folder, the app&#39;s own. <code>kind</code> says what it is: <code>icloud</code>
+(the app&#39;s iCloud Drive folder), <code>folder</code> (a plain folder the player can find) or <code>private</code>
+(storage only the app sees); <code>visible</code> and <code>synced</code> say the same two facts directly. A
+<code>name</code> is one plain file name, never a path, and a shell refuses a name with a separator or
+a leading dot whatever the page says. <code>files.list</code> leaves out anything the app did not
+write under such a name. Bytes cross as base64, because the bridge moves strings.</p>
+<p>The <code>settings.*</code> methods keep the values of the settings the config&#39;s <code>settings</code> schema
+declares, where the platform keeps an app&#39;s settings (<code>UserDefaults</code> on Apple platforms, which
+the iOS Settings app writes too; <code>SharedPreferences</code> on Android; the page&#39;s storage on the
+web). <code>settings.values</code> answers only what is stored: the API fills in defaults and reads each
+value against the schema, since a platform&#39;s own page may store anything its field allows. A
+shell refuses <code>settings.set</code> for a key the schema does not declare and for a value of the
+wrong kind (a toggle&#39;s must be a boolean, a number&#39;s a number, the rest a string). <code>show</code> is
+true once, when the system opened the app to show its settings (Android&#39;s App info gear): a
+<code>settings.show</code> event can come before any page exists.</p>
+<p><code>lifecycle.settled</code> tells the shell the page has finished its pause work (its <code>pause</code>
+listeners and its save queue). A shell that holds the app awake while it is being
+backgrounded stops holding when it hears it; every other shell answers <code>{}</code>.</p>
+<h2 id="events">Events</h2>
+<table>
+<thead>
+<tr>
+<th>event</th>
+<th>payload</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>pause</code></td>
+<td><code>{}</code> (the app was backgrounded, or the device is going to sleep)</td>
+</tr>
+<tr>
+<td><code>resume</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>owned</code></td>
+<td><code>{ owned: [productId] }</code> (ownership changed outside a purchase call: an approved Ask to Buy, a refund)</td>
+</tr>
+<tr>
+<td><code>store.changed</code></td>
+<td><code>{ keys: [key], durability? }</code> (saves changed from outside this run: another device through the cloud, another tab; or what survives changed)</td>
+</tr>
+<tr>
+<td><code>notification</code></td>
+<td><code>{ id }</code> (the player opened the app through this notification)</td>
+</tr>
+<tr>
+<td><code>scroll.top</code></td>
+<td><code>{}</code> (the system asks the open page to scroll back to its top: a tap on an iPhone&#39;s status bar)</td>
+</tr>
+<tr>
+<td><code>files.changed</code></td>
+<td><code>{}</code> (the app&#39;s folder changed from outside: the player&#39;s other device, or the player in Finder; list again)</td>
+</tr>
+<tr>
+<td><code>task</code></td>
+<td><code>{ deadline }</code> (the system woke the app for its background task)</td>
+</tr>
+<tr>
+<td><code>media</code></td>
+<td><code>{ command, position? }</code> (one of the system&#39;s media buttons)</td>
+</tr>
+<tr>
+<td><code>location</code></td>
+<td><code>{}</code> (the shell has fixes for the page: take them with <code>location.fixes</code>)</td>
+</tr>
+<tr>
+<td><code>settings.changed</code></td>
+<td><code>{ keys: [key] }</code> (settings changed outside this page: in the iOS Settings app, by another window; read them again)</td>
+</tr>
+<tr>
+<td><code>settings.show</code></td>
+<td><code>{}</code> (the system asks the app to show its settings: Android&#39;s App info gear, the Mac&#39;s Settings…)</td>
+</tr>
+</tbody></table>
+<p>After <code>store.changed</code>, <code>store.get</code> answers the new value for each key, or <code>null</code> for one that
+was removed. When the same key was written here and elsewhere, the shell decides which
+survives (the last writer), and <code>store.get</code> says which.</p>
+<p>A bridge may report <code>pause</code> or <code>resume</code> more than once in a row (its web view and its
+shell can both notice). <code>createNative</code> turns that into a strict alternation for the game.</p>
+<p>A <code>pause</code> listener may return a promise for the work the pause starts. A bridge whose shell
+holds the app awake waits for those promises before it lets go; the API&#39;s listener returns
+one that settles after the game&#39;s own pause listeners and its queued saves.</p>
+<h2 id="errors">Errors</h2>
+<p>A method that fails rejects its promise with an <code>Error</code> whose <code>message</code> says why. A purchase
+the player cancels is <strong>not</strong> an error, it is <code>{ status: &#39;cancelled&#39; }</code>.</p>
+<p><code>fixProblem(fix)</code> says what is wrong with a fix a shell sent, or <code>null</code> when it is one:
+latitude and longitude in range, an accuracy, a time, and the rest numbers or <code>null</code>.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link current" href="bridge/" aria-current="page">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=047274cce7db"></script>
+</body>
+</html>

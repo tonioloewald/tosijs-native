@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="../doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>TJS findings — tosijs-native</title>
+  <meta name="description" content="Tosijs-native is the first project written natively in .tjs from scratch (tjs-lang 0.14.1 since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun…" />
+  <link rel="alternate" type="text/markdown" href="index.md" title="TJS findings — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="TJS findings — tosijs-native" />
+  <meta property="og:description" content="Tosijs-native is the first project written natively in .tjs from scratch (tjs-lang 0.14.1 since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun…" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="../favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="../docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="TJS-FINDINGS.md">
+<!--{ "pin": "bottom", "order": 2 }--><h1 id="tjs-findings">TJS findings</h1>
+<p>tosijs-native is the first project written natively in <code>.tjs</code> from scratch (tjs-lang 0.14.1
+since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun 1.4.2), and Longtime Listener,
+an app built on it, the second (below: <a href="#a-second-project-an-app-2026-12-04">A second project</a>).
+The owner&#39;s question
+was whether that is viable, or whether to switch to Bun + TypeScript and file the issues. This
+file is the evidence. Each finding was reproduced in isolation and is filed on the virta board
+(task numbers in brackets). Dogfooding tjs-lang as it approaches 1.0 is worth doing for its own
+sake, so the aim is to overcome these, not just record them: when one is fixed upstream, retire
+its workaround here and strike the finding.</p>
+<h2 id="verdict">Verdict</h2>
+<p><strong>Viable</strong>, now for an app as well as a library. Authoring, running, testing, linting and
+documenting <code>.tjs</code> all work, with no workarounds left in this project&#39;s code. Of the 33
+findings (30 on tjs-lang, 3 on tosijs-ui), 30 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0&#39;s new linter
+brought out, and main (unreleased after 0.14.2) the <code>mock</code> block (31), three hours after it was
+filed. <code>bun run check</code> is plain <code>tjs check src --max-warnings 0</code> again.</p>
+<p>Open: the published types (28), and a name that is never declared passing <code>tjs check</code> (32),
+which cost the second project a crash at start that check had passed; and on tosijs-ui, an
+icon&#39;s style fill dropped silently (33).</p>
+<p>What remains is the published types (28): <strong>generated <code>.d.ts</code> is still too coarse to publish</strong>,
+so <code>src/index.d.ts</code> stays hand-written, guarded by <code>src/exports.test.ts</code> and <code>bun run typecheck</code> (a TypeScript consumer, <code>types/consumer.ts</code>, compiles against <code>dist/</code>). That&#39;s an
+accepted state for now. TJS&#39;s primary goal is to replace TypeScript with JavaScript as it
+should be; emulating TypeScript is secondary (the owner, 2026-12-02). The aim is the finessed
+types written in the TJS source, with the <code>.d.ts</code> generated from them: precise types the author
+states in TJS, not perfect inference.</p>
+<h2 id="what-worked">What worked</h2>
+<ul>
+<li><code>bun test</code> imports <code>.tjs</code> through the <code>tjs-lang/bun-plugin</code> preload (<code>bunfig.toml</code>) with
+no further setup. Tests stay <code>.test.ts</code>, because <code>bun test</code> does not discover <code>.test.tjs</code>.
+Since 0.14.1 a test block runs with its imports and <code>tjs test</code> runs <code>.test.tjs</code> files, so the
+contract suite could move into <code>.test.tjs</code> (not done yet: it would add a lane beside <code>bun test</code>).</li>
+<li>Validation at the boundaries came free and is the right shape: a bad config or bridge
+is refused at the call (<code>defineConfig</code>, <code>createNative</code>) with a <code>MonadicError</code>, which
+<code>extends Error</code>, and since 0.14.0 it names the failing field (<code>call: expected function, got number</code>). The internals are unvalidated closures.</li>
+<li><code>Is</code> / <code>IsNot</code> replaced a hand-written deep-equal in the contract suite.</li>
+<li><code>/*# … */</code> blocks in <code>.tjs</code> become tosijs-ui doc pages, and <code>tjs emit</code> writes <code>.md</code> from
+the same blocks.</li>
+<li><code>Bun.build</code> with <code>tjs-lang/bun-build-plugin</code> (0.14.0) bundles the graph into
+<code>dist/index.js</code>, which plain Node imports with no TJS installed. With <code>sharedPrelude</code> the
+bundle carries one TJS runtime.</li>
+</ul>
+<h2 id="open">Open</h2>
+<ol start="32">
+<li><p><strong><code>tjs check</code> passes a name that is never declared.</strong> [#4735] Reproduced on 0.14.1 and on
+main (2026-12-04): a misspelt local (<code>return summ</code> beside <code>let sum</code>) and a build-time
+define a build forgot (<code>TESTR</code>) both get ✓, and each throws <code>ReferenceError</code> the first time
+it runs. A signature example catches one only on the paths it walks, and a <code>:!</code> return runs
+none. Longtime Listener&#39;s dev server, started before its <code>TESTER</code> define existed, served an
+app that died at start after <code>tjs check src --max-warnings 0</code> had passed. Suggested: a
+no-undef rule against the file&#39;s declarations, its imports and the target&#39;s globals, and a
+way to declare build-time globals with an example value, so they are typed too.</p>
+</li>
+<li><p><strong>Generated <code>.d.ts</code> is too coarse to replace a hand-written file.</strong> [#4569] Re-measured on
+0.14.1 (2026-12-03): <code>tjs emit src --dts</code> writes 166 lines against 664 hand-written, and
+<code>types/consumer.ts</code> gets 16 errors against them (17 on 0.14.0). The predicate-only <code>Type</code>
+import that stopped it compiling at all is fixed (#4568), as are async returns, optional
+members, descriptions and typed arrows in examples (#4590, #4591, #4592, #4586). What is
+left: <code>createNative</code> returns <code>Promise&lt;Record&lt;string, any&gt;&gt;</code>, so every call on the API is
+unchecked (the consumer&#39;s five <code>@ts-expect-error</code> lines go unused); the status lists are
+<code>any[]</code>, so no <code>PurchaseStatus</code> or <code>LocationStatus</code> union can be derived from them; and
+<code>NativeConfig</code> lacks <code>capabilities</code>. The first is this project&#39;s to state: the <code>Native</code>
+API as a TJS <code>Type</code> with typed arrow members, which 0.14.1 can now carry to the <code>.d.ts</code>. The
+others wait on #4569 (typed constants, a type derived from a list). Overloads keyed by an
+event name (<code>on(&#39;pause&#39;, …)</code>) wait on a language decision [#4593]. When <code>types/consumer.ts</code>
+compiles against the generated file, <code>src/index.d.ts</code> goes.</p>
+</li>
+</ol>
+<h2 id="fixed-on-main-after-0142-unreleased">Fixed on main (after 0.14.2, unreleased)</h2>
+<ol start="31">
+<li><del><strong>A documented <code>mock { }</code> block is a parse error in <code>tjs check</code>.</strong></del> [#4719] Filed from
+Longtime Listener at 09:37 on 2026-12-04, fixed upstream at 12:27 (one recognizer for test
+blocks in <code>parse()</code> and <code>tjs()</code>; on the way, <code>class Latest { }</code> and <code>class Unmock { }</code> had
+been losing their bodies in plain <code>.js</code> too). Verified on main with the repro and a control
+(a mock test that should fail still fails). Until the release, the second project&#39;s shared
+feed fixtures live in a <code>bun test</code> file.</li>
+</ol>
+<h2 id="fixed-in-0141-2026-12-03">Fixed in 0.14.1 (2026-12-03)</h2>
+<ol start="17">
+<li><del><strong>Exported declarations are reported unused, and <code>Type</code> desugaring is linted.</strong></del> [#4233]</li>
+<li><del><strong>no-explicit-new tells you to drop <code>new</code> on built-ins, where doing so throws or changes
+meaning.</strong></del> [#4562] The rule is retired. The 66 <code>new Error(…)</code> that became <code>Error(…)</code> stay
+as they are: both forms agree.</li>
+<li><del><strong>no-unused-vars resolves a use against every scope in the file.</strong></del> [#4563]</li>
+<li><del><strong>safe-assign makes a nullable <code>let</code> impossible.</strong></del> [#4565] A <code>let x: T | null</code> may be
+cleared, and the annotation&#39;s status is settled [#4588].</li>
+<li><del><strong>No way to configure or suppress a rule.</strong></del> [#4566] <code>// tjs-ignore &lt;rule&gt;: &lt;reason&gt;</code>,
+and <code>tjs check --json</code> gives each diagnostic a code and a line [#4585]. With 22–25 fixed
+the wrapper that filtered the linter&#39;s false positives, <code>bin/check.ts</code>, is gone.</li>
+<li><del><strong><code>Date.now()</code> warns while calling itself safe.</strong></del> [#4237] The <code>wallClock</code> stand-in is
+gone from five files.</li>
+<li><del><strong><code>await</code> on the right of <code>&amp;&amp;</code> or <code>||</code> emits JavaScript that does not parse.</strong></del> [#4238]
+<code>return (await a()) &amp;&amp; (await b())</code> runs, and <code>tjs()</code> now parses its own output, so the
+class fails at transpile time. The await-into-a-variable notes are gone.</li>
+<li><del><strong>Line numbers drift after a typed parameter list spread over several lines.</strong></del> [#4564]</li>
+<li><del><strong><code>tjs run</code> cannot import an exported <code>Type</code> from another file.</strong></del> [#4567]</li>
+<li><del><strong>A test block that uses an import cannot run in the pass.</strong></del> [#4583]</li>
+<li><del><strong><code>Date(x)</code> gets past the raw-Date refusal.</strong></del> [#4584] It warns now, and names
+<code>LegacyDate(x)</code> for a real Date.</li>
+</ol>
+<h2 id="fixed-in-0140-2026-10-31-upstream-adopted-here-2026-12-02">Fixed in 0.14.0 (2026-10-31 upstream; adopted here 2026-12-02)</h2>
+<ol>
+<li><del><strong><code>tjs emit --dts</code> drops re-exports.</strong></del> [#3587]</li>
+<li><del><strong>Types imported from another file become <code>any</code> in <code>.d.ts</code>.</strong></del> [#3588]</li>
+<li><del><strong>A <code>Type</code> used inside another <code>Type</code>&#39;s example becomes <code>any[]</code>.</strong></del> [#3589]</li>
+<li><del><strong>A <code>null</code> dictionary-default member is typed <code>null</code> in <code>.d.ts</code>.</strong></del> [#3590]</li>
+<li><del><strong><code>tjs emit</code> leaves <code>./x.tjs</code> import specifiers unrewritten.</strong></del> [#3592] The package
+still ships one bundle, which is what an app wants anyway.</li>
+<li><del><strong>No <code>Bun.build</code> plugin ships.</strong></del> [#3593] <code>tjs-lang/bun-build-plugin</code>; its output was
+byte-identical to ours, and <code>bin/tjs-build-plugin.ts</code> is gone.</li>
+<li><del><strong>The runtime prelude is inlined once per module.</strong></del> [#3594] <code>sharedPrelude: true</code>
+(<code>tjsBundler</code> in <code>bin/build.ts</code>). See 21 for the numbers.</li>
+<li><del><strong>A <code>Type</code> example with function-valued members rejects every value.</strong></del> [#3595] <code>Bridge</code>
+is declared by example, and the bridge constructors return <code>:! Bridge</code>.</li>
+<li><del><strong>A dictionary default cannot have an <code>undefined</code> member.</strong></del> [#3591]</li>
+<li><del><strong>A typed parameter with a default is a parse error.</strong></del> [#3596]</li>
+<li><del><strong>Errors for a nested mismatch don&#39;t say where.</strong></del> [#3597]</li>
+<li><del><strong>Class constructor parameters are not validated.</strong></del> [#3598]</li>
+<li><del><strong>Return examples are only tested by <code>tjs check</code>.</strong></del> [#3599] Now an opt-in
+(<code>TJS_RUN_TESTS=1</code>, or <code>runTests</code> on the plugins). This project keeps <code>check</code> as the lane
+that runs them.</li>
+<li><del><strong>A parameter defaulting to <code>null</code> accepts only <code>null</code>.</strong></del> [#3609]</li>
+</ol>
+<h2 id="suggestions-filed-2026-12-02">Suggestions filed (2026-12-02)</h2>
+<p>What would make the toolchain one round wheel, from this project&#39;s experience:</p>
+<ul>
+<li>One command for a whole project, with a table of each lane and what removes it [#4589]:
+on 0.14.1, <code>check</code> and tests are done, types are the rest of #4569, formatting is after 0.14
+(#2170, #2165), and the bundle default waits on a tree-shakable prelude.</li>
+<li>JSON diagnostics, each with a line and a rule id [#4585]: shipped in 0.14.1.</li>
+<li>TJS-typed arrow functions in examples, so an API object&#39;s methods reach <code>.d.ts</code> [#4586]:
+shipped in 0.14.1.</li>
+<li>The shared prelude as the <code>Bun.build</code> default [#4587]: measured upstream, and it would
+enlarge most bundles (gzip absorbs small inline copies) until the prelude is tree-shakable
+(#3610).</li>
+<li>Deciding whether a <code>let</code>&#39;s annotation is enforced or documentation [#4588]: settled in 0.14.1.</li>
+<li>Evidence and design points for the frozen formatter cards (#2170, #2165), gofmt&#39;s model: no
+options, no reflow, a before/after program comparison, made possible by TJS&#39;s newline rule,
+which removes the need for semicolons.</li>
+</ul>
+<h2 id="a-second-project-an-app-2026-12-04">A second project: an app (2026-12-04)</h2>
+<p>Longtime Listener, the owner&#39;s podcast player (closed source, so described here, not quoted),
+was written in <code>.tjs</code> from an empty repo to an app on two iPhones, an Android phone and a Mac
+in about three and a half hours: 15 modules, about 3,900 lines, a pure core (feed parsing, the
+listening rules, the cache planner, promotion detection, the library file and its merge) under
+a tosijs and tosijs-ui interface, bundled by <code>Bun.build</code> with <code>tjs-lang/bun-build-plugin</code> and
+run in WKWebView, Android&#39;s WebView and Chrome. It used tjs-lang 0.14.1.</p>
+<ul>
+<li><strong>The lanes held.</strong> <code>tjs check src --max-warnings 0</code> ran 28 inline <code>test</code> blocks and every
+signature example on each change; 19 <code>bun test</code> cases (the player against stand-in audio
+elements, the shelf, two devices&#39; library files) ran through the preload. No <code>tjs-ignore</code> was
+needed.</li>
+<li><strong>Examples caught the author.</strong> Several wrong signature examples (a cache plan&#39;s expected
+size, what is culled, a slug) failed <code>check</code> while writing, before anything ran, which is the
+point of a colon value being a worked example. A test block beside the function it tests
+(measuring what a kept part of an MP3 holds; parsing a Content-Range) kept each rule next to
+its code.</li>
+<li><strong>What got in the way:</strong> the <code>mock</code> block (31, now fixed on main) and an undeclared name
+passing check (32). Nothing else: no type gymnastics, no build plugin of its own, no
+<code>.d.ts</code> (an app publishes none, so 28 does not touch it).</li>
+<li><strong>Lessons that were not TJS&#39;s:</strong> WebKit hangs a seek made before an audio element&#39;s first
+play, and draws Apple&#39;s lock screen from the page&#39;s own media session; both are written up in
+tosijs-native&#39;s media docs.</li>
+</ul>
+<h2 id="not-tjs-lang-tosijs-ui">Not tjs-lang (tosijs-ui)</h2>
+<ol start="33">
+<li><p><strong>A fill or stroke given in an icon&#39;s style is dropped silently.</strong> [#4736] Reproduced on
+1.20.1 (and the same code on main): <code>icons.star({ style: { fill: &#39;red&#39; } })</code> comes back
+with <code>fill: var(--tosi-icon-fill, none)</code>, because the icon&#39;s own fill and stroke are set
+after the caller&#39;s props. The documented ways work (<code>--tosi-icon-fill</code>, or a <code>_FF9500F</code>
+suffix), and Longtime Listener&#39;s favourite star uses the variable.</p>
+</li>
+<li><p><del><strong><code>buildSite</code> needs <code>happy-dom</code>, which tosijs-ui declares as an <em>optional</em> peer.</strong></del> [#3600]
+Fixed in tosijs-ui 1.17.0: the build stops before writing anything and prints the install
+command.</p>
+</li>
+<li><p><del><strong>tosijs-ui scrapes <code>/*# … */</code> doc blocks, not TJS&#39;s own <code>/# … #/</code>.</strong></del> [#3601] Fixed in
+tosijs-ui 1.17.0, using tjs-lang&#39;s grammar to find them (<code>findDocCommentSpans</code>, which
+tjs-lang 0.14.0 exports). This project still writes <code>/*#</code> blocks, which also work.</p>
+</li>
+<li><p><del><strong>A relative <code>logo</code> path breaks the header on every nested page.</strong></del> [#3926] Fixed in
+tosijs-ui 1.19 (the path is made root-absolute at build time); the inline-SVG
+workaround is gone.</p>
+</li>
+</ol>
+<h2 id="21-the-tjs-runtimes-share-of-an-apps-bundle">21. The TJS runtime&#39;s share of an app&#39;s bundle</h2>
+<p><strong>Measured 2026-11-25</strong> (#4272) on rc.9: the runtime <code>tjs</code> emits at the top of each module
+(<code>__tjs_rt</code>: monadic errors, type checks, value descriptions) was 37,991 bytes of a
+200,908-byte bundle, and the <code>__tjs</code> metadata on functions another 11,195.</p>
+<p><strong>Measured 2026-12-02</strong> on 0.14.0, what an app ships (<code>index.js</code> and the chunks it imports,
+not the contract suite):</p>
+<table>
+<thead>
+<tr>
+<th>build</th>
+<th>raw</th>
+<th>minified</th>
+<th>minified, gzip</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>a runtime per module (our old plugin, or theirs by default)</td>
+<td>207,723</td>
+<td>119,948</td>
+<td>33,793</td>
+</tr>
+<tr>
+<td><code>sharedPrelude</code> (what <code>bin/build.ts</code> now does)</td>
+<td>174,023</td>
+<td>98,153</td>
+<td>28,441</td>
+</tr>
+</tbody></table>
+<p>Not a blocker; a cost to weigh against the checks it buys. tjs-lang&#39;s <code>docs/shared-runtime.md</code>
+proposes one runtime shared by many published libraries, after 1.0.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="../">Overview</a></li>
+    <li><a class="doc-link" href="../BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="../CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="../SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="../DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="../index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="../native/">The API</a></li>
+      <li><a class="doc-link" href="../config/">Config</a></li>
+      <li><a class="doc-link" href="../bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="../shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="../web/">The web fallback</a></li>
+      <li><a class="doc-link" href="../web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="../swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="../contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="../settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="../PLAN/">Plan</a></li>
+    <li><a class="doc-link current" href="../TJS-FINDINGS/" aria-current="page">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="../iife.js?v=047274cce7db"></script>
+</body>
+</html>

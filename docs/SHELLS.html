@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>Shells — tosijs-native</title>
+  <meta name="description" content="Three shells implement the bridge protocol: Swift (macOS, iOS, iPadOS), Kotlin (Android) and Tauri (the desktop: macOS, Linux, Windows to come)." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="Shells — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="Shells — tosijs-native" />
+  <meta property="og:description" content="Three shells implement the bridge protocol: Swift (macOS, iOS, iPadOS), Kotlin (Android) and Tauri (the desktop: macOS, Linux, Windows to come)." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="SHELLS.md">
+<!--{ "pin": "top", "order": 4 }--><h1 id="shells">Shells</h1>
+<p>Three shells implement the bridge protocol: <strong>Swift</strong> (macOS, iOS, iPadOS), <strong>Kotlin</strong>
+(Android) and <strong>Tauri</strong> (the desktop: macOS, Linux, Windows to come). Each passes the same
+contract suite in its own web view, and each is also checked for being closed in: a frame
+inside the page gets no bridge, the page cannot reach the network, and the window cannot be
+sent to another site. <code>CAPABILITIES.md</code> has the table of what each can do.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Swift</th>
+<th>Kotlin</th>
+<th>Tauri</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>contract in its web view</td>
+<td>macOS and iOS, see <code>CAPABILITIES.md</code></td>
+<td>Android 16 emulator, and a Samsung Galaxy A17</td>
+<td>macOS, and Linux in a container</td>
+</tr>
+<tr>
+<td>release build of the hello app</td>
+<td>336 KB plus icons</td>
+<td>367 KB</td>
+<td>5.4 MB plus icons (macOS), 7.9 MB (Android)</td>
+</tr>
+<tr>
+<td>clean debug build</td>
+<td>3.6 s</td>
+<td>6 s</td>
+<td>about 34 s</td>
+</tr>
+<tr>
+<td>native code, ours</td>
+<td>Swift, shared by both Apple apps</td>
+<td>Kotlin</td>
+<td>Rust</td>
+</tr>
+<tr>
+<td>JS half</td>
+<td><code>src/swift.tjs</code></td>
+<td>the same file, unchanged</td>
+<td><code>src/tauri.tjs</code></td>
+</tr>
+</tbody></table>
+<p>The first comparison, Tauri against Swift on the Mac, is below as it was measured; the
+sections after it say what each later platform taught.</p>
+<h2 id="tauri-and-swift-compared-on-macos">Tauri and Swift, compared on macOS</h2>
+<p>Both shells load the same hello page (<code>shells/hello</code>), answer the same bridge protocol
+natively, and pass the same contract suite <em>inside their own web view</em>. Both run the same
+system WKWebView on macOS. Measured 2026-10-31 on an arm64 Mac (macOS 26.5, Xcode 26.6,
+Rust 1.93, Tauri 2.12).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Tauri (<code>shells/tauri</code>)</th>
+<th>Swift (<code>shells/swift</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>contract in its web view</td>
+<td>12 passed, 5 skipped, 0 failed</td>
+<td>12 passed, 5 skipped, 0 failed</td>
+</tr>
+<tr>
+<td>contract has teeth</td>
+<td>breaking <code>store.keys</code> fails that case</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>release <code>.app</code></td>
+<td>5.4 MB (8.0 MB with the icons)</td>
+<td><strong>336 KB</strong> (2.9 MB with the icons)</td>
+</tr>
+<tr>
+<td>first build, from clean</td>
+<td>~34 s (debug), longer for release</td>
+<td><strong>3.6 s</strong> (release)</td>
+</tr>
+<tr>
+<td>no-op rebuild</td>
+<td>0.55 s</td>
+<td>0.61 s</td>
+</tr>
+<tr>
+<td>launch to contract report</td>
+<td>0.35 s</td>
+<td>0.33 s</td>
+</tr>
+<tr>
+<td>shell code</td>
+<td>150 lines of Rust, plus 55 of config</td>
+<td>196 lines of Swift, plus 11 of package</td>
+</tr>
+<tr>
+<td>JS half</td>
+<td><code>src/tauri.tjs</code>, 35 lines</td>
+<td><code>src/swift.tjs</code>, 42 lines</td>
+</tr>
+<tr>
+<td><code>.app</code> bundling, signing, notarisation, DMG, updater</td>
+<td>built in (<code>tauri build</code>)</td>
+<td>ours to write (<code>bin/mac.ts</code> does bundle + ad hoc sign only)</td>
+</tr>
+<tr>
+<td>reaches</td>
+<td>macOS, Windows, Linux, iOS, Android</td>
+<td>macOS, iOS, iPadOS, visionOS</td>
+</tr>
+</tbody></table>
+<p>Commands: <code>bun run contract:tauri</code>, <code>bun run contract:swift</code>, <code>bun run app:swift</code>.</p>
+<h2 id="surprises">Surprises</h2>
+<ul>
+<li><strong>The Swift shell needed a custom URL scheme.</strong> ES modules don&#39;t load from <code>file://</code>, so
+it serves the page at <code>tosijs://app/</code> (a <code>WKURLSchemeHandler</code>, about 30 lines). Tauri
+does this for free.</li>
+<li><strong>Swift 6&#39;s strict concurrency was no trouble.</strong> Marking the bridge <code>@MainActor</code> was
+enough, with no warnings. <code>WKScriptMessageHandlerWithReply</code> gives each call a
+promise-shaped reply, so the JS half is as thin as Tauri&#39;s <code>invoke</code>.</li>
+<li><strong>Minimum macOS 14</strong> for the Swift shell, because of <code>NSApplication.activate()</code> and
+<code>isInspectable</code>. <code>#available</code> checks would lower it if that ever matters. Tauri&#39;s
+default is 10.13.</li>
+<li><strong>Both shells share one save file</strong>, the same JSON at the same path under
+<code>~/Library/Application Support/net.tosijs.native-hello/</code>. Swapping shells keeps a
+player&#39;s saves, which is what &quot;a shell is a config change&quot; should mean.</li>
+<li><strong>The layered macOS 26 icon costs 2.2 MB</strong> (<code>Assets.car</code>, mostly pre-rendered fallback
+images <code>actool</code> always includes), plus 0.4 MB of legacy <code>.icns</code>, in either shell. For
+the Swift shell that is most of the app.</li>
+<li><strong>Size is the big difference.</strong> Tauri&#39;s 5.4 MB is mostly the Rust runtime and Tauri
+itself. Neither shell bundles a browser.</li>
+</ul>
+<h2 id="ios-and-ipados">iOS and iPadOS</h2>
+<p>The Swift shell runs on iOS with the same core (<code>TosijsNativeCore</code>): its own code is a
+33-line scene delegate (<code>shells/swift/ios/main.swift</code>). One universal build passes the
+contract on the iPhone 17 and iPad (A16) Simulators, 12 passed, 5 skipped, 0 failed, and
+the layered icon shows on the home screen. Tauri&#39;s iOS target hasn&#39;t been tried; spike 3
+compares the two on a StoreKit purchase. Device builds are signed with a team development
+profile (<code>tosijs-native build --target ios --device</code>, BUILDING.md); the examples run on two
+iPhones.</p>
+<h2 id="android-kotlin">Android: Kotlin</h2>
+<p>The Android shell is <code>shells/kotlin</code>, a plain Kotlin WebView app with no Rust and no
+generated project (<code>bun run android</code>, <code>bun run contract:android</code>). A spike
+built this and Tauri-with-a-Kotlin-plugin side by side with the same features: 81 KB against
+7.9 MB for a bare release build, 9.6 s against 38 s to build, and every feature one hop from
+JS to Kotlin instead of through Rust and back (<code>spikes/android.md</code>). It keeps the Tauri
+app&#39;s package and save file, so it installs over it and keeps a player&#39;s saves.</p>
+<ul>
+<li>The page reaches it through <code>webkit.messageHandlers.tosijsNative</code>, supplied by a small
+script at document start, so the Swift shell&#39;s JS half runs unchanged.</li>
+<li>The manifest has no permissions unless the config declares something that needs one, and
+backup is off unless <code>cloudSaves</code> is declared (then only the save file is backed up).</li>
+<li><code>debug.*</code> exists only in the debug source set; a release build has none of it.</li>
+<li>The contract report outgrew one logcat entry (about 4,000 bytes), so a long report is
+sent in numbered parts and joined by the runner.</li>
+</ul>
+<h2 id="android-tauri-the-first-attempt-superseded">Android: Tauri (the first attempt, superseded)</h2>
+<p>Kept as the comparison (<code>bun run android:tauri</code>, <code>bun run contract:android:tauri</code>). It still
+answers the whole protocol (41 cases pass), but it is <strong>not closed in</strong>: <code>window.open</code>
+returns a window, and the frame check gets no answer. The Kotlin shell passes both. Nothing
+should ship from this one.</p>
+<p>The Tauri shell runs on Android from the same Rust (<code>src/lib.rs</code>, shared with the desktop
+binary). The arm64 debug build passes the contract on an Android 16 emulator, 14 passed,
+5 skipped, 0 failed (<code>bun run contract:android:tauri</code>; <code>contract:android</code> is the Kotlin
+shell&#39;s). Notes from getting there:</p>
+<ul>
+<li><strong>The app gets no environment and no stdout.</strong> Contract mode is a marker file in the
+app&#39;s data directory, written with <code>adb shell run-as</code> (debug builds only), and the
+report goes to logcat through <code>__android_log_write</code>.</li>
+<li><strong>Gradle calls back into the Tauri CLI</strong> with whatever command first ran <code>tauri android init</code>. Run by its bin path, that became <code>node tauri</code>, which fails; run as <code>bun run tauri</code>, it&#39;s <code>bun tauri</code>, which works. Hence the <code>tauri</code> package script.</li>
+<li><strong>The adaptive icon is built from the layers</strong>, not the full-bleed square: the launcher
+masks off the outer third, so the chip and owl are scaled into the safe zone over the
+background layer (<code>bin/icons.ts</code>).</li>
+<li><strong>Android 15+ draws edge to edge</strong>, so the page pads by <code>env(safe-area-inset-*)</code>
+(<code>viewport-fit=cover</code>), or its title sits under the status bar.</li>
+<li><strong>macOS-only resources live in <code>tauri.macos.conf.json</code>.</strong> In <code>tauri.conf.json</code>, the
+2.3 MB <code>Assets.car</code> shipped inside the APK too. Tauri copies resources into
+<code>gen/android/app/src/main/assets</code> and never removes a stale one, so after moving one,
+delete <code>gen/android</code> and let the build regenerate it.</li>
+<li>The debug APK&#39;s native library is 112 MB of unstripped debug symbols; a release build
+will be a fraction of that. Signing for Play is part of the billing spike.</li>
+</ul>
+<h2 id="what-the-capabilities-work-taught">What the capabilities work taught</h2>
+<ul>
+<li><strong>A background task does not keep a WKWebView page running; a pending call to the page
+does.</strong> The Swift shell&#39;s pause hold is a <code>callAsyncJavaScript</code> awaiting the page, on
+backgrounding (iOS), on quit and before sleep (macOS). The Simulator suspends the app but
+never the page, so it cannot show the difference.</li>
+<li><strong>Each web view had to be closed in by hand.</strong> WKWebView and Android&#39;s WebView both let a
+plain link replace the app in its own window, and Tauri allows navigation by default;
+WKWebView answers every frame&#39;s bridge call unless the shell checks the origin; wry grants
+the camera and microphone on macOS when nobody answers.</li>
+<li><strong>A synchronous bridge command stalls every other call while a system sheet is open</strong>
+(17.5 s behind a share chooser on Android). The Swift and Kotlin bridges are asynchronous;
+the Tauri one is still synchronous, which is harmless only while it shows no sheets.</li>
+<li><strong>Tauri allows no <code>.</code> in an event name</strong>, so <code>store.changed</code> travels as
+<code>tosijs-native:store-changed</code>, and it rejects with a bare string, which its JS half turns
+into an <code>Error</code>.</li>
+<li><strong><code>SetThreadExecutionState</code> on Windows belongs to one thread</strong>, which the Tauri shell&#39;s
+keep-awake will have to respect when Windows is built.</li>
+</ul>
+<h2 id="recommendation">Recommendation</h2>
+<p>The contract suite makes this a per-target choice rather than a project-wide one.</p>
+<ul>
+<li><strong>Mac: Swift</strong>, which <code>tosijs-native build --target mac</code> makes: one shell with iOS, and about
+16× smaller than Tauri&#39;s. The cost is owning the bundle, sign and notarise steps:
+<code>bin/mac.ts</code> builds and ad hoc signs, and signing and notarising for other people is
+<code>bun run release</code>&#39;s, in this repository only, for now.</li>
+<li><strong>Windows, Linux: Tauri</strong> stays the plan. It does signing, installers and updates already,
+kith-email and lukko are prior art, and one Rust shell covers both. Neither is built for an
+app yet (#4245).</li>
+<li><strong>App Store targets (iOS, Mac App Store, visionOS): Swift.</strong> Spike 3 decided it:
+StoreKit 2 is a Swift API, the whole integration is one file of ours, and its purchase
+path can be tested with no person (<code>spikes/storekit.md</code>).</li>
+<li><strong>Android: Kotlin</strong>, for the same reason Swift suits Apple platforms. visionOS can show this web view in a window. An
+immersive space is native RealityKit, which only the Swift shell could add beside it.</li>
+</ul>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link current" href="SHELLS/" aria-current="page">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=047274cce7db"></script>
+</body>
+</html>

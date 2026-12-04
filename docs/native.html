@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>The API — tosijs-native</title>
+  <meta name="description" content="CreateNative(config, bridge) is the one JS API a game uses on every target. It is the same code over every bridge; only the bridge changes." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="The API — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="The API — tosijs-native" />
+  <meta property="og:description" content="CreateNative(config, bridge) is the one JS API a game uses on every target. It is the same code over every bridge; only the bridge changes." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=9ada2d0cf96a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="native.tjs">
+<h1 id="the-api">The API</h1>
+<p><code>createNative(config, bridge)</code> is the one JS API a game uses on every target. It is the same
+code over every bridge; only the bridge changes.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> native <span class="token operator">=</span> <span class="token keyword">await</span> <span class="token function">createNative</span><span class="token punctuation">(</span>config<span class="token punctuation">,</span> <span class="token function">webBridge</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+
+<span class="token keyword">if</span> <span class="token punctuation">(</span>native<span class="token punctuation">.</span>entitlements<span class="token punctuation">.</span><span class="token function">has</span><span class="token punctuation">(</span><span class="token string">'full_game'</span><span class="token punctuation">)</span><span class="token punctuation">)</span> <span class="token function">unlockEverything</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+
+<span class="token keyword">const</span> <span class="token punctuation">{</span> status <span class="token punctuation">}</span> <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">purchase</span><span class="token punctuation">(</span><span class="token string">'full_game'</span><span class="token punctuation">)</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span>achievements<span class="token punctuation">.</span><span class="token function">unlock</span><span class="token punctuation">(</span><span class="token string">'first_flight'</span><span class="token punctuation">)</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span>saves<span class="token punctuation">.</span><span class="token function">set</span><span class="token punctuation">(</span><span class="token string">'slot-1'</span><span class="token punctuation">,</span> <span class="token constant">JSON</span><span class="token punctuation">.</span><span class="token function">stringify</span><span class="token punctuation">(</span>save<span class="token punctuation">)</span><span class="token punctuation">)</span>
+native<span class="token punctuation">.</span><span class="token function">on</span><span class="token punctuation">(</span><span class="token string">'pause'</span><span class="token punctuation">,</span> <span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span> <span class="token keyword">await</span> game<span class="token punctuation">.</span><span class="token function">save</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
+native<span class="token punctuation">.</span><span class="token function">on</span><span class="token punctuation">(</span><span class="token string">'resume'</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">{</span> away <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token operator">=></span> game<span class="token punctuation">.</span>clock<span class="token punctuation">.</span><span class="token function">skip</span><span class="token punctuation">(</span>away<span class="token punctuation">)</span><span class="token punctuation">)</span>
+native<span class="token punctuation">.</span><span class="token function">ready</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token comment">// first frame is up: hide the splash</span>
+
+<span class="token keyword">if</span> <span class="token punctuation">(</span>native<span class="token punctuation">.</span><span class="token function">can</span><span class="token punctuation">(</span><span class="token string">'share'</span><span class="token punctuation">)</span><span class="token punctuation">)</span> <span class="token function">showShareButton</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">share</span><span class="token punctuation">(</span><span class="token punctuation">{</span> text<span class="token operator">:</span> <span class="token string">'I flew 12 km'</span><span class="token punctuation">,</span> url<span class="token operator">:</span> <span class="token string">'https://tosijs.net/manta/'</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">openExternal</span><span class="token punctuation">(</span><span class="token string">'https://tosijs.net/privacy/'</span><span class="token punctuation">)</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">keepAwake</span><span class="token punctuation">(</span><span class="token boolean">true</span><span class="token punctuation">)</span>
+</code></pre>
+<h2 id="entitlements-are-synchronous">Entitlements are synchronous</h2>
+<p><code>entitlements.has()</code> answers immediately from a cache that <code>createNative</code> fills before it
+resolves and keeps current from purchase, restore and the bridge&#39;s <code>owned</code> event. A game
+asks this in render and content-selection code, which cannot await.</p>
+<h2 id="saves-have-a-synchronous-face-too">Saves have a synchronous face too</h2>
+<p><code>saves.storage()</code> is a localStorage-shaped store (<code>getItem</code>, <code>setItem</code>, <code>removeItem</code>,
+<code>clear</code>, <code>key</code>, <code>length</code>) for games whose save code is synchronous: pass it where the game
+passes <code>localStorage</code> now. It reads from a cache that <code>createNative</code> fills before it
+resolves, and writes through to the bridge in order. <code>await native.saves.flush()</code> waits for
+those writes, e.g. before quitting. The async <code>saves</code> methods share the same cache and
+order, so the two faces never disagree.</p>
+<h2 id="saves-can-change-underneath-you">Saves can change underneath you</h2>
+<p>With <code>cloudSaves</code>, a save written on the player&#39;s other device arrives while the game runs
+(and on the web, one written in another tab). The cache behind <code>saves.storage()</code> is updated,
+then <code>saves.onChange((keys) =&gt; …)</code> is called with the keys that changed. The last writer of
+a key wins, and the game is told, so it can reload a slot list or ask the player.</p>
+<p><code>cloudSaves</code> also makes <code>saves</code> enforce one size limit on every target (<code>SAVE_LIMITS</code>): a
+save that would not fit the smallest cloud store throws a <code>QuotaExceededError</code>, as
+<code>localStorage</code> does, wherever the game is running.</p>
+<h2 id="back-to-the-top">Back to the top</h2>
+<p><code>native.on(&#39;scrollToTop&#39;, listener)</code> hears the system asking the open page to scroll back to
+its top: on an iPhone, a tap on the status bar (where the clock is). The web view would only
+scroll its document, and an app&#39;s pages scroll themselves, so the shell takes the tap and
+passes it on; scroll the page in front to its top. Nothing else sends it.</p>
+<h2 id="pause-and-resume-are-true">Pause and resume are true</h2>
+<p><code>native.on(&#39;pause&#39;, listener)</code> and <code>native.on(&#39;resume&#39;, listener)</code> strictly alternate,
+whoever notices first: the web view (<code>visibilitychange</code>), the shell (the app switcher, the
+lock screen, sleep and wake), or both.</p>
+<ul>
+<li>A <code>pause</code> listener may be async. The API waits for every listener and for the save queue,
+then tells the shell, which holds the app awake until then where the platform sells that
+time (iOS, macOS). So &quot;save when paused&quot; finishes.</li>
+<li><code>resume</code> gets <code>{ away }</code>: the milliseconds since the pause by the wall clock, so a game can
+skip its clock rather than simulate one eight-hour frame.</li>
+<li>A sleep nobody announced is still reported. A heartbeat notices that the wall clock jumped
+while the page believed it was running, and reports a <code>pause</code> and a <code>resume</code> with the gap.
+<code>createNative(config, bridge, { heartbeat: 0 })</code> turns that off.</li>
+</ul>
+<h2 id="capabilities">Capabilities</h2>
+<p><code>native.can(name)</code> answers synchronously whether a capability is usable: the config declares
+it and this install has it. The calls themselves follow one rule:</p>
+<ul>
+<li>a capability the <strong>config does not declare</strong> throws, naming it: that is a bug in the app;</li>
+<li>a declared capability this <strong>target lacks</strong> is not an error: <code>share()</code> resolves with
+<code>{ status: &#39;unavailable&#39; }</code>, and <code>keepAwake()</code> and <code>openExternal()</code> resolve <code>false</code>.</li>
+</ul>
+<p>So game code needs no platform checks.</p>
+<ul>
+<li><code>keepAwake(on)</code> keeps the screen from dimming or locking while the player plays without
+touching it, and resolves with the state the system is really in.</li>
+<li><code>openExternal(url)</code> opens a link in the system browser or mail app. The URL must start with
+one of the config&#39;s <code>openExternal</code> entries.</li>
+<li><code>share({ title, text, url, files })</code> opens the system share sheet and resolves with
+<code>{ status }</code>: <code>shared</code>, <code>cancelled</code> or <code>unavailable</code>. A file is <code>{ name, type, data }</code>,
+where <code>data</code> is a <code>Blob</code>, an <code>ArrayBuffer</code>, a typed array or a base64 string.</li>
+</ul>
+<h2 id="tasks">Tasks</h2>
+<p>An app that checks for mail, refreshes a feed or polls for something to tell the player
+has one task: a handler and an interval of at least 15 minutes.</p>
+<pre><code class="language-typescript" data-highlighted>native<span class="token punctuation">.</span>tasks<span class="token punctuation">.</span><span class="token function">onRun</span><span class="token punctuation">(</span><span class="token keyword">async</span> <span class="token punctuation">(</span>run<span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  <span class="token keyword">const</span> fresh <span class="token operator">=</span> <span class="token keyword">await</span> <span class="token function">checkMail</span><span class="token punctuation">(</span><span class="token punctuation">)</span>        <span class="token comment">// the app's own code, with the whole API</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>fresh <span class="token operator">></span> <span class="token number">0</span><span class="token punctuation">)</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>notifications<span class="token punctuation">.</span><span class="token function">schedule</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+    id<span class="token operator">:</span> <span class="token string">'mail'</span><span class="token punctuation">,</span> title<span class="token operator">:</span> <span class="token template-string"><span class="token template-punctuation string">`</span><span class="token interpolation"><span class="token interpolation-punctuation punctuation">${</span>fresh<span class="token interpolation-punctuation punctuation">}</span></span><span class="token string"> new messages</span><span class="token template-punctuation string">`</span></span><span class="token punctuation">,</span> at<span class="token operator">:</span> Date<span class="token punctuation">.</span><span class="token function">now</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">+</span> <span class="token number">1000</span><span class="token punctuation">,</span>
+  <span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span>tasks<span class="token punctuation">.</span><span class="token function">schedule</span><span class="token punctuation">(</span><span class="token punctuation">{</span> every<span class="token operator">:</span> <span class="token number">30</span> <span class="token operator">*</span> <span class="token number">60</span> <span class="token operator">*</span> <span class="token number">1000</span><span class="token punctuation">,</span> network<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
+</code></pre>
+<p>The handler runs at most once per interval: when the app starts or comes back and the last
+run is older than the interval (<code>run.reason</code> is <code>&#39;catch-up&#39;</code>), while the app is open when
+the interval passes, and in the background where the platform allows it (<code>&#39;background&#39;</code>),
+at a time the system chooses, or never. Only the first is a promise. <code>schedule</code> resolves
+<code>{ status }</code>: <code>&#39;background&#39;</code> (it may also run with the app closed), <code>&#39;foreground&#39;</code> (only while
+the app is open) or <code>&#39;unavailable&#39;</code>. The handler must settle before <code>run.deadline</code> (ms since
+1970); a background run on iOS is short, so plan to finish in 15 seconds, and make the work
+safe to cut off. <code>native.headless</code> is true when the shell started the page just to run the
+task, with no window: don&#39;t start music, and don&#39;t wait for the player.</p>
+<h2 id="background-audio">Background audio</h2>
+<p>A media player (music, a podcast, an audiobook) tells the system what is playing, and hears
+the system&#39;s buttons: the lock screen, the notification, a headset, the keyboard&#39;s keys.</p>
+<pre><code class="language-typescript" data-highlighted>playButton<span class="token punctuation">.</span><span class="token function-variable function">onclick</span> <span class="token operator">=</span> <span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  <span class="token keyword">await</span> audio<span class="token punctuation">.</span><span class="token function">play</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+  <span class="token keyword">await</span> native<span class="token punctuation">.</span>media<span class="token punctuation">.</span><span class="token function">update</span><span class="token punctuation">(</span><span class="token punctuation">{</span> title<span class="token operator">:</span> track<span class="token punctuation">.</span>title<span class="token punctuation">,</span> artist<span class="token operator">:</span> track<span class="token punctuation">.</span>artist<span class="token punctuation">,</span>
+    duration<span class="token operator">:</span> audio<span class="token punctuation">.</span>duration<span class="token punctuation">,</span> position<span class="token operator">:</span> audio<span class="token punctuation">.</span>currentTime<span class="token punctuation">,</span> playing<span class="token operator">:</span> <span class="token boolean">true</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span>
+native<span class="token punctuation">.</span>media<span class="token punctuation">.</span><span class="token function">onCommand</span><span class="token punctuation">(</span><span class="token punctuation">(</span>command<span class="token punctuation">,</span> position<span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>command <span class="token operator">==</span> <span class="token string">'pause'</span><span class="token punctuation">)</span> audio<span class="token punctuation">.</span><span class="token function">pause</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>command <span class="token operator">==</span> <span class="token string">'play'</span><span class="token punctuation">)</span> audio<span class="token punctuation">.</span><span class="token function">play</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>command <span class="token operator">==</span> <span class="token string">'seek'</span><span class="token punctuation">)</span> audio<span class="token punctuation">.</span>currentTime <span class="token operator">=</span> position
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+</code></pre>
+<p>With <code>backgroundAudio</code> declared, audio the player started keeps playing when they leave the
+app or lock the screen, where the platform allows it: <code>update</code> resolves <code>{ status }</code>,
+<code>&#39;background&#39;</code>, <code>&#39;foreground&#39;</code> (it stops with the app) or <code>&#39;unavailable&#39;</code>. Call it when the
+player presses play, and again when the track, the position or the state changes; <code>stop()</code>
+when nothing is playing. On Android the app may only start background playback while it is
+in front (call <code>update</code> from the play button), and Play allows it only for playback the
+player started: a game&#39;s soundtrack is not background audio, and stops on <code>pause</code> as it
+should.</p>
+<p>What Apple&#39;s web view does with a page&#39;s audio, found on iPhones (2026-12-04):</p>
+<ul>
+<li><strong>The lock screen draws WebKit&#39;s own Now Playing</strong>, made from the page&#39;s media session, over
+what the shell tells the system. So in a shell <code>update</code> tells the page&#39;s
+<code>navigator.mediaSession</code> too, and its buttons reach <code>onCommand</code> (a press that arrives both
+ways counts once). Without that, the lock screen showed the page&#39;s title and WebKit&#39;s own
+10-second skips.</li>
+<li><strong>Seek only after play.</strong> An audio element loaded while paused (opening on where the listener
+was, after a restart) and given a <code>currentTime</code> before its first <code>play()</code> began the seek and
+never finished it: <code>play()</code> then sat &quot;seeking&quot;, silent, for good. Set the source and call
+<code>play()</code> together, then seek (on <code>loadedmetadata</code> or <code>canplay</code>); for audio already loaded
+paused, set the source again in the play button&#39;s handler. Keep the place you want until the
+audio is playing there, and save that, not <code>currentTime</code>, meanwhile: an early seek can also be
+taken and then ignored, and a save of the audio&#39;s 0 loses the listener their place.</li>
+<li><strong>Another app taking the audio suspends the page&#39;s element silently:</strong> it fires no <code>pause</code>
+and still says it is playing. The shell passes the interruption on through <code>onCommand</code> as
+<code>pause</code>, and as <code>play</code> when it ends and the system says to resume (after a call); an app that
+trusts the element&#39;s own <code>paused</code> should also treat a time that stops moving as paused. The
+shell delivers that pause held, so the page acts on it while still awake in the background,
+but WebKit does not draw a backgrounded page: coming back, the last picture shows for about
+half a second until the web view repaints. No page code can beat that (the owner accepted it,
+2026-12-04).</li>
+<li><strong>A page&#39;s audio volume is fixed</strong> (<code>audio.volume</code> is ignored), so a fade has to be done
+some other way, and a page cannot play a <code>blob:</code> URL of audio it kept in IndexedDB (it
+refused, NotSupportedError): kept audio streams instead, until the shell keeps downloads
+(#4722).</li>
+</ul>
+<h2 id="location">Location</h2>
+<p>With <code>location</code> declared, the app asks where the device is through the shell. Only
+<code>permissions.request(&#39;location&#39;)</code> ever asks the player, so ask when they have just done
+something that explains why.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">if</span> <span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token keyword">await</span> native<span class="token punctuation">.</span>permissions<span class="token punctuation">.</span><span class="token function">request</span><span class="token punctuation">(</span><span class="token string">'location'</span><span class="token punctuation">)</span><span class="token punctuation">)</span> <span class="token operator">==</span> <span class="token string">'granted'</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
+  <span class="token keyword">const</span> fix <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>location<span class="token punctuation">.</span><span class="token function">current</span><span class="token punctuation">(</span><span class="token punctuation">)</span>   <span class="token comment">// { latitude, longitude, accuracy, … } or null</span>
+<span class="token punctuation">}</span>
+
+recordButton<span class="token punctuation">.</span><span class="token function-variable function">onclick</span> <span class="token operator">=</span> <span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  native<span class="token punctuation">.</span>location<span class="token punctuation">.</span><span class="token function">onFix</span><span class="token punctuation">(</span><span class="token punctuation">(</span>fix<span class="token punctuation">)</span> <span class="token operator">=></span> route<span class="token punctuation">.</span><span class="token function">push</span><span class="token punctuation">(</span>fix<span class="token punctuation">)</span><span class="token punctuation">)</span>
+  <span class="token keyword">const</span> <span class="token punctuation">{</span> status <span class="token punctuation">}</span> <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>location<span class="token punctuation">.</span><span class="token function">watch</span><span class="token punctuation">(</span><span class="token punctuation">{</span> distance<span class="token operator">:</span> <span class="token number">10</span> <span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span>
+stopButton<span class="token punctuation">.</span><span class="token function-variable function">onclick</span> <span class="token operator">=</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> native<span class="token punctuation">.</span>location<span class="token punctuation">.</span><span class="token function">stop</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+</code></pre>
+<p>A fix is <code>{ latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed, at }</code>
+(degrees, metres, degrees from north, metres per second, ms since 1970; <code>null</code> for what the
+device does not know), as the web&#39;s <code>GeolocationCoordinates</code>. <code>current()</code> resolves <code>null</code>
+when there is none to be had: not allowed, location switched off, or no fix within 15
+seconds. <code>watch()</code> resolves <code>{ status }</code>: <code>&#39;background&#39;</code> (with <code>background: true</code> declared,
+the route keeps recording when the player leaves the app or locks the screen),
+<code>&#39;foreground&#39;</code> (only while the app is in front), <code>&#39;denied&#39;</code> (not allowed yet), <code>&#39;off&#39;</code> (the
+device&#39;s location is switched off: tell the player to turn it on in Settings) or
+<code>&#39;unavailable&#39;</code>. <code>distance</code> is the metres the device must move between fixes (0 for every
+one the system gives). Start a background watch from something the player pressed: Android
+only allows it from the app in front.</p>
+<p>Every fix reaches <code>onFix</code> once, in order. The shell keeps them while the page cannot run
+(iOS may pause it in the background; the system may even end the app), and the page gets
+them as soon as it runs again, including fixes from before the app was restarted. So keep
+what <code>onFix</code> is given, in saves or a file, as it arrives.</p>
+<h2 id="reviews">Reviews</h2>
+<p><code>native.reviews.request()</code> asks the store to show its own rating prompt, the one with the
+stars, without leaving the app. The store decides whether to show it (Apple shows it at
+most three times a year; Google keeps its own quota) and never says whether it did or what
+the player chose, so it resolves <code>{ status: &#39;requested&#39; }</code> or <code>{ status: &#39;unavailable&#39; }</code>
+and nothing more. Call it at a natural pause after the player has done well: a level
+finished, a puzzle solved. Never at launch, in the middle of play, or in onboarding.</p>
+<p><code>native.reviews.open()</code> opens the store&#39;s write-a-review page for this app, for a button
+the player presses themselves (&quot;Rate this app&quot; in the settings). It resolves <code>true</code> when the
+page opened. On Apple platforms it needs the config&#39;s <code>appStoreId</code>.</p>
+<p><strong>Ask everyone, or no one.</strong> Both stores forbid choosing who sees the prompt by what they
+think: no &quot;Do you like the game?&quot; or &quot;How many stars would you give us?&quot; first, sending
+only the happy ones to the store. Apple allows no rating prompt but its own, and Google
+says an app should not ask the player anything before or while it shows the review card.
+Breaking it can get an app rejected, or removed. A &quot;Send feedback&quot; button the player can
+always reach is fine, so long as it is not a gate in front of the review prompt.</p>
+<h2 id="permissions-and-notifications">Permissions and notifications</h2>
+<p><code>native.permissions.query(name)</code> and <code>.request(name)</code> answer <code>&#39;granted&#39;</code>, <code>&#39;denied&#39;</code>,
+<code>&#39;prompt&#39;</code> or <code>&#39;unavailable&#39;</code> for a permission the config declares: <code>camera</code>, <code>microphone</code>,
+<code>motion</code> or <code>notifications</code>. <code>request</code> asks the player if the platform still allows asking,
+so call it when the player has just done something that explains why (a platform may only
+let you ask once). Asking about a permission the config does not declare throws.</p>
+<p>Once the player has refused, or switched location off for the whole device, only the
+system&#39;s settings can change it: <code>native.permissions.settings(name)</code> opens the page where
+they can (the device&#39;s Location page on Android while location is off, otherwise the app&#39;s
+own), and resolves whether it did, <code>false</code> where there is none (the web, Linux). Offer it as
+a button beside the explanation, never on its own.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">if</span> <span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token keyword">await</span> native<span class="token punctuation">.</span>permissions<span class="token punctuation">.</span><span class="token function">request</span><span class="token punctuation">(</span><span class="token string">'notifications'</span><span class="token punctuation">)</span><span class="token punctuation">)</span> <span class="token operator">==</span> <span class="token string">'granted'</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
+  <span class="token keyword">await</span> native<span class="token punctuation">.</span>notifications<span class="token punctuation">.</span><span class="token function">schedule</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+    id<span class="token operator">:</span> <span class="token string">'fleet-back'</span><span class="token punctuation">,</span>
+    title<span class="token operator">:</span> <span class="token string">'Your fleet is back'</span><span class="token punctuation">,</span>
+    body<span class="token operator">:</span> <span class="token string">'Three ships returned from Kepler.'</span><span class="token punctuation">,</span>
+    at<span class="token operator">:</span> Date<span class="token punctuation">.</span><span class="token function">now</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">+</span> <span class="token number">4</span> <span class="token operator">*</span> <span class="token number">3600</span> <span class="token operator">*</span> <span class="token number">1000</span><span class="token punctuation">,</span>
+  <span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span>
+native<span class="token punctuation">.</span>notifications<span class="token punctuation">.</span><span class="token function">onOpen</span><span class="token punctuation">(</span><span class="token punctuation">(</span>id<span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">showFleet</span><span class="token punctuation">(</span>id<span class="token punctuation">)</span><span class="token punctuation">)</span>   <span class="token comment">// the player tapped it</span>
+</code></pre>
+<p><code>schedule</code> resolves with <code>{ status }</code>: <code>scheduled</code>, <code>denied</code> (the player has not allowed
+notifications) or <code>unavailable</code>. Scheduling an <code>id</code> again replaces it; <code>cancel(id)</code> removes
+it; <code>pending()</code> lists the ids still to come. <code>onOpen</code> is told when the player opens the app
+through a notification, including the one that started the app. Times are approximate: a
+phone may deliver minutes late to save power. In a browser a notification only fires while
+the page is open.</p>
+<h2 id="files">Files</h2>
+<p><code>saves</code> is for the game&#39;s own state. <code>native.files</code> is for documents that belong to the
+player: a character they made, an export, a replay. They live in one folder, the app&#39;s own.
+On Apple platforms that can be the app&#39;s iCloud Drive folder, which the player sees in
+Finder and Files and which follows them to their other devices; elsewhere it is a plain or a
+private folder. <code>await native.files.info()</code> says which: <code>{ kind, visible, synced }</code>.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">await</span> native<span class="token punctuation">.</span>files<span class="token punctuation">.</span><span class="token function">writeText</span><span class="token punctuation">(</span><span class="token string">'ada.json'</span><span class="token punctuation">,</span> <span class="token constant">JSON</span><span class="token punctuation">.</span><span class="token function">stringify</span><span class="token punctuation">(</span>character<span class="token punctuation">)</span><span class="token punctuation">)</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span>files<span class="token punctuation">.</span><span class="token function">write</span><span class="token punctuation">(</span><span class="token string">'ada.glb'</span><span class="token punctuation">,</span> bytes<span class="token punctuation">)</span>            <span class="token comment">// a Blob, an ArrayBuffer or a typed array</span>
+<span class="token keyword">const</span> files <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>files<span class="token punctuation">.</span><span class="token function">list</span><span class="token punctuation">(</span><span class="token punctuation">)</span>               <span class="token comment">// [{ name, size, modified }]</span>
+<span class="token keyword">const</span> bytes <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>files<span class="token punctuation">.</span><span class="token function">read</span><span class="token punctuation">(</span><span class="token string">'ada.glb'</span><span class="token punctuation">)</span>      <span class="token comment">// a Uint8Array, or null if it is not there</span>
+<span class="token keyword">const</span> text <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>files<span class="token punctuation">.</span><span class="token function">readText</span><span class="token punctuation">(</span><span class="token string">'ada.json'</span><span class="token punctuation">)</span>  <span class="token comment">// a string, or null</span>
+<span class="token keyword">await</span> native<span class="token punctuation">.</span>files<span class="token punctuation">.</span><span class="token function">remove</span><span class="token punctuation">(</span><span class="token string">'ada.glb'</span><span class="token punctuation">)</span>
+native<span class="token punctuation">.</span>files<span class="token punctuation">.</span><span class="token function">onChange</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">refreshTheList</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>         <span class="token comment">// the folder changed from outside</span>
+</code></pre>
+<p>A name is one plain file name, the same on every target: no path, no leading dot, none of
+<code>&lt; &gt; : &quot; | ? *</code>, no trailing dot or space, at most 255 bytes. Names that differ only by case
+may be the same file. A write replaces the whole file or leaves the old one, and the last
+writer wins. A file is at most 64 MB.</p>
+<p>On a target with no files, <code>list()</code> is empty, <code>read()</code> is <code>null</code>, and <code>write()</code> and
+<code>remove()</code> resolve <code>false</code>.</p>
+<h2 id="ids-are-checked">Ids are checked</h2>
+<p>A product or achievement id that is not in the config is refused at the call, with a message
+naming the id: a typo should fail loudly in development, not silently never unlock on a
+player&#39;s device.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link current" href="native/" aria-current="page">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=047274cce7db"></script>
+</body>
+</html>

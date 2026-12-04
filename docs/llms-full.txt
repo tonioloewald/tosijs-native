@@ -1,0 +1,2287 @@
+# tosijs-native
+
+> iOS, iPadOS, macOS and Android apps from one web app: one API, one config and one contract suite, over native shells in Swift and Kotlin.
+
+---
+
+# tosijs-native
+
+<p align="center"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160"></p>
+
+Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.5.0
+builds, and what it does not yet, is under Status below.
+
+- **One codebase.** Your web app is the app: the same HTML, CSS and JavaScript on iOS, iPadOS,
+  macOS, Android and the web.
+- **Native look and feel.** Liquid Glass on Apple platforms, Material on Android, and the
+  platform's own conventions: the status-bar tap, Back, the lock screen, the Settings app.
+- **Native features.** Purchases, notifications, location, background audio and the rest,
+  through one API that behaves the same in every shell and falls back to the browser on the web.
+- **Lightweight.** No browser engine is bundled: each app uses the platform's own web view.
+  The examples are about 1.3 MB on iOS and macOS, and 0.23 MB as an Android release build.
+
+## How it fits together
+
+```text
+┌──────────────────────────────────────────────────────────────────┐
+│ Your web app: one codebase                                       │
+│ HTML, CSS and JavaScript in any framework. Ours: tjs-lang,       │
+│ tosijs and tosijs-ui web components (native controls in Glass    │
+│ and Material)                                                    │
+│                                                                  │
+│   const native = await createNative(config, nativeBridge())      │
+│   native.products · saves · files · location · media · settings  │
+└────────────────────────────────┬─────────────────────────────────┘
+                                 │ one bridge: call(method, args) and events,
+                                 │ the same in every shell (a contract suite
+                                 │ checks each one against it)
+┌────────────────────────────────┴─────────────────────────────────┐
+│ The platform's own web view                                      │
+│ WKWebView (iOS, iPadOS, macOS) · Android WebView · WebKitGTK     │
+│ (Linux) · on the web, the browser itself (the web fallback)      │
+└────────────────────────────────┬─────────────────────────────────┘
+┌────────────────────────────────┴─────────────────────────────────┐
+│ A thin native shell, built from your config                      │
+│ Swift (Apple) · Kotlin (Android) · Tauri / Rust (Linux)          │
+│ Closed by default: only what the config declares exists          │
+└────────────────────────────────┬─────────────────────────────────┘
+                                 │
+  purchases · cloud saves · files · sharing · notifications · location (and a route
+  in the background) · background audio and the lock screen · background tasks ·
+  downloads · settings in the system's own place · reviews · permissions
+```
+
+Any framework works: the API and the bridge are plain JavaScript, and the page is an ordinary
+web app. The examples here use the toolchain we prefer, [tjs-lang](https://github.com/tonioloewald/tjs-lang),
+[tosijs](https://tosijs.net) and [tosijs-ui](https://ui.tosijs.net)'s web components, with native
+controls (page and top bar, navigation stack, tab bar, list rows) in each platform's look.
+
+<p align="center">
+  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300">
+  &nbsp;&nbsp;
+  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300">
+  <br>
+  <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
+</p>
+
+Status (0.5.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
+Android apps (debug-signed, or with your keystore). It does not yet make anything a store
+takes, nor Steam, Windows or Linux builds of your app, nor Mac builds signed for other people.
+The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
+and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository's
+Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17
+and the Mac, including a real one, a podcast player. Beyond purchases, achievements and saves,
+it covers cloud saves, files, sharing, links, keeping the screen awake, notifications,
+permissions, reviews, a background task, background audio, location (including a route recorded
+in the background), the app's settings as a schema, reading text past CORS, and downloads:
+[CAPABILITIES.md](CAPABILITIES.md) says how each is designed and where each stands. What is not
+fixed yet is listed in [CHANGELOG.md](CHANGELOG.md). The JS side is written in TJS;
+[TJS-FINDINGS.md](TJS-FINDINGS.md) records how that is going.
+
+## Starting an app
+
+```sh
+bun add tosijs-native
+```
+
+Put a `tosijs-native.config.ts` beside your web build (`defineConfig`: the app's id, name, icon
+and the capabilities it uses), create the API in the page with
+`createNative(config, nativeBridge({ capabilities: config.capabilities }))`, and build:
+
+```sh
+bunx tosijs-native doctor                   # what this machine still needs
+bunx tosijs-native build --target ios       # or mac, android
+bunx tosijs-native run --target android     # build, install and open
+```
+
+[BUILDING.md](BUILDING.md) covers the command, signing and devices; `examples/` holds small apps
+built this way. The command needs [Bun](https://bun.sh), and Xcode or the Android SDK for those
+targets. While working on tosijs-native itself, link it into an app (`bun link` here, then
+`bun link tosijs-native` there) rather than installing it from a folder: a `file:` dependency is
+a copy, and the command refuses to build from a stale one.
+
+## Licence
+
+Code is [Apache-2.0](LICENSE). Documentation, images, icons, models and other content,
+including the code samples in the docs, are [CC0 1.0](LICENSE-CONTENT): public domain,
+no attribution needed. Third-party material keeps its own licence (see the
+acknowledgements). What you make with it is yours.
+
+Source: /
+
+---
+
+# Building an app
+
+`tosijs-native build` makes an app's native shells from its config. The app is a folder
+holding `tosijs-native.config.ts` and a web build; the command wraps what is there and
+never edits it.
+
+**Status (2026-11-30, board #4247, #4435):** it builds for iOS, macOS and Android. Every build it
+makes has run in the Simulator, in the emulator or on this Mac, and the Android builds of the
+examples install and open on a Samsung Galaxy A17 (with the debug key), and the iOS device
+builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
+On those phones the owner saw Notes' own icon and name on the iPhone, and the Material look
+on the A17 and Glass on the iPhones, in light and dark.
+None has been signed for a store. The package is on npm (`bun add tosijs-native`). While
+working on tosijs-native itself, link it into an app (`bun link` in this repo, then
+`bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`
+dependency is a copy, and the command refuses to build from a stale one.
+
+## The shortest app
+
+```typescript
+// tosijs-native.config.ts
+import { defineConfig } from 'tosijs-native'
+
+export default defineConfig({
+  appId: 'net.example.notes',
+  name: 'Notes Example',
+  shortName: 'Notes',
+  products: [],
+  achievements: [],
+  targets: ['web', 'ios', 'mac-direct', 'android'],
+  capabilities: { files: true, share: true },
+  icon: { square: 'icon.svg', background: '#1d3557' },
+})
+```
+
+```bash
+bun build.ts                        # your own web build, into dist/ (whatever builds it)
+bunx tosijs-native doctor           # what this machine is missing, for the config's targets
+bunx tosijs-native build            # every target the config lists that can be made here
+bunx tosijs-native build --target ios
+bunx tosijs-native run --target ios # build, install and open it in the Simulator
+```
+
+`examples/notes` is this app, whole. `examples/feed` checks a site every 15 minutes in the
+background and notifies on a change, `examples/radio` plays on in the background with
+the system's media controls, `examples/trail` records a route, in the background too, and
+`examples/catalog` shows the native controls the examples share (below).
+The config's fields are documented in [`src/config.tjs`](https://github.com/tonioloewald/tosijs-native/blob/main/src/config.tjs) (the Config page
+on the site), and typed in the package's `index.d.ts`.
+
+The examples are built with tosijs and tosijs-ui, and look native where they run:
+Material on Android, Glass on iOS and macOS, chosen from `native.target` by
+`examples/shared/look.ts` (each passes its icon's colour as the accent). That file is the
+examples' own, not part of the package: an app chooses its look. On the web, `?look=glass`
+or `?look=material` previews another platform's look in a browser.
+
+`examples/shared/controls` holds native controls written as tosijs-ui components, offered to
+it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
+platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
+Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists.
+Each follows the platform its look is drawn for, read from `--tosi-nav-style`. A stack can
+show several pages side by side (`columns`), as iPadOS's split view, the Mac's sidebar and
+Material's list-detail layout do: as many as the width fits, so the same stack pushes on a
+phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
+window. The catalog's Lists tab shows three.
+
+## What it makes
+
+Builds go to `native/` beside the config. The folder ignores itself in git.
+
+| target | made by | what you get | signed with |
+|---|---|---|---|
+| `ios` | the Swift shell | `native/ios-simulator/<Name>.app` | ad hoc, for the Simulator |
+| `ios --device` | the Swift shell | `native/ios/<Name>.app` | the identity and profile you name, or nothing |
+| `mac`, `mac-direct` | the Swift shell | `native/mac/<Name>.app` | ad hoc: it runs on this Mac |
+| `android` | the Kotlin shell | `native/android/<Name>-<version>.apk` and `.aab` | the keystore you name, or the debug key |
+| `web` | nothing | the web build is the app | |
+| `windows`, `linux`, `steam` | not yet | `build` skips them and says so | |
+
+`native/work/` holds intermediates: the staged web build, the icons, compiler caches. It
+can be deleted at any time. The package's own folder is only read, so it builds the same
+from `node_modules`.
+
+A build compiles the shell for the app. From an empty `native/`, on the Mac this was
+measured on and with the compilers already warm: iOS 6 s, the Mac app 7 s, Android 5 s. The
+first build after a restart is slower (the Mac app took 15 s, all three targets 25 s).
+
+## The config decides what the app may do
+
+The command writes the config into the app as a file the page cannot change, and builds
+the app with only what the config declares:
+
+- **Apple:** a usage string for each declared device permission and no others (location's
+  "while using" reason, and the `location` background mode only for `background: true`),
+  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files` (on
+  the Mac, the reason macOS shows when the app first opens its folder in Documents), and
+  only with `settings` a Settings bundle (the app's page in the iOS Settings app, made from
+  the settings schema, one specifier per setting) and the Mac's Settings… menu item.
+- **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
+  none has no permissions at all, not even the internet, which comes with `network`;
+  location's fine permission only when it is not `approximate`, and its foreground service
+  only for `background: true`), backup only with `cloudSaves`, and the gear on App info
+  ("Additional settings in the app", an activity alias for `APPLICATION_PREFERENCES`) only
+  with `settings`.
+- **Every shell:** the bridge refuses the methods of an undeclared capability, and the
+  page can load data only from the app itself and the addresses `network` lists.
+
+`bun run examples` checks this from both sides for each example: inside a debug shell the
+example's page asks for what it did not declare and must be refused, and the release build
+is read back (its id, name, version, permissions, background modes, orientation and launch
+screen). `bun run examples trail ios` runs one example on one target.
+
+## How it looks before the page
+
+`orientation` (`'portrait'`, `'landscape'` or `'any'`) becomes the Info.plist's supported
+orientations for iPhone and iPad, and Android's `screenOrientation` (`userPortrait`,
+`userLandscape`: they keep to the player's rotation lock). iPadOS letterboxes an app that
+will not turn; Android 16 ignores the setting on screens 600 dp and wider for apps that are
+not games.
+
+`launch` is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
+system's launch screen (an iOS storyboard compiled with `ibtool`; Android's theme, which
+from Android 12 can show only the colour), and as the shell's own view over the web view
+until the page calls `native.ready()`, or three seconds after it loaded. The image, SVG or
+PNG, is drawn at each size the platforms need by `bin/raster.swift` (AppKit), so building
+an app with a launch image needs a Mac, as the iOS and Mac builds do anyway.
+
+## Signing
+
+The command uses only what it is told, and never looks in a keychain.
+
+- **iOS device:** `--device --identity "<name>" --profile <file> --team <id>` (or
+  `APPLE_SIGNING_IDENTITY`, `APPLE_PROVISIONING_PROFILE`, `APPLE_TEAM_ID`). Without all
+  three the app is built unsigned and will not install. The app's `application-identifier`
+  takes its prefix from the profile, which is not always the team's id: Xcode's team wildcard
+  profile (`iOS Team Provisioning Profile: *`, which covers every registered device and any
+  bundle id) can carry an older one. With two certificates of the same name in the keychain,
+  give the identity as its SHA-1 (`security find-identity -v -p codesigning`). Install with
+  `xcrun devicectl device install app --device <id> <Name>.app`; `run` opens the Simulator
+  only.
+- **Android:** `--keystore <file> --key-alias <alias>`, with the passwords in
+  `TOSIJS_KEYSTORE_PASSWORD` and `TOSIJS_KEY_PASSWORD`. Without them the release build is
+  signed with the debug key: it installs on a test device, and a store refuses it.
+- **macOS:** ad hoc. Developer ID signing and notarisation are done for the hello app by
+  `bun run release` in this repo, with the entitlements written beside the `.app`
+  (`<Name>.entitlements`: a hardened runtime needs one for each declared device
+  permission). A signing step in this command is still to come.
+
+## Not built yet
+
+- A Mac App Store build (sandboxed, with a category): the `mac` target makes the same app
+  as `mac-direct` today. PLAN.md, spike 4.
+- Windows, Linux and Steam through this command. Linux builds only for the hello app
+  (`bun run linux deb`).
+- An iOS archive for App Store Connect, and a universal (Intel and Apple silicon) Mac app.
+- `--debug` for anything but this package's own checks, and a way to load the page from a
+  dev server while it is being written.
+- A launch screen for dark mode, and an app `category` (Android 16 honours a game's
+  orientation on tablets by it; the Mac App Store needs one).
+
+Source: /BUILDING/
+
+---
+
+# Capabilities: design and status
+
+**Status (2026-12-04, 0.5.0):** in the contract and passing in every shell, except where the
+table under "Where each stands" says otherwise. On real devices: the contract passes in the
+Kotlin shell on a Samsung Galaxy A17, and the owner has checked the capabilities listed under
+"What needs the owner" on two iPhones, the A17 and a Mac. Not run yet: the contract itself on an
+iPhone, and cloud saves with a signed-in iCloud account. The evidence behind each decision is
+in [`spikes/`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/README.md).
+
+The first contract covered what a paid game needs to exist: entitlements, purchases,
+achievements, saves, pause and resume, the splash. This adds what an app needs to be a good
+citizen of its platform:
+
+| capability | what the app gets |
+|---|---|
+| `cloudSaves` | saves that survive a reinstall and follow the player to their other devices |
+| `files` | a folder of the player's own documents |
+| `settings` | the app's settings, declared as a schema, shown where the platform shows them |
+| `share` | the system share sheet |
+| `reviews` | the store's own rating prompt, and its write-a-review page |
+| `tasks` | one background task (a mail check, a feed refresh), run at most once per interval: certainly when the app is next open, and in the background where the platform allows |
+| `backgroundAudio` | audio the player started plays on in the background, with the system's media controls (lock screen, notification, headset) |
+| `openExternal` | opening a link in the system browser or mail app |
+| `keepAwake` | the screen stays on while the player plays without touching it |
+| `notifications` | a local notification at a time the app chooses |
+| `location` | where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
+| `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
+| `downloads` | files the shell fetches straight to disk (the caches folder) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
+| `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header |
+| purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell |
+| lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
+| closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
+| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
+
+Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
+targets, but no decision here shuts them out.
+
+## Decisions
+
+### 1. A capability is declared in the config, or it does not exist
+
+Three gates, each closed by default:
+
+1. **The config declares it.** `capabilities` in `tosijs-native.config.ts` lists what the app
+   uses. A shell is built with only those entitlements, usage strings and manifest
+   permissions, and its bridge refuses the methods of anything else.
+2. **The install has it.** The shell reports what it can do here (`info.capabilities`): the
+   declared set, less what this platform or this install lacks (no share sheet on Linux, no
+   iCloud account on this Mac). It is decided at run time, not from the target's name: one
+   iPhone build also runs on a Vision Pro, and one Android build on a headset.
+3. **The player grants it**, where the platform asks them (`permissions`).
+
+The config travels into the shell as a file in the app bundle that the page cannot change
+(`tosijs-native.config.json`, written at build time). The shell reads what it may do from
+that file, never from anything the page says. On the web there is no boundary to defend (the
+page is the app), and the web fallback takes the same list as an option so it behaves the same.
+
+### 2. Absent is an answer; undeclared is a bug
+
+- Calling a capability the **config does not declare** throws, naming it, as an unknown
+  product id does. It is a mistake in the app, and it fails in development.
+- Calling a declared capability the **install lacks** is not an error. The call resolves
+  with an `unavailable` outcome (or `false`, `null`, `[]`), and `native.can('share')` answers
+  synchronously beforehand. A game writes one code path, with no platform checks, and
+  branches on `can()`, never on `target`.
+
+### 3. The contract promises the portable part; a target may do better
+
+The contract states what holds on every target, and that is what the suite tests.
+`durability` says honestly what saves survive on this install, and can change while the app
+runs. A notification's time is approximate everywhere. A pause may be held open, where the
+platform sells that time.
+
+### 4. JS decides once; the shell enforces what is a matter of trust
+
+Mapping, validation and bookkeeping stay in `createNative`, written once: ids, limits, file
+names, the pause and resume state. A shell re-checks only what a hostile page could abuse:
+whether a capability is declared, which links may be opened, and that a file name is not a
+path. Those rules are plain string work, the same few lines in JS, Swift, Rust and Kotlin,
+so four parsers cannot disagree. The contract suite runs each of them against a list of
+hostile inputs inside every shell.
+
+### 5. Nothing assumes a browser
+
+The bridge stays `call(method, args)` and `on(event, listener)` with JSON payloads, and the
+JS half needs the language and nothing else: no DOM, no `URL`, no `fetch`. A host with no web
+view (a TV) or no durable local storage could implement it. `src/headless.test.ts` runs the
+whole suite in a context holding the language and `setTimeout`. Every method that needs a
+person has an outcome for "nobody answered", so the suite runs unattended.
+
+### 6. One limit, and one naming rule, everywhere
+
+With `cloudSaves` declared, `saves` enforces the limits of the smallest cloud store on every
+target (256 keys, 64-byte keys, 1,000,000 bytes in all), so a game that saves on the desktop
+saves on the phone and would on a TV. A file name follows the strictest platform's rule on
+all of them. Bigger, user-visible data goes in `files`.
+
+### 7. One policy for what the page may load, made once
+
+The page is served from the app, and what else it may reach is a Content-Security-Policy
+served with every page. The policy is made from the config in one place
+(`contentSecurityPolicy`, in JS) and each shell serves the string it was built with, so
+three shells cannot hold three policies. `network` entries open data (`fetch`, WebSocket,
+images, media, fonts) and never code: scripts, stylesheets and frames are always the app's
+own, because a remote script would run with the bridge. Android adds a second lock: an app
+that declares no network is not given the `INTERNET` permission.
+
+### 8. Reviews: the store's prompt, asked of everyone or no one
+
+`native.reviews.request()` asks the store for its own rating prompt, and the store decides
+whether to show it and never says. There is no way to ask the player's opinion first and
+send only the happy ones to the store, because both stores forbid exactly that ("review
+gating"): Apple allows no review prompt but its own, and Google says an app should not ask
+the player anything before or while it shows the review card. Apple's prompt already does
+what gating is for: the player taps a star, and can then write a review. Play's review
+library is built only into an Android app that declares `reviews` (12 KB).
+
+### 9. Android gets its own Kotlin shell
+
+Decided by a spike that built both: every Android feature here is a Kotlin API, so under
+Tauri each one crossed Rust only to come back, at twenty times the size and four times the
+build time. `shells/kotlin` is to Android what `shells/swift` is to Apple platforms. Tauri
+stays for the desktop. ([`spikes/android.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/android.md))
+
+### 10. Background tasks: one task per app, promised only "by the next time the app is open"
+
+An email client checking for mail, a feed refreshing, polling that ends in a notification:
+the app gives one handler, `native.tasks.onRun`, and an interval of at least 15 minutes, and
+the handler runs **at most once per interval**:
+
+- **when the app starts or comes back** and the last run is older than the interval
+  (catch-up), on every target;
+- **while the app is open**, when the interval passes;
+- **in the background**, where the platform allows it, at a time the system chooses:
+  iOS (a refresh task), Android (a JobScheduler job), and macOS while the app is running.
+
+Only the first is a promise. The spikes found no platform that promises when, or whether, a
+background run happens: iOS decides by how the player uses the app, Android defers to Doze
+and standby buckets (once a day in the lowest), and a force-quit stops both until the next
+launch ([`spikes/background-apple.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/background-apple.md),
+[`spikes/background-android.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/background-android.md)). A run has a deadline
+(`run.deadline`), and on iOS a background run is short: plan to finish in 15 seconds.
+Results reach the player through `notifications`; push, which needs a server, is a
+separate question.
+
+One task, not many, because that is what iOS gives an app (one refresh request), and an app
+can do several things in one run. Its handler gets the page's whole API, so a run is the
+app's own code, not a second, smaller program. In the background the shell runs the page
+**headless**: Android starts a web view with no window from the job, and iOS a web view in
+no window from a background launch (one put in a window is suspended), which the scene then
+adopts if the player opens the app. `native.headless` says so, so a game does not start its
+music for nobody. Where the page is already alive, the run is sent to it instead.
+
+What it costs: iOS needs the background fetch mode and a registered task identifier;
+Android a job service and two permissions (boot, network state), and no library (WorkManager
+would add 226 KB and 50 ms to every launch). The web and the Tauri desktop get the catch-up
+and the timer, which is the promise.
+
+### 11. Background audio: a separate capability, for players the player started
+
+A media player that keeps playing with the screen locked is a different mechanism from a
+task: the page keeps running while hidden. `backgroundAudio` declares it: the page tells
+the system what is playing (`native.media.update`) and hears its buttons
+(`native.media.onCommand`).
+Android needs a `mediaPlayback` foreground service, which the system lets the app start only
+from the foreground or from its own media buttons, and Play allows only for playback the
+player started ("background game soundtracks" do not qualify). iOS needs the audio
+background mode, and whether page audio keeps a third-party app's page alive on a device is
+the open question (WebKit's own playback assertion needs an Apple-only entitlement). Media
+controls are native on both: the WebView on Android has no `navigator.mediaSession`, and on
+iOS the lock screen's buttons did not reach the page's handlers. So the page will report
+what is playing and hear the system's buttons through the bridge. A game's music is not
+background audio: it stops on `pause`, as it should.
+
+### 12. Location goes through the shell, and background means a route the player started
+
+The system web views cannot gate geolocation per request before OS 27 (iOS prompts twice,
+naming the page; macOS 26 always refuses), so `location` is CoreLocation and Android's
+platform `LocationManager`, over the bridge. Only `permissions.request('location')` asks:
+`current()` answers `null` and `watch()` `denied` until then. On iOS that rule is not free:
+creating a `CLBackgroundActivitySession` before permission raises the prompt itself, so the
+shell checks first.
+
+`background: true` is a watch the player starts while the app is in front, which both
+platforms allow on "while using" permission alone: iOS's background location updates (the
+`location` mode, `allowsBackgroundLocationUpdates`, which is what keeps the app running; a
+background session alone let it be suspended at 32 s), and an Android foreground service of
+type `location` (refused if started after the player left). So no "always" prompt and no
+ACCESS_BACKGROUND_LOCATION, which Play reviews on its own. Location while the app is closed
+(geofences, a background task run) is left out for that reason.
+
+A hidden page cannot be trusted to run: WebKit suspends it about a second after the app is
+backgrounded, and on Android its own timers stop at about 60 s even under the service. What
+does run is JS the shell drives: each nudge resumed the page within milliseconds on both
+(the RunningBoard and WebKit logs, and the Android emulator). So the shell keeps every fix in
+a file, in order, and nudges; the page takes the file with `location.fixes`. A page that
+missed a nudge, or an app that was ended, gets the fixes when it next runs, each once.
+`approximate` is coarse only on Android and reduced accuracy on Apple platforms; a
+background watch with it records about one point every ten minutes on Android, which holds
+coarse requests to that. ([`spikes/location-android.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/location-android.md),
+[`spikes/location-apple.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/location-apple.md))
+
+### 13. One launch screen, drawn twice
+
+What the player sees between the icon and the page is the config's `launch`: a colour and
+an image, `center`ed at a width, fitted (`contain`) or filling (`cover`). The system's own
+launch screen shows first and cannot wait for a web page, and a web view paints white until
+its page does (about 1.6 s with a page held back), so each shell also covers the web view
+with the same colour and image until `native.ready()`, or three seconds after the page
+loaded. On iOS the system's screen is a storyboard compiled with `ibtool` (the
+`UILaunchScreen` dictionary can only centre an image at its own size). On Android 12 and
+later the system's splash can only show a colour and an icon, masked to a circle, so it
+shows the colour and the image comes with the shell's view, a moment later. Seen on both:
+no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
+that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`; iPadOS
+letterboxes an app that will not rotate, and Android 16 ignores it on large screens for apps
+that are not games.
+
+## The config
+
+```typescript
+export default defineConfig({
+  appId: 'net.tosijs.manta',
+  name: 'Manta',
+  products: [{ id: 'full_game', grants: ['full_game'] }],
+  achievements: [{ id: 'first_flight', name: 'First flight' }],
+  targets: ['web', 'ios', 'mac', 'steam'],
+  capabilities: {
+    cloudSaves: true,
+    files: true,
+    keepAwake: true,
+    notifications: true,
+    share: true,
+    // links the app may open outside itself: 'mailto:' or an https prefix with a path
+    openExternal: ['https://tosijs.net/', 'mailto:'],
+    // where the page may load data from; without it, only the app's own files
+    network: ['https://cdn.tosijs.net/'],
+    // a device permission is declared by the reason the player is shown
+    microphone: 'Talk to your wingman.',
+    // location too, and a route the player starts may go on in the background
+    location: { reason: 'Mark the wrecks you find.', background: true },
+  },
+  orientation: 'landscape',
+  launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
+})
+```
+
+`capabilities` is optional, and a config without it gets none.
+
+## The protocol
+
+Every shell answers every method. One for a capability the install lacks answers
+`unavailable`; one for a capability the config does not declare is refused, naming it. The
+full table is in [`src/bridge.tjs`](https://github.com/tonioloewald/tosijs-native/blob/main/src/bridge.tjs) (the bridge page on the site); these
+are the additions.
+
+| method | answers |
+|---|---|
+| `info` | adds `capabilities`, and `durability` may be `backup` |
+| `lifecycle.settled` | the page has finished its pause work |
+| `awake.set` | `{ on }`, the state the system is really in |
+| `links.open` | `{}`, or refuses a link the config does not allow |
+| `share.open` | `{ status }`: `shared`, `cancelled`, `unavailable` |
+| `reviews.request`, `reviews.open` | `{ status }`: `requested` or `unavailable`, never whether the prompt showed; `{ opened }` |
+| `tasks.schedule`, `.cancel`, `.info`, `.due`, `.done` | `{ status }`: `background`, `foreground` or `unavailable`; the record (`every`, `lastRun`); a run waiting for the page; the run is over |
+| `media.update`, `media.stop` | `{ status }`: `background`, `foreground` or `unavailable`; `{}` |
+| `location.current`, `.watch`, `.stop`, `.fixes` | `{ fix }` or `null`; `{ status }`: `background`, `foreground`, `denied`, `off` (the device's location switched off) or `unavailable`; `{}`; the fixes kept since the page last asked |
+| `permissions.query`, `permissions.request` | `{ state }`: `granted`, `denied`, `prompt`, `unavailable` |
+| `permissions.settings` | `{ opened }`: the system's page where the player can change it (Android: the device's Location page while location is off, else the app's; iOS: the app's page in Settings; Mac: the Privacy & Security pane); `false` on the web and Linux |
+| `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
+| `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
+
+| event | means |
+|---|---|
+| `pause`, `resume` | a shell may also send them itself; a `pause` listener may return a promise for its work |
+| `store.changed` | saves changed from outside this run, or what survives changed |
+| `notification` | the player opened the app through a notification |
+| `files.changed` | the app's folder changed from outside |
+| `task` | the system woke the app for a run of its task (`deadline`); a pending call holds the page on Apple platforms |
+| `media` | one of the system's media buttons (`command`: play, pause, next, previous, seek with `position`, stop) |
+| `location` | the shell has fixes for the page (a nudge: the page takes them) |
+
+## What was learned the hard way
+
+Each of these overturned something that looked finished, and is now a contract case, a
+shell check or a test.
+
+- **On iOS a background task does not keep the page running; a pending call to the page
+  does.** WebKit suspends the page about 1.2 s after the app is backgrounded whatever the
+  app holds, and the Simulator never shows it. The hold is a `callAsyncJavaScript` that
+  awaits the page's pause work. ([`spikes/lifecycle-apple.md`](https://github.com/tonioloewald/tosijs-native/blob/main/spikes/lifecycle-apple.md))
+- **A plain link could take the web view to another site, and that site could then call the
+  bridge.** The web view may not leave the app's origin, and the bridge answers only that
+  origin's main frame. Checked in every shell by the hello page.
+- **Tauri's Mac web view grants the page the camera and microphone when nobody answers.**
+  The shell now refuses every permission request.
+- **Declaring only one of camera and microphone makes the other a crash** on Apple
+  platforms: the system terminates an app that asks without a usage string, whatever the
+  shell answers. The page is stopped before it asks.
+- **The capabilities work made the JS half need a browser**, the same day decision 5 was
+  written. A bare JavaScriptCore run caught it; the headless test now guards it.
+- **iCloud's key-value store drops an over-quota write silently**, keeps counting removed
+  keys, and terminates the app on an over-long key. The save store reads back every push.
+- **An unentitled, non-sandboxed Mac app is handed an iCloud Drive container just for
+  asking**, and asking creates it. A build that does not want iCloud must never make the call.
+- **Each shell served a web build's files differently, and each was wrong somewhere.** The
+  Swift shell knew seven file types and called the rest unknown (no JPEG, no audio, no
+  fonts). Android's packager left out every folder whose name starts with `_`, as many web
+  builds' do, so the page got a 404 for its own files. Tauri calls any file it does not
+  recognise an HTML page, so a `.mjs` script would not run. One check in the hello page
+  (a sample of each kind, in a `_` folder) found all three; all three are fixed.
+- **The Swift shell could not play a sound from the app's own files at all.** Apple's media
+  stack reads audio and video in pieces (Range requests), and the shell answered every
+  request with the whole file, so a sound failed to load (MediaError 4) on macOS and iOS.
+  All three shells now answer ranges, by the same plain rule, and the hello page checks a
+  range, a sound loading, and a sound looping. Two gaps remain, each skipped with its reason
+  rather than passed: on the Android emulator a loop stalls after its first time round
+  (#4304), and on Linux WebKitGTK does not load media from the app at all (#4305).
+- **The app's own sound plays without a tap first** in every shell (iOS required one), as a
+  native app's does. A game that should go quiet with the ring/silent switch sets
+  `navigator.audioSession.type = 'ambient'`.
+- **On the Mac, WebKit suspends a hidden page once it stops talking to the shell**, after a
+  few seconds, and silent audio does not keep it awake (`spikes/background-apple.md`). A
+  check that waited on the page's own timers hung the run.
+- **A fused location provider asked at its default quality never turns GPS on**, and gave
+  the emulator's GPS no fix at all: the shell's first background watch recorded nothing. A
+  watch now asks for high accuracy. Found by the trail example's end-to-end check.
+- **Under a location service a hidden Android page's own timers stop at about 60 s**, unlike
+  a playing page's. The shell's nudges still run it, so fixes arrive; a check that used the
+  page's heartbeat as proof of life would have failed a working shell.
+- **The Linux Tauri shell cannot start inside Steam's Linux runtimes** (no WebKitGTK), which
+  is a question for spike 1, not for this work.
+
+## Where each stands
+
+"Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
+watched it work in a screenshot. Real devices so far (2026-12-03): the Kotlin shell passes
+the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
+emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
+checks only a person can make; the contract has not run on an iPhone (a contract run reads
+its report back through the Simulator). The owner checked on those phones and this Mac: the
+share sheet opens with the note's text on both iPhones and the A17, a note saved on an
+iPhone is a file in the Files app under On My iPhone, and the Mac app saves its notes (then
+in a private folder, which Finder does not show; files are not shared between devices yet).
+On 2026-12-04 (checklist mx84vpzp), the owner also checked:
+- The Mac app's notes are files in `~/Documents/Notes Example`, seen in Finder. macOS did not
+  ask first, which it should for a new build; why is not known, possibly a grant already on
+  record.
+- On the Mac, the radio example is in Control Center's Now Playing, and the keyboard's
+  play/pause key pauses it.
+- On the A17, the feed example checks by itself in the background.
+- Settings show in each platform's own place: the iPhone's Settings app, the A17's App info,
+  and the Mac's Settings… menu.
+
+| | Swift, macOS | Swift, iOS | Kotlin, Android | Tauri, desktop | web |
+|---|---|---|---|---|---|
+| declared-or-refused gate | contract | contract | contract | contract | contract |
+| pause, resume, time away, heartbeat | contract | contract | contract | contract | contract |
+| pause held until the page settles | contract (also on quit and before sleep) | contract | not held (a silent page runs on for 60 s at best, 21 s if the player opens another app, with no warning) | not held | cannot |
+| `keepAwake` | contract; checked from outside with `pmset` | contract | contract; checked from outside with `dumpsys` | contract on macOS; needs a session service on Linux | contract (the wake lock) |
+| `openExternal` | contract | contract; seen opening Safari | contract; seen opening Chrome | contract | contract |
+| `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
+| `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
+| `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike) | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; whether a locked phone starts the next track is not seen | contract; a mediaPlayback service and a media notification; end to end on the emulator: 90 s after leaving the app the page still ran, never frozen, and the system's pause reached it; the media card seen (`bin/media-android.ts`), and on a Galaxy A17 it pauses and skips the page (the owner) | unavailable | contract (`navigator.mediaSession`) |
+| `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
+| `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
+| Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)` | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136 | not applicable | the browser's back; `env()` |
+| launch screen, orientation | the overlay (no system launch screen) | a storyboard and the overlay, seen with no white frame, also on an iPhone (the owner); orientation keys read back | the theme's colour and the overlay, seen with no white frame, also on a Galaxy A17 (the owner); `screenOrientation` read back | the window's own (not yet from the config) | the app's own page |
+| `settings` | contract; `UserDefaults`; Settings… (⌘,) in a menu bar the app now has, which asks the page to show them | contract; `UserDefaults`, and the app's own page in the Settings app (a Settings bundle the build makes from the schema); on an iPhone (the owner, 2026-12-04) the page shows and a change there reaches the app | contract; `SharedPreferences`; the entry on App info opens the app at its settings, on the emulator ("Additional settings in the app") and on a Galaxy A17 (the owner; Samsung words it "Configure in …") | contract; its save file; no system page | contract; the page's storage |
+| `files` | contract; an app's folder is `~/Documents/<name>/`, made on first use, when macOS's prompt is answered (a private folder if refused, and for the contract's unbundled binary) | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
+| `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
+| `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
+| `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
+| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store) | contract: buy, restore, refund, against a local test store | needs a Play Console app | no store | approve, cancel or fail |
+| `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
+| `net.text` | contract; reads a page with no CORS header | contract; reads a page with no CORS header | contract; reads a page with no CORS header (off the main thread) | `unavailable`: no HTTP client yet | `fetch`, so only what CORS allows |
+| `downloads` | contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass) | contract; the same | `unavailable` (the page keeps audio itself, which Android's WebView plays) | `unavailable` | `unavailable` (the page keeps files itself) |
+| closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
+
+The numbers, on the final tree: Swift on iOS 69 passed and none skipped; Swift on macOS 60
+passed, 9 skipped; Kotlin on Android 62 passed, 7 skipped; Tauri on macOS 58 passed, 11
+skipped; none failed. Linux was last run before location (53 passed, 12 skipped). Each run is two launches of the
+app: the second checks that a save, a file and an achievement the first left are still
+there, so a shell that kept them only in memory would fail. A skip is a case the shell cannot
+run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a
+case I did not catch the name of, on the first launch after a rebuild.
+
+Windows is not built yet. The Tauri Android app still exists as the comparison it was
+measured against, and is superseded: it fails two of the window checks (`SHELLS.md`).
+
+## Not built yet
+
+- **The iCloud Drive folder on both Apple platforms**, so a player's files are on all their
+  devices: it needs an iCloud container, an entitlement and a profile for each. Open and save
+  dialogs, and bundled assets served at the URLs an app already uses. (#3741)
+- **Location while the app is closed**: "always" permission, geofences, location in a
+  background task run. Each costs a second prompt and a store review of its own.
+- **A launch screen for dark mode**, and the Tauri shell's launch screen and orientation.
+- **A `category` (game or app)**, which would let Android 16 honour a game's orientation on
+  tablets (`android:appCategory`) and give the Mac App Store build its category.
+- **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
+- **The Tauri shell from an app's own config.** `tosijs-native build` makes the Swift and
+  Kotlin shells for any app (`BUILDING.md`); the Tauri shell is still built for the hello
+  app only.
+
+## What needs the owner
+
+Checks only a person can make are posted as a test checklist, not asked in chat. These need
+an account, a device or a decision:
+
+1. **iCloud saves syncing for real.** Enable iCloud key-value storage on the App IDs and
+   make the profiles; sign two Simulators in to one Apple account and run
+   `spikes/icloud/owner-sync-test.sh`. Nobody has seen a save cross devices yet.
+2. **Background tasks on an iPhone.** Schedule the feed example's task, leave it, and
+   trigger a run with lldb's `_simulateLaunchForTaskWithIdentifier:`, once with the app
+   suspended and once with it killed: does the page run (the suspended case rests on
+   throttling instead of suspending, seen only in the Simulator's log)? Then leave it a day:
+   does iOS run it by itself?
+3. **Location on a phone.** Record a walk with the trail example on an iPhone and an
+   Android phone, with the screen locked for part of it: is every point there afterwards?
+   Do iOS's blue location pill and Android's notification show while it records? Then try
+   approximate. On Android, Play asks for a declaration of the location service, with a
+   video of the player starting it.
+4. **Background audio on an iPhone.** Play the radio example, leave it and lock the phone for
+   a few minutes: does the next track start (the page still running)? (The lock screen's
+   buttons reach it, seen on an iPhone and on the A17's media card, 2026-12-03.) And on Android, a phone with sound and a Play Console declaration for
+   the foreground service (Play asks for one, with a video).
+5. **The pause hold on an iPhone.** Background the app during a save and see that it
+   finishes. Every device claim about the hold rests on the Simulator and WebKit's source.
+6. **A real purchase.** An app record and one product in App Store Connect, a signed build on
+   a device and a sandbox account. For Android, a Play Console app and a licence tester.
+7. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
+   iCloud~net~tosijs~spike~files`, in the iCloud account: keep or remove.
+8. **Location on the Mac** has not been asked for (it prompts on this Mac), so whether an
+   ad hoc build gets it is not seen. (The Mac files folder is decided: `~/Documents/<App
+   name>/`, 2026-12-03.)
+
+Source: /CAPABILITIES/
+
+---
+
+# Shells
+
+Three shells implement the bridge protocol: **Swift** (macOS, iOS, iPadOS), **Kotlin**
+(Android) and **Tauri** (the desktop: macOS, Linux, Windows to come). Each passes the same
+contract suite in its own web view, and each is also checked for being closed in: a frame
+inside the page gets no bridge, the page cannot reach the network, and the window cannot be
+sent to another site. `CAPABILITIES.md` has the table of what each can do.
+
+| | Swift | Kotlin | Tauri |
+|---|---|---|---|
+| contract in its web view | macOS and iOS, see `CAPABILITIES.md` | Android 16 emulator, and a Samsung Galaxy A17 | macOS, and Linux in a container |
+| release build of the hello app | 336 KB plus icons | 367 KB | 5.4 MB plus icons (macOS), 7.9 MB (Android) |
+| clean debug build | 3.6 s | 6 s | about 34 s |
+| native code, ours | Swift, shared by both Apple apps | Kotlin | Rust |
+| JS half | `src/swift.tjs` | the same file, unchanged | `src/tauri.tjs` |
+
+The first comparison, Tauri against Swift on the Mac, is below as it was measured; the
+sections after it say what each later platform taught.
+
+## Tauri and Swift, compared on macOS
+
+Both shells load the same hello page (`shells/hello`), answer the same bridge protocol
+natively, and pass the same contract suite *inside their own web view*. Both run the same
+system WKWebView on macOS. Measured 2026-10-31 on an arm64 Mac (macOS 26.5, Xcode 26.6,
+Rust 1.93, Tauri 2.12).
+
+| | Tauri (`shells/tauri`) | Swift (`shells/swift`) |
+|---|---|---|
+| contract in its web view | 12 passed, 5 skipped, 0 failed | 12 passed, 5 skipped, 0 failed |
+| contract has teeth | breaking `store.keys` fails that case | the same |
+| release `.app` | 5.4 MB (8.0 MB with the icons) | **336 KB** (2.9 MB with the icons) |
+| first build, from clean | ~34 s (debug), longer for release | **3.6 s** (release) |
+| no-op rebuild | 0.55 s | 0.61 s |
+| launch to contract report | 0.35 s | 0.33 s |
+| shell code | 150 lines of Rust, plus 55 of config | 196 lines of Swift, plus 11 of package |
+| JS half | `src/tauri.tjs`, 35 lines | `src/swift.tjs`, 42 lines |
+| `.app` bundling, signing, notarisation, DMG, updater | built in (`tauri build`) | ours to write (`bin/mac.ts` does bundle + ad hoc sign only) |
+| reaches | macOS, Windows, Linux, iOS, Android | macOS, iOS, iPadOS, visionOS |
+
+Commands: `bun run contract:tauri`, `bun run contract:swift`, `bun run app:swift`.
+
+## Surprises
+
+- **The Swift shell needed a custom URL scheme.** ES modules don't load from `file://`, so
+  it serves the page at `tosijs://app/` (a `WKURLSchemeHandler`, about 30 lines). Tauri
+  does this for free.
+- **Swift 6's strict concurrency was no trouble.** Marking the bridge `@MainActor` was
+  enough, with no warnings. `WKScriptMessageHandlerWithReply` gives each call a
+  promise-shaped reply, so the JS half is as thin as Tauri's `invoke`.
+- **Minimum macOS 14** for the Swift shell, because of `NSApplication.activate()` and
+  `isInspectable`. `#available` checks would lower it if that ever matters. Tauri's
+  default is 10.13.
+- **Both shells share one save file**, the same JSON at the same path under
+  `~/Library/Application Support/net.tosijs.native-hello/`. Swapping shells keeps a
+  player's saves, which is what "a shell is a config change" should mean.
+- **The layered macOS 26 icon costs 2.2 MB** (`Assets.car`, mostly pre-rendered fallback
+  images `actool` always includes), plus 0.4 MB of legacy `.icns`, in either shell. For
+  the Swift shell that is most of the app.
+- **Size is the big difference.** Tauri's 5.4 MB is mostly the Rust runtime and Tauri
+  itself. Neither shell bundles a browser.
+
+## iOS and iPadOS
+
+The Swift shell runs on iOS with the same core (`TosijsNativeCore`): its own code is a
+33-line scene delegate (`shells/swift/ios/main.swift`). One universal build passes the
+contract on the iPhone 17 and iPad (A16) Simulators, 12 passed, 5 skipped, 0 failed, and
+the layered icon shows on the home screen. Tauri's iOS target hasn't been tried; spike 3
+compares the two on a StoreKit purchase. Device builds are signed with a team development
+profile (`tosijs-native build --target ios --device`, BUILDING.md); the examples run on two
+iPhones.
+
+## Android: Kotlin
+
+The Android shell is `shells/kotlin`, a plain Kotlin WebView app with no Rust and no
+generated project (`bun run android`, `bun run contract:android`). A spike
+built this and Tauri-with-a-Kotlin-plugin side by side with the same features: 81 KB against
+7.9 MB for a bare release build, 9.6 s against 38 s to build, and every feature one hop from
+JS to Kotlin instead of through Rust and back (`spikes/android.md`). It keeps the Tauri
+app's package and save file, so it installs over it and keeps a player's saves.
+
+- The page reaches it through `webkit.messageHandlers.tosijsNative`, supplied by a small
+  script at document start, so the Swift shell's JS half runs unchanged.
+- The manifest has no permissions unless the config declares something that needs one, and
+  backup is off unless `cloudSaves` is declared (then only the save file is backed up).
+- `debug.*` exists only in the debug source set; a release build has none of it.
+- The contract report outgrew one logcat entry (about 4,000 bytes), so a long report is
+  sent in numbered parts and joined by the runner.
+
+## Android: Tauri (the first attempt, superseded)
+
+Kept as the comparison (`bun run android:tauri`, `bun run contract:android:tauri`). It still
+answers the whole protocol (41 cases pass), but it is **not closed in**: `window.open`
+returns a window, and the frame check gets no answer. The Kotlin shell passes both. Nothing
+should ship from this one.
+
+The Tauri shell runs on Android from the same Rust (`src/lib.rs`, shared with the desktop
+binary). The arm64 debug build passes the contract on an Android 16 emulator, 14 passed,
+5 skipped, 0 failed (`bun run contract:android:tauri`; `contract:android` is the Kotlin
+shell's). Notes from getting there:
+
+- **The app gets no environment and no stdout.** Contract mode is a marker file in the
+  app's data directory, written with `adb shell run-as` (debug builds only), and the
+  report goes to logcat through `__android_log_write`.
+- **Gradle calls back into the Tauri CLI** with whatever command first ran `tauri android
+  init`. Run by its bin path, that became `node tauri`, which fails; run as `bun run
+  tauri`, it's `bun tauri`, which works. Hence the `tauri` package script.
+- **The adaptive icon is built from the layers**, not the full-bleed square: the launcher
+  masks off the outer third, so the chip and owl are scaled into the safe zone over the
+  background layer (`bin/icons.ts`).
+- **Android 15+ draws edge to edge**, so the page pads by `env(safe-area-inset-*)`
+  (`viewport-fit=cover`), or its title sits under the status bar.
+- **macOS-only resources live in `tauri.macos.conf.json`.** In `tauri.conf.json`, the
+  2.3 MB `Assets.car` shipped inside the APK too. Tauri copies resources into
+  `gen/android/app/src/main/assets` and never removes a stale one, so after moving one,
+  delete `gen/android` and let the build regenerate it.
+- The debug APK's native library is 112 MB of unstripped debug symbols; a release build
+  will be a fraction of that. Signing for Play is part of the billing spike.
+
+## What the capabilities work taught
+
+- **A background task does not keep a WKWebView page running; a pending call to the page
+  does.** The Swift shell's pause hold is a `callAsyncJavaScript` awaiting the page, on
+  backgrounding (iOS), on quit and before sleep (macOS). The Simulator suspends the app but
+  never the page, so it cannot show the difference.
+- **Each web view had to be closed in by hand.** WKWebView and Android's WebView both let a
+  plain link replace the app in its own window, and Tauri allows navigation by default;
+  WKWebView answers every frame's bridge call unless the shell checks the origin; wry grants
+  the camera and microphone on macOS when nobody answers.
+- **A synchronous bridge command stalls every other call while a system sheet is open**
+  (17.5 s behind a share chooser on Android). The Swift and Kotlin bridges are asynchronous;
+  the Tauri one is still synchronous, which is harmless only while it shows no sheets.
+- **Tauri allows no `.` in an event name**, so `store.changed` travels as
+  `tosijs-native:store-changed`, and it rejects with a bare string, which its JS half turns
+  into an `Error`.
+- **`SetThreadExecutionState` on Windows belongs to one thread**, which the Tauri shell's
+  keep-awake will have to respect when Windows is built.
+
+## Recommendation
+
+The contract suite makes this a per-target choice rather than a project-wide one.
+
+- **Mac: Swift**, which `tosijs-native build --target mac` makes: one shell with iOS, and about
+  16× smaller than Tauri's. The cost is owning the bundle, sign and notarise steps:
+  `bin/mac.ts` builds and ad hoc signs, and signing and notarising for other people is
+  `bun run release`'s, in this repository only, for now.
+- **Windows, Linux: Tauri** stays the plan. It does signing, installers and updates already,
+  kith-email and lukko are prior art, and one Rust shell covers both. Neither is built for an
+  app yet (#4245).
+- **App Store targets (iOS, Mac App Store, visionOS): Swift.** Spike 3 decided it:
+  StoreKit 2 is a Swift API, the whole integration is one file of ours, and its purchase
+  path can be tested with no person (`spikes/storekit.md`).
+- **Android: Kotlin**, for the same reason Swift suits Apple platforms. visionOS can show this web view in a window. An
+  immersive space is native RealityKit, which only the Swift shell could add beside it.
+
+Source: /SHELLS/
+
+---
+
+# Downloads
+
+Hello-world demo builds of tosijs-native 0.1.0: the same page in each native shell,
+running the contract suite inside its own web view and showing the result. Generated by
+`bun run release` from `release/0.1.0/manifest.json`; don't edit by hand.
+
+| Download | Runs on | Shell | Contract in that shell | Signing | Size |
+| --- | --- | --- | --- | --- | --- |
+| [tosijs-native-hello-0.1.0-macos-tauri.zip](https://cdn.tosijs.net/tosijs-native/hello/0.1.0/tosijs-native-hello-0.1.0-macos-tauri.zip) | macOS 10.13+ (Apple silicon) | Tauri | 12 passed, 5 skipped, 0 failed | Developer ID, notarised | 4.7 MB |
+| [tosijs-native-hello-0.1.0-macos-swift.zip](https://cdn.tosijs.net/tosijs-native/hello/0.1.0/tosijs-native-hello-0.1.0-macos-swift.zip) | macOS 14+ (Apple silicon) | Swift | 12 passed, 5 skipped, 0 failed | Developer ID, notarised | 2.6 MB |
+| [tosijs-native-hello-0.1.0-linux-arm64.deb](https://cdn.tosijs.net/tosijs-native/hello/0.1.0/tosijs-native-hello-0.1.0-linux-arm64.deb) | Linux arm64, Debian 13 family (Raspberry Pi OS) | Tauri | 12 passed, 5 skipped, 0 failed | n/a | 4.4 MB |
+
+Skipped contract cases need a store (purchases) or a simulated pause, which these builds
+don't have; skipped is never counted as passed.
+
+- **macOS:** unzip and open. The notarised apps open without a Gatekeeper warning.
+- **Raspberry Pi OS / Debian:** `sudo apt install ./tosijs-native-hello-0.1.0-linux-arm64.deb`, then find
+  *tosijs-native hello* in the app menu.
+
+SHA-256:
+
+- `tosijs-native-hello-0.1.0-macos-tauri.zip`: `dc68535c52670a6e3344bb1cf834be9cf959500481e3598c6026ef53e5e128de`
+- `tosijs-native-hello-0.1.0-macos-swift.zip`: `9e45997bee8d8047cc61eb522229dc16a30e0a76f6960ba3064277944565a807`
+- `tosijs-native-hello-0.1.0-linux-arm64.deb`: `73cd73a5c9cbd9ac03cebb5dd7f25262a8782d2fe2a890e93298e7763a6db3f1`
+
+Source: /DOWNLOADS/
+
+---
+
+# Reference
+
+The package has two entry points. `tosijs-native` is what an app imports: `createNative`
+(the API), `defineConfig` and the lists a config draws on, the protocol's lists, and the
+bridges, with `nativeBridge()` picking the one the page runs in. `tosijs-native/contract`
+is the contract suite, which only a shell's author runs, so an app never carries it.
+
+The pages in this section follow the code: the API and the config first, then the bridge
+protocol and each bridge, then the suite.
+
+Source: /index/
+
+---
+
+# The API
+
+`createNative(config, bridge)` is the one JS API a game uses on every target. It is the same
+code over every bridge; only the bridge changes.
+
+```typescript
+const native = await createNative(config, webBridge())
+
+if (native.entitlements.has('full_game')) unlockEverything()
+
+const { status } = await native.purchase('full_game')
+await native.achievements.unlock('first_flight')
+await native.saves.set('slot-1', JSON.stringify(save))
+native.on('pause', async () => { await game.save() })
+native.on('resume', ({ away }) => game.clock.skip(away))
+native.ready() // first frame is up: hide the splash
+
+if (native.can('share')) showShareButton()
+await native.share({ text: 'I flew 12 km', url: 'https://tosijs.net/manta/' })
+await native.openExternal('https://tosijs.net/privacy/')
+await native.keepAwake(true)
+```
+
+## Entitlements are synchronous
+
+`entitlements.has()` answers immediately from a cache that `createNative` fills before it
+resolves and keeps current from purchase, restore and the bridge's `owned` event. A game
+asks this in render and content-selection code, which cannot await.
+
+## Saves have a synchronous face too
+
+`saves.storage()` is a localStorage-shaped store (`getItem`, `setItem`, `removeItem`,
+`clear`, `key`, `length`) for games whose save code is synchronous: pass it where the game
+passes `localStorage` now. It reads from a cache that `createNative` fills before it
+resolves, and writes through to the bridge in order. `await native.saves.flush()` waits for
+those writes, e.g. before quitting. The async `saves` methods share the same cache and
+order, so the two faces never disagree.
+
+## Saves can change underneath you
+
+With `cloudSaves`, a save written on the player's other device arrives while the game runs
+(and on the web, one written in another tab). The cache behind `saves.storage()` is updated,
+then `saves.onChange((keys) => …)` is called with the keys that changed. The last writer of
+a key wins, and the game is told, so it can reload a slot list or ask the player.
+
+`cloudSaves` also makes `saves` enforce one size limit on every target (`SAVE_LIMITS`): a
+save that would not fit the smallest cloud store throws a `QuotaExceededError`, as
+`localStorage` does, wherever the game is running.
+
+## Back to the top
+
+`native.on('scrollToTop', listener)` hears the system asking the open page to scroll back to
+its top: on an iPhone, a tap on the status bar (where the clock is). The web view would only
+scroll its document, and an app's pages scroll themselves, so the shell takes the tap and
+passes it on; scroll the page in front to its top. Nothing else sends it.
+
+## Pause and resume are true
+
+`native.on('pause', listener)` and `native.on('resume', listener)` strictly alternate,
+whoever notices first: the web view (`visibilitychange`), the shell (the app switcher, the
+lock screen, sleep and wake), or both.
+
+- A `pause` listener may be async. The API waits for every listener and for the save queue,
+  then tells the shell, which holds the app awake until then where the platform sells that
+  time (iOS, macOS). So "save when paused" finishes.
+- `resume` gets `{ away }`: the milliseconds since the pause by the wall clock, so a game can
+  skip its clock rather than simulate one eight-hour frame.
+- A sleep nobody announced is still reported. A heartbeat notices that the wall clock jumped
+  while the page believed it was running, and reports a `pause` and a `resume` with the gap.
+  `createNative(config, bridge, { heartbeat: 0 })` turns that off.
+
+## Capabilities
+
+`native.can(name)` answers synchronously whether a capability is usable: the config declares
+it and this install has it. The calls themselves follow one rule:
+
+- a capability the **config does not declare** throws, naming it: that is a bug in the app;
+- a declared capability this **target lacks** is not an error: `share()` resolves with
+  `{ status: 'unavailable' }`, and `keepAwake()` and `openExternal()` resolve `false`.
+
+So game code needs no platform checks.
+
+- `keepAwake(on)` keeps the screen from dimming or locking while the player plays without
+  touching it, and resolves with the state the system is really in.
+- `openExternal(url)` opens a link in the system browser or mail app. The URL must start with
+  one of the config's `openExternal` entries.
+- `share({ title, text, url, files })` opens the system share sheet and resolves with
+  `{ status }`: `shared`, `cancelled` or `unavailable`. A file is `{ name, type, data }`,
+  where `data` is a `Blob`, an `ArrayBuffer`, a typed array or a base64 string.
+
+## Tasks
+
+An app that checks for mail, refreshes a feed or polls for something to tell the player
+has one task: a handler and an interval of at least 15 minutes.
+
+```typescript
+native.tasks.onRun(async (run) => {
+  const fresh = await checkMail()        // the app's own code, with the whole API
+  if (fresh > 0) await native.notifications.schedule({
+    id: 'mail', title: `${fresh} new messages`, at: Date.now() + 1000,
+  })
+})
+await native.tasks.schedule({ every: 30 * 60 * 1000, network: true })
+```
+
+The handler runs at most once per interval: when the app starts or comes back and the last
+run is older than the interval (`run.reason` is `'catch-up'`), while the app is open when
+the interval passes, and in the background where the platform allows it (`'background'`),
+at a time the system chooses, or never. Only the first is a promise. `schedule` resolves
+`{ status }`: `'background'` (it may also run with the app closed), `'foreground'` (only while
+the app is open) or `'unavailable'`. The handler must settle before `run.deadline` (ms since
+1970); a background run on iOS is short, so plan to finish in 15 seconds, and make the work
+safe to cut off. `native.headless` is true when the shell started the page just to run the
+task, with no window: don't start music, and don't wait for the player.
+
+## Background audio
+
+A media player (music, a podcast, an audiobook) tells the system what is playing, and hears
+the system's buttons: the lock screen, the notification, a headset, the keyboard's keys.
+
+```typescript
+playButton.onclick = async () => {
+  await audio.play()
+  await native.media.update({ title: track.title, artist: track.artist,
+    duration: audio.duration, position: audio.currentTime, playing: true })
+}
+native.media.onCommand((command, position) => {
+  if (command == 'pause') audio.pause()
+  if (command == 'play') audio.play()
+  if (command == 'seek') audio.currentTime = position
+})
+```
+
+With `backgroundAudio` declared, audio the player started keeps playing when they leave the
+app or lock the screen, where the platform allows it: `update` resolves `{ status }`,
+`'background'`, `'foreground'` (it stops with the app) or `'unavailable'`. Call it when the
+player presses play, and again when the track, the position or the state changes; `stop()`
+when nothing is playing. On Android the app may only start background playback while it is
+in front (call `update` from the play button), and Play allows it only for playback the
+player started: a game's soundtrack is not background audio, and stops on `pause` as it
+should.
+
+What Apple's web view does with a page's audio, found on iPhones (2026-12-04):
+
+- **The lock screen draws WebKit's own Now Playing**, made from the page's media session, over
+  what the shell tells the system. So in a shell `update` tells the page's
+  `navigator.mediaSession` too, and its buttons reach `onCommand` (a press that arrives both
+  ways counts once). Without that, the lock screen showed the page's title and WebKit's own
+  10-second skips.
+- **Seek only after play.** An audio element loaded while paused (opening on where the listener
+  was, after a restart) and given a `currentTime` before its first `play()` began the seek and
+  never finished it: `play()` then sat "seeking", silent, for good. Set the source and call
+  `play()` together, then seek (on `loadedmetadata` or `canplay`); for audio already loaded
+  paused, set the source again in the play button's handler. Keep the place you want until the
+  audio is playing there, and save that, not `currentTime`, meanwhile: an early seek can also be
+  taken and then ignored, and a save of the audio's 0 loses the listener their place.
+- **Another app taking the audio suspends the page's element silently:** it fires no `pause`
+  and still says it is playing. The shell passes the interruption on through `onCommand` as
+  `pause`, and as `play` when it ends and the system says to resume (after a call); an app that
+  trusts the element's own `paused` should also treat a time that stops moving as paused. The
+  shell delivers that pause held, so the page acts on it while still awake in the background,
+  but WebKit does not draw a backgrounded page: coming back, the last picture shows for about
+  half a second until the web view repaints. No page code can beat that (the owner accepted it,
+  2026-12-04).
+- **A page's audio volume is fixed** (`audio.volume` is ignored), so a fade has to be done
+  some other way, and a page cannot play a `blob:` URL of audio it kept in IndexedDB (it
+  refused, NotSupportedError): kept audio streams instead, until the shell keeps downloads
+  (#4722).
+
+## Location
+
+With `location` declared, the app asks where the device is through the shell. Only
+`permissions.request('location')` ever asks the player, so ask when they have just done
+something that explains why.
+
+```typescript
+if ((await native.permissions.request('location')) == 'granted') {
+  const fix = await native.location.current()   // { latitude, longitude, accuracy, … } or null
+}
+
+recordButton.onclick = async () => {
+  native.location.onFix((fix) => route.push(fix))
+  const { status } = await native.location.watch({ distance: 10 })
+}
+stopButton.onclick = () => native.location.stop()
+```
+
+A fix is `{ latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed, at }`
+(degrees, metres, degrees from north, metres per second, ms since 1970; `null` for what the
+device does not know), as the web's `GeolocationCoordinates`. `current()` resolves `null`
+when there is none to be had: not allowed, location switched off, or no fix within 15
+seconds. `watch()` resolves `{ status }`: `'background'` (with `background: true` declared,
+the route keeps recording when the player leaves the app or locks the screen),
+`'foreground'` (only while the app is in front), `'denied'` (not allowed yet), `'off'` (the
+device's location is switched off: tell the player to turn it on in Settings) or
+`'unavailable'`. `distance` is the metres the device must move between fixes (0 for every
+one the system gives). Start a background watch from something the player pressed: Android
+only allows it from the app in front.
+
+Every fix reaches `onFix` once, in order. The shell keeps them while the page cannot run
+(iOS may pause it in the background; the system may even end the app), and the page gets
+them as soon as it runs again, including fixes from before the app was restarted. So keep
+what `onFix` is given, in saves or a file, as it arrives.
+
+## Reviews
+
+`native.reviews.request()` asks the store to show its own rating prompt, the one with the
+stars, without leaving the app. The store decides whether to show it (Apple shows it at
+most three times a year; Google keeps its own quota) and never says whether it did or what
+the player chose, so it resolves `{ status: 'requested' }` or `{ status: 'unavailable' }`
+and nothing more. Call it at a natural pause after the player has done well: a level
+finished, a puzzle solved. Never at launch, in the middle of play, or in onboarding.
+
+`native.reviews.open()` opens the store's write-a-review page for this app, for a button
+the player presses themselves ("Rate this app" in the settings). It resolves `true` when the
+page opened. On Apple platforms it needs the config's `appStoreId`.
+
+**Ask everyone, or no one.** Both stores forbid choosing who sees the prompt by what they
+think: no "Do you like the game?" or "How many stars would you give us?" first, sending
+only the happy ones to the store. Apple allows no rating prompt but its own, and Google
+says an app should not ask the player anything before or while it shows the review card.
+Breaking it can get an app rejected, or removed. A "Send feedback" button the player can
+always reach is fine, so long as it is not a gate in front of the review prompt.
+
+## Permissions and notifications
+
+`native.permissions.query(name)` and `.request(name)` answer `'granted'`, `'denied'`,
+`'prompt'` or `'unavailable'` for a permission the config declares: `camera`, `microphone`,
+`motion` or `notifications`. `request` asks the player if the platform still allows asking,
+so call it when the player has just done something that explains why (a platform may only
+let you ask once). Asking about a permission the config does not declare throws.
+
+Once the player has refused, or switched location off for the whole device, only the
+system's settings can change it: `native.permissions.settings(name)` opens the page where
+they can (the device's Location page on Android while location is off, otherwise the app's
+own), and resolves whether it did, `false` where there is none (the web, Linux). Offer it as
+a button beside the explanation, never on its own.
+
+```typescript
+if ((await native.permissions.request('notifications')) == 'granted') {
+  await native.notifications.schedule({
+    id: 'fleet-back',
+    title: 'Your fleet is back',
+    body: 'Three ships returned from Kepler.',
+    at: Date.now() + 4 * 3600 * 1000,
+  })
+}
+native.notifications.onOpen((id) => showFleet(id))   // the player tapped it
+```
+
+`schedule` resolves with `{ status }`: `scheduled`, `denied` (the player has not allowed
+notifications) or `unavailable`. Scheduling an `id` again replaces it; `cancel(id)` removes
+it; `pending()` lists the ids still to come. `onOpen` is told when the player opens the app
+through a notification, including the one that started the app. Times are approximate: a
+phone may deliver minutes late to save power. In a browser a notification only fires while
+the page is open.
+
+## Files
+
+`saves` is for the game's own state. `native.files` is for documents that belong to the
+player: a character they made, an export, a replay. They live in one folder, the app's own.
+On Apple platforms that can be the app's iCloud Drive folder, which the player sees in
+Finder and Files and which follows them to their other devices; elsewhere it is a plain or a
+private folder. `await native.files.info()` says which: `{ kind, visible, synced }`.
+
+```typescript
+await native.files.writeText('ada.json', JSON.stringify(character))
+await native.files.write('ada.glb', bytes)            // a Blob, an ArrayBuffer or a typed array
+const files = await native.files.list()               // [{ name, size, modified }]
+const bytes = await native.files.read('ada.glb')      // a Uint8Array, or null if it is not there
+const text = await native.files.readText('ada.json')  // a string, or null
+await native.files.remove('ada.glb')
+native.files.onChange(() => refreshTheList())         // the folder changed from outside
+```
+
+A name is one plain file name, the same on every target: no path, no leading dot, none of
+`< > : " | ? *`, no trailing dot or space, at most 255 bytes. Names that differ only by case
+may be the same file. A write replaces the whole file or leaves the old one, and the last
+writer wins. A file is at most 64 MB.
+
+On a target with no files, `list()` is empty, `read()` is `null`, and `write()` and
+`remove()` resolve `false`.
+
+## Ids are checked
+
+A product or achievement id that is not in the config is refused at the call, with a message
+naming the id: a typo should fail loudly in development, not silently never unlock on a
+player's device.
+
+Source: /native/
+
+---
+
+# Config
+
+One file, `tosijs-native.config.ts`, describes the app to every target. Shells are generated
+from it, and the JS API checks ids against it, so a typo in a product or achievement id fails
+at the call instead of silently never unlocking.
+
+```typescript
+import { defineConfig } from 'tosijs-native'
+
+export default defineConfig({
+  appId: 'net.tosijs.manta',
+  name: 'Manta',
+  products: [{ id: 'full_game', grants: ['full_game'] }],
+  achievements: [{ id: 'first_flight', name: 'First flight' }],
+  targets: ['web', 'ios', 'mac', 'steam'],
+})
+```
+
+## Products grant entitlements
+
+A **product** is what a store sells; an **entitlement** is what the game asks about. They are
+separate because the store's ids are not the game's business: a launch-sale SKU and the
+regular SKU can both grant `full_game`, and the game still asks one question.
+`native.entitlements.has('full_game')` is manta's `hasFullGame()`, generalised.
+
+Native shells only ever report **product ids**. The mapping to entitlements happens here, in
+JS, once, so no shell re-implements it.
+
+## Capabilities are declared, or they do not exist
+
+`capabilities` lists what the app uses beyond the basics. It is optional, and an app that
+leaves it out gets none: a shell is generated with only the entitlements, usage strings and
+permissions the config declares, and its bridge refuses the rest.
+
+```typescript
+capabilities: {
+  keepAwake: true,                               // the screen stays on during play
+  share: true,                                   // the system share sheet
+  openExternal: ['https://tosijs.net/', 'mailto:'],  // links the app may open outside itself
+  network: ['https://cdn.tosijs.net/'],          // where the page may load data from
+}
+```
+
+| capability | value | what it allows |
+| --- | --- | --- |
+| `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
+| `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
+| `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
+| `files` | `true` | `native.files`: a folder of the player's own documents |
+| `keepAwake` | `true` | `native.keepAwake(on)` |
+| `share` | `true` | `native.share(content)` |
+| `notifications` | `true` | `native.notifications`: a local notification at a time the app chooses |
+| `openExternal` | a list of link prefixes | `native.openExternal(url)`, for a URL that starts with one of them |
+| `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
+| `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
+| `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
+| `backgroundAudio` | `true` | `native.media`: audio the player started keeps playing in the background, with the system's media controls |
+| `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
+
+A device permission is declared by giving its reason, because the platform shows the player
+that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
+usage strings for exactly the permissions declared, and the shell refuses the rest without
+asking the player.
+
+## Location
+
+Location is a device permission too, declared by its reason. It goes through the shell, never
+the web view's own `navigator.geolocation`, which the system web views cannot gate per
+request.
+
+```typescript
+capabilities: {
+  location: 'to show the shops near you',      // while the app is in use
+}
+capabilities: {
+  location: {
+    reason: 'to record your route',            // what the player is shown when asked
+    background: true,                          // a route the player starts keeps recording
+                                               //   when they leave the app or lock the screen
+    approximate: true,                         // never more precise than about a kilometre
+  },
+}
+```
+
+`background` needs only the player's "while using the app" permission, because the player
+starts the recording while the app is in front and the system shows it while it runs (the
+location indicator on iOS, a notification on Android). Location while the app is closed,
+or "always" permission for geofences and background task runs, is not offered: it costs a
+second permission prompt and a store review of its own.
+
+An `openExternal` entry is `'mailto:'`, an https prefix that ends its host with a `/`
+(`'https://tosijs.net/'`, `'https://tosijs.net/docs/'`), or `'https://'` alone, which allows
+any https link and says so. The `/` is required because `'https://tosijs.net'` would also
+match `https://tosijs.net.example.com`.
+
+## The network is closed until the config opens it
+
+A page in a shell is served from the app itself, and by default that is all it can reach:
+a `fetch` to anywhere else is refused, and so is an image or a stream from another site. An
+app that needs the network says where:
+
+```typescript
+capabilities: {
+  network: ['https://api.example.com/', 'https://cdn.example.com/assets/'],
+}
+```
+
+An entry is written as an `openExternal` entry is: an https prefix that ends its host with
+a `/`, or `'https://'` alone for any https address, which says so. An entry also allows a
+WebSocket to the same host (`wss:`). Plain `http:` is never allowed.
+
+What an entry opens is **data**: `fetch`, `XMLHttpRequest`, WebSocket, images, audio and
+video, fonts. It never opens code. Scripts, stylesheets and frames come from the app's own
+files whatever the config says, because a remote script would run with the bridge: bundle
+them. On the web the page is the app and nothing enforces this; in a shell the policy is
+served with every page (`contentSecurityPolicy`), and an Android app that declares no
+network is not given the permission to use one at all.
+
+## What the build needs
+
+`tosijs-native build` makes each target's app from this file and the web build beside it.
+Four optional fields say where things are; each has a default.
+
+```typescript
+export default defineConfig({
+  appId: 'net.tosijs.manta',
+  name: 'Manta Recon',
+  shortName: 'Manta',        // under the icon, where the full name is too long
+  version: '1.2.0',          // default: the version in the package.json beside this file
+  web: 'dist',               // the web build, relative to this file (default 'dist')
+  icon: { square: 'icon.svg', layered: 'AppIcon.icon', background: '#101820' },
+  // …products, achievements, targets, capabilities
+})
+```
+
+| field | value | default |
+| --- | --- | --- |
+| `shortName` | the name under the icon | `name` |
+| `version` | three numbers, `1.2.3`: the stores accept nothing else | the `package.json` beside the config |
+| `web` | the folder with the web build's `index.html` | `dist` |
+| `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
+| `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
+| `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held | `'any'` |
+| `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
+
+In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
+`background` is the colour behind the square in Android's adaptive icon (`#rrggbb`, white
+if left out). Never give a pre-rounded icon: every system masks it itself.
+
+## The launch screen
+
+What the player sees from tapping the icon to the page's first frame. The build draws it
+twice, so it looks like one screen: as the system's own launch screen (a storyboard on iOS,
+the splash screen on Android), and as the shell's view over the web view, which stays until
+the page calls `native.ready()`.
+
+```typescript
+launch: {
+  background: '#101820',   // the colour (default: the icon's background, then white)
+  image: 'splash.svg',     // an SVG or PNG, optional
+  fit: 'center',           // 'center': `width` points wide, in the middle (default)
+                           // 'contain': scaled to fit the screen, the colour around it
+                           // 'cover': scaled to fill the screen, cropped
+  width: 200,              // for 'center' (default 200)
+}
+```
+
+An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
+enough for the largest tablet (2732 pixels on its long side). Call `native.ready()` once
+the first frame is drawn: until then the launch screen covers the page. Android 12 and
+later always open with the system's own splash, which can only show a colour and an icon,
+so there the image appears a moment after the colour.
+
+`orientation` holds a phone or tablet the way the app is designed for. iPadOS and Android
+16 on a large screen may still put the app in a window of any shape, so a layout should not
+assume the screen's aspect.
+
+The app id is used as it is written on Apple platforms. Android does not allow `-` in one,
+so there it becomes `_` (`net.tosijs.native-hello` is `net.tosijs.native_hello`).
+
+## What the package needs from its host
+
+The language, and nothing else: no DOM, no `URL`, no `fetch`. So the same API and config
+run in a browser, in a web view, and in a bare JavaScript engine, which is all a platform
+with no web view offers. Timers are used where they exist (the heartbeat that notices a
+sleep), and the contract suite needs `setTimeout`. `src/headless.test.ts` runs the suite in
+a context with only that.
+
+## Cloud saves have one size everywhere
+
+With `cloudSaves` declared, `saves` enforces `SAVE_LIMITS` on **every** target, in JS, so a
+save that fits on the desktop fits on the phone. They are the limits of the smallest cloud
+store a shell uses (Apple's iCloud key-value store, which holds 1024 keys and 1 MB): 256
+keys, a key of at most 64 bytes, and 1,000,000 bytes in total, counted as the UTF-8 bytes of
+every key and value. The margin is real: a removed key keeps counting against the 1024 until
+the removal has synced, and the shell needs room for its own records. A save that would go
+over throws a `QuotaExceededError`, as `localStorage` does. Without `cloudSaves` there is no
+limit. Bigger data belongs in files.
+
+## defineConfig
+
+Validates the config and returns it. Beyond the shape, it refuses what the shape cannot say:
+duplicate ids, a product that grants nothing, and an app id that a store would reject.
+
+## What the config declares
+
+`declaredCapabilities(config)` is the config's capabilities with the switched-off ones
+removed: the one reading of "is this declared" that the API, the web fallback and the
+shells' generated config all share.
+
+`locationOptions(value)` is a `location` declaration in its long form,
+`{ reason, background, approximate }`, with the two switches false when left out.
+
+## The launch screen
+
+`launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
+the config has none: `background` falls back to the icon's background, then white; `fit` to
+`'center'` and `width` to 200 points when there is an image.
+
+## Links the app may open
+
+`allowedLink(entries, url)` returns the link when the `openExternal` entries allow it, and
+`null` when they do not. A link is allowed when it starts with an entry and means what it
+reads: it must be written in full, as a browser's address bar shows it
+(`https://tosijs.net/docs/`, lower-case host). Anything a browser would quietly turn into a
+different address is refused rather than tidied: a backslash, a user name, a `.` or `..`
+step in the path (encoded or not), a space or control character. Only `https:` and
+`mailto:` links can ever be allowed.
+
+The rule is plain string work on purpose. Every shell applies it again natively, because the
+page is on the other side of a trust boundary, and the same few lines in JS, Swift, Rust and
+Kotlin cannot disagree the way four URL parsers can.
+
+## What the page may load
+
+`contentSecurityPolicy(config)` is the policy a shell serves with every page: the app's own
+files, and the config's `network` entries for data. It is made here, once, and each shell
+serves the string it is given, so three shells cannot hold three policies. `shell.connect`
+adds what a shell's own bridge needs (Tauri's talks to the page over a local address). With
+`downloads` declared, the origin downloads are served from (`tosijs://downloads`, never the
+page's own) is listed for media, images and fetch, and nothing else: not script, not frames.
+
+## The shell's copy of the config
+
+`shellConfig(config)` is what a shell is built with: a JSON file in the app bundle
+(`tosijs-native.config.json`) that the page cannot change. A shell reads what it may do from
+this file, never from the page.
+
+## Entitlements from products
+
+The one place products become entitlements. Unknown product ids are ignored rather than
+refused: a store can report a product this build no longer sells, and owning it must not
+break the game.
+
+Source: /config/
+
+---
+
+# The bridge
+
+The **bridge** is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
+shell, and the web fallback in JS. It is deliberately small and dumb. It moves product ids,
+achievement ids and strings, and it knows nothing about entitlements, the config or the
+game; the JS API (`createNative`) does all of that once, on top of it.
+
+A bridge is two functions:
+
+- `call(method, args)` returns a promise of the method's result;
+- `on(event, listener)` subscribes to an event pushed from the shell and returns an
+  unsubscribe function.
+
+`BRIDGE_METHODS` and `BRIDGE_EVENTS` are the whole protocol, as data. The contract suite
+checks every bridge against them, and shell code is generated from them, so the list here
+is the only place the protocol is written down.
+
+## Methods
+
+| method | args | result |
+| --- | --- | --- |
+| `info` | `{}` | `{ target, shell, durability, capabilities: [name] }` |
+| `products.owned` | `{}` | `{ owned: [productId] }` |
+| `products.purchase` | `{ productId }` | `{ status, owned: [productId] }` |
+| `products.restore` | `{}` | `{ owned: [productId] }` |
+| `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
+| `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
+| `store.get` | `{ key }` | `{ value }`, where `value` is a string or `null` |
+| `store.set` | `{ key, value }` | `{}` |
+| `store.remove` | `{ key }` | `{}` |
+| `store.keys` | `{}` | `{ keys: [key] }` |
+| `splash.hide` | `{}` | `{}` |
+| `lifecycle.settled` | `{}` | `{}` |
+| `awake.set` | `{ on }` | `{ on }`, the state the system is really in |
+| `links.open` | `{ url }` | `{}` |
+| `share.open` | `{ title?, text?, url?, files?: [{ name, type, base64 }] }` | `{ status }` |
+| `reviews.request` | `{}` | `{ status }`: `requested` (the store was asked, and decides whether to show its prompt) or `unavailable` |
+| `reviews.open` | `{}` | `{ opened }`: whether the store's write-a-review page for this app was opened |
+| `tasks.schedule` | `{ every, network }`, `every` in ms (at least 15 minutes) | `{ status }`: `background`, `foreground` or `unavailable` |
+| `tasks.cancel` | `{}` | `{}` |
+| `tasks.info` | `{}` | `{ every, lastRun }`, ms, `null` when not scheduled or never run |
+| `tasks.due` | `{}` | `{ due, deadline }`: a run the system woke the app for, waiting for the page; asking takes it |
+| `tasks.done` | `{ ok }` | `{}`: the run is over; the shell records it and tells the system |
+| `media.update` | `{ title, artist?, album?, duration?, position?, playing, artwork?, rate?, skip?: { back, forward } }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
+| `media.stop` | `{}` | `{}`: nothing is playing; the system's controls go away |
+| `location.current` | `{}` | `{ fix }`: where the device is now, or `null` (not allowed, location off, or no fix within 15 s) |
+| `location.watch` | `{ distance }`, metres between fixes (0 for every one) | `{ status }`: `background`, `foreground`, `denied`, `off` or `unavailable` |
+| `location.stop` | `{}` | `{}` |
+| `location.fixes` | `{}` | `{ fixes: [fix] }`: the fixes the shell has kept since the page last asked, oldest first; asking empties the list |
+| `permissions.query` | `{ name }` | `{ state }` |
+| `permissions.request` | `{ name }` | `{ state }`, after asking the player if the platform still allows asking |
+| `permissions.settings` | `{ name }` | `{ opened }`: whether the system's page where the player can change it was opened |
+| `notifications.schedule` | `{ id, title, body, at }`, `at` in ms since 1970 | `{ status }` |
+| `notifications.cancel` | `{ id }` | `{}` |
+| `notifications.pending` | `{}` | `{ ids: [id] }` |
+| `notifications.opened` | `{}` | `{ ids: [id] }`: the notifications the player opened the app through that the page has not been told about, oldest first; asking empties the list |
+| `files.info` | `{}` | `{ kind, visible, synced }` |
+| `files.list` | `{}` | `{ files: [{ name, size, modified }] }`, `modified` in ms since 1970 |
+| `files.read` | `{ name }` | `{ base64 }`, `null` for a file that is not there |
+| `files.write` | `{ name, base64 }` | `{}`; replaces the whole file, or leaves the old one |
+| `files.remove` | `{ name }` | `{}`; a file that is not there is not an error |
+| `settings.values` | `{}` | `{ values: { key: value }, show }`: what is stored, by stored key (`display.size`), and whether the app was opened to show its settings |
+| `settings.set` | `{ key, value }` | `{}`; `value` is a boolean, a number or a string |
+| `net.text` | `{ url }` | `{ status: 'ok', code, type, text }`, `{ status: 'failed', reason }` or `{ status: 'unavailable' }` |
+| `downloads.start` | `{ url, name, bytes? }` | `{ status: 'started' }` or `{ status: 'unavailable' }`; the end comes as a `downloads` event |
+| `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
+| `downloads.remove` | `{ name }` | `{}` |
+
+A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
+A share `status` is `shared`, `cancelled` or `unavailable`.
+A permission `state` is `granted`, `denied`, `prompt` (the player has not been asked, or may
+be asked again) or `unavailable` (this install has no such thing).
+A notification `status` is `scheduled`, `denied` (the player has not allowed notifications)
+or `unavailable`.
+A `fix` is `{ latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed, at }`:
+degrees, metres (accuracy is the radius the device is within), degrees from north, metres per
+second, and `at` in ms since 1970, with `null` for what the device does not know. A watch
+`status` is `background` (fixes keep coming when the player leaves the app), `foreground`
+(only while the app is in front), `denied` (the player has not allowed location: nothing is
+asked, `permissions.request` does that) or `unavailable`.
+
+`durability` says what survives: `reinstall` (a cloud store holds the saves now: iCloud,
+Steam Cloud), `backup` (they are in the device's own backup, so they come back with a
+reinstall or a new phone if the player has backups on, perhaps a day old: Android),
+`device` (they survive a restart but not a reinstall) or `session` (memory only, e.g. a
+locked-down web view). It can change while the app runs (the player signs in to iCloud), and
+a `store.changed` event carries the new value when it does.
+
+`capabilities` lists the capabilities this install really has: the ones the app's config
+declares (see Config), less any this target or this install lacks.
+
+## Capabilities gate methods
+
+`METHOD_CAPABILITY` says which capability each gated method belongs to. A shell is built with
+the app's config and **refuses a gated method whose capability the config does not declare**,
+with an error naming the capability. That check is the shell's own: the page is on the other
+side of a trust boundary, so a shell never takes the page's word for what is declared.
+
+A declared capability the target lacks is not an error. The method answers anyway:
+`awake.set` with `{ on: false }`, `share.open` and `reviews.request` with
+`{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`. `links.open`
+rejects a URL the config's `openExternal` list does not allow, and anything that is not an
+`https:` or `mailto:` link.
+
+`media.update` can say more than the title: `artwork`, an https image the config's `network`
+allows, which the shell fetches and shows on the lock screen, in Now Playing and in the
+notification; `rate`, the playback speed, so the system's progress runs at it; and
+`skip: { back, forward }`, seconds, which puts skip buttons in place of next and previous (a
+podcast's controls, not a playlist's). The system's skip buttons then reach the page as
+`skipForward` and `skipBackward`, with their seconds.
+
+`downloads.start` fetches a file (a podcast episode, a video) straight to disk in the app's
+caches folder, where the system may clear it when space runs short (the app fetches it again),
+under a plain file name, from an https address `network` allows, checked again where a redirect
+lands. `bytes: [first, last]` asks for that range; `total` is then the whole file's size (from
+the Content-Range), and `ranged` true. The page plays or reads it at `src`, an address the shell
+serves with byte ranges (Apple's media stack plays nothing served any other way), in pieces a
+few megabytes long however much is asked for, so a large file never sits in memory whole. A
+`downloads` event says each one ended: `{ name, status: 'done', size, total, ranged, type, src }`,
+`{ name, status: 'failed', reason }` or `{ name, status: 'cancelled' }` (removed while running).
+It exists for what a page cannot keep itself: Apple's web view will not play audio the page
+stored, nor keep a file of hundreds of megabytes.
+
+`net.text` reads text (a feed, a page) in the shell's own code, where a page's CORS rules do
+not apply, so it can read what the page itself may not: most podcast feeds send no CORS
+header. It is the `network` capability's, and reads only what the config's `network` list
+allows, by `allowedLink`'s rule, checked again by the shell and again on where any redirect
+leads; https only, at most 25 MB, for at most 30 seconds. A shell with no HTTP client of its
+own (Tauri, for now) answers `{ status: 'unavailable' }`.
+
+The `permissions.*` methods take the name of a permission, which is also the capability that
+gates them: a shell refuses a `name` the config does not declare, and any name that is not a
+permission. `notifications.schedule` with an `id` already pending replaces that
+notification. A notification the player taps is reported twice over, so it cannot be missed:
+as a `notification` event if the page is listening, and in `notifications.opened`, which
+holds it until the page asks (a tap can start the app before any page exists).
+
+Location never asks the player: `location.current` and `location.watch` answer `null` and
+`denied` until `permissions.request` with `location` has been granted. While the device's
+location is switched off (the player's to turn on, in the system's settings, whatever the
+app's permission), `location.watch` answers `off` and records nothing; a shell must not
+claim a watch it cannot feed.
+
+`permissions.settings` opens the system's page where the player can change what stands in
+the way of a permission, for a button beside "not allowed" or "switched off": on Android the
+device's Location page while location is switched off, and otherwise the app's own page
+(its notification settings for `notifications`); on iOS the app's page in Settings (iOS has
+no public way to its Location Services switch); on a Mac the matching pane of Privacy &
+Security, or Notifications. `{ opened: false }` where there is no such page (the web,
+Linux). A run with nobody there answers as if it had opened it. A watch runs until
+`location.stop`, or until the app ends. The shell keeps every fix the watch gets, in order and
+on disk, and tells the page with a `location` event; the page takes them with
+`location.fixes`. A page the system paused or stopped while the watch ran takes what was kept
+when it runs again, so a fix is never lost and never delivered twice.
+
+The `files.*` methods work in one folder, the app's own. `kind` says what it is: `icloud`
+(the app's iCloud Drive folder), `folder` (a plain folder the player can find) or `private`
+(storage only the app sees); `visible` and `synced` say the same two facts directly. A
+`name` is one plain file name, never a path, and a shell refuses a name with a separator or
+a leading dot whatever the page says. `files.list` leaves out anything the app did not
+write under such a name. Bytes cross as base64, because the bridge moves strings.
+
+The `settings.*` methods keep the values of the settings the config's `settings` schema
+declares, where the platform keeps an app's settings (`UserDefaults` on Apple platforms, which
+the iOS Settings app writes too; `SharedPreferences` on Android; the page's storage on the
+web). `settings.values` answers only what is stored: the API fills in defaults and reads each
+value against the schema, since a platform's own page may store anything its field allows. A
+shell refuses `settings.set` for a key the schema does not declare and for a value of the
+wrong kind (a toggle's must be a boolean, a number's a number, the rest a string). `show` is
+true once, when the system opened the app to show its settings (Android's App info gear): a
+`settings.show` event can come before any page exists.
+
+`lifecycle.settled` tells the shell the page has finished its pause work (its `pause`
+listeners and its save queue). A shell that holds the app awake while it is being
+backgrounded stops holding when it hears it; every other shell answers `{}`.
+
+## Events
+
+| event | payload |
+| --- | --- |
+| `pause` | `{}` (the app was backgrounded, or the device is going to sleep) |
+| `resume` | `{}` |
+| `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
+| `store.changed` | `{ keys: [key], durability? }` (saves changed from outside this run: another device through the cloud, another tab; or what survives changed) |
+| `notification` | `{ id }` (the player opened the app through this notification) |
+| `scroll.top` | `{}` (the system asks the open page to scroll back to its top: a tap on an iPhone's status bar) |
+| `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
+| `task` | `{ deadline }` (the system woke the app for its background task) |
+| `media` | `{ command, position? }` (one of the system's media buttons) |
+| `location` | `{}` (the shell has fixes for the page: take them with `location.fixes`) |
+| `settings.changed` | `{ keys: [key] }` (settings changed outside this page: in the iOS Settings app, by another window; read them again) |
+| `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
+
+After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
+was removed. When the same key was written here and elsewhere, the shell decides which
+survives (the last writer), and `store.get` says which.
+
+A bridge may report `pause` or `resume` more than once in a row (its web view and its
+shell can both notice). `createNative` turns that into a strict alternation for the game.
+
+A `pause` listener may return a promise for the work the pause starts. A bridge whose shell
+holds the app awake waits for those promises before it lets go; the API's listener returns
+one that settles after the game's own pause listeners and its queued saves.
+
+## Errors
+
+A method that fails rejects its promise with an `Error` whose `message` says why. A purchase
+the player cancels is **not** an error, it is `{ status: 'cancelled' }`.
+
+`fixProblem(fix)` says what is wrong with a fix a shell sent, or `null` when it is one:
+latitude and longitude in range, an accuracy, a time, and the rest numbers or `null`.
+
+Source: /bridge/
+
+---
+
+# Picking a bridge
+
+`nativeBridge()` returns the bridge of whichever shell the page is running in (Swift, then
+Tauri) and the web fallback everywhere else, so a game writes one line for every target:
+
+```typescript
+const native = await createNative(config, nativeBridge())
+```
+
+The options are the web fallback's, and apply only when no shell is found.
+
+Source: /shells/
+
+---
+
+# The web fallback
+
+`webBridge()` is the bridge for a plain browser build, and it passes the same contract suite
+as every native shell. That is what keeps the web build working: the game calls one API
+everywhere, and on the web it gets this.
+
+```typescript
+import { createNative, webBridge } from 'tosijs-native'
+import config from './tosijs-native.config'
+
+const native = await createNative(config, webBridge())
+```
+
+- **Saves** go to `localStorage`, or to memory where `localStorage` is missing or refuses
+  writes (private mode, a locked-down web view). `info().durability` says which.
+- **Achievements** are recorded in the same storage.
+- **Purchases** are refused by default (`failed`), because the web build has no store.
+  `purchases: 'approve'` makes every purchase succeed (for development and for the contract
+  suite), and `purchases: 'cancel'` makes every one cancel.
+- **Lifecycle** follows `document.visibilityState`.
+- **Saves written in another tab** arrive as `store.changed` (the browser's `storage`
+  event), which is the web's version of a save from another device. `cloudSaves` itself is
+  never reported: `localStorage` does not leave the browser.
+- **What is owned changing in another tab** arrives as `owned`, by the same event: the
+  web's version of a purchase approved, or refunded, while the game was not looking.
+- **Files** go to the browser's private file store (see Files on the web), or to memory
+  where it has none. Pass `files: memoryFiles()` for a bridge that forgets them.
+- **Permissions** are the browser's: `Notification.permission`, the Permissions API, and
+  `getUserMedia` or `DeviceMotionEvent.requestPermission()` to ask.
+- **Location** is `navigator.geolocation`, only while the page is open (`watch` answers
+  `foreground`). An app that declares `approximate` gets fixes rounded to about a kilometre.
+- **Notifications** use the `Notification` API and a timer, so one only fires **while the
+  page is open**; a browser has no way to schedule one for a closed page without a server.
+- **Capabilities** use the browser's own APIs where it has them, and are reported absent
+  where it does not: `keepAwake` is the Screen Wake Lock API, `share` is `navigator.share`,
+  and `openExternal` opens a new tab.
+
+`capabilities` is the config's `capabilities`. Pass it and the bridge refuses what the config
+does not declare, exactly as a native shell does; leave it out and nothing is refused, which
+suits a page that has no config to hand. On the web the gate protects nothing (the page is
+the app), so it exists to make a mistake fail in the browser too, before it fails in a shell.
+
+`storage`, `document`, `navigator` and `window` default to the globals; pass
+`memoryStorage()` for a bridge that forgets everything when the page closes.
+
+Storage keys are namespaced (`namespace` defaults to `tosijs-native`), and the bridge's own
+records are kept apart from game saves, so `store.keys` lists only what the game wrote.
+
+## memoryStorage
+
+The slice of `localStorage` the bridge uses, backed by a `Map`. Also what the bridge falls
+back to.
+
+Source: /web/
+
+---
+
+# Files on the web
+
+The web fallback keeps `native.files` in the browser's own private file store (the origin
+private file system), where there is one. It is not a folder the player can see, and it
+does not leave the browser: `files.info()` says `{ kind: 'private', visible: false,
+synced: false }`. Where the browser has no such store, files live in memory until the page
+closes.
+
+`memoryFiles()` is that in-memory store. A bridge takes any store of the same shape as its
+`files` option: `list()`, `read(name)`, `write(name, bytes)`, `remove(name)`, and optionally
+`watch(listener)` to say the files changed from outside.
+
+Source: /web-files/
+
+---
+
+# The Swift bridge
+
+`swiftBridge()` is the JS half of the Swift WKWebView shell (`shells/swift`). The shell
+registers one script message handler, `tosijsNative`, with a reply, so every call is
+`webkit.messageHandlers.tosijsNative.postMessage({ method, args })`, whose promise resolves
+with the result or rejects with the shell's error message. Games don't call it directly:
+`nativeBridge()` (`src/shells.tjs`) picks it inside a Swift shell.
+
+Pause and resume come from `visibilitychange`, and from the shell too, which also knows
+about the app switcher, the lock screen, quitting, sleep and wake. The shell sends every
+event as a `CustomEvent` on `window` named `tosijs-native:` plus the event
+(`tosijs-native:owned`, `tosijs-native:resume`), with the payload as its `detail`.
+
+## The pause hold
+
+A pause is different, because the system is about to stop the page. WebKit keeps a page
+running only while it owes the app an answer, and an app-side background task does not
+extend that (measured: the page is frozen about 1.2 s after the app is backgrounded,
+whatever the app holds). So the shell *asks* the page to pause and waits for the answer:
+it calls `globalThis.__tosijsNative.pause()` with `callAsyncJavaScript`, and the promise
+resolves when everything listening for the pause has finished (the API runs the game's
+pause listeners and writes its saves), or after ten seconds. That one pending call is what
+lets "save when paused" finish.
+
+Source: /swift/
+
+---
+
+# The Tauri bridge
+
+`tauriBridge()` is the JS half of the Tauri shell (`shells/tauri`). Every call goes to one
+Rust command, `bridge`, which implements the protocol natively. Games don't call it
+directly: `nativeBridge()` (`src/shells.tjs`) picks it inside a Tauri shell.
+
+Pause and resume come from the web view's own `visibilitychange`, which the system web views
+fire on hide and minimise, and from the shell where it knows more. The shell sends every
+event as a Tauri event named `tosijs-native:` plus the event (`tosijs-native:owned`,
+`tosijs-native:pause`). Tauri allows no `.` in an event name, so one is sent as `-`
+(`tosijs-native:store-changed`).
+
+Source: /tauri/
+
+---
+
+# The contract suite
+
+Every bridge passes this suite: the web fallback, and each native shell. It is the evidence
+behind "swapping a shell is a config change".
+
+It has **no test-runner dependency**. Each case is a name and an async function that throws
+on failure, so the same cases run under `bun test` against the web fallback and inside a
+Swift or Tauri shell's own web view, where there is no `bun:test`. `runContract()` runs them
+all and returns a report; `src/contract.test.ts` adapts them to `bun test` one case per test.
+
+## The harness
+
+A shell under test supplies a **harness**:
+
+- `make(capabilities)` returns a fresh bridge with no saves, purchases or achievements,
+  built for `CONTRACT_CONFIG`, or, when `capabilities` is given, built as if the config
+  declared exactly those (which is how the suite checks that the undeclared is refused);
+- `expects`, optionally, lists the capabilities this shell must report for
+  `CONTRACT_CONFIG`, so a shell that quietly lost one fails instead of skipping its cases;
+- `completes`, optionally, lists the interactions that finish with no person present:
+  `'links'` (opening a link), `'share'` (a share sheet) and `'prompts'` (asking the player
+  for a permission). A shell under an unattended run validates the call and answers without
+  showing anything; the cases that need the real thing are skipped where it cannot;
+- `purchases` is `'approve'` when a purchase completes without a person (the web fallback,
+  a StoreKit test configuration), or `'manual'` when it cannot, which skips the cases that
+  buy;
+- `reopen(bridge)`, optionally, returns a new bridge over the same persisted state, as
+  if the app had been quit and relaunched;
+- `simulate`, optionally, has `pause()` and `resume()` functions that make the shell emit
+  those events, for the shells that can, and `saved(bridge, key, value)`, which makes a save
+  arrive as if another device had written it (`value` is `null` for one removed there),
+  `filed(bridge, name, base64)`, which puts a file in the app's folder from outside,
+  `opened(bridge, id)`, which is the player opening the app through that notification,
+  `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
+  outside any call the game made, `located(bridge, fixes)`, which is the device
+  reporting those positions to the watch, in order, and `top(bridge)`, which is the player
+  tapping an iPhone's status bar.
+
+- `holding()`, optionally, answers whether the shell is holding the app awake right now,
+  for the shells that hold it while the page pauses.
+
+The suite's own files are all named `contract-…`, and a shell's fresh state removes only
+those, so running it never touches a file the player made.
+
+A case that needs something the harness lacks is **skipped and reported as skipped**, never
+passed.
+
+## runContract
+
+Runs every case and reports each as `passed`, `failed` or `skipped`. For a shell's web view,
+where a report is all there is to send back.
+
+Source: /contract/
+
+---
+
+# Settings
+
+An app's settings are declared once, as a schema, and shown where each platform shows an
+app's settings: on iOS and iPadOS in the Settings app, as the app's own page; on Android
+behind the gear on the app's App info screen, which opens the app at its settings; on the
+Mac behind Settings… in the app menu (⌘,); on the web wherever the page puts them.
+
+```typescript
+import { s } from 'tosijs-schema'
+
+capabilities: {
+  settings: s.object({
+    sound: s.boolean.title('Sound effects').default(true),
+    speed: s
+      .union([s.const('slow').title('Slow'), s.const('fast').title('Fast')])
+      .title('Game speed')
+      .default('slow'),
+    volume: s.number.min(0).max(100).title('Volume').default(70),
+    name: s.string.max(20).title('Your name').default(''),
+    display: s
+      .object({ size: s.integer.min(1).max(5).title('Text size').default(3) })
+      .title('Display'),
+  }),
+}
+```
+
+The schema is a [tosijs-schema](https://www.npmjs.com/package/tosijs-schema) builder or the
+plain JSON Schema it makes. Each property is a setting, shown according to what it is:
+
+| in the schema | the setting | iOS Settings app |
+| --- | --- | --- |
+| `s.boolean` | a toggle | a switch |
+| a union of consts, each with a `title`, or `s.enum([...])` | a choice | a list of choices, labelled by the titles |
+| an integer (or a `multipleOf`) with a `minimum` and a `maximum`, at most 25 values | a choice of the numbers | a list of the numbers |
+| any other number with a `minimum` and a `maximum` | a slider, its value said under its title | a slider, under its title |
+| a number without both, or `s.string` | text | a text field (`email` and `uri` formats choose the keyboard) |
+| `readOnly` (`.meta({ readOnly: true })`) | shown, not changed by the player | a title and its value |
+| an object with a `title` | a group of settings | a titled group, its `description` under it |
+
+Every setting has a `default`, a `title` is its label, and a `description` is said under it.
+A group holds settings, not groups. `SETTINGS_SCHEMA` is the schema these schemas must fit:
+`defineConfig` refuses anything a settings page cannot show (an array, a record, a union of
+shapes, a nested group, a keyword no page would honour), naming the setting. A key is a plain
+name (`[A-Za-z][A-Za-z0-9_]*`), because it is also the key the platform stores the value
+under: in a group, `display.size`.
+
+`native.settings` reads and changes them:
+
+```typescript
+const settings = native.settings.values()   // { sound: true, speed: 'slow', ..., display: { size: 3 } }
+await native.settings.set('volume', 30)      // checked against the schema, then stored
+await native.settings.set('display.size', 4)
+native.settings.onChange((keys) => apply(native.settings.values()))  // changed in the Settings app too
+native.settings.onShow(() => openSettingsPage())  // Android's App info gear, the Mac's ⌘,
+```
+
+`values()` is synchronous, filled before `createNative` resolves, and always complete: a
+setting never changed is its default. A value the platform hands back that the schema would
+refuse (a text field in the Settings app holds whatever was typed into it) is read as the
+setting's default, and said once in the console. `set()` refuses a key that is not a setting
+and a value the schema refuses, and the shell refuses an undeclared key and a value of the
+wrong kind again on its own side.
+
+`settingsProblems(schema)` lists what is wrong with a settings schema, each naming the
+setting it is in; `defineConfig` reports them with the rest of the config's.
+
+`settingFields(schema)` is every setting in order, flat: `{ key, kind, schema, group }`, where
+`key` is the stored key (`display.size` in a group), and `group` is the group's key and title,
+or null. The API, the web fallback and the builds (the iOS Settings bundle) all read it.
+
+`settingChoices(schema)` is a choice setting's `[{ value, title }]`, in order: a union of
+consts gives each const and its title, an enum each value as its own title. A stepped number
+(an integer, or one with a `multipleOf`) between a minimum and a maximum, with at most 25
+values, lists its numbers too, each its own title: it is picked like a choice, since a slider
+says nothing of its value (the owner found a page of them perplexing). Anything else has none.
+
+`settingValue(field, raw)` is what a stored value means: `raw` read as the setting's kind (a
+text field stores a number as a string; a toggle may come back as 0 or 1) and checked against
+its schema. It is `{ value, valid }`, and the default when `raw` is missing or refused.
+
+`settingsFrom(schema, flat)` turns stored values (`{ 'display.size': 4 }`) into the nested
+object `values()` answers, every setting present: the default where nothing is stored.
+
+Source: /settings/
+
+---
+
+# tosijs-native — plan
+
+**Status:** the contract and web fallback exist; hello world runs natively on macOS (Swift and Tauri), iOS and iPadOS (Swift, Simulator), Android (Kotlin, emulator) and Linux arm64 (Tauri), each passing the contract in its own web view (see `SHELLS.md`). The contract now also covers the capabilities in `CAPABILITIES.md`. On real devices (2026-12-03): the contract passes on a Samsung Galaxy A17, and the examples install and open on it and on two iPhones; the contract has not yet run on an iPhone.
+
+Adopt one package, get a working native project for each store you target — App Store,
+Mac App Store, Steam, direct download — whether the shell underneath is Tauri, Electron,
+a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never edits one.
+
+## The contract is the product
+
+- **One JS API**, with a web fallback so the plain web build keeps working:
+  - entitlements (manta's `hasFullGame()`, generalised);
+  - purchase and restore;
+  - achievements;
+  - saves (and what survives a reinstall);
+  - lifecycle (pause and resume);
+  - splash and first frame;
+  - capabilities, declared in the config or absent: cloud saves, files, share, links,
+    keep awake, notifications, device permissions (`CAPABILITIES.md`).
+- **One config** (`tosijs-native.config.ts`): app id, name, icons, products and entitlements,
+  achievements, targets.
+- **One contract test suite.** Every shell passes it, and so does the web fallback. That
+  suite is what makes "whether it uses Tauri or not" true: swapping a shell is a config
+  change backed by a green run.
+- **CLI:** `tosijs-native build --target <t>`, `run` and `doctor` (`BUILDING.md`). They
+  exist for iOS, macOS and Android. Doctor checks the tools a target needs and says what is
+  missing; signing certificates, notarisation credentials and the Steamworks SDK are still
+  to come.
+
+## Shells are generated and managed
+
+- Native projects are regenerated from config, not handed to the consumer to own (the
+  Capacitor `ios/` folder model). A fix here then reaches every consumer.
+- There is one deliberate escape hatch for extra entitlements or a custom plugin.
+- The native bridge is a trust boundary from day one. Declare it in
+  `releaseDoctor.securityEntries`, and keep the shell's permissions closed by default.
+
+## Per-target defaults (set by spikes, not by preference)
+
+| Target | Starting default | What could change it |
+|---|---|---|
+| iOS / Mac App Store | **Swift WKWebView shell** (decided by spike 3: `spikes/storekit.md`) | — |
+| Mac direct | **Swift WKWebView shell**, the same app as the Mac App Store's. It was Tauri; on the Mac the Swift shell has share, notifications, permissions, purchases and the pause hold, where Tauri's answers `unavailable`, at a fifteenth of the size (`CAPABILITIES.md`, `SHELLS.md`) | the owner preferring one desktop shell for all three systems |
+| Windows direct, Linux | Tauri | — |
+| Steam (Windows, Mac, Steam Deck) | Tauri + `steamworks-rs` | The Linux Tauri shell cannot start inside Steam's Linux runtimes (no WebKitGTK: `spikes/platforms-desktop.md`), so a Steam Deck needs bundled WebKitGTK, the Windows build under Proton, or Electron. Spike 1 decides |
+| Android | **Kotlin WebView shell** (decided by the Android spike: `spikes/android.md`) | — |
+| Apple TV | out of scope (no web view on tvOS); the contract stays implementable by a host with none (`spikes/platforms-apple-xr.md`) | — |
+| Vision Pro | the iOS build runs there as it is; a visionOS build of the Swift shell compiles | a visionOS simulator runtime, to run it |
+
+## Spikes (each answers a go/no-go question; all use manta-recon's web build)
+
+1. **Tauri on Mac, Windows and Steam Deck:** frame rate, and whether it runs offline.
+2. **Steam:** `steamworks-rs` init, one achievement, and whether the overlay draws over the web view.
+3. **iOS:** one sandbox purchase and one restore with StoreKit 2, through Tauri and through a
+   Swift shell. Which one is less code and fewer surprises? **Answered: Swift**, and its
+   purchase path is tested with no person (`spikes/storekit.md`). A purchase in Apple's
+   real sandbox still needs the owner's account and a device.
+4. **Mac App Store:** a dry run of sandbox signing and submission.
+
+## Sequence
+
+1. Contract: API, config schema and contract tests, plus a web fallback that passes them.
+   **Done** (#3578).
+2. **Hello world, native, on macOS** (owner, 2026-10-31): a `.app` that loads the hello page
+   (`shells/hello`), answers the bridge natively, and passes the contract suite *inside its
+   own web view* (`bun run contract:tauri`). In Tauri first, then a Swift WKWebView shell
+   built to compare with it and offered as an option. Swift is the one that could reach
+   visionOS, and Apple TV in some form (tvOS has no WKWebView, so it would not be this web
+   build).
+3. Then the same hello world on iOS → Android → Windows → Linux, in that order. Done but
+   for Windows, which now comes after the capabilities work (owner, 2026-11-24: Mac, iOS and
+   Android first).
+4. **Capabilities** (`CAPABILITIES.md`, #4236): what an app needs beyond a paid game's
+   basics, designed for every target and built for Mac, iOS and Android first.
+5. **Building from an app's own config** (`BUILDING.md`, #4247): one description of an app
+   that every shell's build reads, behind `tosijs-native build`. Done for the Swift and
+   Kotlin shells; the hello app is built this way, and so is `examples/notes`.
+6. Spikes 1, 2 and 4, then shells that run manta's build. A shell lands when it passes the contract
+   and manta's build runs in it.
+
+**Fewest viable targets.** Each OS gets the smallest set of distribution formats that
+reaches its players, chosen deliberately rather than by what a bundler can emit. Linux is
+the sharpest case.
+
+- **Linux must install on two of the owner's machines** (2026-10-31): a Raspberry Pi 5
+  (arm64, Raspberry Pi OS, i.e. Debian) and a gaming PC's Linux partition (x86_64). So Steam
+  alone is not enough: Steam has no native arm64 Linux client, and the Pi is the second
+  architecture.
+- **Starting recommendation (#3607):** one `.deb` per architecture (arm64, x86_64). It covers
+  Raspberry Pi OS and the Debian/Ubuntu family. Add Steam for x86_64 players. Add a second
+  direct format (Flatpak or AppImage) only when a real machine off the Debian family needs
+  it. Which distro the gaming PC runs decides that.
+- **Linux is built on Linux, in a container on the Mac** (`bun run linux contract|deb`).
+  Tauri doesn't usefully cross-compile from macOS to WebKitGTK. A Debian trixie container
+  (Apple's `container`) runs arm64 at native speed. There the contract passes in WebKitGTK
+  under Xvfb, and the arm64 `.deb` is 2.1 MB, built in about a minute. x86_64 needs Rosetta
+  for Linux (not installed yet), or an x86_64 CI runner. The Pi and the PC are for
+  install and performance checks, not builds.
+- **For manta, WebKitGTK on the Pi 5's GPU is a spike question** (WebGL frame rate). It
+  joins spike 1.
+
+## Scope
+
+- **First adopter: manta-recon.** Grow only as fast as manta needs, but don't let one game's
+  internals shape the contract.
+- **Out of scope: ariosto.** It is a component for other projects, not a product.
+- **Prior art in the ecosystem:** kith-email and lukko (Tauri: sign, notarise, version sync
+  into `tauri.conf.json`, a `bun build --compile` sidecar). See
+  [deployment.md](https://github.com/tonioloewald/tosijs-coding-practices/blob/main/practices/deployment.md) "Tauri desktop apps".
+
+Source: /PLAN/
+
+---
+
+# TJS findings
+
+tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.1
+since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun 1.4.2), and Longtime Listener,
+an app built on it, the second (below: [A second project](#a-second-project-an-app-2026-12-04)).
+The owner's question
+was whether that is viable, or whether to switch to Bun + TypeScript and file the issues. This
+file is the evidence. Each finding was reproduced in isolation and is filed on the virta board
+(task numbers in brackets). Dogfooding tjs-lang as it approaches 1.0 is worth doing for its own
+sake, so the aim is to overcome these, not just record them: when one is fixed upstream, retire
+its workaround here and strike the finding.
+
+## Verdict
+
+**Viable**, now for an app as well as a library. Authoring, running, testing, linting and
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 33
+findings (30 on tjs-lang, 3 on tosijs-ui), 30 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
+brought out, and main (unreleased after 0.14.2) the `mock` block (31), three hours after it was
+filed. `bun run check` is plain `tjs check src --max-warnings 0` again.
+
+Open: the published types (28), and a name that is never declared passing `tjs check` (32),
+which cost the second project a crash at start that check had passed; and on tosijs-ui, an
+icon's style fill dropped silently (33).
+
+What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
+so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
+typecheck` (a TypeScript consumer, `types/consumer.ts`, compiles against `dist/`). That's an
+accepted state for now. TJS's primary goal is to replace TypeScript with JavaScript as it
+should be; emulating TypeScript is secondary (the owner, 2026-12-02). The aim is the finessed
+types written in the TJS source, with the `.d.ts` generated from them: precise types the author
+states in TJS, not perfect inference.
+
+## What worked
+
+- `bun test` imports `.tjs` through the `tjs-lang/bun-plugin` preload (`bunfig.toml`) with
+  no further setup. Tests stay `.test.ts`, because `bun test` does not discover `.test.tjs`.
+  Since 0.14.1 a test block runs with its imports and `tjs test` runs `.test.tjs` files, so the
+  contract suite could move into `.test.tjs` (not done yet: it would add a lane beside `bun
+  test`).
+- Validation at the boundaries came free and is the right shape: a bad config or bridge
+  is refused at the call (`defineConfig`, `createNative`) with a `MonadicError`, which
+  `extends Error`, and since 0.14.0 it names the failing field (`call: expected function, got
+  number`). The internals are unvalidated closures.
+- `Is` / `IsNot` replaced a hand-written deep-equal in the contract suite.
+- `/*# … */` blocks in `.tjs` become tosijs-ui doc pages, and `tjs emit` writes `.md` from
+  the same blocks.
+- `Bun.build` with `tjs-lang/bun-build-plugin` (0.14.0) bundles the graph into
+  `dist/index.js`, which plain Node imports with no TJS installed. With `sharedPrelude` the
+  bundle carries one TJS runtime.
+
+## Open
+
+32. **`tjs check` passes a name that is never declared.** [#4735] Reproduced on 0.14.1 and on
+    main (2026-12-04): a misspelt local (`return summ` beside `let sum`) and a build-time
+    define a build forgot (`TESTR`) both get ✓, and each throws `ReferenceError` the first time
+    it runs. A signature example catches one only on the paths it walks, and a `:!` return runs
+    none. Longtime Listener's dev server, started before its `TESTER` define existed, served an
+    app that died at start after `tjs check src --max-warnings 0` had passed. Suggested: a
+    no-undef rule against the file's declarations, its imports and the target's globals, and a
+    way to declare build-time globals with an example value, so they are typed too.
+
+28. **Generated `.d.ts` is too coarse to replace a hand-written file.** [#4569] Re-measured on
+    0.14.1 (2026-12-03): `tjs emit src --dts` writes 166 lines against 664 hand-written, and
+    `types/consumer.ts` gets 16 errors against them (17 on 0.14.0). The predicate-only `Type`
+    import that stopped it compiling at all is fixed (#4568), as are async returns, optional
+    members, descriptions and typed arrows in examples (#4590, #4591, #4592, #4586). What is
+    left: `createNative` returns `Promise<Record<string, any>>`, so every call on the API is
+    unchecked (the consumer's five `@ts-expect-error` lines go unused); the status lists are
+    `any[]`, so no `PurchaseStatus` or `LocationStatus` union can be derived from them; and
+    `NativeConfig` lacks `capabilities`. The first is this project's to state: the `Native`
+    API as a TJS `Type` with typed arrow members, which 0.14.1 can now carry to the `.d.ts`. The
+    others wait on #4569 (typed constants, a type derived from a list). Overloads keyed by an
+    event name (`on('pause', …)`) wait on a language decision [#4593]. When `types/consumer.ts`
+    compiles against the generated file, `src/index.d.ts` goes.
+
+## Fixed on main (after 0.14.2, unreleased)
+
+31. ~~**A documented `mock { }` block is a parse error in `tjs check`.**~~ [#4719] Filed from
+    Longtime Listener at 09:37 on 2026-12-04, fixed upstream at 12:27 (one recognizer for test
+    blocks in `parse()` and `tjs()`; on the way, `class Latest { }` and `class Unmock { }` had
+    been losing their bodies in plain `.js` too). Verified on main with the repro and a control
+    (a mock test that should fail still fails). Until the release, the second project's shared
+    feed fixtures live in a `bun test` file.
+
+## Fixed in 0.14.1 (2026-12-03)
+
+17. ~~**Exported declarations are reported unused, and `Type` desugaring is linted.**~~ [#4233]
+22. ~~**no-explicit-new tells you to drop `new` on built-ins, where doing so throws or changes
+    meaning.**~~ [#4562] The rule is retired. The 66 `new Error(…)` that became `Error(…)` stay
+    as they are: both forms agree.
+23. ~~**no-unused-vars resolves a use against every scope in the file.**~~ [#4563]
+24. ~~**safe-assign makes a nullable `let` impossible.**~~ [#4565] A `let x: T | null` may be
+    cleared, and the annotation's status is settled [#4588].
+25. ~~**No way to configure or suppress a rule.**~~ [#4566] `// tjs-ignore <rule>: <reason>`,
+    and `tjs check --json` gives each diagnostic a code and a line [#4585]. With 22–25 fixed
+    the wrapper that filtered the linter's false positives, `bin/check.ts`, is gone.
+19. ~~**`Date.now()` warns while calling itself safe.**~~ [#4237] The `wallClock` stand-in is
+    gone from five files.
+20. ~~**`await` on the right of `&&` or `||` emits JavaScript that does not parse.**~~ [#4238]
+    `return (await a()) && (await b())` runs, and `tjs()` now parses its own output, so the
+    class fails at transpile time. The await-into-a-variable notes are gone.
+26. ~~**Line numbers drift after a typed parameter list spread over several lines.**~~ [#4564]
+27. ~~**`tjs run` cannot import an exported `Type` from another file.**~~ [#4567]
+29. ~~**A test block that uses an import cannot run in the pass.**~~ [#4583]
+30. ~~**`Date(x)` gets past the raw-Date refusal.**~~ [#4584] It warns now, and names
+    `LegacyDate(x)` for a real Date.
+
+## Fixed in 0.14.0 (2026-10-31 upstream; adopted here 2026-12-02)
+
+1. ~~**`tjs emit --dts` drops re-exports.**~~ [#3587]
+2. ~~**Types imported from another file become `any` in `.d.ts`.**~~ [#3588]
+3. ~~**A `Type` used inside another `Type`'s example becomes `any[]`.**~~ [#3589]
+4. ~~**A `null` dictionary-default member is typed `null` in `.d.ts`.**~~ [#3590]
+5. ~~**`tjs emit` leaves `./x.tjs` import specifiers unrewritten.**~~ [#3592] The package
+   still ships one bundle, which is what an app wants anyway.
+6. ~~**No `Bun.build` plugin ships.**~~ [#3593] `tjs-lang/bun-build-plugin`; its output was
+   byte-identical to ours, and `bin/tjs-build-plugin.ts` is gone.
+7. ~~**The runtime prelude is inlined once per module.**~~ [#3594] `sharedPrelude: true`
+   (`tjsBundler` in `bin/build.ts`). See 21 for the numbers.
+8. ~~**A `Type` example with function-valued members rejects every value.**~~ [#3595] `Bridge`
+   is declared by example, and the bridge constructors return `:! Bridge`.
+9. ~~**A dictionary default cannot have an `undefined` member.**~~ [#3591]
+10. ~~**A typed parameter with a default is a parse error.**~~ [#3596]
+11. ~~**Errors for a nested mismatch don't say where.**~~ [#3597]
+12. ~~**Class constructor parameters are not validated.**~~ [#3598]
+13. ~~**Return examples are only tested by `tjs check`.**~~ [#3599] Now an opt-in
+    (`TJS_RUN_TESTS=1`, or `runTests` on the plugins). This project keeps `check` as the lane
+    that runs them.
+16. ~~**A parameter defaulting to `null` accepts only `null`.**~~ [#3609]
+
+## Suggestions filed (2026-12-02)
+
+What would make the toolchain one round wheel, from this project's experience:
+
+- One command for a whole project, with a table of each lane and what removes it [#4589]:
+  on 0.14.1, `check` and tests are done, types are the rest of #4569, formatting is after 0.14
+  (#2170, #2165), and the bundle default waits on a tree-shakable prelude.
+- JSON diagnostics, each with a line and a rule id [#4585]: shipped in 0.14.1.
+- TJS-typed arrow functions in examples, so an API object's methods reach `.d.ts` [#4586]:
+  shipped in 0.14.1.
+- The shared prelude as the `Bun.build` default [#4587]: measured upstream, and it would
+  enlarge most bundles (gzip absorbs small inline copies) until the prelude is tree-shakable
+  (#3610).
+- Deciding whether a `let`'s annotation is enforced or documentation [#4588]: settled in 0.14.1.
+- Evidence and design points for the frozen formatter cards (#2170, #2165), gofmt's model: no
+  options, no reflow, a before/after program comparison, made possible by TJS's newline rule,
+  which removes the need for semicolons.
+
+## A second project: an app (2026-12-04)
+
+Longtime Listener, the owner's podcast player (closed source, so described here, not quoted),
+was written in `.tjs` from an empty repo to an app on two iPhones, an Android phone and a Mac
+in about three and a half hours: 15 modules, about 3,900 lines, a pure core (feed parsing, the
+listening rules, the cache planner, promotion detection, the library file and its merge) under
+a tosijs and tosijs-ui interface, bundled by `Bun.build` with `tjs-lang/bun-build-plugin` and
+run in WKWebView, Android's WebView and Chrome. It used tjs-lang 0.14.1.
+
+- **The lanes held.** `tjs check src --max-warnings 0` ran 28 inline `test` blocks and every
+  signature example on each change; 19 `bun test` cases (the player against stand-in audio
+  elements, the shelf, two devices' library files) ran through the preload. No `tjs-ignore` was
+  needed.
+- **Examples caught the author.** Several wrong signature examples (a cache plan's expected
+  size, what is culled, a slug) failed `check` while writing, before anything ran, which is the
+  point of a colon value being a worked example. A test block beside the function it tests
+  (measuring what a kept part of an MP3 holds; parsing a Content-Range) kept each rule next to
+  its code.
+- **What got in the way:** the `mock` block (31, now fixed on main) and an undeclared name
+  passing check (32). Nothing else: no type gymnastics, no build plugin of its own, no
+  `.d.ts` (an app publishes none, so 28 does not touch it).
+- **Lessons that were not TJS's:** WebKit hangs a seek made before an audio element's first
+  play, and draws Apple's lock screen from the page's own media session; both are written up in
+  tosijs-native's media docs.
+
+## Not tjs-lang (tosijs-ui)
+
+33. **A fill or stroke given in an icon's style is dropped silently.** [#4736] Reproduced on
+    1.20.1 (and the same code on main): `icons.star({ style: { fill: 'red' } })` comes back
+    with `fill: var(--tosi-icon-fill, none)`, because the icon's own fill and stroke are set
+    after the caller's props. The documented ways work (`--tosi-icon-fill`, or a `_FF9500F`
+    suffix), and Longtime Listener's favourite star uses the variable.
+
+14. ~~**`buildSite` needs `happy-dom`, which tosijs-ui declares as an *optional* peer.**~~ [#3600]
+    Fixed in tosijs-ui 1.17.0: the build stops before writing anything and prints the install
+    command.
+15. ~~**tosijs-ui scrapes `/*# … */` doc blocks, not TJS's own `/# … #/`.**~~ [#3601] Fixed in
+    tosijs-ui 1.17.0, using tjs-lang's grammar to find them (`findDocCommentSpans`, which
+    tjs-lang 0.14.0 exports). This project still writes `/*#` blocks, which also work.
+18. ~~**A relative `logo` path breaks the header on every nested page.**~~ [#3926] Fixed in
+    tosijs-ui 1.19 (the path is made root-absolute at build time); the inline-SVG
+    workaround is gone.
+
+## 21. The TJS runtime's share of an app's bundle
+
+**Measured 2026-11-25** (#4272) on rc.9: the runtime `tjs` emits at the top of each module
+(`__tjs_rt`: monadic errors, type checks, value descriptions) was 37,991 bytes of a
+200,908-byte bundle, and the `__tjs` metadata on functions another 11,195.
+
+**Measured 2026-12-02** on 0.14.0, what an app ships (`index.js` and the chunks it imports,
+not the contract suite):
+
+| build | raw | minified | minified, gzip |
+|---|---|---|---|
+| a runtime per module (our old plugin, or theirs by default) | 207,723 | 119,948 | 33,793 |
+| `sharedPrelude` (what `bin/build.ts` now does) | 174,023 | 98,153 | 28,441 |
+
+Not a blocker; a cost to weigh against the checks it buys. tjs-lang's `docs/shared-runtime.md`
+proposes one runtime shared by many published libraries, after 1.0.
+
+Source: /TJS-FINDINGS/
