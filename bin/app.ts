@@ -10,7 +10,7 @@
 
   The package's own folders are only read, so it builds the same from node_modules.
 */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 
@@ -101,8 +101,36 @@ function packageVersion(dir: string): string | null {
   }
 }
 
+/*
+  An app that installs this package from a folder (`"tosijs-native": "file:../tosijs-native"`)
+  gets a copy, made at its last `bun install`. A build from that copy uses the shells as they
+  were then, and succeeds: a feature added since is silently not in the app (Longtime
+  Listener's iPhone build once lacked the status-bar tap that way). So a build run from such a
+  copy is refused, saying how to link the folder instead; a linked package is the folder itself.
+  `pkg` is this package's root, as the build runs it.
+*/
+export function staleCopy(dir: string, pkg = PKG): string | null {
+  const manifest = join(dir, 'package.json')
+  if (!existsSync(manifest)) return null
+  const { dependencies = {}, devDependencies = {} } = JSON.parse(
+    readFileSync(manifest, 'utf8')
+  )
+  const spec = dependencies['tosijs-native'] ?? devDependencies['tosijs-native']
+  if (typeof spec !== 'string' || !spec.startsWith('file:')) return null
+  const source = resolve(dir, spec.slice('file:'.length))
+  if (!existsSync(source) || realpathSync(source) === realpathSync(pkg))
+    return null
+  return (
+    `${manifest} installs tosijs-native from "${spec}", which is copied at each bun install, ` +
+    `so this build would use that copy, not ${source} as it is now. Link the folder instead: ` +
+    `run \`bun link\` in ${source}, then \`bun link tosijs-native\` in ${dir}.`
+  )
+}
+
 export async function loadApp(dir = '.'): Promise<App> {
   dir = resolve(dir)
+  const stale = staleCopy(dir)
+  if (stale) throw new Error(stale)
   const file = CONFIG_FILES.map((name) => join(dir, name)).find(existsSync)
   if (!file) throw new Error(`no ${CONFIG_FILES[0]} in ${dir}`)
   const { configProblems, shellConfig, launchScreen } = await api()
