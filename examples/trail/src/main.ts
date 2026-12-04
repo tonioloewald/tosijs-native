@@ -58,10 +58,9 @@ native.location.onFix((fix) => {
 })
 
 const record = async () => {
-  if ((await native.permissions.request('location')) !== 'granted') {
-    app.status.value = 'Location is not allowed.'
-    return
-  }
+  // Asked first; the watch then says why it cannot record, if it cannot (not allowed, or the
+  // device's location switched off, which no permission changes).
+  await native.permissions.request('location')
   const { status } = await native.location.watch({ distance: 5 })
   store.setItem('status', status)
   app.recording.value = status === 'background' || status === 'foreground'
@@ -70,6 +69,10 @@ const record = async () => {
       ? 'Keeps recording when you leave the app.'
       : status === 'foreground'
       ? 'Records while the app is open.'
+      : status === 'off'
+      ? 'Location is off on this device. Turn it on in Settings, then press Record.'
+      : status === 'denied'
+      ? 'Location is not allowed.'
       : `Cannot record (${status}).`
 }
 const stop = async () => {

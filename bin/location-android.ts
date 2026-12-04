@@ -69,6 +69,29 @@ for (const permission of ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'])
 adb(...s, 'shell', 'pm', 'grant', id, 'android.permission.POST_NOTIFICATIONS')
 at(47.3769)
 adb(...s, 'shell', `run-as ${id} sh -c 'echo record > try'`)
+
+// The device's location switched off: Record must say so and start nothing (the A17 once
+// ran its location service for 17 minutes, "recording", with location off).
+adb(...s, 'shell', 'cmd', 'location', 'set-location-enabled', 'false')
+launch(serial, id)
+let off = ''
+for (let i = 0; i < 40 && !off; i++) {
+  await pause(250)
+  off = saves().status ?? ''
+}
+const service = adb(...s, 'shell', 'dumpsys', 'activity', 'services', id)
+adb(...s, 'shell', 'cmd', 'location', 'set-location-enabled', 'true')
+if (off !== 'off')
+  fail(`with location switched off, recording answered "${off}", not off`)
+if (service.includes('LocationService'))
+  fail('with location switched off, the location service started anyway')
+console.log(
+  '✓ location switched off: Record answers off, and no service starts'
+)
+adb(...s, 'shell', 'am', 'force-stop', id)
+adb(...s, 'shell', 'run-as', id, 'rm', '-f', 'tosijs-native.json')
+await pause(1000)
+
 adb(...s, 'logcat', '-c')
 launch(serial, id)
 let status = ''

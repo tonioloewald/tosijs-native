@@ -302,7 +302,9 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
       check(
         made.settingsShown === settings,
         settings == null
-          ? `it has no page in the Settings app (${made.settingsShown ?? 'none'})`
+          ? `it has no page in the Settings app (${
+              made.settingsShown ?? 'none'
+            })`
           : `its page in the Settings app shows its ${settings} settings (${made.settingsShown})`
       )
       check(

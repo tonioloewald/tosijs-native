@@ -350,12 +350,14 @@ export type MediaCommand =
 export declare const MEDIA_COMMANDS: MediaCommand[]
 /**
  * Where a location watch runs: on when the player leaves the app, only in front, not at all
- * because the player has not allowed location, or not on this install.
+ * because the player has not allowed location, not at all because the device's location is
+ * switched off (the player's to turn on in Settings), or not on this install.
  */
 export type LocationStatus =
   | 'background'
   | 'foreground'
   | 'denied'
+  | 'off'
   | 'unavailable'
 export declare const LOCATION_STATUSES: LocationStatus[]
 /** Where the device was, as the web's GeolocationCoordinates; null for what it does not know. */

@@ -709,7 +709,7 @@ final class Shell {
             guard let distance = args["distance"] as? Double, distance >= 0 else {
                 throw BridgeError(message: "location.watch: distance is a number of metres, 0 or more")
             }
-            return ["status": has.contains("location") ? Location.shared.watch(distance: distance) : "unavailable"]
+            return ["status": has.contains("location") ? await Location.shared.watch(distance: distance) : "unavailable"]
         case "location.stop":
             Location.shared.stop()
             return [:]

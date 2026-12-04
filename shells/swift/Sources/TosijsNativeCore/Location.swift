@@ -105,9 +105,14 @@ final class Location: NSObject, CLLocationManagerDelegate {
         return found.map(fix)
     }
 
-    // Starts recording. Answers background, foreground or denied.
-    func watch(distance: Double) -> String {
-        guard state() == "granted" else { return "denied" }
+    // Starts recording. Answers background, foreground, denied, or off when Location Services
+    // are switched off (iOS reports that as denied, which would send the player to the app's
+    // permission instead of the switch). Asked off the main thread, as Core Location wants.
+    func watch(distance: Double) async -> String {
+        guard state() == "granted" else {
+            let on = await Task.detached { CLLocationManager.locationServicesEnabled() }.value
+            return on ? "denied" : "off"
+        }
         prepare()
         manager.distanceFilter = distance > 0 ? distance : kCLDistanceFilterNone
         #if os(iOS)

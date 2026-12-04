@@ -185,7 +185,8 @@ device does not know), as the web's `GeolocationCoordinates`. `current()` resolv
 when there is none to be had: not allowed, location switched off, or no fix within 15
 seconds. `watch()` resolves `{ status }`: `'background'` (with `background: true` declared,
 the route keeps recording when the player leaves the app or locks the screen),
-`'foreground'` (only while the app is in front), `'denied'` (not allowed yet) or
+`'foreground'` (only while the app is in front), `'denied'` (not allowed yet), `'off'` (the
+device's location is switched off: tell the player to turn it on in Settings) or
 `'unavailable'`. `distance` is the metres the device must move between fixes (0 for every
 one the system gives). Start a background watch from something the player pressed: Android
 only allows it from the app in front.

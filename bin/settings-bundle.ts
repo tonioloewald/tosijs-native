@@ -77,8 +77,7 @@ export async function settingsSpecifiers(app: App): Promise<Specifier[]> {
             ? { FooterText: field.group.description }
             : {}),
         })
-      }
-      else if (group !== null)
+      } else if (group !== null)
         specifiers.push({
           Type: 'PSGroupSpecifier',
           Title: slider ? title : '',
@@ -90,8 +89,7 @@ export async function settingsSpecifiers(app: App): Promise<Specifier[]> {
     }
     const base = { Key: field.key, Title: title }
     if (setting.readOnly) {
-      const choices =
-        field.kind === 'choice' ? settingChoices(setting) : null
+      const choices = field.kind === 'choice' ? settingChoices(setting) : null
       specifiers.push({
         Type: 'PSTitleValueSpecifier',
         ...base,

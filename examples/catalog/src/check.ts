@@ -35,9 +35,11 @@ export async function checkShell(
     [
       'a setting is kept by the shell and read back with its default filled in',
       async () => {
-        if (!(await native.settings.set('volume', 25))) throw new Error('not set')
+        if (!(await native.settings.set('volume', 25)))
+          throw new Error('not set')
         const { values } = await bridge.call('settings.values', {})
-        if (values.volume !== 25) throw new Error(`the shell holds ${JSON.stringify(values)}`)
+        if (values.volume !== 25)
+          throw new Error(`the shell holds ${JSON.stringify(values)}`)
         if (native.settings.values().display.textSize !== 3)
           throw new Error('the default was not filled in')
         await native.settings.set('volume', 70)
@@ -92,7 +94,8 @@ export async function checkShell(
             "Android's Back is left to the system when the page has nothing to go back to",
             async () => {
               const { handled } = await bridge.call('debug.back' as any, {})
-              if (handled) throw new Error('the shell took Back with no history')
+              if (handled)
+                throw new Error('the shell took Back with no history')
             },
           ],
         ] as [string, () => Promise<void>][])
@@ -102,7 +105,8 @@ export async function checkShell(
       async () => {
         const { owned } = await bridge.call('products.owned', {})
         if (owned.length > 0) throw new Error(`owned ${owned}`)
-        if (config.products.length > 0) throw new Error('the config lists products')
+        if (config.products.length > 0)
+          throw new Error('the config lists products')
       },
     ],
   ]

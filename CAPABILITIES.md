@@ -263,7 +263,7 @@ full table is on the bridge page; these are the additions.
 | `reviews.request`, `reviews.open` | `{ status }`: `requested` or `unavailable`, never whether the prompt showed; `{ opened }` |
 | `tasks.schedule`, `.cancel`, `.info`, `.due`, `.done` | `{ status }`: `background`, `foreground` or `unavailable`; the record (`every`, `lastRun`); a run waiting for the page; the run is over |
 | `media.update`, `media.stop` | `{ status }`: `background`, `foreground` or `unavailable`; `{}` |
-| `location.current`, `.watch`, `.stop`, `.fixes` | `{ fix }` or `null`; `{ status }`: `background`, `foreground`, `denied` or `unavailable`; `{}`; the fixes kept since the page last asked |
+| `location.current`, `.watch`, `.stop`, `.fixes` | `{ fix }` or `null`; `{ status }`: `background`, `foreground`, `denied`, `off` (the device's location switched off) or `unavailable`; `{}`; the fixes kept since the page last asked |
 | `permissions.query`, `permissions.request` | `{ state }`: `granted`, `denied`, `prompt`, `unavailable` |
 | `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
 | `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |

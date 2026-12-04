@@ -45,7 +45,7 @@ is the only place the protocol is written down.
 | `media.update` | `{ title, artist?, album?, duration?, position?, playing, artwork?, rate?, skip?: { back, forward } }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
 | `media.stop` | `{}` | `{}`: nothing is playing; the system's controls go away |
 | `location.current` | `{}` | `{ fix }`: where the device is now, or `null` (not allowed, location off, or no fix within 15 s) |
-| `location.watch` | `{ distance }`, metres between fixes (0 for every one) | `{ status }`: `background`, `foreground`, `denied` or `unavailable` |
+| `location.watch` | `{ distance }`, metres between fixes (0 for every one) | `{ status }`: `background`, `foreground`, `denied`, `off` or `unavailable` |
 | `location.stop` | `{}` | `{}` |
 | `location.fixes` | `{}` | `{ fixes: [fix] }`: the fixes the shell has kept since the page last asked, oldest first; asking empties the list |
 | `permissions.query` | `{ name }` | `{ state }` |
@@ -136,7 +136,10 @@ as a `notification` event if the page is listening, and in `notifications.opened
 holds it until the page asks (a tap can start the app before any page exists).
 
 Location never asks the player: `location.current` and `location.watch` answer `null` and
-`denied` until `permissions.request` with `location` has been granted. A watch runs until
+`denied` until `permissions.request` with `location` has been granted. While the device's
+location is switched off (the player's to turn on, in the system's settings, whatever the
+app's permission), `location.watch` answers `off` and records nothing; a shell must not
+claim a watch it cannot feed. A watch runs until
 `location.stop`, or until the app ends. The shell keeps every fix the watch gets, in order and
 on disk, and tells the page with a `location` event; the page takes them with
 `location.fixes`. A page the system paused or stopped while the watch ran takes what was kept
@@ -334,8 +337,9 @@ export const MEDIA_STATUSES = ['background', 'foreground', 'unavailable']
 export const MEDIA_COMMANDS = ['play', 'pause', 'next', 'previous', 'seek', 'stop', 'skipForward', 'skipBackward']
 
 // Where a location watch runs: on when the player leaves the app, only while it is in front,
-// not at all because the player has not allowed it, or not at all on this install.
-export const LOCATION_STATUSES = ['background', 'foreground', 'denied', 'unavailable']
+// not at all because the player has not allowed it, not at all because the device's location
+// is switched off, or not at all on this install.
+export const LOCATION_STATUSES = ['background', 'foreground', 'denied', 'off', 'unavailable']
 
 // The fields of a fix, in order: degrees, metres, degrees from north, metres per second, ms.
 export const FIX_FIELDS = ['latitude', 'longitude', 'accuracy', 'altitude', 'altitudeAccuracy', 'heading', 'speed', 'at']

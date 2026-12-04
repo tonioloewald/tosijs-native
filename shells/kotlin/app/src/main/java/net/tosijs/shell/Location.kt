@@ -81,6 +81,12 @@ object Location {
     // Coarse is granted whenever fine is: either is "granted".
     fun granted(context: Context) = allowed(context, Manifest.permission.ACCESS_COARSE_LOCATION)
 
+    // The device's location switch (Quick Settings, Settings > Location): off, no app gets a
+    // fix, whatever its permission, and every provider says it is disabled.
+    private fun switchedOn(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= 28) manager(context).isLocationEnabled
+        else manager(context).getProviders(true).any { it != LocationManager.PASSIVE_PROVIDER }
+
     private fun precise(context: Context) = allowed(context, Manifest.permission.ACCESS_FINE_LOCATION)
 
     // The providers to ask, best first: the fused one where there is one (Android 12 and
@@ -176,13 +182,19 @@ object Location {
 
     /**
      * Starts recording, `distance` metres apart. Answers "background" when the service keeps it
-     * going after the player leaves, "foreground", or "denied" when not allowed.
+     * going after the player leaves, "foreground", "denied" when not allowed, or "off" when the
+     * device's location is switched off: then nothing starts, since no fix would ever come (the
+     * A17 once ran its service for 17 minutes, "recording", with location off).
      */
     @Suppress("MissingPermission")
     fun watch(context: Context, distance: Float, background: Boolean): String {
         val app = context.applicationContext
         if (!granted(app)) return "denied"
         val provider = providers(app).firstOrNull()
+        if (!switchedOn(app) || provider == null) {
+            stop(app)
+            return "off"
+        }
         stopUpdates(app)
         if (background && backgroundBuilt(app) && !serviceRunning) {
             try {
@@ -193,15 +205,13 @@ object Location {
                 // here, or the page called too late. It records while the app is in front.
             }
         }
-        if (provider != null) {
-            val updates = LocationListener { location -> fix(location)?.let { keep(app, listOf(it)) } }
-            if (Build.VERSION.SDK_INT >= 31) {
-                manager(app).requestLocationUpdates(provider, request(app, distance), app.mainExecutor, updates)
-            } else {
-                manager(app).requestLocationUpdates(provider, 1000L, distance, updates, Looper.getMainLooper())
-            }
-            listener = updates
+        val updates = LocationListener { location -> fix(location)?.let { keep(app, listOf(it)) } }
+        if (Build.VERSION.SDK_INT >= 31) {
+            manager(app).requestLocationUpdates(provider, request(app, distance), app.mainExecutor, updates)
+        } else {
+            manager(app).requestLocationUpdates(provider, 1000L, distance, updates, Looper.getMainLooper())
         }
+        listener = updates
         return if (serviceRunning) "background" else "foreground"
     }
 
