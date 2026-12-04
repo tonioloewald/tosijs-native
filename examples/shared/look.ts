@@ -318,8 +318,11 @@ const RULES = {
     letterSpacing: 'var(--app-title-tracking)',
     lineHeight: 1.2,
   },
+  // One column whose cards never grow past it (minmax(0, …): a bare track widens to fit an
+  // unbreakable word, and the card with it).
   '.app-main': {
     display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
     gap: '16px',
     maxWidth: '40rem',
     marginInline: 'auto',
@@ -328,7 +331,9 @@ const RULES = {
   },
   '.card': {
     display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
     gap: '12px',
+    overflowWrap: 'anywhere',
     padding: '16px',
     background: 'var(--app-surface)',
     backdropFilter: 'var(--app-surface-filter)',
@@ -429,11 +434,34 @@ const RULES = {
     _segmentedOptionCurrentColor: 'var(--app-on-accent)',
     _segmentedOptionsBorderRadius: 'var(--app-button-radius)',
   },
+  // tosijs-ui's notifications, where each platform puts them, over the app's bars and clear of
+  // the system's: tosijs-ui pins them to the very bottom, under a tab bar and the system's
+  // navigation bar (tosijs-ui #4718). On Android, above the navigation bar, as a snackbar
+  // is; on iOS at the top, as a banner is.
+  'tosi-notification': {
+    zIndex: 10,
+    maxWidth: 'calc(100% - 32px)',
+    bottom: 'max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))',
+  },
+  'body:has(tosi-tab-bar) tosi-notification': {
+    bottom:
+      'calc(56px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
+  },
+  ':root[data-look="material"] body:has(tosi-tab-bar) tosi-notification': {
+    bottom:
+      'calc(80px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
+  },
+  ':root[data-look="glass"] tosi-notification, :root[data-look="glass"] body:has(tosi-tab-bar) tosi-notification':
+    {
+      top: 'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px)',
+      bottom: 'auto',
+    },
   // An app whose pages scroll themselves (../shared/controls): the window never scrolls.
   'body.fills': { position: 'fixed', inset: 0, overflow: 'hidden' },
   // A page's content column (../shared/controls/page.ts).
   '.page-body': {
     display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
     gap: '16px',
     maxWidth: '40rem',
     marginInline: 'auto',
@@ -536,6 +564,9 @@ export function applyLook(target: string, accent: string): Look {
     ...RULES,
   })
   document.documentElement.dataset.look = look
+  // WebKit draws :active on a touch only where a touch listener is (pressed rows and buttons
+  // showed nothing on an iPhone): one that does nothing, for the whole page.
+  document.addEventListener('touchstart', () => {}, { passive: true })
   return look
 }
 

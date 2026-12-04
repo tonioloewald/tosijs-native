@@ -297,7 +297,15 @@ controls.append(
         'Fields (the system pickers)',
         input({ placeholder: 'Text' }),
         select(option('One'), option('Two'), option('Three')),
-        input({ type: 'date' }),
+        // (WebKit draws an empty date field blank, with no placeholder: it starts at today.)
+        label(
+          { class: 'muted' },
+          'Date',
+          input({
+            type: 'date',
+            value: new Date().toLocaleDateString('en-CA'),
+          })
+        ),
         label(
           { class: 'muted' },
           'Volume',
@@ -349,7 +357,14 @@ setTimeout(measure, 500)
 // The settings as the app reads them, live: a change in the iOS Settings app shows here.
 const settingsNow = p({ class: 'muted' })
 const showSettings = () => {
-  settingsNow.textContent = JSON.stringify(native.settings.values())
+  // Each setting as `key: value`, a group's as `group.key`, so the line wraps on a phone.
+  const flat = (values: Record<string, unknown>, prefix = ''): string[] =>
+    Object.entries(values).flatMap(([key, value]) =>
+      value != null && typeof value === 'object'
+        ? flat(value as Record<string, unknown>, `${prefix}${key}.`)
+        : [`${prefix}${key}: ${JSON.stringify(value)}`]
+    )
+  settingsNow.textContent = flat(native.settings.values()).join(', ')
 }
 showSettings()
 native.settings.onChange(showSettings)
