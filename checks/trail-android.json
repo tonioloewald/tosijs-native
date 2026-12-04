@@ -6,18 +6,19 @@
       "items": [
         {
           "id": "a17-trail-off",
-          "text": "With Location switched off, Record says so instead of pretending to record",
+          "text": "With Location switched off, Record says so, and Open Settings takes you to the switch",
           "steps": [
-            "Location is switched off on the A17 right now; leave it off for this step.",
+            "Leave the phone's Location switched off for this step.",
             "Open Trail Example and press Record.",
-            "Under the buttons it should say: Location is off on this device. Turn it on in Settings, then press Record. The button should still say Record."
+            "Under the buttons it should say: Location is off on this device. Turn it on, then press Record. The button should still say Record, and an Open Settings button should appear.",
+            "Press Open Settings. Android's Location page should open, with its switch at the top. Turn it on there and come back to Trail Example."
           ]
         },
         {
           "id": "a17-trail-walk",
           "text": "With Location on, a walk with the screen locked is recorded",
           "steps": [
-            "Swipe down from the top of the screen and turn Location on (the Location tile in Quick Settings).",
+            "Location should now be on (from the step above; otherwise turn it on with the Location tile in Quick Settings).",
             "Open Trail Example, press Clear if it shows anything, then press Record. If Android asks, allow location while using the app, with Precise on. The button should change to Stop.",
             "Lock the phone and walk for at least five minutes (a few hundred metres).",
             "Unlock and open Trail Example. Metres walked should roughly match the walk, and points should be well above one. Then press Stop."
