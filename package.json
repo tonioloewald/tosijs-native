@@ -85,7 +85,6 @@
     "bin/launch.ts",
     "bin/icons.ts",
     "bin/settings-bundle.ts",
-    "bin/hello.ts",
     "bin/raster.swift",
     "shells/icon",
     "shells/swift/Package.swift",
