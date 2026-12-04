@@ -10,8 +10,8 @@
   here (the library, the hello page, the headless test) uses `tjsBundler`, so they are built
   the same way.
 */
-import { copyFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { copyFile, readdir, rm } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { tjsPlugin } from 'tjs-lang/bun-build-plugin'
 
 export const tjsBundler = tjsPlugin({ sharedPrelude: true })
@@ -30,6 +30,12 @@ export async function buildLibrary(dist: string) {
     for (const log of result.logs) console.error(log)
     throw new Error('tosijs-native: library build failed')
   }
+  // dist/ holds what this build wrote and nothing older: the shared chunk's name changes with
+  // its content, so each build used to leave the last one behind (33 of them once), and npm
+  // packs dist/ as it stands.
+  const written = new Set(result.outputs.map((output) => basename(output.path)))
+  for (const name of await readdir(dist))
+    if (name.endsWith('.js') && !written.has(name)) await rm(join(dist, name))
   // Hand-written until tjs emits them (see the header of src/index.d.ts).
   await copyFile('src/index.d.ts', join(dist, 'index.d.ts'))
   await copyFile('src/contract.d.ts', join(dist, 'contract.d.ts'))

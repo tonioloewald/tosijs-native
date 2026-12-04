@@ -4,10 +4,8 @@
   "workspaces": {
     "": {
       "name": "tosijs-native",
-      "dependencies": {
-        "@tauri-apps/cli": "^2",
-      },
       "devDependencies": {
+        "@tauri-apps/cli": "^2",
         "@types/bun": "^1.4.5",
         "chokidar": "^6.0.0",
         "happy-dom": "^21.0.4",
