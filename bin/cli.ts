@@ -24,7 +24,6 @@
   shell's state: for this package's own checks, never for a build anyone else gets.
 */
 import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { loadApp, type App } from './app'
 
@@ -208,21 +207,15 @@ async function doctor(flags: Flags) {
     )
   }
   if (targets.includes('android')) {
-    const sdk =
-      process.env.ANDROID_HOME ?? join(homedir(), 'Library/Android/sdk')
-    check(
-      existsSync(join(sdk, 'platform-tools/adb')),
-      `the Android SDK (${sdk})`,
-      'install it with Android Studio, or set ANDROID_HOME'
-    )
-    const java = process.env.JAVA_HOME
-      ? { exitCode: 0 }
-      : has(['/usr/libexec/java_home', '-v', '17+'])
-    check(
-      java.exitCode === 0,
-      'a JDK, 17 or later',
-      'install one, or set JAVA_HOME'
-    )
+    // The build's own resolver, so doctor says what the build will find (bin/android.ts).
+    const { androidSetup } = await import('./android')
+    const { env, problems } = androidSetup()
+    if (problems.length === 0)
+      lines.push([
+        true,
+        `the Android SDK (${env.ANDROID_HOME}) and a JDK (${env.JAVA_HOME})`,
+      ])
+    for (const problem of problems) lines.push([false, problem])
   }
   for (const target of targets)
     if (NOT_YET[target]) lines.push([false, `${target}: ${NOT_YET[target]}`])

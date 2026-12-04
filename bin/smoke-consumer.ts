@@ -6,7 +6,7 @@
   package's shape; this checks it works: a script the command imports but the package leaves
   out, a shell file missing from `files`, or a dependency only this repo has, fails here.
 
-    SMOKE_TARBALL=tosijs-native-0.5.0.tgz bun bin/smoke-consumer.ts
+    SMOKE_TARBALL=tosijs-native-<version>.tgz bun bin/smoke-consumer.ts
     bun bin/smoke-consumer.ts <tarball>       (or pack this tree first: npm pack)
 
   Run by the practices' publish-smoke tool as `test-consumer` (it prints the tarball's path, as
@@ -17,7 +17,9 @@ import {
   existsSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,11 +38,16 @@ const tarball = resolve(given)
 console.log(`smoke-consumer: ${tarball}`)
 
 const app = mkdtempSync(join(tmpdir(), 'tosijs-native-smoke-'))
-const step = (what: string, command: string[]) => {
+const step = (
+  what: string,
+  command: string[],
+  env?: Record<string, string>
+) => {
   const result = Bun.spawnSync(command, {
     cwd: app,
     stdout: 'pipe',
     stderr: 'pipe',
+    env: env ? { ...process.env, ...env } : undefined,
   })
   if (result.exitCode !== 0) {
     console.error(`✗ ${what}\n${result.stdout}${result.stderr}`)
@@ -99,6 +106,22 @@ try {
           : 'no Android SDK on this machine',
     ],
   ]
+  // Android builds against this machine's SDK as Android Studio installs it, with no NDK: a
+  // view of it without ndk/ (0.5.0-rc.0 needed one it never used, which a machine that has
+  // one could not see).
+  const sdk =
+    process.env.ANDROID_HOME ??
+    join(process.env.HOME ?? '', 'Library/Android/sdk')
+  const bare = join(app, 'sdk-without-ndk')
+  if (existsSync(sdk)) {
+    mkdirSync(bare)
+    for (const name of readdirSync(sdk))
+      if (!name.startsWith('ndk'))
+        symlinkSync(join(sdk, name), join(bare, name))
+  }
+  const envFor: Record<string, Record<string, string>> = {
+    android: { ANDROID_HOME: bare },
+  }
   let skipped = 0
   for (const [target, file, unavailable] of made) {
     const why = unavailable()
@@ -107,13 +130,13 @@ try {
       skipped++
       continue
     }
-    const built = step(`the installed command builds the ${target} app`, [
-      'bunx',
-      'tosijs-native',
-      'build',
-      '--target',
-      target,
-    ])
+    const built = step(
+      `the installed command builds the ${target} app${
+        target === 'android' ? ' (on an SDK with no NDK)' : ''
+      }`,
+      ['bunx', 'tosijs-native', 'build', '--target', target],
+      envFor[target]
+    )
     if (!existsSync(join(app, file))) throw new Error(`no ${file}:\n${built}`)
   }
   rmSync(app, { recursive: true, force: true })

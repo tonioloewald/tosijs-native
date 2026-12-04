@@ -37,19 +37,71 @@ const newest = (dir: string) =>
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .at(-1)!
 
-export function androidEnv() {
-  const ndk = process.env.NDK_HOME ?? join(sdk, 'ndk', newest(join(sdk, 'ndk')))
-  const java =
-    process.env.JAVA_HOME ??
-    Bun.spawnSync(['/usr/libexec/java_home', '-v', '17+'])
-      .stdout.toString()
-      .trim()
+// A JDK of 17 or later, from JAVA_HOME or macOS's java_home; undefined when there is none (or
+// no java_home at all, on a machine that is not a Mac).
+function javaHome(): string | undefined {
+  if (process.env.JAVA_HOME) return process.env.JAVA_HOME
+  try {
+    const found = Bun.spawnSync(['/usr/libexec/java_home', '-v', '17+'])
+    return found.exitCode === 0
+      ? found.stdout.toString().trim() || undefined
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/*
+  What an Android build needs here, and what is missing: the SDK (ANDROID_HOME, or Android
+  Studio's default place) and a JDK of 17 or later. The one resolver both the build and
+  `tosijs-native doctor` use, so doctor cannot call a machine ready that the build then fails
+  on. No NDK: the Kotlin shell has no native code, and Android Studio installs none by default
+  (0.5.0-rc.0's build demanded one, and crashed without it). Only the superseded Tauri build
+  needs one (tauriAndroidEnv).
+*/
+export function androidSetup(): {
+  env: Record<string, string>
+  problems: string[]
+} {
+  const problems: string[] = []
+  if (!existsSync(join(sdk, 'platform-tools/adb')))
+    problems.push(
+      `the Android SDK (${sdk}): install it with Android Studio, or set ANDROID_HOME`
+    )
+  const java = javaHome()
+  if (!java) problems.push('a JDK, 17 or later: install one, or set JAVA_HOME')
   return {
-    ...process.env,
-    ANDROID_HOME: sdk,
-    NDK_HOME: ndk,
-    JAVA_HOME: java,
-  } as Record<string, string>
+    env: { ...process.env, ANDROID_HOME: sdk, JAVA_HOME: java ?? '' } as Record<
+      string,
+      string
+    >,
+    problems,
+  }
+}
+
+export function androidEnv() {
+  const { env, problems } = androidSetup()
+  if (problems.length > 0)
+    throw new Error(
+      `tosijs-native: an Android build needs ${problems.join('; and ')}`
+    )
+  return env
+}
+
+// The Tauri Android build's environment: the Kotlin one's, and the newest NDK.
+export function tauriAndroidEnv() {
+  const env = androidEnv()
+  const ndks = join(sdk, 'ndk')
+  const ndk =
+    process.env.NDK_HOME ??
+    (existsSync(ndks) && readdirSync(ndks).length > 0
+      ? join(ndks, newest(ndks))
+      : undefined)
+  if (!ndk)
+    throw new Error(
+      'tosijs-native: the Tauri Android build needs an NDK: add one in Android Studio (SDK Manager, SDK Tools, NDK), or set NDK_HOME'
+    )
+  return { ...env, NDK_HOME: ndk }
 }
 
 const adbPath = join(sdk, 'platform-tools/adb')
@@ -70,7 +122,7 @@ export function buildAndroidApk() {
       ['bun', 'run', 'tauri', 'android', 'init', '--ci'],
       {
         cwd: SHELL,
-        env: androidEnv(),
+        env: tauriAndroidEnv(),
         stdout: 'inherit',
         stderr: 'inherit',
       }
@@ -102,7 +154,7 @@ export function buildAndroidApk() {
       cwd: SHELL,
       // The policy the shell's pages are served with, from the hello app's config.
       env: {
-        ...androidEnv(),
+        ...tauriAndroidEnv(),
         TAURI_CONFIG: Bun.spawnSync(['bun', 'bin/tauri-config.ts'], {
           cwd: PKG,
         })
