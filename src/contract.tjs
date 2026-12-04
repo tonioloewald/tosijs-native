@@ -1155,13 +1155,16 @@ export const contractCases = [
         duration: 120,
         position: 3,
         playing: true,
-        // Allowed, and a host that cannot exist: the shell's fetch of it sends nothing.
-        artwork: 'https://allowed.invalid/art.png',
+        // A real image (IANA's favicon, 7 KB), so the system asks the shell for it: an artwork
+        // that never loaded once hid a shell that crashed when it was asked (an iPhone).
+        artwork: 'https://www.iana.org/favicon.ico',
         rate: 1.5,
         skip: { back: 15, forward: 30 },
       })
       check(MEDIA_STATUSES.includes(status), `unknown status "${status}"`)
       check((status == 'unavailable') != n.can('backgroundAudio'), `status "${status}" with can('backgroundAudio') ${n.can('backgroundAudio')}`)
+      // Time for the shell to fetch the artwork and the system to ask for it.
+      await new Promise((resolve) => setTimeout(resolve, 2000))
       await n.media.update({ title: 'Contract track', playing: false, position: 4 })
       await n.media.stop()
     },

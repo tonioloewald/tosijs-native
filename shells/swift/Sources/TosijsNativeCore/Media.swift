@@ -74,10 +74,10 @@ final class NowPlaying {
         Task.detached {
             guard let (data, _) = try? await URLSession.shared.data(from: url),
                   let image = ArtworkImage(data: data) else { return }
+            let item = nowPlayingArtwork(image)
             await MainActor.run {
                 let shared = NowPlaying.shared
                 guard shared.artworkURL == address else { return }
-                let item = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                 shared.artwork = item
                 var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
                 info[MPMediaItemPropertyArtwork] = item
@@ -145,6 +145,15 @@ final class NowPlaying {
         center.skipForwardCommand.isEnabled = false
         center.skipBackwardCommand.isEnabled = false
     }
+}
+
+// The artwork as MediaPlayer wants it. MediaPlayer asks for the image on a queue of its own,
+// so the closure that answers must not belong to the main actor: one made there trapped in
+// Swift's isolation check the moment the lock screen asked (an iPhone, 2026-12-04). Made here,
+// in a plain function, it belongs to no actor.
+func nowPlayingArtwork(_ image: ArtworkImage) -> MPMediaItemArtwork {
+    nonisolated(unsafe) let image = image
+    return MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
 }
 
 // Where audio the player started can play: iOS keeps it on in the background only with the

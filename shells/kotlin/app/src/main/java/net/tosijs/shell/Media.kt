@@ -178,7 +178,8 @@ object Media {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 var sample = 1
-                while (bounds.outWidth / sample > 640 || bounds.outHeight / sample > 640) sample *= 2
+                // Small: the session's metadata crosses processes, where a big bitmap is refused.
+                while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             } catch (e: Exception) {
                 null
