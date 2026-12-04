@@ -1,8 +1,8 @@
 {
-  "version": "0.5.0-rc.0",
+  "version": "0.5.0",
   "gzip": {
-    "contract.js": 14930,
-    "index.js": 11380,
-    "shared.js": 34363
+    "contract.js": 15454,
+    "index.js": 11381,
+    "shared.js": 34547
   }
 }

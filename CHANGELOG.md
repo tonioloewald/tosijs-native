@@ -4,13 +4,32 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## [0.5.0-rc.0] - 2026-12-04
+## [0.5.0] - 2026-12-04
 
-A release candidate, published under npm's `next` tag while its pre-release review is dealt
-with; 0.5.0 follows it. The first release on npm: one API, one config and one contract suite for shipping a tosijs web
-build as an iOS, iPadOS, macOS and Android app (and to the web, where the same API falls back to
-the browser). Verified on real devices: two iPhones, a Samsung Galaxy A17 and a Mac, with a real
-app (a podcast player) built on it.
+The first release on npm: one API, one config and one contract suite for making an iOS, iPadOS,
+macOS and Android app of a web app (and for the web, where the same API falls back to the
+browser). Verified on real devices: two iPhones, a Samsung Galaxy A17 and a Mac, with a real app
+(a podcast player) built on it.
+
+### Fixed since 0.5.0-rc.0
+
+0.5.0-rc.0 is affected by every item here: upgrade.
+
+- **Security (iOS, macOS):** downloads were served at the page's own origin with whatever type
+  their host sent and no policy, so a hostile host's file could be framed, navigate the app to
+  itself and reach the bridge. They are now served from an origin of their own
+  (`tosijs://downloads`), never navigable, with a policy that runs nothing, no sniffing, and only
+  as audio, video or an image.
+- **Security (iOS, macOS, Android):** `net.text` and downloads followed redirects to hosts the
+  config's `network` forbids, and only then refused them; each hop is now checked before it is
+  followed. Swift's `net.text` read a whole answer before its 25 MB limit and timed out only when
+  idle; it now stops at 25 MB as it reads and takes 30 s at most, as Android's now does too.
+- **Security (macOS):** every tosijs-native app on a Mac shared one downloads folder; each has its
+  own now.
+- `tosijs-native build --target android` crashed on an Android SDK without an NDK (Android
+  Studio's default), while `doctor` said the machine was ready.
+- Saves: a write made while a change from another device was being read back could be lost from
+  the synchronous cache.
 
 ### Added
 
@@ -62,6 +81,11 @@ Decided, with where each is tracked (numbers are this project's task board):
 - Tauri: `net.text` answers `unavailable` (#4727); the Tauri shell is not one the command builds.
 - A looping sound's contract case is flaky on the Mac and Tauri, and skipped on Android
   (#4731, #4570, #4304).
+
+## [0.5.0-rc.0] - 2026-12-04
+
+The release candidate of 0.5.0, published to npm while its pre-release review was dealt with.
+Superseded by 0.5.0, which fixes what is listed there.
 
 ## [0.1.0] - 2026-11
 
