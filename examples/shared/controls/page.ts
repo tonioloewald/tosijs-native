@@ -12,6 +12,10 @@
     it, the bar takes the surface's tint.
   - plain: as Material, without the tint.
 
+  A tap on the bar, anywhere but its buttons, scrolls the page back to its top (as a tap on
+  an iPhone's status bar does: the content scrolls in the page, which the system's tap cannot
+  reach).
+
   Buttons go in slot="actions" (the bar's end) or slot="leading" (its start). A nav stack
   (./nav-stack.ts) sets `has-back` and `back` (the previous page's title) on the pages it
   pushes; the back button sends a `back` event, which the stack answers.
@@ -64,6 +68,22 @@ export class TosiPage extends withAttributes({
     this.dispatchEvent(new Event('back', { bubbles: true, composed: true }))
   }
 
+  // A tap on the bar (anywhere but one of its buttons) scrolls the page back to its top, as a
+  // tap on the status bar does in an iPhone app. The content scrolls in the page, not the
+  // window, so the system's own status-bar tap cannot reach it.
+  private toTop = (event: Event) => {
+    const pressed = event
+      .composedPath()
+      .some(
+        (node) =>
+          node instanceof Element &&
+          (node.closest?.('button, a, input, select') != null ||
+            (node.hasAttribute('slot') && node !== this))
+      )
+    if (pressed) return
+    this.parts.scroller.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   private handleScroll = () => {
     // tosijs virtual lists in the page measure themselves against the window.
     window.dispatchEvent(new Event('scroll'))
@@ -82,7 +102,7 @@ export class TosiPage extends withAttributes({
 
   content = ({ header, div, h1, button, span, slot }: ElementsProxy) => [
     header(
-      { part: 'bar' },
+      { part: 'bar', onClick: this.toTop },
       div(
         { part: 'leading' },
         button(
