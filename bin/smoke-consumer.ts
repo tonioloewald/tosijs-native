@@ -93,15 +93,24 @@ try {
   step('installs from the tarball', ['bun', 'add', tarball])
   step('the installed command answers', ['bunx', 'tosijs-native', 'doctor'])
   // What each target leaves, as the command names it.
+  // The Mac and iOS builds need Xcode, so macOS: elsewhere (CI's Linux runners) they are
+  // skipped and say so. The release machine runs all three before it tags.
+  const apple = () =>
+    process.platform === 'darwin'
+      ? undefined
+      : 'Mac and iOS apps are built on macOS'
   const made: [string, string, () => string | undefined][] = [
-    ['mac', 'native/mac/Smoke App.app/Contents/Info.plist', () => undefined],
-    ['ios', 'native/ios-simulator/Smoke App.app/Info.plist', () => undefined],
+    ['mac', 'native/mac/Smoke App.app/Contents/Info.plist', apple],
+    ['ios', 'native/ios-simulator/Smoke App.app/Info.plist', apple],
     [
       'android',
       'native/android/Smoke App-1.0.0.apk',
+      // Android's icons and launch image are drawn with macOS tools as well.
       () =>
-        process.env.ANDROID_HOME ||
-        existsSync(join(process.env.HOME ?? '', 'Library/Android/sdk'))
+        process.platform !== 'darwin'
+          ? 'Android apps are built on macOS for now (icons and launch image use its tools)'
+          : process.env.ANDROID_HOME ||
+            existsSync(join(process.env.HOME ?? '', 'Library/Android/sdk'))
           ? undefined
           : 'no Android SDK on this machine',
     ],

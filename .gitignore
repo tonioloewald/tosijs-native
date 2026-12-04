@@ -18,3 +18,4 @@ shells/kotlin/local.properties
 tls/
 # README images staged for the doc site at the paths the markdown uses (tosijs-site.config.ts)
 .site-static/
+/.practices/
