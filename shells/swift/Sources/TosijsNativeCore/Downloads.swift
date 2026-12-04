@@ -19,20 +19,68 @@ final class Downloads {
     var emit: ((String, [String: Any]) -> Void)?
     private var running: [String: Task<Void, Never>] = [:]
 
+    // The app whose downloads these are (set from the config's appId as the shell starts).
+    // A Mac app is not sandboxed, so the caches folder is shared by every app: each keeps its
+    // downloads under its own id, as its save file is.
+    nonisolated(unsafe) static var appId = Bundle.main.bundleIdentifier ?? "net.tosijs.native"
+
     // The folder, in the caches, made on first use.
     nonisolated static var folder: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let dir = caches.appendingPathComponent("tosijs-downloads", isDirectory: true)
+        let dir = caches.appendingPathComponent(appId, isDirectory: true)
+            .appendingPathComponent("tosijs-downloads", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        #if os(iOS)
+        // Before 0.5.0 they were kept straight in the caches. An iOS app's caches are its own,
+        // so what is there is this app's, and moves (a Mac's are shared: those stay, and are
+        // fetched again).
+        let old = caches.appendingPathComponent("tosijs-downloads", isDirectory: true)
+        if FileManager.default.fileExists(atPath: old.path) {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: old.path)) ?? [] {
+                try? FileManager.default.moveItem(at: old.appendingPathComponent(name), to: dir.appendingPathComponent(name))
+            }
+            try? FileManager.default.removeItem(at: old)
+        }
+        #endif
         return dir
     }
 
     nonisolated static let sidecar = ".download.json"
 
-    // Where the page reads a download: the app's own scheme, so the policy's 'self' covers it.
+    // Where the page reads a download: an origin of its own (tosijs://downloads), never the
+    // page's. A download is whatever its host sent: at the page's origin, one served as HTML
+    // could be navigated to and then be the app, bridge and all. The navigation guard refuses
+    // every navigation there, and the page's policy lists it for media, images and fetch only.
     nonisolated static func src(_ name: String) -> String {
         let path = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-        return "\(appOrigin.scheme)://\(appOrigin.host)/downloads/\(path)"
+        return "\(downloadsOrigin.scheme)://\(downloadsOrigin.host)/\(path)"
+    }
+
+    /// The type a download is served as: audio, video or an image (not SVG, which can hold
+    /// script), as its host said or its name's extension says; anything else is opaque bytes.
+    nonisolated static func servedType(_ said: String?, name: String) -> String {
+        let byName = mediaTypes[(name as NSString).pathExtension.lowercased()]
+        for candidate in [said, byName] {
+            guard let type = candidate?.lowercased(), !type.isEmpty, !type.contains("octet-stream") else { continue }
+            if type.hasPrefix("audio/") || type.hasPrefix("video/") { return type }
+            if type.hasPrefix("image/"), !type.contains("svg") { return type }
+        }
+        return "application/octet-stream"
+    }
+
+    /// The headers every download is served with: its type (servedType), a policy that runs
+    /// nothing whatever it is, no sniffing, and leave for the page (and only the page) to read
+    /// it, a byte range at a time.
+    nonisolated static func servedHeaders(type: String) -> [String: String] {
+        [
+            "Content-Type": type,
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "Accept-Ranges": "bytes",
+            "Access-Control-Allow-Origin": "\(appOrigin.scheme)://\(appOrigin.host)",
+            "Access-Control-Allow-Headers": "Range",
+            "Access-Control-Expose-Headers": "Content-Range, Content-Length, Content-Security-Policy, X-Content-Type-Options",
+        ]
     }
 
     // The file a name stands for, if it is a plain name (no path, no leading dot).

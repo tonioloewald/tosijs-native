@@ -244,7 +244,7 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       settings: (CONTRACT_CONFIG.capabilities as any).settings.schema,
     },
     appStoreId: null,
-    csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://allowed.invalid/ https://www.iana.org/; media-src 'self' data: blob: https://allowed.invalid/ https://www.iana.org/; font-src 'self' data: https://allowed.invalid/ https://www.iana.org/; worker-src 'self' blob:; connect-src 'self' https://allowed.invalid/ https://www.iana.org/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",
+    csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: tosijs://downloads https://allowed.invalid/ https://www.iana.org/; media-src 'self' data: blob: tosijs://downloads https://allowed.invalid/ https://www.iana.org/; font-src 'self' data: https://allowed.invalid/ https://www.iana.org/; worker-src 'self' blob:; connect-src 'self' tosijs://downloads https://allowed.invalid/ https://www.iana.org/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",
     launch: null,
   })
 })
@@ -281,6 +281,22 @@ test('the page may load nothing from the network unless the config says where', 
   expect(
     contentSecurityPolicy({ ...base, capabilities: { network: false } })
   ).toBe(closed)
+})
+
+test('with downloads, the page may play, show and read them from their own origin, and nothing more', () => {
+  const policy = contentSecurityPolicy({
+    ...base,
+    capabilities: { downloads: true, network: ['https://feeds.example.com/'] },
+  })
+  expect(policy).toContain(
+    "media-src 'self' data: blob: tosijs://downloads https://feeds.example.com/;"
+  )
+  expect(policy).toContain("img-src 'self' data: blob: tosijs://downloads")
+  expect(policy).toContain("connect-src 'self' tosijs://downloads")
+  // What another host sent never runs, and is never a frame.
+  expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval';")
+  expect(policy).toContain("frame-src 'self' blob: data:;")
+  expect(contentSecurityPolicy(base)).not.toContain('tosijs://downloads')
 })
 
 test('a network entry that could say more than it reads is refused', () => {

@@ -19,6 +19,8 @@ import UIKit
 #endif
 
 let appOrigin = (scheme: "tosijs", host: "app")
+// Where downloads are served (Downloads.swift): never the page's origin.
+let downloadsOrigin = (scheme: "tosijs", host: "downloads")
 let startURL = URL(string: "tosijs://app/index.html")!
 
 // What only the app around the web view can do. Each app supplies one.
@@ -293,6 +295,7 @@ final class Shell {
         // The save file is kept under the app's id: the config's, which is also what the
         // bundle is built as (an unbundled debug binary has only the config to go by).
         let id = config?["appId"] as? String ?? Bundle.main.bundleIdentifier ?? "net.tosijs.native"
+        Downloads.appId = id
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         url = support.appendingPathComponent(id).appendingPathComponent("tosijs-native.json")
         data = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Persisted.self, from: $0) }
@@ -1089,6 +1092,7 @@ final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
         _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
+        // The app's origin only: never tosijs://downloads, which holds what other hosts sent.
         if url.scheme == appOrigin.scheme, url.host == appOrigin.host { return .allow }
         // A frame inside the page may hold what the page itself made (srcdoc, a blob).
         let inFrame = action.targetFrame.map { !$0.isMainFrame } ?? false
@@ -1314,7 +1318,7 @@ let mediaTypes = [
 let downloadPiece = 4 * 1024 * 1024
 
 // Serves the web build from `root` at tosijs://app/, and nothing outside it, and downloads
-// (Downloads.swift) at tosijs://app/downloads/<name>.
+// (Downloads.swift) at tosijs://downloads/<name>, an origin of their own.
 final class Files: NSObject, WKURLSchemeHandler {
     let root: URL
     // The policy served with every page: the bundled config's, or closed.
@@ -1327,11 +1331,20 @@ final class Files: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         let path = task.request.url?.path ?? "/"
-        // A download (Downloads.swift) is served from the caches, by its plain name.
-        let downloadName = path.hasPrefix("/downloads/") ? String(path.dropFirst("/downloads/".count)) : nil
+        let host = task.request.url?.host
+        // A download (Downloads.swift) is served from the caches, by its plain name, and only
+        // at its own origin; the app's origin serves the web build and nothing else.
+        let downloadName = host == downloadsOrigin.host ? String(path.dropFirst()) : nil
         let download = downloadName.flatMap { Downloads.file($0) }
+        if downloadName != nil, task.request.httpMethod == "OPTIONS" {
+            // The page asking (CORS) before it reads a range of one with fetch.
+            let headers = Downloads.servedHeaders(type: "application/octet-stream")
+            task.didReceive(HTTPURLResponse(url: task.request.url!, statusCode: 204, httpVersion: nil, headerFields: headers)!)
+            task.didFinish()
+            return
+        }
         let file = download ?? root.appendingPathComponent(path == "/" ? "index.html" : path).standardizedFileURL
-        guard task.request.url?.host == appOrigin.host, download != nil || file.path.hasPrefix(root.path + "/"),
+        guard host == appOrigin.host || download != nil, download != nil || file.path.hasPrefix(root.path + "/"),
               let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? Int,
               let handle = try? FileHandle(forReadingFrom: file)
         else {
@@ -1340,14 +1353,14 @@ final class Files: NSObject, WKURLSchemeHandler {
         }
         defer { try? handle.close() }
         let kind = file.pathExtension.lowercased()
-        // The type its host sent, unless that says nothing (octet-stream): then the extension's.
-        let downloadType = downloadName.flatMap { Downloads.type(of: $0) }
-            .flatMap { $0.isEmpty || $0.contains("octet-stream") ? nil : $0 }
-        var headers = [
-            "Content-Type": downloadType ?? mediaTypes[kind] ?? "application/octet-stream",
-            "Accept-Ranges": "bytes",
-        ]
-        if kind == "html" { headers["Content-Security-Policy"] = policy }
+        var headers: [String: String]
+        if let downloadName {
+            headers = Downloads.servedHeaders(
+                type: Downloads.servedType(Downloads.type(of: downloadName), name: downloadName))
+        } else {
+            headers = ["Content-Type": mediaTypes[kind] ?? "application/octet-stream", "Accept-Ranges": "bytes"]
+            if kind == "html" { headers["Content-Security-Policy"] = policy }
+        }
         // Audio and video are read in pieces (a Range request), and Apple's media stack will
         // not play a file served any other way.
         var status = 200

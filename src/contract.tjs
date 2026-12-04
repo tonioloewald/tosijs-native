@@ -1069,8 +1069,19 @@ export const contractCases = [
       same(done.ranged, false, 'not ranged')
       const listed = (await n.downloads.list()).find((file) => file.name == 'contract.ico')
       check(listed != null && listed.size == done.size && typeof listed.src == 'string', `listed: ${JSON.stringify(listed)}`)
+      // What another host sent is never the page: served from an origin of its own, with a
+      // policy that runs nothing, and never sniffed into something that would run.
+      const page = globalThis.location?.origin
+      if (typeof page == 'string' && page != 'null') {
+        check(!listed.src.startsWith(`${page}/`), `a download at the page's own origin: ${listed.src}`)
+      }
       const response = await globalThis.fetch(listed.src, { headers: { Range: 'bytes=0-9' } })
       same(response.status, 206, 'a byte range')
+      check(
+        (response.headers.get('content-security-policy') ?? '').includes('sandbox'),
+        `served with policy ${response.headers.get('content-security-policy')}`
+      )
+      same(response.headers.get('x-content-type-options'), 'nosniff', 'served unsniffed')
       same((await response.arrayBuffer()).byteLength, 10, 'ten bytes')
       const part = ended('contract-part.ico')
       await n.downloads.start(url, 'contract-part.ico', { bytes: [0, 99] })

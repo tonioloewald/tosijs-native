@@ -544,16 +544,24 @@ export function allowedLink(entries: [''], url: 'https://tosijs.net/'):! '' | nu
   return entries.some((entry) => entry != 'mailto:' && url.startsWith(entry)) ? url : null
 }
 
+// Where a shell serves downloads: an origin of its own, so what another host sent is never
+// the page's (Downloads.swift).
+export const DOWNLOADS_ORIGIN = 'tosijs://downloads'
+
 /*#
 ## What the page may load
 
 `contentSecurityPolicy(config)` is the policy a shell serves with every page: the app's own
 files, and the config's `network` entries for data. It is made here, once, and each shell
 serves the string it is given, so three shells cannot hold three policies. `shell.connect`
-adds what a shell's own bridge needs (Tauri's talks to the page over a local address).
+adds what a shell's own bridge needs (Tauri's talks to the page over a local address). With
+`downloads` declared, the origin downloads are served from (`tosijs://downloads`, never the
+page's own) is listed for media, images and fetch, and nothing else: not script, not frames.
 */
 export function contentSecurityPolicy(config: NativeConfig, shell = { connect: '' }):! '' {
-  const network = declaredCapabilities(config).network ?? []
+  const declared = declaredCapabilities(config)
+  const network = declared.network ?? []
+  const kept = declared.downloads ? DOWNLOADS_ORIGIN : ''
   // 'https://' alone is any https address, which a policy writes `https:`.
   const opened = network.map((entry) => (entry == 'https://' ? 'https:' : entry))
   const sources = (...parts) => parts.concat(opened).filter((part) => part != '').join(' ')
@@ -562,11 +570,11 @@ export function contentSecurityPolicy(config: NativeConfig, shell = { connect: '
     // Never remote, whatever else is: a remote script would run with the bridge.
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
-    `img-src ${sources("'self' data: blob:")}`,
-    `media-src ${sources("'self' data: blob:")}`,
+    `img-src ${sources("'self' data: blob:", kept)}`,
+    `media-src ${sources("'self' data: blob:", kept)}`,
     `font-src ${sources("'self' data:")}`,
     "worker-src 'self' blob:",
-    `connect-src ${sources("'self'", shell.connect ?? '')}`,
+    `connect-src ${sources("'self'", shell.connect ?? '', kept)}`,
     "frame-src 'self' blob: data:",
     "object-src 'none'",
     "base-uri 'self'",
