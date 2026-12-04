@@ -100,6 +100,43 @@ export async function checkShell(
           ],
         ] as [string, () => Promise<void>][])
       : []),
+    ...(native.target === 'ios'
+      ? ([
+          [
+            'a tap on the status bar scrolls the page in front back to its top',
+            async () => {
+              const page = [
+                ...document.querySelectorAll<any>('tosi-page'),
+              ].find((p) => p.checkVisibility())
+              if (!page) throw new Error('no page in front')
+              // Tall enough to scroll, for the length of the check.
+              const filler = document.createElement('div')
+              filler.style.height = '3000px'
+              page.append(filler)
+              try {
+                await new Promise((done) => setTimeout(done, 300))
+                page.scroller.scrollTop = 400
+                await new Promise((done) => setTimeout(done, 300))
+                if (page.scroller.scrollTop < 300)
+                  throw new Error(
+                    'the page would not scroll down to begin with'
+                  )
+                // A wait for the shell's sweep, as a tap a moment after the page changed.
+                await new Promise((done) => setTimeout(done, 700))
+                await bridge.call('debug.top' as any, {})
+                let top = page.scroller.scrollTop
+                for (let i = 0; i < 40 && top > 0; i++) {
+                  await new Promise((done) => setTimeout(done, 50))
+                  top = page.scroller.scrollTop
+                }
+                if (top > 0) throw new Error(`the page stayed ${top} px down`)
+              } finally {
+                filler.remove()
+              }
+            },
+          ],
+        ] as [string, () => Promise<void>][])
+      : []),
     [
       'an app with no products owns nothing',
       async () => {

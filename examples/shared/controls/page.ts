@@ -68,9 +68,14 @@ export class TosiPage extends withAttributes({
     this.dispatchEvent(new Event('back', { bubbles: true, composed: true }))
   }
 
+  // Back to the top, smoothly: a tap on the bar, or the system's status-bar tap
+  // (scrollPagesToTop, from native.on('scrollToTop')).
+  scrollToTop() {
+    this.parts.scroller.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   // A tap on the bar (anywhere but one of its buttons) scrolls the page back to its top, as a
-  // tap on the status bar does in an iPhone app. The content scrolls in the page, not the
-  // window, so the system's own status-bar tap cannot reach it.
+  // tap on the status bar does in an iPhone app.
   private toTop = (event: Event) => {
     const pressed = event
       .composedPath()
@@ -81,7 +86,7 @@ export class TosiPage extends withAttributes({
             (node.hasAttribute('slot') && node !== this))
       )
     if (pressed) return
-    this.parts.scroller.scrollTo({ top: 0, behavior: 'smooth' })
+    this.scrollToTop()
   }
 
   private handleScroll = () => {
@@ -330,3 +335,14 @@ export class TosiPage extends withAttributes({
 }
 
 export const tosiPage = TosiPage.elementCreator() as ElementCreator<TosiPage>
+
+/**
+ * Scrolls the page in front back to its top: what an app passes `native.on('scrollToTop')`
+ * (a tap on an iPhone's status bar), which the web view cannot deliver to a page that scrolls
+ * itself. Every page showing, since only the one in front of each stack and tab is.
+ */
+export function scrollPagesToTop(root: ParentNode = document) {
+  for (const page of root.querySelectorAll<TosiPage>('tosi-page')) {
+    if (page.checkVisibility()) page.scrollToTop()
+  }
+}

@@ -143,6 +143,8 @@ const NOT_ON_THE_WEB = [
   'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume',
   // Nor does a page keep files on disk: it keeps them in its own storage.
   'downloads keep a file on disk and serve it to the page a byte range at a time, whole or in part',
+  // Nor does a page hear a tap on the status bar: Safari scrolls the document itself.
+  "a tap on the status bar reaches on('scrollToTop'), once a tap, and not after unsubscribing",
 ]
 
 describe('contract: web fallback', () => {

@@ -224,6 +224,8 @@ const report = release
                 ? {
                     interrupt: (_: unknown, phase: string, resume?: boolean) =>
                       bridge.call('debug.interrupt', { phase, resume }),
+                    // The player taps the status bar (TopTap.swift).
+                    top: () => bridge.call('debug.top', {}),
                   }
                 : {}),
               // The device reports positions, as the system's location service would.

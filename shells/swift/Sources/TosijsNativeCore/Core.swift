@@ -912,6 +912,16 @@ final class Shell {
             // The system asks the app to show its settings (the Mac's Settings…).
             emit("settings.show", [:])
             return [:]
+        case "debug.top":
+            // The player taps the status bar: the shell's catcher answers, if it is the one
+            // scroll view iOS would find (TopTap.swift).
+            #if os(iOS)
+            guard let top = TopTap.shared else { throw BridgeError(message: "debug.top: no page in a window") }
+            try top.tap()
+            return [:]
+            #else
+            throw BridgeError(message: "debug.top: a Mac has no status bar to tap")
+            #endif
         case "debug.interrupt":
             // Another app takes the audio (began), or gives it back (ended, resuming or not): the
             // notification the system would post, so the shell's own handling is what runs.

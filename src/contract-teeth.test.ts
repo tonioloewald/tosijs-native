@@ -380,6 +380,37 @@ test('a bridge that reads any address it is given fails', async () => {
   )
 })
 
+// A shell passing an iPhone's status-bar tap on to the page `times` times a tap.
+function tapping(times: number) {
+  const listeners = new Set<(payload: unknown) => void>()
+  const base = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) => {
+      if (event !== 'scroll.top') return real.on(event, listener)
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  )
+  return {
+    ...base,
+    simulate: {
+      ...base.simulate,
+      top: async () => {
+        for (let i = 0; i < times; i++)
+          for (const listener of [...listeners]) listener({})
+      },
+    },
+  }
+}
+
+test('a shell that loses the status-bar tap, or sends it twice, fails', async () => {
+  const name =
+    "a tap on the status bar reaches on('scrollToTop'), once a tap, and not after unsubscribing"
+  expect(await failures(tapping(1), name)).not.toContain(name)
+  expect(await failures(tapping(0), name)).toContain(name)
+  expect(await failures(tapping(2), name)).toContain(name)
+})
+
 test('a shell that does not pass an audio interruption on to the page fails', async () => {
   const name =
     'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume'

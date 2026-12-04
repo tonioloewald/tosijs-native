@@ -48,6 +48,13 @@ a key wins, and the game is told, so it can reload a slot list or ask the player
 save that would not fit the smallest cloud store throws a `QuotaExceededError`, as
 `localStorage` does, wherever the game is running.
 
+## Back to the top
+
+`native.on('scrollToTop', listener)` hears the system asking the open page to scroll back to
+its top: on an iPhone, a tap on the status bar (where the clock is). The web view would only
+scroll its document, and an app's pages scroll themselves, so the shell takes the tap and
+passes it on; scroll the page in front to its top. Nothing else sends it.
+
 ## Pause and resume are true
 
 `native.on('pause', listener)` and `native.on('resume', listener)` strictly alternate,
@@ -674,7 +681,7 @@ export async function createNative(
 
   // Lifecycle: one paused flag here, so listeners see pause and resume strictly alternate
   // however many times, and from wherever, the bridge reports them.
-  const listeners = { pause: new Set(), resume: new Set() }
+  const listeners = { pause: new Set(), resume: new Set(), scrollToTop: new Set() }
   let paused = false
   let pausedAt = 0
   // The pause work in flight: the game's listeners, then the save queue, then the notice.
@@ -718,6 +725,9 @@ export async function createNative(
     return settling
   })
   bridge.on('resume', resumeNow)
+  bridge.on('scroll.top', () => {
+    for (const listener of listeners.scrollToTop) listener()
+  })
   // The heartbeat: if the wall clock jumped while the page thought it was running, the
   // process was frozen (a sleep, a suspension) and nobody said so. Say so now.
   const beat = options.heartbeat
@@ -1184,8 +1194,8 @@ export async function createNative(
     },
 
     on: (event, listener) => {
-      if (event != 'pause' && event != 'resume') {
-        throw Error(`tosijs-native: on("${event}"): events are "pause" and "resume"`)
+      if (!(event in listeners)) {
+        throw Error(`tosijs-native: on("${event}"): events are "pause", "resume" and "scrollToTop"`)
       }
       listeners[event].add(listener)
       return () => {

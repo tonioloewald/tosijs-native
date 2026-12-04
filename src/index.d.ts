@@ -439,6 +439,8 @@ export interface Native {
   on(event: 'pause', listener: () => void | Promise<void>): () => void
   /** `away` is the milliseconds since the pause by the wall clock, true across a sleep. */
   on(event: 'resume', listener: (info: { away: number }) => void): () => void
+  /** The system asks the open page to scroll to its top (a tap on an iPhone's status bar). */
+  on(event: 'scrollToTop', listener: () => void): () => void
   /** The first frame is up: hide the splash. */
   ready(): Promise<void>
   /** Declared in the config, and this install has it. Throws for a name that is no capability. */

@@ -184,6 +184,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `owned` | `{ owned: [productId] }` (ownership changed outside a purchase call: an approved Ask to Buy, a refund) |
 | `store.changed` | `{ keys: [key], durability? }` (saves changed from outside this run: another device through the cloud, another tab; or what survives changed) |
 | `notification` | `{ id }` (the player opened the app through this notification) |
+| `scroll.top` | `{}` (the system asks the open page to scroll back to its top: a tap on an iPhone's status bar) |
 | `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
 | `task` | `{ deadline }` (the system woke the app for its background task) |
 | `media` | `{ command, position? }` (one of the system's media buttons) |
@@ -308,6 +309,7 @@ export const BRIDGE_EVENTS = [
   'settings.changed',
   'settings.show',
   'downloads',
+  'scroll.top',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']

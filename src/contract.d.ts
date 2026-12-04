@@ -33,6 +33,8 @@ export interface ContractHarness {
     media?(bridge: Bridge, command: string, position?: number): Promise<void>
     /** the device reports these positions to the watch, in order, as the system would */
     located?(bridge: Bridge, fixes: Fix[]): Promise<void>
+    /** the player taps the status bar (an iPhone's), which asks the open page to scroll to its top */
+    top?(bridge: Bridge): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>

@@ -13,6 +13,7 @@ import { applyLook, card } from '../../shared/look'
 import {
   row,
   rowHeight,
+  scrollPagesToTop,
   settingsPage,
   tosiList,
   tosiNavStack,
@@ -23,6 +24,8 @@ import { checkShell } from './check'
 
 const bridge = nativeBridge({ capabilities: config.capabilities })
 const native = await createNative(config, bridge)
+// A tap on an iPhone's status bar: the page in front goes back to its top.
+native.on('scrollToTop', () => scrollPagesToTop())
 const look = applyLook(native.target, config.icon.background)
 document.body.classList.add('fills')
 

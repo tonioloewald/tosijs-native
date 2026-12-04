@@ -33,8 +33,9 @@ A shell under test supplies a **harness**:
   `filed(bridge, name, base64)`, which puts a file in the app's folder from outside,
   `opened(bridge, id)`, which is the player opening the app through that notification,
   `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
-  outside any call the game made, and `located(bridge, fixes)`, which is the device
-  reporting those positions to the watch, in order.
+  outside any call the game made, `located(bridge, fixes)`, which is the device
+  reporting those positions to the watch, in order, and `top(bridge)`, which is the player
+  tapping an iPhone's status bar.
 
 - `holding()`, optionally, answers whether the shell is holding the app awake right now,
   for the shells that hold it while the page pauses.
@@ -1257,6 +1258,25 @@ export const contractCases = [
       await new Promise((resolve) => setTimeout(resolve, 2000))
       await n.media.update({ title: 'Contract track', playing: false, position: 4 })
       await n.media.stop()
+    },
+  },
+  {
+    name: "a tap on the status bar reaches on('scrollToTop'), once a tap, and not after unsubscribing",
+    run: async (harness) => {
+      if (!harness.simulate?.top) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      let heard = 0
+      const off = n.on('scrollToTop', () => heard++)
+      await harness.simulate.top(bridge)
+      await until(() => heard > 0, 'the tap never reached the page')
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      same(heard, 1, 'scrollToTop heard')
+      off()
+      await harness.simulate.top(bridge)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      same(heard, 1, 'scrollToTop heard after unsubscribing')
+      await rejects(Promise.resolve().then(() => n.on('contract_typo', () => undefined)), /contract_typo/, 'an event that is none')
     },
   },
   {

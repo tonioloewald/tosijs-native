@@ -220,6 +220,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         webView.frame = controller.view.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         controller.view.addSubview(webView)
+        // A tap on the status bar reaches the page, which scrolls itself (TopTap.swift).
+        TopTap.shared = TopTap(view: controller.view, webView: webView) { [weak bridge] in
+            bridge?.emit("scroll.top", [:])
+        }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) { bridge.pause() }
