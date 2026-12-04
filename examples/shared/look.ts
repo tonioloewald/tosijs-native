@@ -495,6 +495,9 @@ const RULES = {
   // navigation bar (tosijs-ui #4718). On Android, above the navigation bar, as a snackbar
   // is; on iOS at the top, as a banner is.
   'tosi-notification': {
+    // Its background follows the theme (--tosi-surface) but its text reads --text-color, which
+    // no tosi theme sets: #444 on a dark card in dark mode (tosijs-ui #4760). The look's text.
+    _notificationTextColor: 'var(--app-text)',
     zIndex: 10,
     maxWidth: 'calc(100% - 32px)',
     bottom: 'max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))',
