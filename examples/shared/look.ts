@@ -9,11 +9,17 @@
   bar, cards, buttons and fields. Each example passes its accent (its icon's background), and
   the look derives the rest from it.
 
-  The Glass and Material values follow tosijs-ui's doc-site presets. They move to tosijs-ui's
-  own exports when it has them for apps (tosijs-ui #4670, promised for 1.20.2).
+  The tosi-* palette is tosijs-ui's own preset for the look (tosijs-ui/theme-presets, 1.20.2:
+  Glass on Apple, Material on Android, none for the plain look), applied in light, dark and high
+  contrast, so its components (notifications, dialogs, menus, fields) match in every mode. What
+  this look chooses differently is written into the preset's modes: a backdrop tinted by the
+  app's accent, a solid page colour (a pushed page must not show the one under it), and what the
+  native controls read (bars, tabs, separators, pressed rows), which no preset has.
 */
-import { Color, elements } from 'tosijs'
-import { createTheme, replaceStyleSheet } from 'tosijs-ui/theme'
+import { elements } from 'tosijs'
+import { replaceStyleSheet } from 'tosijs-ui/theme'
+import { applyThemePreset, type ThemeData } from 'tosijs-ui/theme-data'
+import { glassTheme, materialTheme } from 'tosijs-ui/theme-presets'
 
 export type Look = 'material' | 'glass' | 'plain'
 
@@ -250,13 +256,23 @@ function plain(accent: string): { light: Vars; dark: Vars } {
 }
 
 const LOOKS = { material, glass, plain }
+const PRESETS: Record<Look, ThemeData | null> = {
+  material: materialTheme,
+  glass: glassTheme,
+  plain: null,
+}
 
-// A look's values as CSS custom properties: the app's own, and the tosi-* chain tosijs-ui's
-// components read (with fallbacks, so only what differs from their defaults is set).
-const asProperties = (values: Vars): Vars => {
+// A look's values as the app's own custom properties (--app-*).
+const appProperties = (values: Vars): Vars => {
   const out: Vars = {}
   for (const [name, value] of Object.entries(values))
     out[`--app-${name}`] = value
+  return out
+}
+
+// The tosi-* values a look chooses, as a theme's mode (names without the leading dashes).
+const tosiValues = (values: Vars): Vars => {
+  const out: Vars = {}
   const chain: Vars = {
     radius: '--tosi-radius',
     surface: '--tosi-surface',
@@ -264,7 +280,7 @@ const asProperties = (values: Vars): Vars => {
     'elevation-high': '--tosi-elevation-high',
     easing: '--tosi-easing',
     backdrop: '--tosi-backdrop',
-    // tosijs-ui's base colours, again for dark mode (createTheme gives only the light ones),
+    // The base colours this look chooses over the preset's (its dark ones too),
     // and what the native controls read (./controls).
     solid: '--tosi-bg',
     text: '--tosi-text',
@@ -279,8 +295,31 @@ const asProperties = (values: Vars): Vars => {
     'row-pressed': '--tosi-row-pressed',
   }
   for (const [name, property] of Object.entries(chain))
-    if (values[name] != null) out[property] = values[name]
+    if (values[name] != null) out[property.slice(2)] = values[name]
   return out
+}
+
+// The look's preset with what the look chooses written into its modes (they win over what the
+// preset's generator derives); high contrast is generated from them.
+const themeFor = (
+  look: Look,
+  accent: string,
+  light: Vars,
+  dark: Vars
+): ThemeData => {
+  const preset = PRESETS[look]
+  return {
+    ...(preset ?? {}),
+    base: { accent, background: light.solid, text: light.text },
+    modes: {
+      ...(preset?.modes ?? {}),
+      light: { ...(preset?.modes?.light ?? {}), ...tosiValues(light) },
+      dark: {
+        ...(preset?.modes?.dark ?? {}),
+        ...tosiValues({ ...light, ...dark }),
+      },
+    },
+  }
 }
 
 const RULES = {
@@ -425,13 +464,10 @@ const RULES = {
     padding: 0,
     boxShadow: 'none',
   },
-  // tosijs-ui's segmented control reads older names than the tosi-* theme (tosijs-ui
-  // #4683): given the look here until it reads the theme.
+  // tosijs-ui's segmented control follows the theme since 1.20.2 (#4683); the look gives it
+  // its fields' background and its buttons' corners.
   'tosi-segmented': {
     _segmentedOptionsBackground: 'var(--app-field-bg)',
-    _segmentedOptionColor: 'var(--app-text)',
-    _segmentedOptionCurrentBackground: 'var(--app-accent)',
-    _segmentedOptionCurrentColor: 'var(--app-on-accent)',
     _segmentedOptionsBorderRadius: 'var(--app-button-radius)',
   },
   // tosijs-ui's notifications, where each platform puts them, over the app's bars and clear of
@@ -550,16 +586,14 @@ export function applyLook(target: string, accent: string): Look {
       ? (asked as Look)
       : lookFor(target)
   const { light, dark } = LOOKS[look](accent)
-  // tosijs-ui's base variables (spacing, type, its accent) from the look's solid colours.
-  const base = createTheme({
-    accent: Color.fromCss(accent),
-    background: Color.fromCss(light.solid),
-    text: Color.fromCss(light.text),
+  applyThemePreset(themeFor(look, accent, light, dark), {
+    accent,
+    id: 'example-theme',
   })
   replaceStyleSheet('example-look', {
-    ':root': { ...base[':root'], ...asProperties(light) },
+    ':root': appProperties(light),
     '@media (prefers-color-scheme: dark)': {
-      ':root': asProperties({ ...light, ...dark }),
+      ':root': appProperties({ ...light, ...dark }),
     },
     ...RULES,
   })

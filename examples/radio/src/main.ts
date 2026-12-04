@@ -74,11 +74,8 @@ const playButton = button({
 })
 bind(playButton, app.playing, {
   toDOM: (element: Element, playing: boolean) => {
-    const icon = playing ? icons.pause() : icons.play()
-    // A triangle's weight sits left of its box's centre: nudged right, it looks centred
-    // (tosijs-ui #4676).
-    if (!playing) (icon as SVGElement).style.transform = 'translateX(9%)'
-    element.replaceChildren(icon)
+    // tosijs-ui centres the play icon by eye since 1.20.2 (#4676).
+    element.replaceChildren(playing ? icons.pause() : icons.play())
   },
 })
 main.append(
