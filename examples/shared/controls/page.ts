@@ -5,7 +5,9 @@
 
   - iOS: with `large`, the title is large at the top of the content and hands over to a
     small centred one in the bar as it scrolls under it. The back button names the page it
-    goes back to. Once content is under the bar, the bar frosts.
+    goes back to. Once content is under the bar, the bar frosts. A large title with nothing
+    in the bar above it (no back button, no buttons: `bare`) sits right under the status bar,
+    with no empty bar above it, and the bar appears only once the title has scrolled away.
   - Material: a small bar, the title at its start after a back arrow; once content is under
     it, the bar takes the surface's tint.
   - plain: as Material, without the tint.
@@ -41,9 +43,11 @@ export class TosiPage extends withAttributes({
   large: false,
   hasBack: false,
   back: '',
-  // Set by the page itself: content is under the bar; the large title has gone under it.
+  // Set by the page itself: content is under the bar; the large title has gone under it;
+  // nothing is in the bar (no back button, no buttons).
   scrolled: false,
   collapsed: false,
+  bare: false,
   // Reflected from the look, for the styles below: 'ios', 'material' or 'plain'.
   navStyle: '',
 })<PageParts> {
@@ -119,6 +123,12 @@ export class TosiPage extends withAttributes({
     largeTitle.textContent = this.heading
     back.hidden = !this.hasBack
     backLabel.textContent = this.back
+    const bare =
+      !this.hasBack &&
+      this.querySelector(
+        ':scope > [slot="actions"], :scope > [slot="leading"]'
+      ) == null
+    if (this.bare !== bare) this.bare = bare
     if (!this.large || style !== 'ios') {
       if (!this.collapsed) this.collapsed = true
     } else if (this.parts.scroller.scrollTop === 0 && this.collapsed) {
@@ -283,6 +293,19 @@ export class TosiPage extends withAttributes({
       letterSpacing: '0.4px',
     },
     ':host([nav-style="ios"][large]) [part="largeTitle"]': { display: 'block' },
+    // Nothing in the bar: the large title starts under the status bar, and the bar is clear
+    // (and lets touches through) until the title has scrolled away under it.
+    ':host([nav-style="ios"][large][bare]) [part="scroller"]': {
+      paddingTop:
+        'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 4px)',
+    },
+    ':host([nav-style="ios"][large][bare]:not([collapsed])) [part="bar"]': {
+      background: 'transparent',
+      backdropFilter: 'none',
+      WebkitBackdropFilter: 'none',
+      boxShadow: 'none',
+      pointerEvents: 'none',
+    },
   }
 }
 
