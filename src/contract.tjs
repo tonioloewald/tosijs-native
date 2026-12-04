@@ -1163,6 +1163,13 @@ export const contractCases = [
       })
       check(MEDIA_STATUSES.includes(status), `unknown status "${status}"`)
       check((status == 'unavailable') != n.can('backgroundAudio'), `status "${status}" with can('backgroundAudio') ${n.can('backgroundAudio')}`)
+      // In a web view, WebKit draws the lock screen from the page's own media session: the API
+      // tells it too (an iPhone showed only the page's title).
+      const session = globalThis.navigator?.mediaSession
+      if (session != null && n.shell != 'web') {
+        check(session.metadata?.title == 'Contract track', `the page's media session shows "${session.metadata?.title}"`)
+        check(session.playbackState == 'playing', `the page's media session is "${session.playbackState}"`)
+      }
       // Time for the shell to fetch the artwork and the system to ask for it.
       await new Promise((resolve) => setTimeout(resolve, 2000))
       await n.media.update({ title: 'Contract track', playing: false, position: 4 })

@@ -752,18 +752,78 @@ export async function createNative(
 
   // Background audio: the page plays; the shell tells the system and carries its buttons back.
   const mediaListeners = new Set()
-  bridge.on('media', (payload) => {
-    const command = payload?.command
+  // A press can reach the page twice (the shell's command and WebKit's own media session, below):
+  // the same command within a moment is one press.
+  let lastPress = { command: '', at: 0 }
+  const hearMedia = (command = '', position = null) => {
     if (!MEDIA_COMMANDS.includes(command)) return
-    const position = typeof payload.position == 'number' ? payload.position : undefined
+    const now = Date.now()
+    if (command == lastPress.command && now - lastPress.at < 150) return
+    lastPress = { command, at: now }
+    const at = typeof position == 'number' ? position : undefined
     for (const listener of [...mediaListeners]) {
       try {
-        listener(command, position)
+        listener(command, at)
       } catch (e) {
         logError(e)
       }
     }
-  })
+  }
+  bridge.on('media', (payload) => hearMedia(payload?.command, payload?.position))
+
+  /*
+    WebKit shows its own Now Playing for audio a page plays, and on Apple platforms it is the
+    one the lock screen and the island draw, over what the shell tells the system (it showed the
+    page's title and its own 10-second skips: an iPhone, 2026-12-04). So in a shell, what is
+    playing is told to the page's media session too, and its buttons answer through onCommand.
+    (On the web the web bridge does this itself; with no media session nothing happens.)
+  */
+  let mirroredSkip = null
+  let mirrorHandlers = false
+  const mirrorMedia = (args = {}) => {
+    const session = globalThis.navigator?.mediaSession
+    if (session == null || info.shell == 'web') return
+    try {
+      const described = {
+        title: args.title,
+        artist: args.artist ?? '',
+        album: args.album ?? '',
+        artwork: args.artwork ? [{ src: args.artwork }] : [],
+      }
+      const Metadata = globalThis.MediaMetadata
+      session.metadata = typeof Metadata == 'function' ? new Metadata(described) : described
+      session.playbackState = args.playing ? 'playing' : 'paused'
+      if (args.duration != null && typeof session.setPositionState == 'function') {
+        session.setPositionState({
+          duration: args.duration,
+          position: Math.min(args.position ?? 0, args.duration),
+          playbackRate: args.rate ?? 1,
+        })
+      }
+    } catch (e) {
+      logError(e)
+    }
+    mirroredSkip = args.skip ?? null
+    if (mirrorHandlers) return
+    mirrorHandlers = true
+    const answers = {
+      play: () => hearMedia('play'),
+      pause: () => hearMedia('pause'),
+      stop: () => hearMedia('stop'),
+      seekto: (details) => hearMedia('seek', details?.seekTime),
+      seekbackward: (details) => hearMedia('skipBackward', details?.seekOffset ?? mirroredSkip?.back ?? 10),
+      seekforward: (details) => hearMedia('skipForward', details?.seekOffset ?? mirroredSkip?.forward ?? 10),
+      previoustrack: () => hearMedia('previous'),
+      nexttrack: () => hearMedia('next'),
+    }
+    for (const [action, answer] of Object.entries(answers)) {
+      try {
+        session.setActionHandler(action, answer)
+      } catch (e) {
+        // A WebKit that does not know an action leaves it out.
+      }
+    }
+  }
 
   // Location: the shell keeps the fixes and nudges; the page takes them, so a page that could
   // not run when they came takes them when it runs again, each once.
@@ -898,6 +958,7 @@ export async function createNative(
           }
         }
         const result = await bridge.call('media.update', args)
+        mirrorMedia(args)
         if (!MEDIA_STATUSES.includes(result.status)) {
           throw Error(`tosijs-native: media.update: the shell answered "${result.status}"`)
         }
