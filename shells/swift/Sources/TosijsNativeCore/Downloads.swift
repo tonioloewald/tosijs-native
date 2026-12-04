@@ -153,8 +153,14 @@ final class Downloads {
             request.setValue("bytes=\(bytes[0])-\(bytes[1])", forHTTPHeaderField: "Range")
         }
         do {
-            let (temp, response) = try await URLSession.shared.download(for: request)
+            // Every redirect checked before it is followed (Hops, in Core.swift): nothing from a
+            // host the network forbids is fetched, let alone written to disk.
+            let hops = Hops(entries: entries)
+            let (temp, response) = try await URLSession.shared.download(for: request, delegate: hops)
             defer { try? FileManager.default.removeItem(at: temp) }
+            if let refused = hops.refused {
+                return failed("it redirected to \(refused), which the network does not allow")
+            }
             guard let http = response as? HTTPURLResponse else { return failed("the server sent no HTTP answer") }
             guard (200...299).contains(http.statusCode) else { return failed("its host answered \(http.statusCode)") }
             let landed = http.url?.absoluteString ?? link

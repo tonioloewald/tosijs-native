@@ -141,24 +141,72 @@ func isNumber(_ value: Any) -> Bool {
 let netTextLimit = 25 * 1024 * 1024
 let netTextTimeout: TimeInterval = 30
 
+// Redirects, each checked before it is followed: a hop the config's network does not allow
+// is refused, and the request stops there, unread (URLSession followed every redirect and only
+// the landing was checked, by which time the forbidden host had been asked and read).
+final class Hops: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    let entries: [String]
+    private(set) var refused: String?
+
+    init(entries: [String]) { self.entries = entries }
+
+    static func allowed(_ url: URL?, entries: [String]) -> Bool {
+        guard let link = url?.absoluteString else { return false }
+        return link.hasPrefix("https://") && allowedLink(link, entries: entries) != nil
+    }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        if Hops.allowed(request.url, entries: entries) { return request }
+        refused = request.url?.absoluteString ?? "nowhere"
+        return nil
+    }
+}
+
+// net.text's own session: 30 s for the whole answer, not 30 s between bytes (a slow drip ran
+// on past it), and no cache.
+let textSession: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForRequest = netTextTimeout
+    configuration.timeoutIntervalForResource = netTextTimeout
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+    return URLSession(configuration: configuration)
+}()
+
+// At most `limit` bytes of an answer, read as it arrives; nil past it, so an answer too big is
+// never held whole.
+func readCapped<Bytes: AsyncSequence>(_ bytes: Bytes, limit: Int) async throws -> Data? where Bytes.Element == UInt8 {
+    var data = Data()
+    for try await byte in bytes {
+        data.append(byte)
+        if data.count > limit { return nil }
+    }
+    return data
+}
+
 // Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS header):
-// an https address the config's network allows, by allowedLink's rule, and again where any
-// redirect led. The answer is net.text's: ok with the text, failed with a reason.
+// an https address the config's network allows, by allowedLink's rule, and every redirect on
+// the way (Hops). At most 25 MB, read as it arrives, and 30 s in all. The answer is net.text's:
+// ok with the text, failed with a reason.
 func readText(_ link: String, entries: [String]) async -> [String: Any] {
     guard link.hasPrefix("https://"), let url = allowedLink(link, entries: entries) else {
         return ["status": "failed", "reason": "\(link) is not an https address the config's network allows"]
     }
     do {
+        let hops = Hops(entries: entries)
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: netTextTimeout)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (bytes, response) = try await textSession.bytes(for: request, delegate: hops)
+        if let refused = hops.refused {
+            return ["status": "failed", "reason": "it redirected to \(refused), which the network does not allow"]
+        }
         guard let http = response as? HTTPURLResponse else {
             return ["status": "failed", "reason": "the server sent no HTTP answer"]
         }
-        let landed = http.url?.absoluteString ?? link
-        guard landed.hasPrefix("https://"), allowedLink(landed, entries: entries) != nil else {
-            return ["status": "failed", "reason": "it redirected to \(landed), which the network does not allow"]
-        }
-        guard data.count <= netTextLimit else {
+        guard http.expectedContentLength <= Int64(netTextLimit),
+              let data = try await readCapped(bytes, limit: netTextLimit)
+        else {
             return ["status": "failed", "reason": "it is larger than 25 MB"]
         }
         let encoding = http.textEncodingName.flatMap { name -> String.Encoding? in

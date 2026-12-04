@@ -139,6 +139,7 @@ const NOT_ON_THE_WEB = [
   'the system asking the app to show its settings reaches onShow, even before anyone listened',
   // A unit test does not go out to the internet (and a page could not read it anyway).
   'net.text reads text a page may not read itself (its server sends no CORS header)',
+  'net.text refuses a redirect to a host the network does not allow, before reading it',
   // Nor has a page an audio session another app can interrupt (a browser pauses it itself).
   'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume',
   // Nor does a page keep files on disk: it keeps them in its own storage.

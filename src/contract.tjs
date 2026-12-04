@@ -1097,6 +1097,18 @@ export const contractCases = [
     },
   },
   {
+    name: 'net.text refuses a redirect to a host the network does not allow, before reading it',
+    run: async (harness) => {
+      if (!completes(harness, 'internet')) return SKIP
+      const n = await native(harness)
+      // An address the network allows, which redirects to one it does not (rfc-editor.org).
+      const answer = await n.net.text('https://www.iana.org/go/rfc2606')
+      if (answer.status == 'unavailable') return SKIP
+      same(answer.status, 'failed', `a redirect off the list answered ${answer.status}`)
+      check(/redirect/.test(answer.reason ?? ''), `the reason: ${answer.reason}`)
+    },
+  },
+  {
     name: 'net.text reads text a page may not read itself (its server sends no CORS header)',
     run: async (harness) => {
       if (!completes(harness, 'internet')) return SKIP

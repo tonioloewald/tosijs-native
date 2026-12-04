@@ -160,25 +160,42 @@ fun allowedLink(link: String, entries: List<String>): Boolean {
 const val NET_TEXT_LIMIT = 25 * 1024 * 1024
 const val NET_TEXT_TIMEOUT = 30_000
 
+// Where a redirect leads, if the config's network allows it there: each hop is checked before
+// it is asked for, so a host the network forbids is never sent a request (redirects were
+// followed, headers and all, and only the landing checked).
+fun allowedHop(from: String, location: String?, entries: List<String>): String? {
+    val next = location?.let { runCatching { java.net.URL(java.net.URL(from), it).toString() }.getOrNull() } ?: return null
+    return next.takeIf { it.startsWith("https://") && allowedLink(it, entries) }
+}
+
 // Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS header):
-// an https address the config's network allows, and again where any redirect led. Blocking:
-// call it off the main thread. The answer is net.text's: ok with the text, failed with a reason.
+// an https address the config's network allows, and every redirect on the way (allowedHop).
+// At most 25 MB, read in pieces, and 30 s in all. Blocking: call it off the main thread. The
+// answer is net.text's: ok with the text, failed with a reason.
 fun readText(link: String, entries: List<String>): JSONObject {
     fun failed(reason: String) = JSONObject().put("status", "failed").put("reason", reason)
     if (!link.startsWith("https://") || !allowedLink(link, entries)) {
         return failed("$link is not an https address the config's network allows")
     }
+    val deadline = System.currentTimeMillis() + NET_TEXT_TIMEOUT
     return try {
-        val connection = java.net.URL(link).openConnection() as javax.net.ssl.HttpsURLConnection
-        connection.connectTimeout = NET_TEXT_TIMEOUT
-        connection.readTimeout = NET_TEXT_TIMEOUT
-        connection.instanceFollowRedirects = true
-        connection.useCaches = false
-        val code = connection.responseCode
-        val landed = connection.url.toString()
-        if (!landed.startsWith("https://") || !allowedLink(landed, entries)) {
+        var current = link
+        var hops = 0
+        var connection: javax.net.ssl.HttpsURLConnection
+        var code: Int
+        while (true) {
+            connection = java.net.URL(current).openConnection() as javax.net.ssl.HttpsURLConnection
+            connection.connectTimeout = NET_TEXT_TIMEOUT
+            connection.readTimeout = NET_TEXT_TIMEOUT
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            code = connection.responseCode
+            if (code !in 300..399) break
+            val location = connection.getHeaderField("Location")
             connection.disconnect()
-            return failed("it redirected to $landed, which the network does not allow")
+            current = allowedHop(current, location, entries)
+                ?: return failed("it redirected to ${location ?: "nowhere"}, which the network does not allow")
+            if (++hops > 10) return failed("it redirected more than 10 times")
         }
         val stream = if (code >= 400) connection.errorStream else connection.inputStream
         val bytes = java.io.ByteArrayOutputStream()
@@ -189,6 +206,7 @@ fun readText(link: String, entries: List<String>): JSONObject {
                 if (read < 0) break
                 bytes.write(chunk, 0, read)
                 if (bytes.size() > NET_TEXT_LIMIT) return failed("it is larger than 25 MB")
+                if (System.currentTimeMillis() > deadline) return failed("it took longer than 30 s")
             }
         }
         val type = connection.contentType ?: ""
