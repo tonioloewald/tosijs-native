@@ -1,0 +1,35 @@
+{
+  "title": "The iPhone's status-bar tap, and the A17 walk outside",
+  "sections": [
+    {
+      "title": "iPhone 17 Pro, Longtime Listener (already installed)",
+      "items": [
+        {
+          "id": "iphone-status-bar-top",
+          "text": "A tap on the status bar scrolls the page in front back to its top",
+          "steps": [
+            "Open Longtime Listener, go to Shows, open a show with a long list of episodes and scroll well down.",
+            "Tap the status bar at the very top of the screen (the clock, or anywhere along that strip).",
+            "The episode list should glide back to its top, as in Apple's own apps.",
+            "Try it on the Shows list and in Settings too. Tapping the page's own bar should still do the same."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Galaxy A17, Trail Example (already installed, still recording from before)",
+      "items": [
+        {
+          "id": "a17-trail-walk-outside",
+          "text": "Outside, with the screen locked, a walk is recorded",
+          "steps": [
+            "Indoors the A17 has only GPS to go on (its Wi-Fi positioning, Google Location Accuracy, is off), and GPS needs the sky, so this one has to be outdoors.",
+            "Open Trail Example. If the button says Stop, it is already recording; otherwise press Record.",
+            "Go outside, lock the phone and walk for at least five minutes.",
+            "Unlock and open Trail Example. Points should be well above one and metres walked roughly the walk. Then press Stop."
+          ]
+        }
+      ]
+    }
+  ]
+}
