@@ -1,0 +1,125 @@
+#!/usr/bin/env bun
+/*
+  The package as an adopter gets it: installs a tarball into a new app outside this repo and
+  builds that app's Mac, iOS (Simulator) and Android shells with the installed `tosijs-native`
+  command. Tier 0 checks the
+  package's shape; this checks it works: a script the command imports but the package leaves
+  out, a shell file missing from `files`, or a dependency only this repo has, fails here.
+
+    SMOKE_TARBALL=tosijs-native-0.5.0.tgz bun bin/smoke-consumer.ts
+    bun bin/smoke-consumer.ts <tarball>       (or pack this tree first: npm pack)
+
+  Run by the practices' publish-smoke tool as `test-consumer` (it prints the tarball's path, as
+  that tool requires). It needs Xcode (the Mac and Simulator builds) and the Android SDK; a
+  target this machine cannot build is reported as skipped, never as passed.
+*/
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const given = process.env.SMOKE_TARBALL ?? process.argv[2]
+if (!given || !existsSync(given)) {
+  console.error(
+    `usage: SMOKE_TARBALL=<tarball> bun bin/smoke-consumer.ts (got ${
+      given ?? 'nothing'
+    })`
+  )
+  process.exit(2)
+}
+const tarball = resolve(given)
+console.log(`smoke-consumer: ${tarball}`)
+
+const app = mkdtempSync(join(tmpdir(), 'tosijs-native-smoke-'))
+const step = (what: string, command: string[]) => {
+  const result = Bun.spawnSync(command, {
+    cwd: app,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  if (result.exitCode !== 0) {
+    console.error(`✗ ${what}\n${result.stdout}${result.stderr}`)
+    console.error(`(the app is left in ${app})`)
+    process.exit(1)
+  }
+  console.log(`✓ ${what}`)
+  return String(result.stdout)
+}
+
+// The smallest app: a config, an icon, and a web build of one page.
+writeFileSync(
+  join(app, 'package.json'),
+  JSON.stringify({ name: 'smoke-app', private: true, type: 'module' }, null, 2)
+)
+writeFileSync(
+  join(app, 'tosijs-native.config.ts'),
+  `import { defineConfig } from 'tosijs-native'
+
+export default defineConfig({
+  appId: 'net.tosijs.smoke-app',
+  name: 'Smoke App',
+  version: '1.0.0',
+  products: [],
+  achievements: [],
+  targets: ['web', 'mac-direct', 'ios', 'android'],
+  capabilities: {},
+  icon: { square: 'icon.svg', background: '#1d3557' },
+})
+`
+)
+writeFileSync(
+  join(app, 'icon.svg'),
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="#f1faee"/></svg>'
+)
+mkdirSync(join(app, 'dist'))
+writeFileSync(
+  join(app, 'dist/index.html'),
+  '<!doctype html><title>Smoke App</title><p>Hello from the package.</p>'
+)
+
+try {
+  step('installs from the tarball', ['bun', 'add', tarball])
+  step('the installed command answers', ['bunx', 'tosijs-native', 'doctor'])
+  // What each target leaves, as the command names it.
+  const made: [string, string, () => string | undefined][] = [
+    ['mac', 'native/mac/Smoke App.app/Contents/Info.plist', () => undefined],
+    ['ios', 'native/ios-simulator/Smoke App.app/Info.plist', () => undefined],
+    [
+      'android',
+      'native/android/Smoke App-1.0.0.apk',
+      () =>
+        process.env.ANDROID_HOME ||
+        existsSync(join(process.env.HOME ?? '', 'Library/Android/sdk'))
+          ? undefined
+          : 'no Android SDK on this machine',
+    ],
+  ]
+  let skipped = 0
+  for (const [target, file, unavailable] of made) {
+    const why = unavailable()
+    if (why) {
+      console.log(`– ${target}: skipped (${why})`)
+      skipped++
+      continue
+    }
+    const built = step(`the installed command builds the ${target} app`, [
+      'bunx',
+      'tosijs-native',
+      'build',
+      '--target',
+      target,
+    ])
+    if (!existsSync(join(app, file))) throw new Error(`no ${file}:\n${built}`)
+  }
+  rmSync(app, { recursive: true, force: true })
+  if (skipped > 0) console.log(`smoke-consumer: ${skipped} target(s) skipped`)
+  console.log('smoke-consumer: passed')
+} catch (error) {
+  console.error(`✗ ${(error as Error).message}\n(the app is left in ${app})`)
+  process.exit(1)
+}

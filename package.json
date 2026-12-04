@@ -5,8 +5,10 @@
   "bin": {
     "tosijs-native": "bin/cli.ts"
   },
+  "dependencies": {
+    "@tauri-apps/cli": "^2"
+  },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
     "@types/bun": "^1.4.5",
     "chokidar": "^6.0.0",
     "happy-dom": "^21.0.4",
@@ -43,7 +45,8 @@
     "app:swift": "bun bin/hello-run.ts mac",
     "linux": "bun bin/linux.ts",
     "icons": "bun bin/icons.ts",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test-consumer": "bun bin/smoke-consumer.ts"
   },
   "prettier": {
     "semi": false,
@@ -89,6 +92,7 @@
     "shells/icon",
     "shells/swift/Package.swift",
     "shells/swift/Sources",
+    "shells/swift/Tests",
     "shells/swift/ios",
     "shells/kotlin/settings.gradle.kts",
     "shells/kotlin/build.gradle.kts",
