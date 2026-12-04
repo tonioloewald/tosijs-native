@@ -20,11 +20,18 @@
   the start: the drastic thing, as unfollowing). A tap on an action runs it; a swipe past half
   the row runs that side's first action at once, unless it says `full: false` (for what is hard
   to undo). A vertical drag still scrolls; a tap elsewhere, or a scroll, closes an open row.
-  Bound rows are clones of one row, so `swipe` may be a function of the row, asked as the swipe
-  starts, and an action is given the row (getListItem(row) finds its item). Pass the same
-  object or function for every row of a list: each new one is remembered for good.
+  An action is given the row's bound list item (getListItem) and the row, and `swipe` may be a
+  function of them, asked as a swipe starts (so its labels can say the item's state). The
+  gesture is the row's own pointer handlers, which tosijs delegates like its onClick, so a
+  bound list's rows (clones of one) all have it; a row in a plain list closes over its item.
 */
-import { ElementCreator, ElementPart, elements, withAttributes } from 'tosijs'
+import {
+  ElementCreator,
+  ElementPart,
+  elements,
+  getListItem,
+  withAttributes,
+} from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import { navStyle, NavStyle } from './nav-style'
 
@@ -47,30 +54,24 @@ export interface SwipeAction {
   color?: string
   /** false: a long swipe does not run it (it must be tapped) */
   full?: boolean
-  run: (row: HTMLElement) => unknown
+  /** given the row's bound list item (getListItem), when it has one, and the row */
+  run: (item: any, row: HTMLElement) => unknown
 }
 export interface Swipe {
   leading?: SwipeAction[]
   trailing?: SwipeAction[]
 }
-export type SwipeSource = Swipe | ((row: HTMLElement) => Swipe | null)
+/** a row's swipe, or a function of its bound list item and the row, asked as a swipe starts */
+export type SwipeSource =
+  | Swipe
+  | ((item: any, row: HTMLElement) => Swipe | null)
 
-// Each swipe source has an id, which a row (and so each clone of it) carries.
-const swipeIds = new WeakMap<object, string>()
-const swipeSources = new Map<string, SwipeSource>()
-const swipeIdOf = (source: SwipeSource): string => {
-  let id = swipeIds.get(source)
-  if (id == null) {
-    id = String(swipeSources.size + 1)
-    swipeIds.set(source, id)
-    swipeSources.set(id, source)
+const itemOf = (row: HTMLElement): any => {
+  try {
+    return getListItem(row)
+  } catch (e) {
+    return undefined
   }
-  installSwipes()
-  return id
-}
-const swipeOf = (row: HTMLElement): Swipe | null => {
-  const source = swipeSources.get(row.dataset.swipe ?? '')
-  return typeof source === 'function' ? source(row) : source ?? null
 }
 
 // The width an action takes when a row is left open.
@@ -86,6 +87,7 @@ let drag: {
   id: number
   base: number
   offset: number
+  source: SwipeSource
   swipe: Swipe | null
 } | null = null
 let tapped: { action: HTMLElement; id: number } | null = null
@@ -99,7 +101,7 @@ const longEnough = (swipe: Swipe, offset: number, width: number) => {
   )
 }
 
-// The actions under a row, made when it is first swiped (not in a bound list's template).
+// The actions under a row, made as it is swiped (not in a bound list's template).
 function panels(row: HTMLElement, swipe: Swipe) {
   const { span } = elements
   for (const side of ['leading', 'trailing'] as Side[]) {
@@ -148,7 +150,7 @@ function close(row: HTMLElement, animate = true) {
 
 function run(row: HTMLElement, action: SwipeAction) {
   Promise.resolve()
-    .then(() => action.run(row))
+    .then(() => action.run(itemOf(row), row))
     .catch((e) => console.error(e))
 }
 
@@ -174,115 +176,22 @@ const hushed = (event: Event): boolean => {
   return false
 }
 
-let installed = false
-function installSwipes() {
-  if (installed || typeof document === 'undefined') return
-  installed = true
+// An open row closes when a finger goes down anywhere else, or the page scrolls (a bound
+// list may reuse the row for another item): listened for once, on the document.
+let watching = false
+function watchElsewhere() {
+  if (watching || typeof document === 'undefined') return
+  watching = true
   document.addEventListener(
     'pointerdown',
     (event) => {
-      if (event.pointerType === 'mouse' && event.button !== 0) return
-      const target = event.target as Element
-      const action = target.closest?.('.tosi-row-action') as HTMLElement | null
-      if (action != null) {
-        tapped = { action, id: event.pointerId }
-        return
-      }
-      if (opened != null && !opened.row.contains(target)) {
+      if (opened != null && !opened.row.contains(event.target as Node)) {
         close(opened.row)
         quietUntil = Date.now() + 500
-        return
-      }
-      const row = target.closest?.(
-        '.tosi-row[data-swipe]'
-      ) as HTMLElement | null
-      if (row == null) return
-      drag = {
-        row,
-        x: event.clientX,
-        y: event.clientY,
-        id: event.pointerId,
-        base: opened?.row === row ? opened.offset : 0,
-        offset: 0,
-        swipe: null,
       }
     },
     true
   )
-  document.addEventListener(
-    'pointermove',
-    (event) => {
-      if (drag == null || event.pointerId !== drag.id) return
-      const dx = event.clientX - drag.x
-      const dy = event.clientY - drag.y
-      if (drag.swipe == null) {
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
-        // Mostly up or down: a scroll, not a swipe.
-        const swipe = Math.abs(dx) > Math.abs(dy) ? swipeOf(drag.row) : null
-        if (swipe == null) {
-          drag = null
-          return
-        }
-        drag.swipe = swipe
-        if (opened != null && opened.row !== drag.row) close(opened.row)
-        panels(drag.row, swipe)
-        drag.row.classList.add('tosi-row-swiping')
-        try {
-          drag.row.setPointerCapture(event.pointerId)
-        } catch (e) {
-          // A pointer that has gone already.
-        }
-      }
-      const width = drag.row.clientWidth
-      let offset = Math.max(-width, Math.min(width, drag.base + dx))
-      if (offset > 0 && !drag.swipe.leading?.length) offset = 0
-      if (offset < 0 && !drag.swipe.trailing?.length) offset = 0
-      drag.offset = offset
-      place(drag.row, offset, false, longEnough(drag.swipe, offset, width))
-    },
-    true
-  )
-  const end = (event: PointerEvent) => {
-    if (tapped != null && event.pointerId === tapped.id) {
-      const { action } = tapped
-      tapped = null
-      const row = action.closest('.tosi-row') as HTMLElement | null
-      const swipe = opened?.row === row ? opened?.swipe : null
-      const chosen =
-        swipe?.[action.dataset.side as Side]?.[Number(action.dataset.index)]
-      if (row != null && chosen != null && event.type === 'pointerup') {
-        hush(row)
-        close(row)
-        run(row, chosen)
-      }
-      return
-    }
-    if (drag == null || event.pointerId !== drag.id) return
-    const { row, swipe, offset } = drag
-    drag = null
-    if (swipe == null) return
-    row.classList.remove('tosi-row-swiping')
-    hush(row)
-    const width = row.clientWidth
-    const side = sideOf(offset)
-    const actions = swipe[side] ?? []
-    const sign = offset > 0 ? 1 : -1
-    if (event.type === 'pointerup' && longEnough(swipe, offset, width)) {
-      place(row, sign * width, true, true)
-      run(row, actions[0])
-      setTimeout(() => close(row, false), 300)
-    } else if (
-      actions.length > 0 &&
-      Math.abs(offset) > (actions.length * ACTION_WIDTH) / 2
-    ) {
-      const open = sign * actions.length * ACTION_WIDTH
-      place(row, open, true)
-      opened = { row, offset: open, swipe }
-    } else close(row)
-  }
-  document.addEventListener('pointerup', end, true)
-  document.addEventListener('pointercancel', end, true)
-  // Scrolling closes an open row (a bound list may reuse it for another item).
   document.addEventListener(
     'scroll',
     () => {
@@ -291,6 +200,108 @@ function installSwipes() {
     true
   )
 }
+
+function swipeMove(event: PointerEvent) {
+  if (drag == null || event.pointerId !== drag.id) return
+  const dx = event.clientX - drag.x
+  const dy = event.clientY - drag.y
+  if (drag.swipe == null) {
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+    // Mostly up or down: a scroll, not a swipe.
+    const { source, row } = drag
+    const swipe =
+      Math.abs(dx) <= Math.abs(dy)
+        ? null
+        : typeof source === 'function'
+        ? source(itemOf(row), row)
+        : source
+    if (swipe == null) {
+      drag = null
+      return
+    }
+    drag.swipe = swipe
+    if (opened != null && opened.row !== row) close(opened.row)
+    panels(row, swipe)
+    row.classList.add('tosi-row-swiping')
+    try {
+      row.setPointerCapture(event.pointerId)
+    } catch (e) {
+      // A pointer that has gone already.
+    }
+  }
+  const width = drag.row.clientWidth
+  let offset = Math.max(-width, Math.min(width, drag.base + dx))
+  if (offset > 0 && !drag.swipe.leading?.length) offset = 0
+  if (offset < 0 && !drag.swipe.trailing?.length) offset = 0
+  drag.offset = offset
+  place(drag.row, offset, false, longEnough(drag.swipe, offset, width))
+}
+
+function swipeEnd(event: PointerEvent) {
+  if (tapped != null && event.pointerId === tapped.id) {
+    const { action } = tapped
+    tapped = null
+    const row = action.closest('.tosi-row') as HTMLElement | null
+    const swipe = row != null && opened?.row === row ? opened.swipe : null
+    const chosen =
+      swipe?.[action.dataset.side as Side]?.[Number(action.dataset.index)]
+    if (row != null && chosen != null && event.type === 'pointerup') {
+      hush(row)
+      close(row)
+      run(row, chosen)
+    }
+    return
+  }
+  if (drag == null || event.pointerId !== drag.id) return
+  const { row, swipe, offset } = drag
+  drag = null
+  if (swipe == null) return
+  row.classList.remove('tosi-row-swiping')
+  hush(row)
+  const width = row.clientWidth
+  const actions = swipe[sideOf(offset)] ?? []
+  const sign = offset > 0 ? 1 : -1
+  if (event.type === 'pointerup' && longEnough(swipe, offset, width)) {
+    place(row, sign * width, true, true)
+    run(row, actions[0])
+    setTimeout(() => close(row, false), 300)
+  } else if (
+    actions.length > 0 &&
+    Math.abs(offset) > (actions.length * ACTION_WIDTH) / 2
+  ) {
+    const open = sign * actions.length * ACTION_WIDTH
+    place(row, open, true)
+    opened = { row, offset: open, swipe }
+  } else close(row)
+}
+
+// A swiping row's own handlers: tosijs delegates them, so a bound list's clones have them.
+const swipeHandlers = (source: SwipeSource) => ({
+  onPointerdown(event: PointerEvent) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    const target = event.target as Element
+    const action = target.closest?.('.tosi-row-action') as HTMLElement | null
+    if (action != null) {
+      tapped = { action, id: event.pointerId }
+      return
+    }
+    const row = target.closest?.('.tosi-row') as HTMLElement | null
+    if (row == null) return
+    drag = {
+      row,
+      x: event.clientX,
+      y: event.clientY,
+      id: event.pointerId,
+      base: opened?.row === row ? opened.offset : 0,
+      offset: 0,
+      source,
+      swipe: null,
+    }
+  },
+  onPointermove: swipeMove,
+  onPointerup: swipeEnd,
+  onPointercancel: swipeEnd,
+})
 
 export function row({
   icon,
@@ -313,6 +324,7 @@ export function row({
 }): HTMLElement {
   const { button, div, span } = elements
   const make = onClick || opens ? button : div
+  if (swipe) watchElsewhere()
   // A row that swipes ignores the click that ends a swipe, or closes it when it is open.
   const click =
     onClick && swipe
@@ -322,11 +334,15 @@ export function row({
       : onClick
   return make(
     {
-      class: subtitle != null ? 'tosi-row two' : 'tosi-row',
+      class: [
+        'tosi-row',
+        ...(subtitle != null ? ['two'] : []),
+        ...(swipe ? ['tosi-swipe'] : []),
+      ].join(' '),
       ...(make === button ? { type: 'button' } : {}),
       ...(click ? { onClick: click } : {}),
       ...(tile ? { style: { _tosiRowTile: tile } } : {}),
-      ...(swipe ? { 'data-swipe': swipeIdOf(swipe) } : {}),
+      ...(swipe ? swipeHandlers(swipe) : {}),
     },
     ...(icon != null ? [span({ class: 'tosi-row-icon' }, icon)] : []),
     span(
@@ -428,8 +444,8 @@ export class TosiList extends withAttributes({
     ':host[nav-style="ios"] .tosi-row': { gap: '12px' },
 
     // Swipe actions: the row's contents slide; its actions show in the space they leave.
-    ':host .tosi-row[data-swipe]': { touchAction: 'pan-y', overflow: 'hidden' },
-    ':host .tosi-row[data-swipe] > :not(.tosi-row-actions)': {
+    ':host .tosi-row.tosi-swipe': { touchAction: 'pan-y', overflow: 'hidden' },
+    ':host .tosi-row.tosi-swipe > :not(.tosi-row-actions)': {
       transform: 'translateX(var(--tosi-swipe, 0px))',
     },
     ':host .tosi-row.tosi-row-animate > :not(.tosi-row-actions), :host .tosi-row.tosi-row-animate > .tosi-row-actions':
