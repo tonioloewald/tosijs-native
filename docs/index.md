@@ -6,7 +6,8 @@
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
 aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.5.0
-builds, and what it does not yet, is under Status below.
+builds, and what it does not yet, is under Status below. The docs are at
+[native.tosijs.net](https://native.tosijs.net/).
 
 - **One codebase.** Your web app is the app: the same HTML, CSS and JavaScript on iOS, iPadOS,
   macOS, Android and the web.

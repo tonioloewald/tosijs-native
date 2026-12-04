@@ -117,7 +117,7 @@
     "type": "git",
     "url": "git+https://github.com/tonioloewald/tosijs-native.git"
   },
-  "homepage": "https://github.com/tonioloewald/tosijs-native#readme",
+  "homepage": "https://native.tosijs.net/",
   "keywords": [
     "tosijs",
     "native",
