@@ -1138,12 +1138,27 @@ export const contractCases = [
       await rejects(n.media.update({ playing: true }), /title/, 'an update with no title')
       await rejects(n.media.update({ title: 'Song', playing: 'yes' }), /playing/, 'playing that is not a boolean')
       await rejects(n.media.update({ title: 'Song', playing: true, duration: -1 }), /duration/, 'a negative duration')
+      await rejects(n.media.update({ title: 'Song', playing: true, artwork: 'http://www.iana.org/a.png' }), /artwork/, 'artwork that is not https')
+      await rejects(n.media.update({ title: 'Song', playing: true, artwork: 'https://elsewhere.invalid/a.png' }), /artwork/, 'artwork outside the network')
+      await rejects(n.media.update({ title: 'Song', playing: true, rate: 0 }), /rate/, 'a rate of 0')
+      await rejects(n.media.update({ title: 'Song', playing: true, skip: { back: 0, forward: 30 } }), /skip/, 'a skip of 0 seconds')
+      // The shell fetches artwork, so it refuses an address the network does not allow itself.
+      const bridge = await harness.make()
+      await rejects(
+        bridge.call('media.update', { title: 'Song', playing: false, artwork: 'https://elsewhere.invalid/a.png' }),
+        /./,
+        'the shell: artwork outside the network'
+      )
       const { status } = await n.media.update({
         title: 'Contract track',
         artist: 'tosijs-native',
         duration: 120,
         position: 3,
         playing: true,
+        // Allowed, and a host that cannot exist: the shell's fetch of it sends nothing.
+        artwork: 'https://allowed.invalid/art.png',
+        rate: 1.5,
+        skip: { back: 15, forward: 30 },
       })
       check(MEDIA_STATUSES.includes(status), `unknown status "${status}"`)
       check((status == 'unavailable') != n.can('backgroundAudio'), `status "${status}" with can('backgroundAudio') ${n.can('backgroundAudio')}`)
@@ -1152,7 +1167,7 @@ export const contractCases = [
     },
   },
   {
-    name: "the system's media buttons reach onCommand, with the position for a seek",
+    name: "the system's media buttons reach onCommand, with the position for a seek and the seconds for a skip",
     run: async (harness) => {
       if (!harness.simulate?.media) return SKIP
       const bridge = await harness.make()
@@ -1164,8 +1179,11 @@ export const contractCases = [
       await harness.simulate.media(bridge, 'pause')
       await harness.simulate.media(bridge, 'seek', 42)
       await harness.simulate.media(bridge, 'next')
-      await until(() => heard.length >= 3, `heard only ${JSON.stringify(heard)}`)
-      same(heard, ['pause', 'seek 42', 'next'], 'what the page heard')
+      // A podcast's skip buttons, with their seconds.
+      await harness.simulate.media(bridge, 'skipForward', 30)
+      await harness.simulate.media(bridge, 'skipBackward', 15)
+      await until(() => heard.length >= 5, `heard only ${JSON.stringify(heard)}`)
+      same(heard, ['pause', 'seek 42', 'next', 'skipForward 30', 'skipBackward 15'], 'what the page heard')
       await n.media.stop()
     },
   },

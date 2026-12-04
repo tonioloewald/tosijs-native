@@ -444,7 +444,22 @@ fn bridge(
             "headless": false,
         })),
         // No background audio or system media controls in this shell yet.
-        "media.update" => Ok(json!({ "status": "unavailable" })),
+        "media.update" => {
+            // No system media controls here, but the artwork rule holds as in every shell.
+            if let Some(artwork) = args.get("artwork") {
+                let link = artwork.as_str().unwrap_or("");
+                let entries: Vec<&str> = shell.capabilities["network"]
+                    .as_array()
+                    .map(|list| list.iter().filter_map(Value::as_str).collect())
+                    .unwrap_or_default();
+                if !link.starts_with("https://") || !allowed_link(link, &entries) {
+                    return Err(format!(
+                        "media.update: artwork \"{link}\" is not an https address the config's network allows"
+                    ));
+                }
+            }
+            Ok(json!({ "status": "unavailable" }))
+        }
         "media.stop" => Ok(json!({})),
         // No location service yet (GeoClue on Linux, Windows.Devices.Geolocation): a declared
         // location is unavailable here, and nothing is ever kept for the page.

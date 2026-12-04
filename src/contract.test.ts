@@ -75,9 +75,12 @@ function webHarness() {
           previous: 'previoustrack',
           seek: 'seekto',
           stop: 'stop',
+          skipForward: 'seekforward',
+          skipBackward: 'seekbackward',
         }
         made.get(bridge)!.navigator.mediaSession.press(actions[command], {
           seekTime: position,
+          seekOffset: position,
         })
       },
       // Another tab writes the same storage, and the browser tells this one.

@@ -203,6 +203,8 @@ export function webBridge(
   let dueRun: { deadline: 0 } | null = null
   // The system's media buttons are hooked up on the first update.
   let mediaHandlers = false
+  // The skips' seconds from the last update, for a browser that does not give its own.
+  let mediaSkip = null
 
   const { emit, on } = bridgeEvents('webBridge', doc)
 
@@ -529,17 +531,24 @@ export function webBridge(
       writeTasks({ ...readTasks(), lastRun: Date.now() })
       return {}
     },
-    'media.update': ({ title, artist, album, duration, position, playing }) => {
+    'media.update': ({ title, artist, album, duration, position, playing, artwork, rate, skip }) => {
+      // The artwork is loaded from the network: held to what the config allows, as everywhere.
+      if (artwork != null) {
+        const entries = declared?.network ?? ['https://']
+        if (typeof artwork != 'string' || !artwork.startsWith('https://') || allowedLink(entries, artwork) == null) {
+          throw Error(`webBridge: media.update: artwork "${artwork}" is not an https address the config's network allows`)
+        }
+      }
       const session = nav?.mediaSession
       if (session == null) return { status: 'unavailable' }
       const Metadata = win?.MediaMetadata ?? globalThis.MediaMetadata
-      session.metadata = typeof Metadata == 'function'
-        ? new Metadata({ title, artist: artist ?? '', album: album ?? '' })
-        : { title, artist: artist ?? '', album: album ?? '' }
+      const described = { title, artist: artist ?? '', album: album ?? '', artwork: artwork ? [{ src: artwork }] : [] }
+      session.metadata = typeof Metadata == 'function' ? new Metadata(described) : described
       session.playbackState = playing ? 'playing' : 'paused'
+      mediaSkip = skip ?? null
       if (duration != null && typeof session.setPositionState == 'function') {
         try {
-          session.setPositionState({ duration, position: Math.min(position ?? 0, duration) })
+          session.setPositionState({ duration, position: Math.min(position ?? 0, duration), playbackRate: rate ?? 1 })
         } catch (e) {
           // A position the browser will not take is not worth refusing the update over.
         }
@@ -551,6 +560,18 @@ export function webBridge(
           try {
             session.setActionHandler(action, (details) =>
               emit('media', { command: actions[action], position: details?.seekTime })
+            )
+          } catch (e) {
+            // A browser that does not know an action leaves it out.
+          }
+        }
+        // The browser's seek-back and seek-forward buttons are the skips: their seconds are the
+        // browser's (seekOffset) or the app's.
+        const skips = { seekbackward: ['skipBackward', 'back'], seekforward: ['skipForward', 'forward'] }
+        for (const [action, [command, side]] of Object.entries(skips)) {
+          try {
+            session.setActionHandler(action, (details) =>
+              emit('media', { command, position: details?.seekOffset ?? mediaSkip?.[side] ?? 10 })
             )
           } catch (e) {
             // A browser that does not know an action leaves it out.

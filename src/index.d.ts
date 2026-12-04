@@ -313,6 +313,8 @@ export type MediaCommand =
   | 'previous'
   | 'seek'
   | 'stop'
+  | 'skipForward'
+  | 'skipBackward'
 export declare const MEDIA_COMMANDS: MediaCommand[]
 /**
  * Where a location watch runs: on when the player leaves the app, only in front, not at all
@@ -444,10 +446,19 @@ export interface Native {
       duration?: number
       position?: number
       playing: boolean
+      /** an https image the config's `network` allows, fetched and shown by the shell */
+      artwork?: string
+      /** the playback speed, so the system's progress runs at it */
+      rate?: number
+      /** skip buttons in place of next and previous, with their seconds */
+      skip?: { back: number; forward: number }
     }): Promise<{ status: MediaStatus }>
     /** Nothing is playing: the system's controls go away. */
     stop(): Promise<void>
-    /** A system media button; `position` (seconds) comes with `seek`. */
+    /**
+     * A system media button; `position` (seconds) comes with `seek`, and the seconds with
+     * `skipForward` and `skipBackward`.
+     */
     onCommand(
       listener: (command: MediaCommand, position?: number) => void
     ): () => void

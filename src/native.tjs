@@ -846,7 +846,7 @@ export async function createNative(
     media: {
       update: async (state) => {
         need('backgroundAudio')
-        const { title, artist, album, duration, position, playing } = state ?? {}
+        const { title, artist, album, duration, position, playing, artwork, rate, skip } = state ?? {}
         if (typeof title != 'string' || title.trim() == '') {
           throw Error('tosijs-native: media.update(): title is the name of what is playing')
         }
@@ -865,6 +865,27 @@ export async function createNative(
             throw Error(`tosijs-native: media.update(): ${name} is a number of seconds`)
           }
           args[name] = value
+        }
+        // The artwork is fetched by the shell, so it is held to what the network allows.
+        if (artwork != null) {
+          const entries = declaredCapabilities(config).network ?? []
+          if (typeof artwork != 'string' || !artwork.startsWith('https://') || allowedLink(entries, artwork) == null) {
+            throw Error(`tosijs-native: media.update(): artwork is an https image the config's network allows (${entries.join(', ') || 'none declared'})`)
+          }
+          args.artwork = artwork
+        }
+        if (rate != null) {
+          if (typeof rate != 'number' || !(rate > 0 && rate <= 4)) {
+            throw Error('tosijs-native: media.update(): rate is the playback speed, more than 0 and at most 4')
+          }
+          args.rate = rate
+        }
+        if (skip != null) {
+          const fine = (seconds) => typeof seconds == 'number' && seconds >= 1 && seconds <= 300
+          if (LegacyTypeOf(skip) != 'object' || !fine(skip.back) || !fine(skip.forward)) {
+            throw Error('tosijs-native: media.update(): skip is { back, forward }, seconds from 1 to 300')
+          }
+          args.skip = { back: skip.back, forward: skip.forward }
         }
         if (!has('backgroundAudio')) return { status: 'unavailable' }
         // WebKit plays Web Audio in the background only for a playback session.

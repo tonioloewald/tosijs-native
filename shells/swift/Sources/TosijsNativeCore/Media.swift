@@ -10,6 +10,13 @@
 
 import Foundation
 import MediaPlayer
+#if os(iOS)
+import UIKit
+typealias ArtworkImage = UIImage
+#else
+import AppKit
+typealias ArtworkImage = NSImage
+#endif
 
 @MainActor
 final class NowPlaying {
@@ -17,22 +24,66 @@ final class NowPlaying {
     var emit: (String, [String: Any]) -> Void = { _, _ in }
     private var hooked = false
     private var playing = false
+    // The artwork drawn last, and its address: fetched once, not on every update.
+    private var artworkURL: String?
+    private var artwork: MPMediaItemArtwork?
 
     func update(_ args: [String: Any]) {
         hook()
         playing = args["playing"] as? Bool ?? false
+        let rate = (args["rate"] as? Double) ?? 1.0
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: args["title"] as? String ?? "",
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? rate : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: rate,
         ]
         if let artist = args["artist"] as? String { info[MPMediaItemPropertyArtist] = artist }
         if let album = args["album"] as? String { info[MPMediaItemPropertyAlbumTitle] = album }
         if let duration = args["duration"] as? Double { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let position = args["position"] as? Double { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position }
+        let wanted = args["artwork"] as? String
+        if wanted == artworkURL, let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         #if os(macOS)
         MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
         #endif
+        skips(args["skip"] as? [String: Any])
+        if let wanted, wanted != artworkURL { fetchArtwork(wanted) }
+        if wanted == nil { artworkURL = nil; artwork = nil }
+    }
+
+    // Skip buttons (a podcast's, with their seconds) in place of next and previous, or not.
+    private func skips(_ skip: [String: Any]?) {
+        let center = MPRemoteCommandCenter.shared()
+        let back = skip?["back"] as? Double
+        let forward = skip?["forward"] as? Double
+        center.skipBackwardCommand.isEnabled = back != nil
+        center.skipForwardCommand.isEnabled = forward != nil
+        if let back { center.skipBackwardCommand.preferredIntervals = [NSNumber(value: back)] }
+        if let forward { center.skipForwardCommand.preferredIntervals = [NSNumber(value: forward)] }
+        center.previousTrackCommand.isEnabled = back == nil
+        center.nextTrackCommand.isEnabled = forward == nil
+    }
+
+    // The artwork, fetched by the shell (the page checked it is in the config's network, and
+    // Core checks again), then put in what is playing if it is still what is playing.
+    private func fetchArtwork(_ address: String) {
+        artworkURL = address
+        artwork = nil
+        guard let url = URL(string: address) else { return }
+        Task.detached {
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let image = ArtworkImage(data: data) else { return }
+            await MainActor.run {
+                let shared = NowPlaying.shared
+                guard shared.artworkURL == address else { return }
+                let item = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                shared.artwork = item
+                var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+                info[MPMediaItemPropertyArtwork] = item
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            }
+        }
     }
 
     func stop() {
@@ -83,6 +134,16 @@ final class NowPlaying {
             send("seek", (event as? MPChangePlaybackPositionCommandEvent)?.positionTime)
             return .success
         }
+        center.skipForwardCommand.addTarget { event in
+            send("skipForward", (event as? MPSkipIntervalCommandEvent)?.interval)
+            return .success
+        }
+        center.skipBackwardCommand.addTarget { event in
+            send("skipBackward", (event as? MPSkipIntervalCommandEvent)?.interval)
+            return .success
+        }
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
     }
 }
 

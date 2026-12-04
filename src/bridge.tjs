@@ -42,7 +42,7 @@ is the only place the protocol is written down.
 | `tasks.info` | `{}` | `{ every, lastRun }`, ms, `null` when not scheduled or never run |
 | `tasks.due` | `{}` | `{ due, deadline }`: a run the system woke the app for, waiting for the page; asking takes it |
 | `tasks.done` | `{ ok }` | `{}`: the run is over; the shell records it and tells the system |
-| `media.update` | `{ title, artist?, album?, duration?, position?, playing }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
+| `media.update` | `{ title, artist?, album?, duration?, position?, playing, artwork?, rate?, skip?: { back, forward } }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
 | `media.stop` | `{}` | `{}`: nothing is playing; the system's controls go away |
 | `location.current` | `{}` | `{ fix }`: where the device is now, or `null` (not allowed, location off, or no fix within 15 s) |
 | `location.watch` | `{ distance }`, metres between fixes (0 for every one) | `{ status }`: `background`, `foreground`, `denied` or `unavailable` |
@@ -98,6 +98,13 @@ A declared capability the target lacks is not an error. The method answers anywa
 `{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`. `links.open`
 rejects a URL the config's `openExternal` list does not allow, and anything that is not an
 `https:` or `mailto:` link.
+
+`media.update` can say more than the title: `artwork`, an https image the config's `network`
+allows, which the shell fetches and shows on the lock screen, in Now Playing and in the
+notification; `rate`, the playback speed, so the system's progress runs at it; and
+`skip: { back, forward }`, seconds, which puts skip buttons in place of next and previous (a
+podcast's controls, not a playlist's). The system's skip buttons then reach the page as
+`skipForward` and `skipBackward`, with their seconds.
 
 `net.text` reads text (a feed, a page) in the shell's own code, where a page's CORS rules do
 not apply, so it can read what the page itself may not: most podcast feeds send no CORS
@@ -296,7 +303,9 @@ export const TASK_MIN_INTERVAL = 15 * 60 * 1000
 export const MEDIA_STATUSES = ['background', 'foreground', 'unavailable']
 
 // The system's media buttons (lock screen, notification, headset, keyboard), as the page hears them.
-export const MEDIA_COMMANDS = ['play', 'pause', 'next', 'previous', 'seek', 'stop']
+// The system's media buttons. `seek` comes with the position, and skipForward and skipBackward
+// with their seconds, both in the event's `position`.
+export const MEDIA_COMMANDS = ['play', 'pause', 'next', 'previous', 'seek', 'stop', 'skipForward', 'skipBackward']
 
 // Where a location watch runs: on when the player leaves the app, only while it is in front,
 // not at all because the player has not allowed it, or not at all on this install.

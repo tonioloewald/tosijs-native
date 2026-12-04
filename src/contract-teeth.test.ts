@@ -73,9 +73,12 @@ function broken(
           previous: 'previoustrack',
           seek: 'seekto',
           stop: 'stop',
+          skipForward: 'seekforward',
+          skipBackward: 'seekbackward',
         }
         made.get(bridge)!.navigator.mediaSession.press(actions[command], {
           seekTime: position,
+          seekOffset: position,
         })
       },
       saved: async (bridge: unknown, key: string, value: string | null) => {
@@ -507,6 +510,31 @@ test('a shell that forgets a task ran, or loses or keeps the run it was woken fo
   ).toEqual([])
 })
 
+test('a shell that fetches artwork from anywhere, or drops the skip buttons, fails', async () => {
+  const UPDATE =
+    'a media update is checked, answers a known status that agrees with can(), and stop is accepted'
+  // Takes any artwork address: the shell would fetch from a host the config never named.
+  const anyArtwork = broken((method, args) =>
+    method === 'media.update' && args?.artwork != null
+      ? Promise.resolve({ status: 'foreground' })
+      : undefined
+  )
+  expect(await failures(anyArtwork, UPDATE)).toContain(UPDATE)
+  const BUTTONS =
+    "the system's media buttons reach onCommand, with the position for a seek and the seconds for a skip"
+  // Hears play, pause, seek and next, but never a skip.
+  const noSkips = broken(
+    () => undefined,
+    (real) => (event: string, listener: any) =>
+      event === 'media'
+        ? real.on(event, (payload: any) => {
+            if (!String(payload?.command).startsWith('skip')) listener(payload)
+          })
+        : real.on(event, listener)
+  )
+  expect(await failures(noSkips, BUTTONS)).toContain(BUTTONS)
+})
+
 test('a media update with a status of its own, or media buttons that never arrive, fail', async () => {
   const UPDATE =
     'a media update is checked, answers a known status that agrees with can(), and stop is accepted'
@@ -517,7 +545,7 @@ test('a media update with a status of its own, or media buttons that never arriv
   )
   expect(await failures(ownStatus, UPDATE)).toContain(UPDATE)
   const BUTTONS =
-    "the system's media buttons reach onCommand, with the position for a seek"
+    "the system's media buttons reach onCommand, with the position for a seek and the seconds for a skip"
   const deaf = broken(
     () => undefined,
     (real) => (event: string, listener: any) =>

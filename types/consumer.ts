@@ -107,6 +107,19 @@ export async function boot(): Promise<boolean> {
     'https://tosijs.net/privacy/'
   )
   void [awake, opened]
+  await native.media.update({
+    title: 'Episode 12',
+    artist: 'A Show',
+    duration: 3600,
+    position: 120,
+    playing: true,
+    artwork: 'https://feeds.example.com/art.jpg',
+    rate: 1.5,
+    skip: { back: 20, forward: 20 },
+  })
+  native.media.onCommand((command, seconds) => {
+    if (command === 'skipForward' || command === 'skipBackward') void seconds
+  })
   const feed = await native.net.text('https://feeds.example.com/show.xml')
   if (feed.status === 'ok') {
     const text: string = feed.text

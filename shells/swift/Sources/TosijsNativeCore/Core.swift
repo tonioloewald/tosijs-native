@@ -660,6 +660,13 @@ final class Shell {
             guard let title = args["title"] as? String, !title.isEmpty, args["playing"] is Bool else {
                 throw BridgeError(message: "media.update: a title, and playing true or false")
             }
+            // The shell fetches the artwork, so it is held to the config's network, as net.text is.
+            if let artwork = args["artwork"] {
+                let entries = capabilities["network"] as? [String] ?? []
+                guard let link = artwork as? String, link.hasPrefix("https://"), allowedLink(link, entries: entries) != nil else {
+                    throw BridgeError(message: "media.update: artwork \"\(artwork)\" is not an https address the config's network allows")
+                }
+            }
             NowPlaying.shared.update(args)
             return ["status": mediaStatus()]
         case "media.stop":
