@@ -5,8 +5,11 @@
   where the Swift shell reads it.
 
   Each setting becomes the specifier for its kind: a toggle a switch, a choice a list of
-  its titles, a number with a minimum and a maximum a slider (under a group that carries
-  its title, since a slider has no label of its own), any other number or text a text field
+  its titles, a stepped number (an integer, or a multipleOf) with a minimum, a maximum and at
+  most LIST_MOST values a list of those numbers, any other number with a minimum and a maximum
+  a slider (under a group that carries its title, since a slider has no label of its own and
+  shows no value: a page of bare sliders told the owner nothing), any other number or text a
+  text field
   (with the keyboard for the kind), a readOnly setting its title and value. A titled group is
   a group; a top-level setting with a description gets a group of its own, to say it under.
 */
@@ -33,34 +36,63 @@ function plistValue(value: unknown): string {
   throw new Error(`settings: ${JSON.stringify(value)} has no plist form`)
 }
 
+// The most values a stepped number lists before it is a slider.
+export const LIST_MOST = 25
+
+// The values a stepped, bounded number can take, when there are few enough to list.
+export function steppedValues(setting: any): number[] | null {
+  const step =
+    setting.multipleOf ?? (setting.type === 'integer' ? 1 : null)
+  if (step == null || setting.minimum == null || setting.maximum == null)
+    return null
+  const count = Math.floor((setting.maximum - setting.minimum) / step) + 1
+  if (count < 1 || count > LIST_MOST) return null
+  return Array.from({ length: count }, (_, i) =>
+    Number((setting.minimum + i * step).toFixed(6))
+  )
+}
+
 export async function settingsSpecifiers(app: App): Promise<Specifier[]> {
   const { settingFields, settingChoices } = await api()
   const specifiers: Specifier[] = []
   let current: string | null = null
+  const shown = new Set<string>()
   for (const field of settingFields(app.shell.capabilities.settings)) {
     const setting = field.schema
     const title: string = setting.title ?? field.key.split('.').at(-1)
+    const listed =
+      field.kind === 'number' && !setting.readOnly
+        ? steppedValues(setting)
+        : null
     const slider =
       field.kind === 'number' &&
       setting.minimum != null &&
       setting.maximum != null &&
-      !setting.readOnly
-    // Which group the setting goes in: its own group, one of its own (to carry a slider's
-    // title or a description), or none.
-    const group = field.group
+      !setting.readOnly &&
+      listed == null
+    // Which group the setting goes in: one of its own for a slider (the only place its title
+    // can be said, even inside a titled group, where it had none), its group, one of its own
+    // for a description, or none.
+    const group = slider
+      ? `solo:${field.key}`
+      : field.group
       ? `group:${field.group.key}`
-      : slider || setting.description
+      : setting.description
       ? `solo:${field.key}`
       : null
     if (group !== current) {
-      if (field.group)
+      if (field.group && !slider) {
+        // A group a slider interrupted carries on untitled: its title was said above.
+        const again = shown.has(group!)
+        shown.add(group!)
         specifiers.push({
           Type: 'PSGroupSpecifier',
-          Title: field.group.title,
-          ...(field.group.description
+          Title: again ? '' : field.group.title,
+          ...(field.group.description && !again
             ? { FooterText: field.group.description }
             : {}),
         })
+      }
       else if (group !== null)
         specifiers.push({
           Type: 'PSGroupSpecifier',
@@ -100,6 +132,14 @@ export async function settingsSpecifiers(app: App): Promise<Specifier[]> {
         DefaultValue: setting.default,
         Titles: choices.map((choice: any) => choice.title),
         Values: choices.map((choice: any) => choice.value),
+      })
+    } else if (listed) {
+      specifiers.push({
+        Type: 'PSMultiValueSpecifier',
+        ...base,
+        DefaultValue: setting.default,
+        Titles: listed.map(String),
+        Values: listed,
       })
     } else if (slider) {
       specifiers.push({

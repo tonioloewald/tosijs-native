@@ -119,18 +119,26 @@ export function settingsPage({
       setting.minimum != null &&
       setting.maximum != null
     ) {
+      // The value is said under the title, and follows the thumb: a slider alone says nothing
+      // of what it is set to (the owner, 2026-12-04).
+      const said = span({ class: 'setting-value' }) as HTMLElement
+      const say = () => {
+        said.textContent = slider.value
+      }
       const slider = input({
         type: 'range',
         min: setting.minimum,
         max: setting.maximum,
         step: setting.multipleOf ?? (setting.type === 'integer' ? 1 : 'any'),
         'aria-label': title,
+        onInput: say,
         onChange: () => set(field, Number(slider.value)),
       }) as HTMLInputElement
       updates.push(() => {
         slider.value = String(valueOf(field.key))
+        say()
       })
-      return row({ title, value: slider })
+      return row({ title, subtitle: said, value: slider })
     }
     // Text, or a number with no bounds to slide between.
     const number = field.kind === 'number'
