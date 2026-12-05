@@ -3,6 +3,9 @@
 // (Android's back gesture among them) rests on.
 import type { Bridge, Native, NativeConfig } from 'tosijs-native'
 import { getListItem, tosi } from 'tosijs'
+import { popMenu, removeLastMenu } from 'tosijs-ui/menu'
+import { applyThemePreset } from 'tosijs-ui/theme-data'
+import { appliedTheme } from '../../shared/look'
 import { row, tosiList, tosiNavStack, tosiPage } from '../../shared/controls'
 
 type Outcome = { name: string; outcome: 'passed' | 'failed'; error?: string }
@@ -177,6 +180,115 @@ export async function checkShell(
         } finally {
           holder.remove()
         }
+      },
+    ],
+    [
+      "a menu's text reads on its surface in every mode: light, dark and high contrast",
+      async () => {
+        // tosijs-ui's menu took its surface from the theme and its text from nowhere (#222),
+        // so in dark mode it was near-black on near-black (tosijs-ui #4813): the look sets it.
+        const pixel = document
+          .createElement('canvas')
+          .getContext('2d', { willReadFrequently: true })!
+        // A colour as the screen shows it: each layer drawn over the one under it.
+        const paint = (...layers: string[]) => {
+          pixel.clearRect(0, 0, 1, 1)
+          for (const layer of layers) {
+            pixel.fillStyle = layer
+            pixel.fillRect(0, 0, 1, 1)
+          }
+          return [...pixel.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+        }
+        const luminance = (rgb: number[]) => {
+          const [r, g, b] = rgb.map((c) => {
+            c /= 255
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        const contrast = (a: number[], b: number[]) => {
+          const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+          return (hi + 0.05) / (lo + 0.05)
+        }
+        const target = document.createElement('button')
+        target.textContent = 'Menu'
+        Object.assign(target.style, {
+          position: 'fixed',
+          left: '8px',
+          top: '8px',
+        })
+        document.body.append(target)
+        // The page follows the system's mode in CSS, so each mode is the look's own theme
+        // again, under classes on the body, whatever mode the device is in.
+        const theme = appliedTheme()
+        if (theme == null) throw new Error('the page has no look')
+        applyThemePreset(theme, {
+          id: 'catalog-check-modes',
+          scheme: 'classes',
+          root: false,
+          selectors: {
+            light: 'body.check-mode',
+            dark: 'body.check-mode.check-dark',
+            highContrast: 'body.check-mode.check-contrast',
+            darkHighContrast: 'body.check-mode.check-dark.check-contrast',
+          },
+        })
+        const poor: string[] = []
+        try {
+          for (const mode of [
+            ['light'],
+            ['dark'],
+            ['contrast'],
+            ['dark', 'contrast'],
+          ]) {
+            document.body.classList.remove('check-dark', 'check-contrast')
+            document.body.classList.add(
+              'check-mode',
+              ...mode.filter((m) => m !== 'light').map((m) => `check-${m}`)
+            )
+            popMenu({
+              target,
+              menuItems: [
+                { caption: 'Favourite', action() {} },
+                { caption: 'Unfollow', action() {} },
+              ],
+            })
+            await new Promise((done) => setTimeout(done, 100))
+            const menus = document.querySelectorAll<HTMLElement>('.tosi-menu')
+            const menu = menus[menus.length - 1]
+            const item = menu?.querySelector<HTMLElement>('[role="menuitem"]')
+            if (item == null) throw new Error('popMenu drew no item')
+            const under =
+              getComputedStyle(document.body)
+                .getPropertyValue('--tosi-bg')
+                .trim() || (mode.includes('dark') ? 'black' : 'white')
+            const ratio = contrast(
+              paint(under, getComputedStyle(item).color),
+              paint(
+                under,
+                getComputedStyle(menu).backgroundColor,
+                getComputedStyle(item).backgroundColor
+              )
+            )
+            removeLastMenu(0)
+            if (ratio < 4.5)
+              poor.push(`${mode.join(' + ')} ${ratio.toFixed(1)}:1`)
+          }
+        } finally {
+          document.body.classList.remove(
+            'check-mode',
+            'check-dark',
+            'check-contrast'
+          )
+          document.getElementById('catalog-check-modes')?.remove()
+          target.remove()
+        }
+        if (poor.length)
+          throw new Error(
+            `a menu item's text is under 4.5:1 on its surface in ${poor.join(
+              ', '
+            )}`
+          )
       },
     ],
     [

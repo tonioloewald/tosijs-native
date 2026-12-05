@@ -337,6 +337,14 @@ const RULES = {
     color: 'var(--app-text)',
     WebkitFontSmoothing: 'antialiased',
     WebkitTapHighlightColor: 'transparent',
+    // tosijs-ui's menu takes its surface from the theme but its items' colours are fixed
+    // (#222 text, #eee hover), so in dark mode a menu was near-black on near-black (the owner,
+    // on an iPhone, 2026-12-05; tosijs-ui #4813). Until it chains them, the look does: the
+    // theme's text, and a wash of it for hover, pressed and the keyboard's highlight.
+    _menuItemColor: 'var(--tosi-text)',
+    _menuItemHoverBg: 'color-mix(in srgb, var(--tosi-text) 10%, transparent)',
+    _menuItemActiveBg: 'color-mix(in srgb, var(--tosi-text) 18%, transparent)',
+    _menuItemActiveColor: 'var(--tosi-text)',
   },
   '.app-bar': {
     position: 'sticky',
@@ -584,6 +592,12 @@ export type App = { look: Look; bar: HTMLElement; main: HTMLElement }
   examples' own elements. Returns which look it is. `startApp` calls it; an app that builds its
   own frame (the catalog, with ./controls) calls it alone.
 */
+let applied: ThemeData | null = null
+
+// The theme applyLook put on the page, for a check to try in every mode, not only the one
+// the device is in (the page follows the system's, in CSS).
+export const appliedTheme = () => applied
+
 export function applyLook(target: string, accent: string): Look {
   // On the web, ?look=glass (or material) previews another platform's look in a browser.
   const asked = new URLSearchParams(globalThis.location?.search).get('look')
@@ -592,10 +606,8 @@ export function applyLook(target: string, accent: string): Look {
       ? (asked as Look)
       : lookFor(target)
   const { light, dark } = LOOKS[look](accent)
-  applyThemePreset(themeFor(look, accent, light, dark), {
-    accent,
-    id: 'example-theme',
-  })
+  applied = themeFor(look, accent, light, dark)
+  applyThemePreset(applied, { accent, id: 'example-theme' })
   replaceStyleSheet('example-look', {
     ':root': appProperties(light),
     '@media (prefers-color-scheme: dark)': {
