@@ -1,5 +1,5 @@
 {
-  "title": "Back from an episode: the show's list at that episode",
+  "title": "Longtime Listener: back to the episode, what plays next, long lists, notifications",
   "sections": [
     {
       "title": "Galaxy A17, Longtime Listener (just installed)",
@@ -20,6 +20,32 @@
           "steps": [
             "In the same list, tap an episode near the bottom of the screen, then go straight back.",
             "The list should not have moved. The row is tinted for a moment."
+          ]
+        },
+        {
+          "id": "a17-next-after-older",
+          "text": "When an episode ends, the next one is the one after it in its show",
+          "steps": [
+            "Pick a show played In order where you have already heard a later episode, and open an older one you have not heard.",
+            "Play it and drag the position to the last few seconds (or press Done in the player).",
+            "The player should go on to the episode right after it in that show: not the one after the newest you have heard, and not another show."
+          ]
+        },
+        {
+          "id": "a17-long-list",
+          "text": "A long show's list has no 'N more' row: it keeps going as you scroll",
+          "steps": [
+            "Open a show with hundreds of episodes and scroll down quickly for a while.",
+            "The list should keep going with no row to tap for more."
+          ]
+        },
+        {
+          "id": "a17-notifications",
+          "text": "Notifications read well in dark mode and sit above the tab bar",
+          "steps": [
+            "With the phone in dark mode, go to Shows and press Check for new episodes.",
+            "\"Checking your shows…\" and then \"Your shows are up to date\" (or what could not be checked) should be easy to read, on a card in the app's colours, just above the tab bar.",
+            "Try it in light mode too."
           ]
         }
       ]
@@ -43,6 +69,14 @@
             "Make the window narrow, so an episode covers its show's list.",
             "Open an episode, press Next several times, then go back.",
             "The list should be at the episode you were last on, tinted for a moment."
+          ]
+        },
+        {
+          "id": "mac-notifications",
+          "text": "Notifications come in at the top as a banner, readable in dark mode",
+          "steps": [
+            "In Shows, press Check for new episodes, in dark mode and in light.",
+            "The notifications should come in at the top of the window, on a glass card, easy to read."
           ]
         }
       ]
