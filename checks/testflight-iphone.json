@@ -1,96 +1,49 @@
 {
-  "title": "Longtime Listener from TestFlight, on the iPhone (after deleting the development build)",
+  "title": "Longtime Listener from TestFlight, on the iPhone: one play button, and swipe actions with VoiceOver",
   "sections": [
     {
-      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.115110 or later)",
+      "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261205.141835 or later)",
       "items": [
         {
-          "id": "tf-installed",
-          "text": "TestFlight installs it once the development build is gone, and Restore… brings your library back",
+          "id": "tf3-update",
+          "text": "TestFlight updates the app in place: nothing to delete, your library still there",
           "steps": [
-            "With the development build deleted, install Longtime Listener from TestFlight (build 261205.115110, or update to it). It should finish, and TestFlight should then say Open.",
-            "Open it, go to Settings › Your library, and tap Restore….",
-            "The picker should open straight onto your files (no Take Photo). Find library.json under Recents, or search for \"library\", and tap it.",
-            "It should say what it restored. Your shows, how each is played, and your place in each episode should all be back. Settings should say \"Unlimited shows: a tester's build.\""
+            "In TestFlight, update Longtime Listener to build 261205.141835 (it can take a few minutes to appear after the email).",
+            "It should install over the build you have, with nothing deleted first.",
+            "Open it: your shows, how each is played, and your places should all still be there, with no Restore."
           ]
         },
         {
-          "id": "tf-backup",
-          "text": "Back up, Restore, Export and Import OPML are together in Settings › Your library",
+          "id": "tf3-one-play",
+          "text": "A show's list has one play button, on the episode you were last on",
           "steps": [
-            "In Settings › Your library: Back up… and Restore…, then Export as OPML and Import OPML….",
-            "Tap Back up…: the share sheet should come up with library.json, and Save to Files (iCloud Drive) should keep a copy there.",
-            "Tap Import OPML…: the picker should open straight onto your files (no Take Photo). Cancel is fine."
+            "Open a show with a long list. One row should have the round play button: next up, or the episode paused in the player.",
+            "Open another episode, then go back: now only that episode's row has the play button.",
+            "Play an episode from its page, pause it, go back to Shows and back to the list: only that one has it.",
+            "Open a third episode and go back: only the third has it. Nothing else in the list keeps one."
           ]
         },
         {
-          "id": "tf-swipe-back",
-          "text": "Swiping back from an episode finds the list at the episode you were on, tinted",
+          "id": "tf3-swipe",
+          "text": "Swiping a row works as before",
           "steps": [
-            "Go to Shows, open a show with a long list of episodes, and scroll to somewhere in the middle.",
-            "Tap an episode, then press Next several times.",
-            "Swipe in from the left edge of the screen to go back.",
-            "As the list slides in, it should already be at the episode you were last on, with its row tinted for a moment."
+            "In Shows, swipe a show you follow to the left: Unfollow shows under it. Swipe it back closed (don't tap Unfollow).",
+            "Swipe it to the right: Favourite (or Unfavourite) shows. Tap it, then do the same again to put it back.",
+            "In a show's list, swipe an episode to the right for Played (or Not played), and back again.",
+            "Tap a row anywhere, edges included: it opens, as before."
           ]
         },
         {
-          "id": "tf-back-no-jump",
-          "text": "Opening an episode on screen and going straight back leaves the list where it was",
+          "id": "tf3-voiceover-actions",
+          "text": "With VoiceOver on, a row's swipe actions are reached through its Actions button",
           "steps": [
-            "In the same list, tap an episode near the bottom of the screen, then swipe straight back.",
-            "The list should not have moved. The row is tinted for a moment."
-          ]
-        },
-        {
-          "id": "tf-came-from-play",
-          "text": "The episode you came from, or were sent to, has the play button",
-          "steps": [
-            "Open a show, tap an episode that is neither next up nor playing (a played one is fine), then go back.",
-            "Its row should have the round play button where the tick or nothing was, and keep it after the tint fades.",
-            "From Listen, open an episode's place in its show's list: that episode's row should have the play button too."
-          ]
-        },
-        {
-          "id": "tf-play-to-listen",
-          "text": "Pressing play goes straight to Listen",
-          "steps": [
-            "In a show's list, tap a row's round play button: the app should go to Listen at once, playing that episode (a played one from the start).",
-            "Open an episode and press Play (or Resume): the same."
-          ]
-        },
-        {
-          "id": "tf-filter-clear",
-          "text": "Clearing the filter keeps the episode you picked in view",
-          "steps": [
-            "In a long show, scroll down, open an episode, and go back, so its row has the play button.",
-            "Type something in Find an episode, then tap the × to clear it.",
-            "The whole list should come back with that episode's row in view, and the keyboard should not come up."
-          ]
-        },
-        {
-          "id": "tf-next-after-older",
-          "text": "When an episode ends, the next one is the one after it in its show",
-          "steps": [
-            "Pick a show played In order where you have already heard a later episode, and open an older one you have not heard.",
-            "Play it and drag the position to the last few seconds (or press Done in the player).",
-            "The player should go on to the episode right after it in that show: not the one after the newest you have heard, and not another show."
-          ]
-        },
-        {
-          "id": "tf-long-list",
-          "text": "A long show's list has no 'N more' row: it keeps going as you scroll",
-          "steps": [
-            "Open The Rest Is History (or another show with hundreds of episodes) and scroll down quickly for a while.",
-            "The list should keep going, with no row to tap for more."
-          ]
-        },
-        {
-          "id": "tf-notifications",
-          "text": "Notifications wear tosijs-ui's theme: a coloured icon, no coloured outline",
-          "steps": [
-            "Go to Shows and press Check for new episodes, with the phone in dark mode.",
-            "\"Checking your shows…\" and then \"Your shows are up to date\" (or what could not be checked) should come in at the top of the screen, clear of the Dynamic Island, on a card with a coloured icon and no coloured outline.",
-            "Try it in light mode too."
+            "Turn on VoiceOver (Settings › Accessibility › VoiceOver, or triple-click the side button if you set that up).",
+            "In Shows, put VoiceOver on a show you follow, then swipe right once: it should say \"Actions, button\".",
+            "Double-tap: a menu should open with Favourite (or Unfavourite) and Unfollow, and VoiceOver should move to its first item.",
+            "Double-tap Favourite: the show becomes a favourite. Do it again to put it back.",
+            "In a show's list, do the same on an episode: its Actions offer Played (or Not played).",
+            "Under Trending, a suggested show's Actions offer Follow and Not for me (no need to choose one).",
+            "Turn VoiceOver off again."
           ]
         }
       ]
