@@ -1,49 +1,30 @@
 {
-  "title": "Longtime Listener from TestFlight, on the iPhone: one play button, and swipe actions with VoiceOver",
+  "title": "Longtime Listener from TestFlight, on the iPhone: a row's swipe actions, with and without VoiceOver",
   "sections": [
     {
-      "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261205.141835 or later)",
+      "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261205.145038 or later)",
       "items": [
         {
-          "id": "tf3-update",
-          "text": "TestFlight updates the app in place: nothing to delete, your library still there",
+          "id": "tf4-voiceover-actions",
+          "text": "With VoiceOver on, the next thing after a row is its Actions button, which offers what a swipe would",
           "steps": [
-            "In TestFlight, update Longtime Listener to build 261205.141835 (it can take a few minutes to appear after the email).",
-            "It should install over the build you have, with nothing deleted first.",
-            "Open it: your shows, how each is played, and your places should all still be there, with no Restore."
+            "Update to build 261205.145038 in TestFlight first (this build changes how the Actions button is hidden).",
+            "Turn on VoiceOver. Go to Shows and touch a show you follow, so VoiceOver reads it (\"The Daily, Next: …, button\").",
+            "Flick right once (one finger, anywhere): VoiceOver should say \"Actions, button\", not the next show.",
+            "Double-tap: a small menu opens with Favourite (or Unfavourite) and Unfollow, and VoiceOver reads Favourite.",
+            "Double-tap Favourite, then do it all again to put it back.",
+            "If a flick right went straight to the next show, with no Actions, mark this 👎 and say so: that is what I need to know."
           ]
         },
         {
-          "id": "tf3-one-play",
-          "text": "A show's list has one play button, on the episode you were last on",
+          "id": "tf4-swipe",
+          "text": "With VoiceOver off, swiping a row with a finger shows its actions",
           "steps": [
-            "Open a show with a long list. One row should have the round play button: next up, or the episode paused in the player.",
-            "Open another episode, then go back: now only that episode's row has the play button.",
-            "Play an episode from its page, pause it, go back to Shows and back to the list: only that one has it.",
-            "Open a third episode and go back: only the third has it. Nothing else in the list keeps one."
-          ]
-        },
-        {
-          "id": "tf3-swipe",
-          "text": "Swiping a row works as before",
-          "steps": [
-            "In Shows, swipe a show you follow to the left: Unfollow shows under it. Swipe it back closed (don't tap Unfollow).",
-            "Swipe it to the right: Favourite (or Unfavourite) shows. Tap it, then do the same again to put it back.",
-            "In a show's list, swipe an episode to the right for Played (or Not played), and back again.",
-            "Tap a row anywhere, edges included: it opens, as before."
-          ]
-        },
-        {
-          "id": "tf3-voiceover-actions",
-          "text": "With VoiceOver on, a row's swipe actions are reached through its Actions button",
-          "steps": [
-            "Turn on VoiceOver (Settings › Accessibility › VoiceOver, or triple-click the side button if you set that up).",
-            "In Shows, put VoiceOver on a show you follow, then swipe right once: it should say \"Actions, button\".",
-            "Double-tap: a menu should open with Favourite (or Unfavourite) and Unfollow, and VoiceOver should move to its first item.",
-            "Double-tap Favourite: the show becomes a favourite. Do it again to put it back.",
-            "In a show's list, do the same on an episode: its Actions offer Played (or Not played).",
-            "Under Trending, a suggested show's Actions offer Follow and Not for me (no need to choose one).",
-            "Turn VoiceOver off again."
+            "Turn VoiceOver off.",
+            "In Shows, swipe a show you follow to the right: Favourite (or Unfavourite) slides out under it. Tap it, then do it again to put it back.",
+            "Swipe it to the left: Unfollow slides out. Swipe it closed again (don't tap Unfollow).",
+            "Open a show and swipe an episode to the right: Played (or Not played). Tap it, then put it back.",
+            "If swiping did nothing, or scrolled the list instead, mark this 👎 and say what happened."
           ]
         }
       ]
