@@ -16,6 +16,8 @@ import StoreKit
 import WebKit
 #if os(iOS)
 import UIKit
+#else
+import AppKit
 #endif
 
 let appOrigin = (scheme: "tosijs", host: "app")
@@ -1176,6 +1178,26 @@ final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
         let needs = type == .camera ? ["camera"] : type == .microphone ? ["microphone"] : ["camera", "microphone"]
         return isAppFrame(frame) && needs.allSatisfy(declares) ? .grant : .deny
     }
+
+    #if os(macOS)
+    // A file input: the system's open panel, as a sheet on the app's window. Without this WebKit
+    // cancels a file input at once on the Mac (spikes/files.md, board #4513). Every file is
+    // offered: WebKit does not tell the app what the input accepts. Only for the app's own
+    // pages (a frame of the app's may hold an input too); WebKit asks only for a user's click.
+    func webView(
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo
+    ) async -> [URL]? {
+        let origin = frame.securityOrigin
+        guard origin.protocol == appOrigin.scheme, origin.host == appOrigin.host, origin.port == 0 else { return nil }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        let answer = if let window = webView.window { await panel.beginSheetModal(for: window) } else { panel.runModal() }
+        return answer == .OK ? panel.urls : nil
+    }
+    #endif
 
     #if os(iOS)
     func webView(
