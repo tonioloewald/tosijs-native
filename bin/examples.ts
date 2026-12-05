@@ -153,7 +153,9 @@ function inspect(app: App, target: string): Record<string, any> {
   // request location or the camera, so the request must not be in one that does not declare
   // them.
   const calls =
-    target === 'ios' ? run(['nm', '-u', join(bundle, plist.CFBundleExecutable)]) : ''
+    target === 'ios'
+      ? run(['nm', '-u', join(bundle, plist.CFBundleExecutable)])
+      : ''
   return {
     id: plist.CFBundleIdentifier,
     version: plist.CFBundleShortVersionString,
@@ -206,7 +208,16 @@ async function checkStoreBuild(app: App, dir: string) {
   console.log(`${app.name}: the store build (--store)`)
   const team = 'TEAM000000'
   const built = Bun.spawnSync(
-    ['bun', join(PKG, 'bin/cli.ts'), 'build', '--target', 'ios', '--store', '--team', team],
+    [
+      'bun',
+      join(PKG, 'bin/cli.ts'),
+      'build',
+      '--target',
+      'ios',
+      '--store',
+      '--team',
+      team,
+    ],
     { cwd: dir, stdout: 'pipe', stderr: 'pipe' }
   )
   check(built.exitCode === 0, 'tosijs-native build --target ios --store')
@@ -227,22 +238,41 @@ async function checkStoreBuild(app: App, dir: string) {
     ])
   )
   const bundle = join(archive, 'Products', properties.ApplicationPath ?? '')
-  check(existsSync(join(bundle, 'Info.plist')), `the archive holds the app it names (${properties.ApplicationPath})`)
+  check(
+    existsSync(join(bundle, 'Info.plist')),
+    `the archive holds the app it names (${properties.ApplicationPath})`
+  )
   if (!existsSync(join(bundle, 'Info.plist'))) return
   const plist = json(join(bundle, 'Info.plist'))
-  check(plist.DTPlatformName === 'iphoneos', `it is built for a device (${plist.DTPlatformName})`)
+  check(
+    plist.DTPlatformName === 'iphoneos',
+    `it is built for a device (${plist.DTPlatformName})`
+  )
   check(
     /^[1-9][0-9]{5}\.[0-9]+$/.test(plist.CFBundleVersion) &&
       plist.CFBundleVersion === properties.CFBundleVersion,
     `its build number is the moment it was built (${plist.CFBundleVersion}), in the archive too`
   )
   check(
-    properties.CFBundleShortVersionString === app.version && properties.Team === team,
+    properties.CFBundleShortVersionString === app.version &&
+      properties.Team === team,
     `the archive says version ${app.version}, for team ${team}`
   )
-  check(existsSync(join(bundle, 'PrivacyInfo.xcprivacy')), 'it has a privacy manifest')
-  const signature = Bun.spawnSync(['codesign', '-dv', bundle], { stderr: 'pipe' }).stderr.toString()
-  const entitlements = run(['codesign', '-d', '--entitlements', '-', '--xml', bundle])
+  check(
+    existsSync(join(bundle, 'PrivacyInfo.xcprivacy')),
+    'it has a privacy manifest'
+  )
+  const signature = Bun.spawnSync(['codesign', '-dv', bundle], {
+    stderr: 'pipe',
+  }).stderr.toString()
+  const entitlements = run([
+    'codesign',
+    '-d',
+    '--entitlements',
+    '-',
+    '--xml',
+    bundle,
+  ])
   check(
     signature.includes('Signature=adhoc') &&
       entitlements.includes(`${team}.${app.id}`) &&
@@ -408,7 +438,10 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
           ', '
         )})`
       )
-      check(made.platform === 'iphonesimulator', `it names the SDK it was built with (${made.platform})`)
+      check(
+        made.platform === 'iphonesimulator',
+        `it names the SDK it was built with (${made.platform})`
+      )
       check(made.privacyManifest, 'it has a privacy manifest')
       check(
         made.encryption === app.usesNonExemptEncryption,
@@ -421,10 +454,13 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         made.locationCode === locating,
         `location's request is ${locating ? 'in' : 'not in'} its binary`
       )
-      const capturing = declared.includes('camera') || declared.includes('microphone')
+      const capturing =
+        declared.includes('camera') || declared.includes('microphone')
       check(
         made.captureCode === capturing,
-        `the camera's and microphone's request is ${capturing ? 'in' : 'not in'} its binary`
+        `the camera's and microphone's request is ${
+          capturing ? 'in' : 'not in'
+        } its binary`
       )
       await checkStoreBuild(app, dir)
     }

@@ -427,11 +427,15 @@ test('location is its reason, or { reason, background, approximate }, read in th
 })
 
 test('the export-compliance answer is a boolean or left out', () => {
-  expect(configProblems({ ...base, usesNonExemptEncryption: false } as any)).toEqual([])
-  expect(configProblems({ ...base, usesNonExemptEncryption: true } as any)).toEqual([])
-  expect(configProblems({ ...base, usesNonExemptEncryption: 'no' } as any)).toEqual([
-    'usesNonExemptEncryption is true, false, or left out',
-  ])
+  expect(
+    configProblems({ ...base, usesNonExemptEncryption: false } as any)
+  ).toEqual([])
+  expect(
+    configProblems({ ...base, usesNonExemptEncryption: true } as any)
+  ).toEqual([])
+  expect(
+    configProblems({ ...base, usesNonExemptEncryption: 'no' } as any)
+  ).toEqual(['usesNonExemptEncryption is true, false, or left out'])
 })
 
 test('orientation and the launch screen are checked, and the launch screen gets its defaults', () => {

@@ -50,9 +50,13 @@ test('an app that installs it any other way, or not at all, is not checked', () 
 })
 
 test("a store build's number is the moment, in UTC, as two numbers with no leading zeros", () => {
-  expect(storeBuildNumber(new Date('2026-12-05T09:53:00Z'))).toBe('261205.95300')
+  expect(storeBuildNumber(new Date('2026-12-05T09:53:00Z'))).toBe(
+    '261205.95300'
+  )
   expect(storeBuildNumber(new Date('2027-01-02T00:00:07Z'))).toBe('270102.7')
-  expect(storeBuildNumber(new Date('2026-12-05T23:59:59Z'))).toBe('261205.235959')
+  expect(storeBuildNumber(new Date('2026-12-05T23:59:59Z'))).toBe(
+    '261205.235959'
+  )
 })
 
 test('it only goes up: a later build is a higher number, as App Store Connect compares them', () => {
@@ -68,5 +72,6 @@ test('it only goes up: a later build is a higher number, as App Store Connect co
     '2026-12-31T23:59:59Z',
     '2027-01-01T00:00:00Z',
   ].map((t) => storeBuildNumber(new Date(t)))
-  for (let i = 1; i < times.length; i++) expect(later(times[i], times[i - 1])).toBe(true)
+  for (let i = 1; i < times.length; i++)
+    expect(later(times[i], times[i - 1])).toBe(true)
 })

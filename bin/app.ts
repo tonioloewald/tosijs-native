@@ -216,9 +216,9 @@ export async function loadApp(dir = '.'): Promise<App> {
 // goes up, whatever the version.
 export function storeBuildNumber(at = new Date()): string {
   const two = (n: number) => String(n).padStart(2, '0')
-  const day = `${two(at.getUTCFullYear() % 100)}${two(at.getUTCMonth() + 1)}${two(
-    at.getUTCDate()
-  )}`
+  const day = `${two(at.getUTCFullYear() % 100)}${two(
+    at.getUTCMonth() + 1
+  )}${two(at.getUTCDate())}`
   const time =
     at.getUTCHours() * 10000 + at.getUTCMinutes() * 100 + at.getUTCSeconds()
   return `${Number(day)}.${time}`
