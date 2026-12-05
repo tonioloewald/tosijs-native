@@ -24,6 +24,14 @@
   function of them, asked as a swipe starts (so its labels can say the item's state). The
   gesture is the row's own pointer handlers, which tosijs delegates like its onClick, so a
   bound list's rows (clones of one) all have it; a row in a plain list closes over its item.
+
+  A swipe is a touch gesture, which VoiceOver and TalkBack keep for themselves, and a keyboard
+  cannot make: so a row with swipe actions also has an Actions button, which offers them as a
+  menu (tosijs-ui's). Screen readers find it after the row; it shows when the keyboard reaches
+  it, and is otherwise out of sight. A button cannot hold another, so such a row is a div
+  holding the row's own button (`.tosi-row-main`) and the Actions button (`.tosi-row-more`).
+  The row is still the `.tosi-row`, which is styled, bound and pushed from: find it from a
+  click's target with `closest('.tosi-row')`, not `closest('button')`.
 */
 import {
   ElementCreator,
@@ -33,6 +41,7 @@ import {
   withAttributes,
 } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
+import { popMenu } from 'tosijs-ui/menu'
 import { navStyle, NavStyle } from './nav-style'
 
 const HEIGHTS: Record<NavStyle, [number, number]> = {
@@ -280,6 +289,7 @@ const swipeHandlers = (source: SwipeSource) => ({
   onPointerdown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     const target = event.target as Element
+    if (target.closest?.('.tosi-row-more')) return
     const action = target.closest?.('.tosi-row-action') as HTMLElement | null
     if (action != null) {
       tapped = { action, id: event.pointerId }
@@ -303,6 +313,48 @@ const swipeHandlers = (source: SwipeSource) => ({
   onPointercancel: swipeEnd,
 })
 
+// The swipe's actions as a menu, for those who cannot swipe (a screen reader's user, the
+// keyboard): leading then trailing, each run as a tap on it would. Focus goes to the first, and
+// back to the button when the menu closes with nothing chosen.
+const actionsButton = (source: SwipeSource) =>
+  elements.button(
+    {
+      class: 'tosi-row-more',
+      type: 'button',
+      'aria-label': 'Actions',
+      onClick(event: Event) {
+        const more = (event.target as Element).closest(
+          '.tosi-row-more'
+        ) as HTMLElement | null
+        const line = more?.closest('.tosi-row') as HTMLElement | null
+        if (more == null || line == null) return
+        const swipe =
+          typeof source === 'function' ? source(itemOf(line), line) : source
+        const actions = [...(swipe?.leading ?? []), ...(swipe?.trailing ?? [])]
+        if (actions.length === 0) return
+        popMenu({
+          target: more,
+          menuItems: actions.map((action) => ({
+            caption: action.label,
+            ...(action.icon ? { icon: action.icon() } : {}),
+            action: () => run(line, action),
+          })),
+          onClose: () => {
+            if (more.isConnected && document.activeElement === document.body)
+              more.focus()
+          },
+        })
+        const menus = document.querySelectorAll('.tosi-menu')
+        ;(
+          menus[menus.length - 1]?.querySelector(
+            '[role="menuitem"]'
+          ) as HTMLElement | null
+        )?.focus()
+      },
+    },
+    icons.moreHorizontal()
+  )
+
 export function row({
   icon,
   tile,
@@ -323,27 +375,8 @@ export function row({
   swipe?: SwipeSource
 }): HTMLElement {
   const { button, div, span } = elements
-  const make = onClick || opens ? button : div
-  if (swipe) watchElsewhere()
-  // A row that swipes ignores the click that ends a swipe, or closes it when it is open.
-  const click =
-    onClick && swipe
-      ? (event: Event) => {
-          if (!hushed(event)) onClick(event)
-        }
-      : onClick
-  return make(
-    {
-      class: [
-        'tosi-row',
-        ...(subtitle != null ? ['two'] : []),
-        ...(swipe ? ['tosi-swipe'] : []),
-      ].join(' '),
-      ...(make === button ? { type: 'button' } : {}),
-      ...(click ? { onClick: click } : {}),
-      ...(tile ? { style: { _tosiRowTile: tile } } : {}),
-      ...(swipe ? swipeHandlers(swipe) : {}),
-    },
+  const acts = onClick != null || opens
+  const parts = [
     ...(icon != null ? [span({ class: 'tosi-row-icon' }, icon)] : []),
     span(
       { class: 'tosi-row-text' },
@@ -355,7 +388,42 @@ export function row({
     ...(value != null ? [span({ class: 'tosi-row-value' }, value)] : []),
     ...(opens
       ? [span({ class: 'tosi-row-chevron' }, icons.chevronRight())]
-      : [])
+      : []),
+  ]
+  const classes = ['tosi-row', ...(subtitle != null ? ['two'] : [])]
+  const style = tile ? { style: { _tosiRowTile: tile } } : {}
+  if (!swipe)
+    return (acts ? button : div)(
+      {
+        class: classes.join(' '),
+        ...(acts ? { type: 'button' } : {}),
+        ...(onClick ? { onClick } : {}),
+        ...style,
+      },
+      ...parts
+    )
+  watchElsewhere()
+  // It ignores the click that ends a swipe, or closes it when it is open, and one on its
+  // Actions button. The click is the row's, not its button's, so its edges take a tap too.
+  const click = onClick
+    ? (event: Event) => {
+        if ((event.target as Element).closest?.('.tosi-row-more')) return
+        if (!hushed(event)) onClick(event)
+      }
+    : null
+  return div(
+    {
+      class: [...classes, 'tosi-swipe', ...(acts ? ['tosi-row-tap'] : [])].join(
+        ' '
+      ),
+      ...(click ? { onClick: click } : {}),
+      ...style,
+      ...swipeHandlers(swipe),
+    },
+    ...(acts
+      ? [button({ class: 'tosi-row-main', type: 'button' }, ...parts)]
+      : parts),
+    actionsButton(swipe)
   )
 }
 
@@ -437,7 +505,7 @@ export class TosiList extends withAttributes({
     ':host[inset] .tosi-row': { paddingLeft: '16px', paddingRight: '16px' },
     ':host .tosi-row.two': { height: 'var(--tosi-row-height-two)' },
     ':host button.tosi-row': { cursor: 'pointer' },
-    ':host button.tosi-row:active': {
+    ':host button.tosi-row:active, :host .tosi-row.tosi-row-tap:active': {
       transitionDuration: '0s',
       background: 'var(--tosi-row-pressed, #0000001a)',
       transform: 'none',
@@ -452,8 +520,76 @@ export class TosiList extends withAttributes({
     },
     ':host .tosi-row.tosi-row-animate > :not(.tosi-row-actions), :host .tosi-row.tosi-row-animate > .tosi-row-actions':
       { transition: 'transform 0.25s ease, width 0.25s ease' },
-    ':host .tosi-row.tosi-row-swiping, :host button.tosi-row.tosi-row-swiping:active':
+    ':host .tosi-row.tosi-row-swiping, :host button.tosi-row.tosi-row-swiping:active, :host .tosi-row.tosi-row-tap.tosi-row-swiping:active':
       { background: 'transparent' },
+    // A swiping row's own button is its contents, laid out as a row's are, with nothing of a
+    // button's look (the row shows it pressed). Not eased, or it would lag the finger.
+    ':host .tosi-row > button.tosi-row-main': {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'flex-start',
+      gap: 'inherit',
+      flex: '1',
+      minWidth: '0',
+      alignSelf: 'stretch',
+      minHeight: '0',
+      margin: '0',
+      padding: '0',
+      border: '0',
+      borderRadius: '0',
+      boxShadow: 'none',
+      background: 'transparent',
+      font: 'inherit',
+      fontSize: 'inherit',
+      fontWeight: 'inherit',
+      letterSpacing: 'inherit',
+      color: 'inherit',
+      textAlign: 'start',
+      filter: 'none',
+      opacity: '1',
+      transition: 'none',
+      cursor: 'pointer',
+      WebkitTapHighlightColor: 'transparent',
+    },
+    ':host .tosi-row > button.tosi-row-main:active, :host .tosi-row > button.tosi-row-main:hover':
+      {
+        transform: 'translateX(var(--tosi-swipe, 0px))',
+        filter: 'none',
+        opacity: '1',
+        boxShadow: 'none',
+        background: 'transparent',
+      },
+    // The Actions button: out of sight (but not of a screen reader) until the keyboard reaches
+    // it, at the row's end. Transparent rather than clipped: a clip takes it out of hit
+    // testing, and iOS's VoiceOver may press what is under an element's centre.
+    ':host .tosi-row > button.tosi-row-more': {
+      position: 'absolute',
+      top: '50%',
+      insetInlineEnd: '8px',
+      width: '1px',
+      height: '1px',
+      minHeight: '0',
+      margin: '0',
+      padding: '0',
+      border: '0',
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+      opacity: '0',
+      borderRadius: '50%',
+      boxShadow: 'none',
+      background: 'var(--tosi-surface, #fff)',
+      color: 'var(--tosi-accent, #007aff)',
+      _tosiIconSize: '20px',
+    },
+    ':host .tosi-row > button.tosi-row-more:focus-visible': {
+      width: '36px',
+      height: '36px',
+      marginTop: '-18px',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      opacity: '1',
+    },
     ':host .tosi-row-actions': {
       position: 'absolute',
       top: '0',

@@ -170,7 +170,9 @@ export class TosiNavStack extends withAttributes({
     let pages = this.pages
     const at = from ? pages.findIndex((shown) => shown.contains(from)) : -1
     if (from && at >= 0) {
-      const element = from.closest(CHOOSABLE) ?? from
+      // The row, when it is from one: a swiping row's tap is on a button inside it (list.ts).
+      const element =
+        from.closest('.tosi-row') ?? from.closest(CHOOSABLE) ?? from
       this.openers.set(page, {
         page: pages[at],
         element,
@@ -251,9 +253,10 @@ export class TosiNavStack extends withAttributes({
       const opener = this.openers.get(page)
       if (!opener || !leading.includes(opener.page)) continue
       if (!opener.element.isConnected && opener.item != null) {
-        const again = [...opener.page.querySelectorAll(CHOOSABLE)].find(
-          (element) => getListItem(element) === opener.item
-        )
+        const again = [
+          ...opener.page.querySelectorAll('.tosi-row'),
+          ...opener.page.querySelectorAll(CHOOSABLE),
+        ].find((element) => getListItem(element) === opener.item)
         if (again) opener.element = again
       }
       if (opener.page.contains(opener.element)) marked.add(opener.element)

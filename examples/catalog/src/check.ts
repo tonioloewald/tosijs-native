@@ -2,7 +2,8 @@
 // nothing, it has nothing; and the page's history works in it, which the nav stack's back
 // (Android's back gesture among them) rests on.
 import type { Bridge, Native, NativeConfig } from 'tosijs-native'
-import { tosiNavStack, tosiPage } from '../../shared/controls'
+import { getListItem, tosi } from 'tosijs'
+import { row, tosiList, tosiNavStack, tosiPage } from '../../shared/controls'
 
 type Outcome = { name: string; outcome: 'passed' | 'failed'; error?: string }
 
@@ -173,6 +174,103 @@ export async function checkShell(
           if (leaving !== second)
             throw new Error('told of another page than the one leaving')
           if (!there) throw new Error('told only once the page had gone')
+        } finally {
+          holder.remove()
+        }
+      },
+    ],
+    [
+      "a row's swipe actions are reachable without a swipe: its Actions button offers them as a menu",
+      async () => {
+        // A bound list, as apps have: its rows are clones of one, sharing its handlers.
+        const { catalogSwipeCheck: data } = tosi({
+          catalogSwipeCheck: {
+            items: [
+              { id: 1, title: 'First' },
+              { id: 2, title: 'Second' },
+            ],
+          },
+        })
+        const opened: string[] = []
+        const ran: string[] = []
+        const holder = document.createElement('div')
+        Object.assign(holder.style, {
+          position: 'fixed',
+          left: '-2000px',
+          top: '0',
+          width: '400px',
+        })
+        holder.append(
+          tosiList(
+            ...data.items.tosi.listBinding(
+              (_, item) =>
+                row({
+                  title: item.title,
+                  opens: true,
+                  onClick: (event) =>
+                    opened.push(getListItem(event.target as Element).title),
+                  swipe: (shown) => ({
+                    leading: [
+                      {
+                        label: `Star ${shown.title}`,
+                        run: (it) => ran.push(`star ${it.title}`),
+                      },
+                    ],
+                    trailing: [
+                      {
+                        label: 'Remove',
+                        full: false,
+                        run: (it) => ran.push(`remove ${it.title}`),
+                      },
+                    ],
+                  }),
+                }),
+              { idPath: 'id' }
+            )
+          )
+        )
+        document.body.append(holder)
+        const settle = () => new Promise((done) => setTimeout(done, 100))
+        try {
+          let rows: HTMLElement[] = []
+          for (let i = 0; i < 20 && rows.length < 2; i++) {
+            await settle()
+            rows = [...holder.querySelectorAll<HTMLElement>('.tosi-row')]
+          }
+          if (rows.length !== 2) throw new Error(`${rows.length} rows drawn`)
+          const second = rows[1]
+          const more = second.querySelector<HTMLElement>('button.tosi-row-more')
+          if (more == null) throw new Error('the row has no Actions button')
+          if (more.closest('[aria-hidden="true"], button:not(.tosi-row-more)'))
+            throw new Error(
+              'it is hidden from assistive tech, or inside a button'
+            )
+          if (!more.getAttribute('aria-label'))
+            throw new Error('it has no name')
+          more.click()
+          await settle()
+          const menus = document.querySelectorAll('.tosi-menu')
+          const menu = menus[menus.length - 1]
+          const items = [
+            ...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+          ]
+          const labels = items.map((each) => each.textContent?.trim())
+          if (labels.join('|') !== 'Star Second|Remove')
+            throw new Error(`the menu offers ${JSON.stringify(labels)}`)
+          if (document.activeElement !== items[0])
+            throw new Error('the menu was not given focus')
+          if (opened.length > 0) throw new Error('the row opened as well')
+          items[1].click()
+          await settle()
+          if (ran.join('|') !== 'remove Second')
+            throw new Error(`ran ${JSON.stringify(ran)}`)
+          if (document.querySelectorAll('.tosi-menu').length > 0)
+            throw new Error('the menu stayed open')
+          // The row's own button still does the row's own thing.
+          second.querySelector<HTMLElement>('button.tosi-row-main')?.click()
+          await settle()
+          if (opened.join('|') !== 'Second')
+            throw new Error(`a tap on the row opened ${JSON.stringify(opened)}`)
         } finally {
           holder.remove()
         }
