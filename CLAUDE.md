@@ -69,6 +69,8 @@ bun bin/media-android.ts       # background audio end to end: the radio example 
 bun bin/location-ios.ts        # background location end to end in the Simulator: the trail
                                #   example records a route while in another app
 bun bin/location-android.ts    # the same on the emulator, 90 s after HOME (needs an emulator)
+bun bin/files-android.ts       # a file input end to end: a tap opens the document picker, backing
+                               #   out cancels, a file picked reaches the page (emulator)
 bun run release [--unsigned]   # demo binaries into release/<version>/ + DOWNLOADS.md; runs
                                #   every shell's contract first. Builds only, never publishes
 bun run test-consumer          # SMOKE_TARBALL=<packed .tgz>: install it into a new app and

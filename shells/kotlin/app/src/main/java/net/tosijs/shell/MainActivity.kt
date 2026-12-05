@@ -35,6 +35,8 @@ import android.view.WindowManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import android.webkit.GeolocationPermissions
+import android.webkit.MimeTypeMap
+import android.webkit.ValueCallback
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -54,6 +56,19 @@ import org.json.JSONObject
 
 private const val SHARE_REQUEST = 1
 private const val PERMISSION_REQUEST = 2
+private const val FILE_REQUEST = 3
+
+// What the system's document picker should show for a file input's accept: its media types, or
+// nothing (every file) unless all it names are images, audio or video. Android's types for
+// documents are the provider's guess (a .json in Downloads may be text/plain or
+// application/octet-stream), and hiding the very file the page wants is worse than showing all.
+internal fun pickerTypes(accept: Array<String>): List<String> {
+    val types = accept.flatMap { it.split(",") }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.map { kind ->
+        if (kind.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(kind.drop(1)) ?: "" else kind
+    }
+    val media = types.isNotEmpty() && types.all { type -> listOf("image/", "audio/", "video/").any { type.startsWith(it) } }
+    return if (media) types.distinct() else emptyList()
+}
 
 // A subclass, so this provider cannot collide with any other FileProvider in a merged manifest.
 class ShareFiles : FileProvider()
@@ -81,6 +96,8 @@ class MainActivity : Activity(), Platform {
     private val main = Handler(Looper.getMainLooper())
     private val shell: Shell get() = page.shell
     private var shared: ((String) -> Unit)? = null
+    // The file input waiting on the document picker.
+    private var choosing: ValueCallback<Array<Uri>>? = null
 
     // Permission dialogs, one at a time: the system shows only one.
     private val asking = ArrayDeque<Pair<List<String>, () -> Unit>>()
@@ -188,6 +205,27 @@ class MainActivity : Activity(), Platform {
             }
 
             override fun onHideCustomView() = leaveFullscreen()
+
+            // A file input: the system's document picker. Without this WebView opens nothing at
+            // all. Never the camera (`capture` is not honoured): the picker hands back a file the
+            // player chose, and taking a photo here would need the camera the app may not have.
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                choosing?.onReceiveValue(null)
+                choosing = null
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                val types = pickerTypes(params.acceptTypes)
+                pick.type = types.singleOrNull() ?: "*/*"
+                if (types.size > 1) pick.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                return try {
+                    @Suppress("DEPRECATION") // a plain Activity has no other way to hear a result
+                    startActivityForResult(pick, FILE_REQUEST)
+                    choosing = callback
+                    true
+                } catch (e: ActivityNotFoundException) {
+                    false
+                }
+            }
         }
         next.load()
     }
@@ -463,8 +501,20 @@ class MainActivity : Activity(), Platform {
         }
     }
 
-    @Deprecated("the platform's own result callback, see share()")
+    @Deprecated("the platform's own result callback, for share() and the file picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == FILE_REQUEST) {
+            // Nothing (null) when the player backed out: the input's cancel event.
+            val clip = data?.clipData
+            val picked = when {
+                resultCode != RESULT_OK || data == null -> null
+                clip != null -> Array(clip.itemCount) { clip.getItemAt(it).uri }
+                else -> data.data?.let { arrayOf(it) }
+            }
+            choosing?.onReceiveValue(picked)
+            choosing = null
+            return
+        }
         if (requestCode != SHARE_REQUEST) return
         // The pick is a separate delivery from the result: give it a moment to land.
         Handler(Looper.getMainLooper()).postDelayed({

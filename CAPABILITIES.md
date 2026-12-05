@@ -299,6 +299,13 @@ shell check or a test.
 - **Declaring only one of camera and microphone makes the other a crash** on Apple
   platforms: the system terminates an app that asks without a usage string, whatever the
   shell answers. The page is stopped before it asks.
+- **A file input could crash an iOS app, and did nothing at all on Android.** On iOS, an input
+  that accepts images (or has no `accept`) offers Take Photo, which kills an app with no
+  camera usage string (WebKit bug 236981): every app that does not declare camera. Without
+  camera, the Swift shell now opens such an input for any file, from Files (the hello page
+  checks it). Android's WebView opens no chooser unless the app answers `onShowFileChooser`,
+  which the Kotlin shell did not: Restore from a file in the first app built on this would have
+  done nothing. It now opens the system's document picker (`bin/files-android.ts`).
 - **The capabilities work made the JS half need a browser**, the same day decision 5 was
   written. A bare JavaScriptCore run caught it; the headless test now guards it.
 - **iCloud's key-value store drops an over-quota write silently**, keeps counting removed

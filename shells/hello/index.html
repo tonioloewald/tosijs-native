@@ -14,6 +14,7 @@
       }
       .passed { color: #18794e; } .failed { color: #c4321d; } .skipped { color: #8a6d00; }
       code { font-size: 13px; }
+      #choose.everywhere { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0.01; z-index: 1; }
       button { font: inherit; padding: 0.4em 0.9em; margin: 0 0.4em 0.4em 0; }
     </style>
   </head>
@@ -28,6 +29,7 @@
       <button id="awake-on">Keep awake</button>
       <button id="awake-off">Let it sleep</button>
       <button id="review">Ask for a review</button>
+      <label>Choose a file <input id="choose" type="file" /></label>
     </p>
     <p id="tried"></p>
     <h2>Contract</h2>

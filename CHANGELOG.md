@@ -32,6 +32,16 @@ All notable changes to tosijs-native. The format follows
   TestFlight install failed and left the old build. `--legacy-prefix` allows it, for an app
   that will never come from a store.
 
+### Fixed
+
+- **Android:** a file input opened nothing: WebView shows no chooser unless the app supplies
+  one. The shell now opens the system's document picker (filtered by the input's types only
+  for images, audio and video, whose types Android knows; otherwise every file), and backing
+  out of it is the input's `cancel`.
+- **iOS:** a file input with no `accept`, or one naming images or video, offered Take Photo,
+  which crashes an app that does not declare camera (WebKit bug 236981). Without camera, such
+  an input is opened for any file, from Files, where images can still be picked.
+
 ## [0.5.0] - 2026-12-04
 
 The first release on npm: one API, one config and one contract suite for making an iOS, iPadOS,

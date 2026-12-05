@@ -602,6 +602,30 @@ for (const [id, run] of Object.entries(tries)) {
     }
   })
 }
+// A file input, opened by each shell's own chooser: on iOS Files alone, since this app does not
+// declare camera (Take Photo would crash it, #4807); on Android the system's document picker.
+// What came back is said, and kept in the save for bin/files-android.ts.
+const choose = $('choose') as HTMLInputElement
+const chose = (what: string) => {
+  say(`choose: ${what}`)
+  native.saves.storage().setItem('chose', what)
+}
+choose.addEventListener('change', async () => {
+  const file = choose.files?.[0]
+  choose.value = ''
+  if (file)
+    chose(
+      `${file.name}, ${file.size} bytes: ${(await file.text()).slice(0, 40)}`
+    )
+})
+choose.addEventListener('cancel', () => chose('cancelled'))
+// bin/files-android.ts taps the screen: a chooser opens only for a real tap, so the input
+// covers it.
+if (mode.try === 'choose') {
+  choose.classList.add('everywhere')
+  chose('ready')
+}
+
 // A debug launch can name a button to press (TOSIJS_NATIVE_TRY=share), to watch a
 // capability work with nobody there to tap.
 if (typeof mode.try === 'string' && tries[mode.try]) $(mode.try).click()
