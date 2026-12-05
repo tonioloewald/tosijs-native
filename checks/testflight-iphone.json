@@ -1,30 +1,19 @@
 {
-  "title": "Longtime Listener from TestFlight, on the iPhone: a row's swipe actions, with and without VoiceOver",
+  "title": "Longtime Listener from TestFlight, on the iPhone: the Actions menu is readable",
   "sections": [
     {
-      "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261205.145038 or later)",
+      "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261205.161602 or later)",
       "items": [
         {
-          "id": "tf4-voiceover-actions",
-          "text": "With VoiceOver on, the next thing after a row is its Actions button, which offers what a swipe would",
+          "id": "tf5-menu-readable",
+          "text": "A row's Actions menu is easy to read, in dark mode and in light",
           "steps": [
-            "Update to build 261205.145038 in TestFlight first (this build changes how the Actions button is hidden).",
-            "Turn on VoiceOver. Go to Shows and touch a show you follow, so VoiceOver reads it (\"The Daily, Next: …, button\").",
-            "Flick right once (one finger, anywhere): VoiceOver should say \"Actions, button\", not the next show.",
-            "Double-tap: a small menu opens with Favourite (or Unfavourite) and Unfollow, and VoiceOver reads Favourite.",
-            "Double-tap Favourite, then do it all again to put it back.",
-            "If a flick right went straight to the next show, with no Actions, mark this 👎 and say so: that is what I need to know."
-          ]
-        },
-        {
-          "id": "tf4-swipe",
-          "text": "With VoiceOver off, swiping a row with a finger shows its actions",
-          "steps": [
-            "Turn VoiceOver off.",
-            "In Shows, swipe a show you follow to the right: Favourite (or Unfavourite) slides out under it. Tap it, then do it again to put it back.",
-            "Swipe it to the left: Unfollow slides out. Swipe it closed again (don't tap Unfollow).",
-            "Open a show and swipe an episode to the right: Played (or Not played). Tap it, then put it back.",
-            "If swiping did nothing, or scrolled the list instead, mark this 👎 and say what happened."
+            "Update to build 261205.161602 in TestFlight first (this build changes the menu's colours).",
+            "Turn on VoiceOver. In Shows, touch a show you follow, flick right once to its Actions button, and double-tap.",
+            "Look at the menu: Favourite (or Unfavourite) and Unfollow should be clearly readable, light text on a dark menu in dark mode.",
+            "If you can, switch the phone's appearance (Control Centre, Dark Mode) and open the menu again: dark text on a light menu.",
+            "Double-tap outside the menu, or use the two-finger scrub, to close it without choosing.",
+            "If either menu is hard to read, mark this 👎 and say which mode."
           ]
         }
       ]
