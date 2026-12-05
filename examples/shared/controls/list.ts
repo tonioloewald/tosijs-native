@@ -560,8 +560,11 @@ export class TosiList extends withAttributes({
         background: 'transparent',
       },
     // The Actions button: out of sight (but not of a screen reader) until the keyboard reaches
-    // it, at the row's end. Transparent rather than clipped: a clip takes it out of hit
-    // testing, and iOS's VoiceOver may press what is under an element's centre.
+    // it, at the row's end. Hidden as screen-reader-only text is everywhere (a 1px clip, as
+    // Bootstrap's visually-hidden and Tailwind's sr-only), the way most tried with VoiceOver.
+    // Transparent at 1px, the owner reached the actions on an iPhone through the show's page
+    // instead (2026-12-05). VoiceOver presses the button itself, not what is under its centre,
+    // so the clip does not send the press to the row.
     ':host .tosi-row > button.tosi-row-more': {
       position: 'absolute',
       top: '50%',
@@ -574,7 +577,8 @@ export class TosiList extends withAttributes({
       border: '0',
       overflow: 'hidden',
       whiteSpace: 'nowrap',
-      opacity: '0',
+      clip: 'rect(0 0 0 0)',
+      clipPath: 'inset(50%)',
       borderRadius: '50%',
       boxShadow: 'none',
       background: 'var(--tosi-surface, #fff)',
@@ -588,7 +592,8 @@ export class TosiList extends withAttributes({
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      opacity: '1',
+      clip: 'auto',
+      clipPath: 'none',
     },
     ':host .tosi-row-actions': {
       position: 'absolute',
