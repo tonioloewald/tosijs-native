@@ -16,7 +16,10 @@ builds, and what it does not yet, is under Status below. The docs are at
 - **Native features.** Purchases, notifications, location, background audio and the rest,
   through one API that behaves the same in every shell and falls back to the browser on the web.
 - **Lightweight.** No browser engine is bundled: each app uses the platform's own web view.
-  The examples are about 1.3 MB on iOS and macOS, and 0.23 MB as an Android release build.
+  Zipped (an `.ipa` and an `.apk` are zip files), the examples are about 0.34 MB on iOS,
+  0.4 MB on macOS and 0.23 MB on Android. Beyond that, most of an app's size is its own, and
+  on Apple platforms mostly its icon: Apple's icon is drawn at every size it asks for, so a
+  podcast player built on this, with detailed artwork, is 4.3 MB on iOS, 2 MB of it the icon.
 
 ## How it fits together
 
