@@ -143,7 +143,12 @@ The command uses only what it is told, and never looks in a keychain.
   three the app is built unsigned and will not install. The app's `application-identifier`
   takes its prefix from the profile, which is not always the team's id: Xcode's team wildcard
   profile (`iOS Team Provisioning Profile: *`, which covers every registered device and any
-  bundle id) can carry an older one. With two certificates of the same name in the keychain,
+  bundle id) can carry an older one. The build refuses such a profile, because a store build
+  is always under the team's prefix and a phone will not install over an app whose
+  application-identifier differs: the TestFlight build downloads, fails to install, and leaves
+  the old one until the app and its data are deleted. Sign with the app's own profile under the
+  team's prefix (Xcode makes `iOS Team Provisioning Profile: <bundle id>` once the App ID is
+  registered), or add `--legacy-prefix` for an app that will never come from a store. With two certificates of the same name in the keychain,
   give the identity as its SHA-1 (`security find-identity -v -p codesigning`). Install with
   `xcrun devicectl device install app --device <id> <Name>.app`; `run` opens the Simulator
   only.

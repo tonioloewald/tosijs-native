@@ -51,7 +51,13 @@ export type IosOptions = {
   /** for a device, not the Simulator */
   device?: boolean
   /** a device build is signed with these, when all three are given */
-  sign?: { identity: string; profile: string; team: string }
+  /** legacyPrefix: sign under a profile whose App ID prefix is not the team's (prefixProblem) */
+  sign?: {
+    identity: string
+    profile: string
+    team: string
+    legacyPrefix?: boolean
+  }
   /** an archive for App Store Connect, for this team: a release device build, signed ad hoc */
   store?: { team: string }
 }
@@ -64,7 +70,12 @@ function toolchainKeys(sdk: string): string {
   const known = toolchains.get(sdk)
   if (known) return known
   const sdkVersion = run(['xcrun', '--sdk', sdk, '--show-sdk-version']).trim()
-  const sdkBuild = run(['xcrun', '--sdk', sdk, '--show-sdk-build-version']).trim()
+  const sdkBuild = run([
+    'xcrun',
+    '--sdk',
+    sdk,
+    '--show-sdk-build-version',
+  ]).trim()
   const xcode = run(['xcodebuild', '-version'])
   const [major = 0, minor = 0, patch = 0] = (
     /Xcode (\S+)/.exec(xcode)?.[1] ?? ''
@@ -218,6 +229,26 @@ export function profilePrefix(profile: string, id: string): string {
   return prefix
 }
 
+// Why a phone build under `prefix` would trap its users, or null. A store build is always
+// under the team's prefix, and a phone refuses to install over an app whose
+// application-identifier differs ("rejecting upgrade"): a build from TestFlight or the App
+// Store downloads, fails to install, and leaves the old one, until the app and everything it
+// keeps are deleted. Longtime Listener's iPhone build did, 2026-12-05.
+export function prefixProblem(
+  prefix: string,
+  team: string,
+  id: string
+): string | null {
+  if (prefix === team) return null
+  return (
+    `the profile gives ${id} the App ID prefix ${prefix}, not the team's (${team}). ` +
+    `A TestFlight or App Store build, always under ${team}, would not install over this one: ` +
+    `the phone would have to delete the app and what it keeps first. Sign with a profile for ` +
+    `${id} under ${team} (Xcode makes "iOS Team Provisioning Profile: ${id}" once the App ID ` +
+    `is registered), or, for an app that will never come from a store, add --legacy-prefix.`
+  )
+}
+
 // Builds the app and returns the .app's path, or for a store build the archive's.
 export async function buildIosApp(
   app: App,
@@ -232,7 +263,11 @@ export async function buildIosApp(
   const archive = join(app.out, 'ios-store', `${fileName(app.name)}.xcarchive`)
   const bundle = store
     ? join(archive, 'Products', 'Applications', `${fileName(app.name)}.app`)
-    : join(app.out, device ? 'ios' : 'ios-simulator', `${fileName(app.name)}.app`)
+    : join(
+        app.out,
+        device ? 'ios' : 'ios-simulator',
+        `${fileName(app.name)}.app`
+      )
   // A new number for every upload (App Store Connect refuses one it has had); otherwise the
   // one that goes up with the version.
   const buildNumber = store ? storeBuildNumber() : String(app.build)
@@ -256,11 +291,13 @@ export async function buildIosApp(
     )
   // The App ID's prefix: the named profile's, or for a store build the team's, which is every
   // App ID's prefix now (Xcode's export refuses an archive whose prefix its profile lacks).
+  // A phone build under another prefix is refused unless asked for (prefixProblem).
+  const prefix = sign ? profilePrefix(sign.profile, app.id) : team
+  const trap = sign ? prefixProblem(prefix!, sign.team, app.id) : null
+  if (trap && !sign?.legacyPrefix) throw new Error(trap)
   if (sign || store)
     entitlements.push(
-      `<key>application-identifier</key><string>${
-        sign ? profilePrefix(sign.profile, app.id) : team
-      }.${app.id}</string>`,
+      `<key>application-identifier</key><string>${prefix}.${app.id}</string>`,
       `<key>com.apple.developer.team-identifier</key><string>${team}</string>`
     )
   // The test store (see TEST STORE above): only a debug Simulator build of an app with
@@ -569,7 +606,9 @@ export async function buildIosApp(
 <dict>
   <key>ApplicationProperties</key>
   <dict>
-    <key>ApplicationPath</key><string>Applications/${xml(fileName(app.name))}.app</string>
+    <key>ApplicationPath</key><string>Applications/${xml(
+      fileName(app.name)
+    )}.app</string>
     <key>Architectures</key><array><string>arm64</string></array>
     <key>CFBundleIdentifier</key><string>${app.id}</string>
     <key>CFBundleShortVersionString</key><string>${app.version}</string>
@@ -578,7 +617,9 @@ export async function buildIosApp(
     <key>Team</key><string>${store.team}</string>
   </dict>
   <key>ArchiveVersion</key><integer>2</integer>
-  <key>CreationDate</key><date>${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</date>
+  <key>CreationDate</key><date>${new Date()
+    .toISOString()
+    .replace(/\.\d+Z$/, 'Z')}</date>
   <key>Name</key><string>${xml(app.name)}</string>
   <key>SchemeName</key><string>${xml(app.name)}</string>
 </dict>

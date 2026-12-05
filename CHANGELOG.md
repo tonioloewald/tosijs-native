@@ -26,6 +26,11 @@ All notable changes to tosijs-native. The format follows
 - An iOS app is built without the location code unless its config declares `location`, and
   without the camera and microphone's unless it declares one of them: App Store Connect reads
   the binary and asks a reason of an app that can make the request, even one that never does.
+- A phone build refuses a profile whose App ID prefix is not the team's (as Xcode's team
+  wildcard profile can be): a store build is always under the team's prefix, and a phone
+  will not install it over an app whose application-identifier differs, so a tester's
+  TestFlight install failed and left the old build. `--legacy-prefix` allows it, for an app
+  that will never come from a store.
 
 ## [0.5.0] - 2026-12-04
 

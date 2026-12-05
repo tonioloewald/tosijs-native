@@ -16,7 +16,10 @@
   credential: it uses only what it is told.
     ios      the Simulator. --device builds for a phone, signed when --identity, --profile
              and --team are given (or APPLE_SIGNING_IDENTITY, APPLE_PROVISIONING_PROFILE,
-             APPLE_TEAM_ID). --store --team <id> makes an archive for App Store Connect,
+             APPLE_TEAM_ID). A profile whose App ID prefix is not the team's is refused:
+             a store build could not install over that one. --legacy-prefix allows it, for
+             an app that will never come from a store.
+             --store --team <id> makes an archive for App Store Connect,
              signed ad hoc: Xcode signs it for the store as `upload` sends it.
     mac      ad hoc, which runs on this Mac. Signing for others is `bun run release`'s job.
     android  the debug key, which installs on a test device, unless --keystore and
@@ -85,7 +88,9 @@ async function build(
   const debug = flags.debug === true
   if (target === 'web') return null
   if (flags.store === true && target !== 'ios')
-    throw new Error('--store makes an iOS archive only so far: give --target ios')
+    throw new Error(
+      '--store makes an iOS archive only so far: give --target ios'
+    )
   if (target === 'ios') {
     const { buildIosApp } = await import('./ios')
     const identity = text(flags, 'identity', 'APPLE_SIGNING_IDENTITY')
@@ -101,7 +106,12 @@ async function build(
     }
     const sign =
       device && identity && profile && team
-        ? { identity, profile: resolve(profile), team }
+        ? {
+            identity,
+            profile: resolve(profile),
+            team,
+            legacyPrefix: flags['legacy-prefix'] === true,
+          }
         : undefined
     const bundle = await buildIosApp(app, { debug, device, sign })
     if (device && !sign)
@@ -227,12 +237,17 @@ async function upload(app: App, flags: Flags) {
     .stdout.toString()
     .trim()
   console.log(
-    `✓ ${shown(archive)} (build ${build})\nXcode signs it for the App Store and uploads it${
+    `✓ ${shown(
+      archive
+    )} (build ${build})\nXcode signs it for the App Store and uploads it${
       internal ? ', for internal TestFlight testing only' : ''
     }…`
   )
   const status = uploadIosArchive(archive, team, { internal, key })
-  if (status !== 0) throw new Error(`Xcode's upload failed (exit ${status}): its output is above`)
+  if (status !== 0)
+    throw new Error(
+      `Xcode's upload failed (exit ${status}): its output is above`
+    )
   console.log(
     `✓ uploaded ${app.name} ${app.version} (${build}). App Store Connect processes it before TestFlight offers it (minutes; an email says when).`
   )
