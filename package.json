@@ -17,7 +17,7 @@
     "tjs-lang": "0.14.1",
     "tosijs": "^1.10.12",
     "tosijs-schema": "1.14.0",
-    "tosijs-ui": "1.20.2",
+    "tosijs-ui": "1.20.3",
     "typescript": "^5.9.3"
   },
   "description": "iOS, iPadOS, macOS and Android apps from one web app: one API, one config and one contract suite, over native shells in Swift and Kotlin.",

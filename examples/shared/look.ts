@@ -9,7 +9,7 @@
   bar, cards, buttons and fields. Each example passes its accent (its icon's background), and
   the look derives the rest from it.
 
-  The tosi-* palette is tosijs-ui's own preset for the look (tosijs-ui/theme-presets, 1.20.2:
+  The tosi-* palette is tosijs-ui's own preset for the look (tosijs-ui/theme-presets, 1.20.3:
   Glass on Apple, Material on Android, none for the plain look), applied in light, dark and high
   contrast, so its components (notifications, dialogs, menus, fields) match in every mode. What
   this look chooses differently is written into the preset's modes: a backdrop tinted by the
@@ -18,6 +18,7 @@
 */
 import { elements } from 'tosijs'
 import { replaceStyleSheet } from 'tosijs-ui/theme'
+import { TosiNotification } from 'tosijs-ui/notifications'
 import { applyThemePreset, type ThemeData } from 'tosijs-ui/theme-data'
 import { glassTheme, materialTheme } from 'tosijs-ui/theme-presets'
 
@@ -490,31 +491,13 @@ const RULES = {
     _segmentedOptionsBackground: 'var(--app-field-bg)',
     _segmentedOptionsBorderRadius: 'var(--app-button-radius)',
   },
-  // tosijs-ui's notifications, where each platform puts them, over the app's bars and clear of
-  // the system's: tosijs-ui pins them to the very bottom, under a tab bar and the system's
-  // navigation bar (tosijs-ui #4718). On Android, above the navigation bar, as a snackbar
-  // is; on iOS at the top, as a banner is.
-  'tosi-notification': {
-    // Its background follows the theme (--tosi-surface) but its text reads --text-color, which
-    // no tosi theme sets: #444 on a dark card in dark mode (tosijs-ui #4760). The look's text.
-    _notificationTextColor: 'var(--app-text)',
-    zIndex: 10,
-    maxWidth: 'calc(100% - 32px)',
-    bottom: 'max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px))',
+  // tosijs-ui's notifications keep clear of the system's bars and wear the theme (1.20.3,
+  // #4718, #4760); an app's tab bar is the app's to say, by its height. On iOS they come in
+  // at the top, as a banner does (applyLook sets the placement).
+  'body:has(tosi-tab-bar)': { _notificationBottomInset: '56px' },
+  ':root[data-look="material"] body:has(tosi-tab-bar)': {
+    _notificationBottomInset: '80px',
   },
-  'body:has(tosi-tab-bar) tosi-notification': {
-    bottom:
-      'calc(56px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
-  },
-  ':root[data-look="material"] body:has(tosi-tab-bar) tosi-notification': {
-    bottom:
-      'calc(80px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
-  },
-  ':root[data-look="glass"] tosi-notification, :root[data-look="glass"] body:has(tosi-tab-bar) tosi-notification':
-    {
-      top: 'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px)',
-      bottom: 'auto',
-    },
   // An app whose pages scroll themselves (../shared/controls): the window never scrolls.
   'body.fills': { position: 'fixed', inset: 0, overflow: 'hidden' },
   // A page's content column (../shared/controls/page.ts).
@@ -621,9 +604,9 @@ export function applyLook(target: string, accent: string): Look {
     ...RULES,
   })
   document.documentElement.dataset.look = look
-  // WebKit draws :active on a touch only where a touch listener is (pressed rows and buttons
-  // showed nothing on an iPhone): one that does nothing, for the whole page.
-  document.addEventListener('touchstart', () => {}, { passive: true })
+  // A snackbar at the bottom on Android, a banner at the top on iOS and macOS. (Presses show
+  // on a touch screen through applyThemePreset, since tosijs-ui 1.20.3.)
+  TosiNotification.placement = look === 'glass' ? 'top' : 'bottom'
   return look
 }
 
