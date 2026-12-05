@@ -453,6 +453,51 @@ if (inShell && phase !== 'second') {
       },
     ],
     [
+      "shell: a file chooser never offers the camera to an app that doesn't declare it (iOS's Take Photo would crash it)",
+      async () => {
+        // The contract's config does not declare camera. Only iOS's chooser offers the
+        // camera; the other shells' choosers are their own and never do.
+        if (where.target !== 'ios')
+          return `skipped on ${where.target}: only iOS's file chooser offers the camera`
+        const input = (accept: string | null, capture = false) => {
+          const element = document.createElement('input')
+          element.type = 'file'
+          if (accept != null) element.accept = accept
+          if (capture) element.setAttribute('capture', 'environment')
+          return element
+        }
+        // No user gesture here, so WebKit opens no chooser: the guard runs all the same.
+        // A tap, a label or the keyboard reaches a file input in the page as a click event.
+        const tapped = input(null)
+        document.body.append(tapped)
+        tapped.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+        tapped.remove()
+        // An app may open one that is not in the page at all, with click().
+        const photo = input('image/*', true)
+        photo.click()
+        const named = input('.png, .heic')
+        named.click()
+        const backup = input('.json,application/json')
+        backup.click()
+        const seen = (element: HTMLInputElement) =>
+          `accept "${element.getAttribute('accept')}"${
+            element.hasAttribute('capture') ? ' with capture' : ''
+          }`
+        for (const [what, element] of [
+          ['a tapped input with no accept', tapped],
+          ['click() on one for photos (image/*, capture)', photo],
+          ['click() on one naming image files (.png, .heic)', named],
+        ] as const) {
+          if (seen(element) !== 'accept "application/octet-stream"')
+            throw new Error(`${what} was opened with ${seen(element)}`)
+        }
+        if (seen(backup) !== 'accept ".json,application/json"')
+          throw new Error(
+            `one for JSON, which offers no camera, was changed: ${seen(backup)}`
+          )
+      },
+    ],
+    [
       'shell: the window cannot be sent to another site, nor open one',
       async () => {
         const opened = window.open('https://example.com/')

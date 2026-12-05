@@ -1502,6 +1502,52 @@ func webRoot() -> URL {
     return Bundle.main.resourceURL!.appendingPathComponent("web")
 }
 
+#if os(iOS)
+// On iOS a file input that accepts images, or anything (no accept), opens a menu with Take
+// Photo, and picking it kills an app with no camera usage string (WebKit bug 236981, open
+// since 2022): every app that does not declare camera. WebKit's chooser is private, so the
+// shell cannot take Take Photo out of it; instead, as a file input is opened (a tap, a label,
+// the keyboard, click() or showPicker(), on an input in the page or not), one that would offer
+// the camera is made to accept any file (public.data, which WebKit does not count as an
+// image) and loses `capture`. The chooser then goes straight to Files, where images can still
+// be picked. Declaring camera brings back Take Photo and the photo library (board #4807).
+let noCameraChooser = """
+    (() => {
+      const ANY_FILE = 'application/octet-stream'
+      // Extensions iOS takes for images or video, either of which brings the camera.
+      const SHOWN = ['jpg', 'jpeg', 'png', 'gif', 'heic', 'heif', 'webp', 'avif', 'tif', 'tiff',
+        'bmp', 'svg', 'ico', 'mov', 'mp4', 'm4v', '3gp', 'avi', 'webm', 'mkv']
+      const offersCamera = (accept) => {
+        const kinds = accept.split(',').map((kind) => kind.trim().toLowerCase()).filter(Boolean)
+        return kinds.length === 0 || kinds.some((kind) =>
+          kind.startsWith('image/') || kind.startsWith('video/') ||
+          SHOWN.includes(kind.startsWith('.') ? kind.slice(1) : kind))
+      }
+      let told = false
+      const tame = (input) => {
+        if (!input || input.localName !== 'input' || input.type !== 'file') return
+        input.removeAttribute('capture')
+        if (!offersCamera(input.getAttribute('accept') || '')) return
+        input.setAttribute('accept', ANY_FILE)
+        if (told) return
+        told = true
+        console.warn('tosijs-native: this app does not declare camera, so a file chooser that ' +
+          'would offer Take Photo (which crashes an app without it) offers Files instead. ' +
+          'Declare camera in the config for Take Photo and the photo library.')
+      }
+      // On the window, capturing: before any listener of the page's.
+      addEventListener('click', (event) => tame(event.composedPath()[0]), true)
+      const proto = HTMLInputElement.prototype
+      const click = proto.click
+      proto.click = function () { tame(this); return click.call(this) }
+      if (proto.showPicker) {
+        const showPicker = proto.showPicker
+        proto.showPicker = function () { tame(this); return showPicker.call(this) }
+      }
+    })()
+    """
+#endif
+
 // The configured web view both apps put in their window: the bridge handler, the scheme,
 // the guard, and the page.
 @MainActor
@@ -1543,6 +1589,12 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
         config.userContentController.addUserScript(
             WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     }
+    #if os(iOS)
+    if bridge.shell.bundled["camera"] == nil {
+        config.userContentController.addUserScript(
+            WKUserScript(source: noCameraChooser, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    }
+    #endif
     // An app with a task: a suspended page cannot run when the system wakes the app for it
     // (WebKit refuses the shell's call), so the page is throttled instead of suspended in the
     // background (spikes/background-apple.md). Seen to work in the Simulator's RunningBoard

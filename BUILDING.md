@@ -104,7 +104,10 @@ the app with only what the config declares:
   the settings schema, one specifier per setting) and the Mac's Settings… menu item. On
   iOS the location code is compiled only with `location`, and the camera and microphone's
   only with one of them: App Store Connect reads the binary, and asks a reason of an app
-  that can request them, even one that never does.
+  that can request them, even one that never does. Without `camera`, a file input that
+  would offer Take Photo (one with no `accept`, or naming images or video) is opened to
+  take any file instead, from Files, where images can still be picked: Take Photo kills an
+  app with no camera usage string (WebKit bug 236981).
 - **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service
