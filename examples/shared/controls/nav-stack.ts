@@ -36,6 +36,10 @@
   of piling on, and while the page shows beside it the row is marked `aria-current` (the list
   draws it as chosen). `shownColumns` is how many show now, and the stack sends `columns` when
   that changes; `empty` is the panel where no page is yet, for the app to put a word in.
+
+  Going back, the page a pop returns to is sent `uncover` (its `detail` the page leaving)
+  before it shows: as the pop starts, or as an edge swipe starts to show it. A list can bring
+  back into view the row the leaving page was about, as iOS's lists do.
 */
 import { ElementCreator, getListItem, withAttributes } from 'tosijs'
 import { navStyle, reducedMotion } from './nav-style'
@@ -58,6 +62,10 @@ const stacks = new Set<TosiNavStack>()
 let depth = 0
 // Popstates that come from this module's own history.go(), to let pass.
 let ignoring = 0
+
+// The page a pop goes back to, told before it shows, with the page leaving.
+const uncover = (page: Page, leaving: Page) =>
+  page.dispatchEvent(new CustomEvent('uncover', { detail: leaving }))
 
 const shown = (stack: HTMLElement) =>
   stack.isConnected &&
@@ -210,6 +218,8 @@ export class TosiNavStack extends withAttributes({
     const top = pages.at(-1)!
     for (const page of pages.slice(to + 1, -1)) page.remove()
     const below = pages[to]
+    // A swipe sent it as the page began to show.
+    if (this.swiped !== top) uncover(below, top)
     if (this.swiped === top) {
       this.swiped = null
       top.remove()
@@ -401,6 +411,7 @@ export class TosiNavStack extends withAttributes({
         if (dx < 8) return
         decided = true
         under.removeAttribute('covered')
+        uncover(under, top)
       }
       const dt = Math.max(1, moved.timeStamp - last.t)
       speed = (moved.clientX - last.x) / dt

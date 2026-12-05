@@ -2,6 +2,7 @@
 // nothing, it has nothing; and the page's history works in it, which the nav stack's back
 // (Android's back gesture among them) rests on.
 import type { Bridge, Native, NativeConfig } from 'tosijs-native'
+import { tosiNavStack, tosiPage } from '../../shared/controls'
 
 type Outcome = { name: string; outcome: 'passed' | 'failed'; error?: string }
 
@@ -137,6 +138,46 @@ export async function checkShell(
           ],
         ] as [string, () => Promise<void>][])
       : []),
+    [
+      'going back, the page a pop returns to is told before it shows, with the page leaving',
+      async () => {
+        // Out of sight, and inert so it is not the shown stack: history stays the app's.
+        const holder = document.createElement('div')
+        holder.inert = true
+        Object.assign(holder.style, {
+          position: 'fixed',
+          left: '-2000px',
+          top: '0',
+          width: '400px',
+          height: '600px',
+        })
+        const first = tosiPage({ heading: 'First' })
+        const second = tosiPage({ heading: 'Second' })
+        const stack = tosiNavStack(first)
+        holder.append(stack)
+        document.body.append(holder)
+        try {
+          stack.push(second)
+          // Told as the pop starts, before anything moves: no timer or frame to wait for,
+          // which a window out of sight may not give.
+          const told: { leaving: unknown; there: boolean }[] = []
+          first.addEventListener('uncover', (event) =>
+            told.push({
+              leaving: (event as CustomEvent).detail,
+              there: second.isConnected,
+            })
+          )
+          stack.pop()
+          if (told.length !== 1) throw new Error(`told ${told.length} times`)
+          const [{ leaving, there }] = told
+          if (leaving !== second)
+            throw new Error('told of another page than the one leaving')
+          if (!there) throw new Error('told only once the page had gone')
+        } finally {
+          holder.remove()
+        }
+      },
+    ],
     [
       'an app with no products owns nothing',
       async () => {
