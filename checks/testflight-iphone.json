@@ -1,0 +1,63 @@
+{
+  "title": "Longtime Listener from TestFlight, on the iPhone",
+  "sections": [
+    {
+      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.92240)",
+      "items": [
+        {
+          "id": "tf-library-kept",
+          "text": "Installing from TestFlight kept your library",
+          "steps": [
+            "Open Longtime Listener after installing it from TestFlight.",
+            "Your shows, what you have played, and where you were in the current episode should all be there.",
+            "Settings should say \"Unlimited shows: a tester's build.\""
+          ]
+        },
+        {
+          "id": "tf-swipe-back",
+          "text": "Swiping back from an episode finds the list at the episode you were on",
+          "steps": [
+            "Go to Shows, open a show with a long list of episodes, and scroll to somewhere in the middle.",
+            "Tap an episode, then press Next several times.",
+            "Swipe in from the left edge of the screen to go back.",
+            "As the list slides in, it should already be at the episode you were last on, with its row tinted for a moment."
+          ]
+        },
+        {
+          "id": "tf-back-no-jump",
+          "text": "Opening an episode on screen and going straight back leaves the list where it was",
+          "steps": [
+            "In the same list, tap an episode near the bottom of the screen, then swipe straight back.",
+            "The list should not have moved. The row is tinted for a moment."
+          ]
+        },
+        {
+          "id": "tf-next-after-older",
+          "text": "When an episode ends, the next one is the one after it in its show",
+          "steps": [
+            "Pick a show played In order where you have already heard a later episode, and open an older one you have not heard.",
+            "Play it and drag the position to the last few seconds (or press Done in the player).",
+            "The player should go on to the episode right after it in that show: not the one after the newest you have heard, and not another show."
+          ]
+        },
+        {
+          "id": "tf-long-list",
+          "text": "A long show's list has no 'N more' row: it keeps going as you scroll",
+          "steps": [
+            "Open a show with hundreds of episodes and scroll down quickly for a while.",
+            "The list should keep going, with no row to tap for more."
+          ]
+        },
+        {
+          "id": "tf-notifications",
+          "text": "Notifications come in at the top on a glass card, readable in dark and light",
+          "steps": [
+            "Go to Shows and press Check for new episodes, with the phone in dark mode.",
+            "\"Checking your shows…\" and then \"Your shows are up to date\" (or what could not be checked) should come in at the top of the screen, clear of the notch or Dynamic Island, easy to read.",
+            "Try it in light mode too."
+          ]
+        }
+      ]
+    }
+  ]
+}
