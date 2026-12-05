@@ -1,21 +1,23 @@
 {
-  "title": "Longtime Listener from TestFlight, on the iPhone",
+  "title": "Longtime Listener from TestFlight, on the iPhone (after deleting the development build)",
   "sections": [
     {
-      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.95249 or later)",
+      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.111546 or later)",
       "items": [
         {
-          "id": "tf-library-kept",
-          "text": "Installing from TestFlight kept your library",
+          "id": "tf-installed",
+          "text": "TestFlight installs it once the development build is gone, and your library comes back from library.json",
           "steps": [
-            "Open Longtime Listener after installing it from TestFlight.",
-            "Your shows, what you have played, and where you were in the current episode should all be there.",
-            "Settings should say \"Unlimited shows: a tester's build.\""
+            "In the Files app, go to Browse › On My iPhone › Longtime Listener, and copy library.json into iCloud Drive.",
+            "Delete Longtime Listener from the home screen.",
+            "In TestFlight, install Longtime Listener. It should finish, and TestFlight should then say Open.",
+            "Open it once, then copy library.json from iCloud Drive back into On My iPhone › Longtime Listener (Replace). If your shows don't appear, close the app and open it again.",
+            "Your shows, how each is played, and your place in each episode should all be back. Settings should say \"Unlimited shows: a tester's build.\""
           ]
         },
         {
           "id": "tf-swipe-back",
-          "text": "Swiping back from an episode finds the list at the episode you were on",
+          "text": "Swiping back from an episode finds the list at the episode you were on, tinted",
           "steps": [
             "Go to Shows, open a show with a long list of episodes, and scroll to somewhere in the middle.",
             "Tap an episode, then press Next several times.",
@@ -37,8 +39,24 @@
           "steps": [
             "Open a show, tap an episode that is neither next up nor playing (a played one is fine), then go back.",
             "Its row should have the round play button where the tick or nothing was, and keep it after the tint fades.",
-            "Tap that play button: it should play the episode (a played one from the start).",
             "From Listen, open an episode's place in its show's list: that episode's row should have the play button too."
+          ]
+        },
+        {
+          "id": "tf-play-to-listen",
+          "text": "Pressing play goes straight to Listen",
+          "steps": [
+            "In a show's list, tap a row's round play button: the app should go to Listen at once, playing that episode (a played one from the start).",
+            "Open an episode and press Play (or Resume): the same."
+          ]
+        },
+        {
+          "id": "tf-filter-clear",
+          "text": "Clearing the filter keeps the episode you picked in view",
+          "steps": [
+            "In a long show, scroll down, open an episode, and go back, so its row has the play button.",
+            "Type something in Find an episode, then tap the × to clear it.",
+            "The whole list should come back with that episode's row in view, and the keyboard should not come up."
           ]
         },
         {
@@ -54,16 +72,16 @@
           "id": "tf-long-list",
           "text": "A long show's list has no 'N more' row: it keeps going as you scroll",
           "steps": [
-            "Open a show with hundreds of episodes and scroll down quickly for a while.",
+            "Open The Rest Is History (or another show with hundreds of episodes) and scroll down quickly for a while.",
             "The list should keep going, with no row to tap for more."
           ]
         },
         {
           "id": "tf-notifications",
-          "text": "Notifications come in at the top on a glass card, readable in dark and light",
+          "text": "Notifications wear tosijs-ui's theme: a coloured icon, no coloured outline",
           "steps": [
             "Go to Shows and press Check for new episodes, with the phone in dark mode.",
-            "\"Checking your shows…\" and then \"Your shows are up to date\" (or what could not be checked) should come in at the top of the screen, clear of the notch or Dynamic Island, easy to read.",
+            "\"Checking your shows…\" and then \"Your shows are up to date\" (or what could not be checked) should come in at the top of the screen, clear of the Dynamic Island, on a card with a coloured icon and no coloured outline.",
             "Try it in light mode too."
           ]
         }
