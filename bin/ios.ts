@@ -15,9 +15,17 @@
   A debug build carries the bridge's debug.* methods and, when the config names products, a
   local App Store for the contract suite (see TEST STORE below). None of that may reach a
   release build, and `assertNoTestStore` checks every release build made here.
+
+  A store build (`store`) is a release device build wrapped in an Xcode archive
+  (native/ios-store/<Name>.xcarchive), which `uploadIosArchive` hands to Xcode to sign for
+  the App Store and upload. Its app is signed ad hoc: Xcode signs it again with the team's
+  distribution certificate as it exports, so the build needs only the team's id. What App
+  Store Connect checks of an upload, every build here has: the toolchain's DT* keys (without
+  them Xcode takes the archive for a Mac app), a privacy manifest, no request for a
+  permission the config does not declare, and a build number of its own.
 */
 import { mkdir, rm, writeFile } from 'node:fs/promises'
-import { mkdtempSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -27,6 +35,7 @@ import {
   fileName,
   run,
   stage,
+  storeBuildNumber,
   xml,
   type App,
 } from './app'
@@ -43,7 +52,66 @@ export type IosOptions = {
   device?: boolean
   /** a device build is signed with these, when all three are given */
   sign?: { identity: string; profile: string; team: string }
+  /** an archive for App Store Connect, for this team: a release device build, signed ad hoc */
+  store?: { team: string }
 }
+
+// What Xcode writes into every app's Info.plist about the tools that built it. App Store
+// Connect checks the SDK against its minimum, and without DTPlatformName Xcode's export takes
+// an archive for a Mac app ("Failed Platform Validation" once it knows better).
+const toolchains = new Map<string, string>()
+function toolchainKeys(sdk: string): string {
+  const known = toolchains.get(sdk)
+  if (known) return known
+  const sdkVersion = run(['xcrun', '--sdk', sdk, '--show-sdk-version']).trim()
+  const sdkBuild = run(['xcrun', '--sdk', sdk, '--show-sdk-build-version']).trim()
+  const xcode = run(['xcodebuild', '-version'])
+  const [major = 0, minor = 0, patch = 0] = (
+    /Xcode (\S+)/.exec(xcode)?.[1] ?? ''
+  )
+    .split('.')
+    .map(Number)
+  const keys = Object.entries({
+    BuildMachineOSBuild: run(['sw_vers', '-buildVersion']).trim(),
+    DTCompiler: 'com.apple.compilers.llvm.clang.1_0',
+    DTPlatformBuild: sdkBuild,
+    DTPlatformName: sdk,
+    DTPlatformVersion: sdkVersion,
+    DTSDKBuild: sdkBuild,
+    DTSDKName: `${sdk}${sdkVersion}`,
+    // 26.6 is 2660, as Xcode writes it.
+    DTXcode: `${String(major).padStart(2, '0')}${minor}${patch}`,
+    DTXcodeBuild: /Build version (\S+)/.exec(xcode)?.[1] ?? '',
+  })
+    .map(([key, value]) => `<key>${key}</key><string>${xml(value)}</string>`)
+    .join('\n  ')
+  toolchains.set(sdk, keys)
+  return keys
+}
+
+// The privacy manifest: why the shell uses the APIs Apple asks a reason for, which App Store
+// Connect requires of an upload. UserDefaults holds the app's own settings (CA92.1: only this
+// app's); the files' modification dates are of files in the app's own container (C617.1).
+// What the app itself collects is declared in App Store Connect (App Privacy), not here.
+// Check again whenever the shell's Swift starts using another API on Apple's list.
+const PRIVACY_MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key><array><string>CA92.1</string></array>
+    </dict>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key><string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key><array><string>C617.1</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>
+`
 
 // TEST STORE (debug only). Purchases in the Simulator are answered by StoreKitTest's
 // SKTestSession, from a StoreKit configuration file: no App Store Connect, no account, no
@@ -150,17 +218,25 @@ export function profilePrefix(profile: string, id: string): string {
   return prefix
 }
 
-// Builds the app and returns the .app's path.
+// Builds the app and returns the .app's path, or for a store build the archive's.
 export async function buildIosApp(
   app: App,
-  { debug = false, device = false, sign }: IosOptions = {}
+  { debug = false, device: forDevice = false, sign, store }: IosOptions = {}
 ): Promise<string> {
+  if (store && (debug || sign))
+    throw new Error(
+      'a store build is a release build, signed by Xcode as it uploads: leave out --debug and the signing identity'
+    )
+  const device = forDevice || store != null
   const staged = await stage(app)
-  const bundle = join(
-    app.out,
-    device ? 'ios' : 'ios-simulator',
-    `${fileName(app.name)}.app`
-  )
+  const archive = join(app.out, 'ios-store', `${fileName(app.name)}.xcarchive`)
+  const bundle = store
+    ? join(archive, 'Products', 'Applications', `${fileName(app.name)}.app`)
+    : join(app.out, device ? 'ios' : 'ios-simulator', `${fileName(app.name)}.app`)
+  // A new number for every upload (App Store Connect refuses one it has had); otherwise the
+  // one that goes up with the version.
+  const buildNumber = store ? storeBuildNumber() : String(app.build)
+  if (store) await rm(archive, { recursive: true, force: true })
   // The executable's name is the process's: the app's name, as far as a file name allows.
   const executable = app.name.replace(/[^A-Za-z0-9]/g, '') || 'App'
   const sdk = device ? 'iphoneos' : 'iphonesimulator'
@@ -170,20 +246,22 @@ export async function buildIosApp(
   // The app is built for its config: what the config declares decides the entitlements and
   // Info.plist keys, and nothing else gets in.
   const entitlements: string[] = []
+  const team = sign?.team ?? store?.team
   // iCloud's key-value store only works with its entitlement, under the team's prefix.
-  if (declares(app, 'cloudSaves') && (!device || sign))
+  if (declares(app, 'cloudSaves') && (!device || team))
     entitlements.push(
       `<key>com.apple.developer.ubiquity-kvstore-identifier</key><string>${
-        sign?.team ?? 'SIMULATOR00'
+        team ?? 'SIMULATOR00'
       }.${app.id}</string>`
     )
-  if (sign)
+  // The App ID's prefix: the named profile's, or for a store build the team's, which is every
+  // App ID's prefix now (Xcode's export refuses an archive whose prefix its profile lacks).
+  if (sign || store)
     entitlements.push(
-      `<key>application-identifier</key><string>${profilePrefix(
-        sign.profile,
-        app.id
-      )}.${app.id}</string>`,
-      `<key>com.apple.developer.team-identifier</key><string>${sign.team}</string>`
+      `<key>application-identifier</key><string>${
+        sign ? profilePrefix(sign.profile, app.id) : team
+      }.${app.id}</string>`,
+      `<key>com.apple.developer.team-identifier</key><string>${team}</string>`
     )
   // The test store (see TEST STORE above): only a debug Simulator build of an app with
   // products. StoreKitTest does not exist on a device.
@@ -236,6 +314,15 @@ export async function buildIosApp(
       entitlementsFile,
     ])
       inBinary.push('-Xlinker', flag)
+  // What the config does not declare is left out of the binary, not only refused: App Store
+  // Connect reads the binary, and asks for a reason to use location or the camera from an app
+  // that has the request in it, even one that never makes it.
+  const without = [
+    ...(declares(app, 'location') ? [] : ['TOSIJS_WITHOUT_LOCATION']),
+    ...(declares(app, 'camera') || declares(app, 'microphone')
+      ? []
+      : ['TOSIJS_WITHOUT_CAPTURE']),
+  ].flatMap((flag) => ['-D', flag])
   run([
     'xcrun',
     '-sdk',
@@ -247,6 +334,7 @@ export async function buildIosApp(
     '6',
     '-parse-as-library',
     ...(debug ? ['-D', 'DEBUG', '-Onone'] : ['-O']),
+    ...without,
     ...testStore,
     '-module-name',
     'TosijsNativeApp',
@@ -259,6 +347,7 @@ export async function buildIosApp(
     `${bundle}/${executable}`,
   ])
   await copyFolder(staged, `${bundle}/web`)
+  await writeFile(`${bundle}/PrivacyInfo.xcprivacy`, PRIVACY_MANIFEST)
   // The app's page in the Settings app, when the config declares settings.
   await iosSettingsBundle(app, bundle)
 
@@ -379,12 +468,16 @@ export async function buildIosApp(
   <key>CFBundleName</key><string>${xml(app.name)}</string>
   <key>CFBundleDisplayName</key><string>${xml(app.shortName)}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleShortVersionString</key><string>${app.version}</string>
-  <key>CFBundleVersion</key><string>${app.build}</string>
+  <key>CFBundleVersion</key><string>${buildNumber}</string>
   <key>CFBundleSupportedPlatforms</key><array><string>${
     device ? 'iPhoneOS' : 'iPhoneSimulator'
   }</string></array>
+  ${toolchainKeys(sdk)}
   <key>MinimumOSVersion</key><string>17.0</string>
+  <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
   ${
@@ -415,6 +508,11 @@ export async function buildIosApp(
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>`
         : ''
+    }${
+      app.usesNonExemptEncryption == null
+        ? ''
+        : `
+  <key>ITSAppUsesNonExemptEncryption</key><${app.usesNonExemptEncryption}/>`
     }
   <key>UIApplicationSceneManifest</key>
   <dict>
@@ -437,6 +535,17 @@ export async function buildIosApp(
   run(['/usr/libexec/PlistBuddy', '-c', `Merge ${partial}`, plist])
   if (!device) {
     run(['codesign', '--force', '--sign', '-', bundle])
+  } else if (store) {
+    // Ad hoc, with the entitlements Xcode's export reads to choose the profile.
+    run([
+      'codesign',
+      '--force',
+      '--sign',
+      '-',
+      '--entitlements',
+      entitlementsFile,
+      bundle,
+    ])
   } else if (sign) {
     await copyFolder(sign.profile, `${bundle}/embedded.mobileprovision`)
     run([
@@ -450,7 +559,100 @@ export async function buildIosApp(
     ])
   }
   if (!debug) assertNoTestStore(bundle, `${bundle}/${executable}`)
-  return bundle
+  if (!store) return bundle
+  await mkdir(join(archive, 'dSYMs'), { recursive: true })
+  await writeFile(
+    join(archive, 'Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>ApplicationProperties</key>
+  <dict>
+    <key>ApplicationPath</key><string>Applications/${xml(fileName(app.name))}.app</string>
+    <key>Architectures</key><array><string>arm64</string></array>
+    <key>CFBundleIdentifier</key><string>${app.id}</string>
+    <key>CFBundleShortVersionString</key><string>${app.version}</string>
+    <key>CFBundleVersion</key><string>${buildNumber}</string>
+    <key>SigningIdentity</key><string>-</string>
+    <key>Team</key><string>${store.team}</string>
+  </dict>
+  <key>ArchiveVersion</key><integer>2</integer>
+  <key>CreationDate</key><date>${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</date>
+  <key>Name</key><string>${xml(app.name)}</string>
+  <key>SchemeName</key><string>${xml(app.name)}</string>
+</dict>
+</plist>
+`
+  )
+  return archive
+}
+
+/*
+  Hands a store build's archive to Xcode, which signs it for the App Store with the team's
+  distribution certificate and uploads it to App Store Connect. This is the one step that acts
+  in the developer's Apple account: with -allowProvisioningUpdates, Xcode uses the account it is
+  signed in to (Settings, Accounts), and makes the certificate and the App Store profile if the
+  team has none. It never runs on its own: `tosijs-native upload` is the developer's command.
+
+  `internal` marks the build for internal TestFlight testing only: App Store Connect will not
+  take it to external testers or App Review, whatever is chosen there later. For a build that
+  must never reach the store (a tester's build, with everything unlocked).
+
+  `key` is an App Store Connect API key to use instead of Xcode's signed-in account (Users and
+  Access, Integrations; an Admin key, for Xcode to make the certificate): its file's path, its
+  id and its issuer's, handed to Xcode as they are. The key itself is never read here.
+*/
+export type ApiKey = { file: string; id: string; issuer: string }
+
+export function uploadIosArchive(
+  archive: string,
+  team: string,
+  { internal = false, key }: { internal?: boolean; key?: ApiKey } = {}
+): number {
+  const work = mkdtempSync(join(tmpdir(), 'tosijs-upload-'))
+  const options = join(work, 'ExportOptions.plist')
+  writeFileSync(
+    options,
+    `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <key>teamID</key><string>${xml(team)}</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+  <key>uploadSymbols</key><false/>
+  <key>testFlightInternalTestingOnly</key><${internal}/>
+</dict>
+</plist>
+`
+  )
+  return Bun.spawnSync(
+    [
+      'xcodebuild',
+      '-exportArchive',
+      '-archivePath',
+      archive,
+      '-exportOptionsPlist',
+      options,
+      '-exportPath',
+      join(work, 'export'),
+      '-allowProvisioningUpdates',
+      ...(key
+        ? [
+            '-authenticationKeyPath',
+            key.file,
+            '-authenticationKeyID',
+            key.id,
+            '-authenticationKeyIssuerID',
+            key.issuer,
+          ]
+        : []),
+    ],
+    { stdout: 'inherit', stderr: 'inherit' }
+  ).exitCode
 }
 
 // A booted simulator's UDID whose name starts with SIMULATOR (default iPhone; e.g. iPad),

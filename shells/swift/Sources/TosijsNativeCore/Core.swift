@@ -583,6 +583,11 @@ final class Shell {
             // Nobody is there to answer in a contract run: it answers what is already so.
             return ask && !unattended ? await Location.shared.request() : Location.shared.state()
         case "camera", "microphone":
+            #if TOSIJS_WITHOUT_CAPTURE
+            // Built without either (bin/ios.ts): the App Store asks a binary that can request
+            // the camera for reasons to, even an app that never does.
+            return "unavailable"
+            #else
             let media: AVMediaType = name == "camera" ? .video : .audio
             guard AVCaptureDevice.default(for: media) != nil else { return "unavailable" }
             if ask, !unattended, AVCaptureDevice.authorizationStatus(for: media) == .notDetermined {
@@ -593,6 +598,7 @@ final class Shell {
             case .authorized: return "granted"
             default: return "denied"
             }
+            #endif
         default:
             // Motion has no system permission. The page asks WebKit (inside a tap), WebKit
             // asks the shell, and the shell says yes to what the config declares: see

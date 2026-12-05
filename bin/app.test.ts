@@ -1,4 +1,5 @@
-// The build refuses to run from a copy of a folder the app installs this package from.
+// The build refuses to run from a copy of a folder the app installs this package from; a store
+// build's number is new on every build.
 import { expect, test } from 'bun:test'
 import {
   mkdirSync,
@@ -9,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { staleCopy } from './app'
+import { staleCopy, storeBuildNumber } from './app'
 
 const scene = (spec: string | null) => {
   const root = mkdtempSync(join(tmpdir(), 'tosijs-native-stale-'))
@@ -46,4 +47,26 @@ test('an app that installs it any other way, or not at all, is not checked', () 
     expect(staleCopy(app, copy)).toBeNull()
     rmSync(root, { recursive: true })
   }
+})
+
+test("a store build's number is the moment, in UTC, as two numbers with no leading zeros", () => {
+  expect(storeBuildNumber(new Date('2026-12-05T09:53:00Z'))).toBe('261205.95300')
+  expect(storeBuildNumber(new Date('2027-01-02T00:00:07Z'))).toBe('270102.7')
+  expect(storeBuildNumber(new Date('2026-12-05T23:59:59Z'))).toBe('261205.235959')
+})
+
+test('it only goes up: a later build is a higher number, as App Store Connect compares them', () => {
+  const parts = (n: string) => n.split('.').map(Number)
+  const later = (a: string, b: string) => {
+    const [x, y] = [parts(a), parts(b)]
+    return x[0] > y[0] || (x[0] === y[0] && x[1] > y[1])
+  }
+  const times = [
+    '2026-12-05T09:53:00Z',
+    '2026-12-05T09:53:01Z',
+    '2026-12-05T10:00:00Z',
+    '2026-12-31T23:59:59Z',
+    '2027-01-01T00:00:00Z',
+  ].map((t) => storeBuildNumber(new Date(t)))
+  for (let i = 1; i < times.length; i++) expect(later(times[i], times[i - 1])).toBe(true)
 })

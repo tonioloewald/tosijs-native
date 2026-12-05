@@ -4,6 +4,8 @@
 
     tosijs-native build [--target <target>] [--dir <folder>] [--debug]
     tosijs-native run --target <ios|mac|android> [--dir <folder>] [--debug]
+    tosijs-native upload --target ios --team <id> [--dir <folder>] [--internal]
+                         [--api-key <file.p8> --api-key-id <id> --api-issuer <id>]
     tosijs-native doctor [--dir <folder>]
 
   The app is the folder holding `tosijs-native.config.ts` (the current one, or --dir) and
@@ -14,7 +16,8 @@
   credential: it uses only what it is told.
     ios      the Simulator. --device builds for a phone, signed when --identity, --profile
              and --team are given (or APPLE_SIGNING_IDENTITY, APPLE_PROVISIONING_PROFILE,
-             APPLE_TEAM_ID).
+             APPLE_TEAM_ID). --store --team <id> makes an archive for App Store Connect,
+             signed ad hoc: Xcode signs it for the store as `upload` sends it.
     mac      ad hoc, which runs on this Mac. Signing for others is `bun run release`'s job.
     android  the debug key, which installs on a test device, unless --keystore and
              --key-alias are given (passwords in TOSIJS_KEYSTORE_PASSWORD and
@@ -22,6 +25,14 @@
 
   --debug builds the shell with its debug.* bridge methods, which let a page reset the
   shell's state: for this package's own checks, never for a build anyone else gets.
+
+  `upload` is the one command that acts in an account: it makes a new store build and has
+  Xcode sign it with the team's distribution certificate and send it to App Store Connect,
+  using the Apple account Xcode is signed in to (Xcode makes the certificate and the App Store
+  profile if the team has none). --internal keeps the build to internal TestFlight testing:
+  App Store Connect will not take it to external testers or App Review. --api-key, with its
+  id and issuer (or APP_STORE_CONNECT_API_KEY_PATH, _ID, _ISSUER_ID), has Xcode use an App
+  Store Connect API key instead of its signed-in account; only the key's path is passed on.
 */
 import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -73,12 +84,21 @@ async function build(
 ): Promise<string | null> {
   const debug = flags.debug === true
   if (target === 'web') return null
+  if (flags.store === true && target !== 'ios')
+    throw new Error('--store makes an iOS archive only so far: give --target ios')
   if (target === 'ios') {
     const { buildIosApp } = await import('./ios')
     const identity = text(flags, 'identity', 'APPLE_SIGNING_IDENTITY')
     const profile = text(flags, 'profile', 'APPLE_PROVISIONING_PROFILE')
     const team = text(flags, 'team', 'APPLE_TEAM_ID')
     const device = flags.device === true
+    if (flags.store === true) {
+      if (!team)
+        throw new Error(
+          'a store build needs the team it is for: --team <id> (or APPLE_TEAM_ID), from the Apple developer account'
+        )
+      return buildIosApp(app, { store: { team } })
+    }
     const sign =
       device && identity && profile && team
         ? { identity, profile: resolve(profile), team }
@@ -165,6 +185,59 @@ async function runApp(app: App, flags: Flags) {
   } else throw new Error(`run does not know how to open "${target}"`)
 }
 
+// A new store build, uploaded to App Store Connect by Xcode, in the developer's account.
+async function upload(app: App, flags: Flags) {
+  const target = text(flags, 'target')
+  if (target !== 'ios')
+    throw new Error(
+      target
+        ? `upload sends iOS apps only so far, not ${target}`
+        : 'upload needs --target ios'
+    )
+  const team = text(flags, 'team', 'APPLE_TEAM_ID')
+  if (!team)
+    throw new Error(
+      'upload needs the team it is for: --team <id> (or APPLE_TEAM_ID), from the Apple developer account'
+    )
+  const internal = flags.internal === true
+  const keyFile = text(flags, 'api-key', 'APP_STORE_CONNECT_API_KEY_PATH')
+  const keyId = text(flags, 'api-key-id', 'APP_STORE_CONNECT_API_KEY_ID')
+  const issuer = text(flags, 'api-issuer', 'APP_STORE_CONNECT_API_ISSUER_ID')
+  const given = [keyFile, keyId, issuer].filter(Boolean).length
+  if (given > 0 && given < 3)
+    throw new Error(
+      'an App Store Connect API key needs all three: --api-key <file.p8>, --api-key-id and --api-issuer'
+    )
+  if (keyFile && !existsSync(resolve(keyFile)))
+    throw new Error(`no API key file at ${resolve(keyFile)}`)
+  const key =
+    keyFile && keyId && issuer
+      ? { file: resolve(keyFile), id: keyId, issuer }
+      : undefined
+  const { buildIosApp, uploadIosArchive } = await import('./ios')
+  // Always a new build: never an archive left from before, which could hold an older web build.
+  console.log(`ios: ${app.name} ${app.version}, a store build…`)
+  const archive = await buildIosApp(app, { store: { team } })
+  const build = Bun.spawnSync([
+    '/usr/libexec/PlistBuddy',
+    '-c',
+    'Print :ApplicationProperties:CFBundleVersion',
+    join(archive, 'Info.plist'),
+  ])
+    .stdout.toString()
+    .trim()
+  console.log(
+    `✓ ${shown(archive)} (build ${build})\nXcode signs it for the App Store and uploads it${
+      internal ? ', for internal TestFlight testing only' : ''
+    }…`
+  )
+  const status = uploadIosArchive(archive, team, { internal, key })
+  if (status !== 0) throw new Error(`Xcode's upload failed (exit ${status}): its output is above`)
+  console.log(
+    `✓ uploaded ${app.name} ${app.version} (${build}). App Store Connect processes it before TestFlight offers it (minutes; an email says when).`
+  )
+}
+
 // What this machine has, for the targets the app lists (all of them with no app). It
 // looks at tools only: never at a keychain, a profile or a key.
 async function doctor(flags: Flags) {
@@ -242,6 +315,8 @@ async function doctor(flags: Flags) {
 
 const USAGE = `tosijs-native build [--target <target>] [--dir <folder>]
 tosijs-native run --target <ios|mac|android> [--dir <folder>]
+tosijs-native upload --target ios --team <id> [--dir <folder>] [--internal]
+                     [--api-key <file.p8> --api-key-id <id> --api-issuer <id>]
 tosijs-native doctor [--dir <folder>]
 
 Run in the folder holding tosijs-native.config.ts, after building the web app.
@@ -254,6 +329,8 @@ try {
     process.exit(ok ? 0 : 1)
   } else if (verb === 'run') {
     await runApp(await loadApp(text(flags, 'dir') ?? '.'), flags)
+  } else if (verb === 'upload') {
+    await upload(await loadApp(text(flags, 'dir') ?? '.'), flags)
   } else if (verb === 'doctor') {
     process.exit((await doctor(flags)) ? 0 : 1)
   } else {

@@ -58,6 +58,8 @@ export type App = {
   placeholderIcon: boolean
   /** how a phone or tablet may be held */
   orientation: 'any' | 'portrait' | 'landscape'
+  /** App Store Connect's export-compliance answer; null when the config leaves it out */
+  usesNonExemptEncryption: boolean | null
   /** the launch screen, its image absolute; null for the system's plain one */
   launch: {
     background: string
@@ -200,10 +202,26 @@ export async function loadApp(dir = '.'): Promise<App> {
     icon,
     placeholderIcon: !named,
     orientation: config.orientation ?? 'any',
+    usesNonExemptEncryption: config.usesNonExemptEncryption ?? null,
     launch,
     work: join(out, 'work'),
     out,
   }
+}
+
+// The build number of an upload to App Store Connect: the moment of the build, in UTC, as
+// two numbers (yymmdd.hhmmss, without leading zeros: 261205.95300 is 09:53:00). App Store
+// Connect refuses a build number it has had, and `build` changes only with the version, so a
+// second upload of one version would be refused; the time is new on every build and only
+// goes up, whatever the version.
+export function storeBuildNumber(at = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0')
+  const day = `${two(at.getUTCFullYear() % 100)}${two(at.getUTCMonth() + 1)}${two(
+    at.getUTCDate()
+  )}`
+  const time =
+    at.getUTCHours() * 10000 + at.getUTCMinutes() * 100 + at.getUTCSeconds()
+  return `${Number(day)}.${time}`
 }
 
 // A copy of a folder. On a Mac it is a clone (no bytes are copied until one side changes),

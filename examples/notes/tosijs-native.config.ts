@@ -12,4 +12,7 @@ export default defineConfig({
   targets: ['web', 'ios', 'mac-direct', 'android'],
   capabilities: { files: true, share: true },
   icon: { square: 'icon.svg', background: '#1d3557' },
+  // App Store Connect's export-compliance question, answered here instead of for every build:
+  // it encrypts nothing itself, and loads nothing from the network.
+  usesNonExemptEncryption: false,
 })

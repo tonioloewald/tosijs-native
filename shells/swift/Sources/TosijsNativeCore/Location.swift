@@ -11,7 +11,12 @@
 // (written by bin/ios.ts only for `background: true`), `allowsBackgroundLocationUpdates`,
 // the location indicator, and a CLBackgroundActivitySession. Starting it needs only "while
 // using the app", because the player starts it with the app in front.
+//
+// An app whose config does not declare location is built without any of this
+// (TOSIJS_WITHOUT_LOCATION, bin/ios.ts): the App Store reads the binary, and asks for a reason
+// to use location from an app that has CoreLocation's request in it, even unused.
 
+#if !TOSIJS_WITHOUT_LOCATION
 import CoreLocation
 import Foundation
 
@@ -240,3 +245,25 @@ private final class Once {
         done = nil
     }
 }
+
+#else
+import Foundation
+
+// Built without location. The bridge refuses location.* for an app that does not declare it,
+// so nothing reaches these; they answer as a device with no location would.
+@MainActor
+final class Location {
+    static let shared = Location()
+    var emit: (String, [String: Any]) -> Void = { _, _ in }
+    func configure(_ options: Any?, keptIn file: URL) {}
+    var available: Bool { false }
+    func state() -> String { "unavailable" }
+    func request() async -> String { "unavailable" }
+    func current() async -> [String: Any]? { nil }
+    func watch(distance: Double) async -> String { "unavailable" }
+    func stop() {}
+    func take() -> [[String: Any]] { [] }
+    func keep(_ fixes: [[String: Any]]) {}
+    func reset() {}
+}
+#endif

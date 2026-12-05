@@ -143,6 +143,7 @@ export default defineConfig({
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
 | `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held | `'any'` |
 | `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
+| `usesNonExemptEncryption` | App Store Connect's export-compliance question: `false` when the app's only encryption is exempt | none: App Store Connect asks for every build |
 
 In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
 `background` is the colour behind the square in Android's adaptive icon (`#rrggbb`, white
@@ -171,6 +172,13 @@ enough for the largest tablet (2732 pixels on its long side). Call `native.ready
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system's own splash, which can only show a colour and an icon,
 so there the image appears a moment after the colour.
+
+`usesNonExemptEncryption` answers the question App Store Connect otherwise asks of every
+build before it can be tested or reviewed: whether the app uses encryption that is not exempt
+from export rules. An app whose only encryption is the system's (HTTPS, and the web view's own
+`crypto`) can usually answer `false`; Apple's documentation on export compliance says what
+counts, and the answer is yours to give. Left out, the build does not answer, and App Store
+Connect asks.
 
 `orientation` holds a phone or tablet the way the app is designed for. iPadOS and Android
 16 on a large screen may still put the app in a window of any shape, so a layout should not
@@ -337,6 +345,9 @@ export function configProblems(config: NativeConfig):! [''] {
     problems.push(`orientation ${JSON.stringify(config.orientation)} is one of: ${ORIENTATIONS.join(', ')}`)
   }
   for (const problem of launchProblems(config.launch)) problems.push(problem)
+  if (config.usesNonExemptEncryption != null && typeof config.usesNonExemptEncryption != 'boolean') {
+    problems.push('usesNonExemptEncryption is true, false, or left out')
+  }
   const capabilities = config.capabilities ?? {}
   for (const name of Object.keys(capabilities)) {
     const value = capabilities[name]

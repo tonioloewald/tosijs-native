@@ -4,6 +4,29 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## [Unreleased]
+
+### Added
+
+- **The App Store, for iOS.** `tosijs-native build --target ios --store --team <id>` makes an
+  archive for App Store Connect (`native/ios-store/<Name>.xcarchive`), and `tosijs-native upload
+  --target ios --team <id>` makes a new one and has Xcode sign it with the team's distribution
+  certificate and upload it, in the Apple account Xcode is signed in to. `--internal` keeps the
+  build to internal TestFlight testing: App Store Connect will not take it to App Review. Each
+  store build's number is the moment it was built (UTC), so no upload repeats one.
+- `usesNonExemptEncryption` in the config: App Store Connect's export-compliance question,
+  answered once instead of for every build.
+
+### Changed
+
+- Every iOS build carries what App Store Connect checks of an upload: the toolchain's keys
+  (DTPlatformName and the rest, as Xcode writes them), a privacy manifest for the APIs the
+  shell uses that Apple asks a reason for (UserDefaults, file dates), and
+  `UIRequiredDeviceCapabilities`.
+- An iOS app is built without the location code unless its config declares `location`, and
+  without the camera and microphone's unless it declares one of them: App Store Connect reads
+  the binary and asks a reason of an app that can make the request, even one that never does.
+
 ## [0.5.0] - 2026-12-04
 
 The first release on npm: one API, one config and one contract suite for making an iOS, iPadOS,

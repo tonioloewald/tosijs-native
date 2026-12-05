@@ -150,6 +150,8 @@ export interface NativeConfig {
   orientation?: Orientation
   /** the launch screen (default: the system's plain one) */
   launch?: LaunchScreen
+  /** App Store Connect's export-compliance answer (default: none, so it asks for every build) */
+  usesNonExemptEncryption?: boolean
 }
 
 export declare const TARGETS: Target[]

@@ -12,7 +12,8 @@ examples install and open on a Samsung Galaxy A17 (with the debug key), and the 
 builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
 On those phones the owner saw Notes' own icon and name on the iPhone, and the Material look
 on the A17 and Glass on the iPhones, in light and dark.
-None has been signed for a store. The package is on npm (`bun add tosijs-native`). While
+For the App Store, `upload` sends an iOS store build to App Store Connect (below); none has
+been uploaded yet. The package is on npm (`bun add tosijs-native`). While
 working on tosijs-native itself, link it into an app (`bun link` in this repo, then
 `bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`
 dependency is a copy, and the command refuses to build from a stale one.
@@ -74,6 +75,7 @@ Builds go to `native/` beside the config. The folder ignores itself in git.
 |---|---|---|---|
 | `ios` | the Swift shell | `native/ios-simulator/<Name>.app` | ad hoc, for the Simulator |
 | `ios --device` | the Swift shell | `native/ios/<Name>.app` | the identity and profile you name, or nothing |
+| `ios --store` | the Swift shell | `native/ios-store/<Name>.xcarchive`, for App Store Connect | ad hoc; Xcode signs it for the store as `upload` sends it |
 | `mac`, `mac-direct` | the Swift shell | `native/mac/<Name>.app` | ad hoc: it runs on this Mac |
 | `android` | the Kotlin shell | `native/android/<Name>-<version>.apk` and `.aab` | the keystore you name, or the debug key |
 | `web` | nothing | the web build is the app | |
@@ -97,7 +99,10 @@ the app with only what the config declares:
   the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files` (on
   the Mac, the reason macOS shows when the app first opens its folder in Documents), and
   only with `settings` a Settings bundle (the app's page in the iOS Settings app, made from
-  the settings schema, one specifier per setting) and the Mac's Settings… menu item.
+  the settings schema, one specifier per setting) and the Mac's Settings… menu item. On
+  iOS the location code is compiled only with `location`, and the camera and microphone's
+  only with one of them: App Store Connect reads the binary, and asks a reason of an app
+  that can request them, even one that never does.
 - **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service
@@ -110,7 +115,8 @@ the app with only what the config declares:
 `bun run examples` checks this from both sides for each example: inside a debug shell the
 example's page asks for what it did not declare and must be refused, and the release build
 is read back (its id, name, version, permissions, background modes, orientation and launch
-screen). `bun run examples trail ios` runs one example on one target.
+screen, and on iOS which permission requests are in its binary and its store build).
+`bun run examples trail ios` runs one example on one target.
 
 ## How it looks before the page
 
@@ -148,13 +154,54 @@ The command uses only what it is told, and never looks in a keychain.
   (`<Name>.entitlements`: a hardened runtime needs one for each declared device
   permission). A signing step in this command is still to come.
 
+## The App Store (iOS)
+
+```sh
+bunx tosijs-native upload --target ios --team <id>              # for TestFlight and App Review
+bunx tosijs-native upload --target ios --team <id> --internal   # internal TestFlight only
+```
+
+`upload` makes a new store build (never one left from before, which could hold an older web
+build) and has Xcode export it: Xcode signs it with the team's Apple Distribution certificate
+and an App Store profile and sends it to App Store Connect. It is the one command that acts in
+an account: Xcode uses the Apple account it is signed in to (Xcode, Settings, Accounts), and
+makes the certificate and the profile if the team has none, which needs an account role
+allowed to (the Account Holder or an Admin). It never runs on its own, and nothing here reads a
+key or a password. Before the first upload, App Store Connect needs the app's record (Apps,
+New App) with the config's `appId` as its bundle id.
+
+Instead of Xcode's signed-in account, Xcode can use an App Store Connect API key (Users and
+Access, Integrations, App Store Connect API; an Admin key, so Xcode may make the certificate):
+`--api-key <AuthKey_….p8> --api-key-id <key id> --api-issuer <issuer id>`, or
+`APP_STORE_CONNECT_API_KEY_PATH`, `_ID` and `_ISSUER_ID`. The command passes the key's path to
+Xcode and never reads it. Keep the key where only you can read it: it can do in App Store
+Connect whatever its role allows.
+
+`--internal` marks the build for internal TestFlight testing only: App Store Connect will not
+offer it to external testers or App Review, whatever is chosen there later. Use it for any
+build that must never reach the store, such as one with everything unlocked for testing.
+
+What App Store Connect checks of an upload, the build has: the SDK and toolchain it was built
+with (the `DT*` keys Xcode writes; without them Xcode's export takes the archive for a Mac
+app), a privacy manifest (`PrivacyInfo.xcprivacy`: why the shell uses UserDefaults and files'
+dates, the APIs on Apple's list it calls), no permission request the config does not declare,
+an opaque 1024-pixel icon, and a build number it has not had: a store build's is the moment it
+was built in UTC (`261205.95300` is 09:53:00 on 5 December 2026), so it only goes up, whatever
+the version. `usesNonExemptEncryption` in the config answers the export-compliance question;
+without it App Store Connect asks for each build before it can be tested.
+
+`build --target ios --store --team <id>` makes the archive alone, to look at or to upload some
+other way (Xcode's Organizer opens it). Xcode's export of it as a development build (method
+`debugging`, which needs no account) was tried on a real app's archive, and passes.
+
 ## Not built yet
 
 - A Mac App Store build (sandboxed, with a category): the `mac` target makes the same app
   as `mac-direct` today. PLAN.md, spike 4.
 - Windows, Linux and Steam through this command. Linux builds only for the hello app
   (`bun run linux deb`).
-- An iOS archive for App Store Connect, and a universal (Intel and Apple silicon) Mac app.
+- Uploading anything but the iOS app (the Mac App Store and Google Play), and a universal
+  (Intel and Apple silicon) Mac app.
 - `--debug` for anything but this package's own checks, and a way to load the page from a
   dev server while it is being written.
 - A launch screen for dark mode, and an app `category` (Android 16 honours a game's

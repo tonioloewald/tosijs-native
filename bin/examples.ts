@@ -12,7 +12,9 @@
     checks the shell it was built into (it has what the config declares, and itself refuses
     what the config does not) and hands back a report, as the hello app does;
   - the release build the command makes: its id, name, version, and that it asks the
-    system for nothing the config does not declare.
+    system for nothing the config does not declare. On iOS also the store build
+    (`--store`): an archive App Store Connect would take, as far as can be told without an
+    account.
 */
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -147,10 +149,20 @@ function inspect(app: App, target: string): Record<string, any> {
       ),
     ])
   )
+  // What the binary calls in the system: App Store Connect asks a reason of an app that can
+  // request location or the camera, so the request must not be in one that does not declare
+  // them.
+  const calls =
+    target === 'ios' ? run(['nm', '-u', join(bundle, plist.CFBundleExecutable)]) : ''
   return {
     id: plist.CFBundleIdentifier,
     version: plist.CFBundleShortVersionString,
     name: plist.CFBundleName,
+    platform: plist.DTPlatformName ?? null,
+    encryption: plist.ITSAppUsesNonExemptEncryption ?? null,
+    privacyManifest: existsSync(join(bundle, 'PrivacyInfo.xcprivacy')),
+    locationCode: calls.includes('CLLocationManager'),
+    captureCode: calls.includes('AVCaptureDevice'),
     shortName: plist.CFBundleDisplayName,
     permissions: Object.keys(plist)
       .filter((key) => key.endsWith('UsageDescription'))
@@ -183,6 +195,60 @@ function inspect(app: App, target: string): Record<string, any> {
         ).length
       : null,
   }
+}
+
+// The store build: an archive Xcode's export takes (the app at the path the archive names,
+// built for a device, with the toolchain's keys, a build number of its own), signed ad hoc
+// for the team, with no debugger entitlement. Uploading it needs an account, so this is as
+// far as a check without one goes; a development export (`xcodebuild -exportArchive`, method
+// debugging) of a real app's archive was tried by hand and passes.
+async function checkStoreBuild(app: App, dir: string) {
+  console.log(`${app.name}: the store build (--store)`)
+  const team = 'TEAM000000'
+  const built = Bun.spawnSync(
+    ['bun', join(PKG, 'bin/cli.ts'), 'build', '--target', 'ios', '--store', '--team', team],
+    { cwd: dir, stdout: 'pipe', stderr: 'pipe' }
+  )
+  check(built.exitCode === 0, 'tosijs-native build --target ios --store')
+  if (built.exitCode !== 0) return console.log(`${built.stdout}${built.stderr}`)
+  const archive = join(app.out, 'ios-store', `${fileName(app.name)}.xcarchive`)
+  const json = (file: string) =>
+    JSON.parse(run(['plutil', '-convert', 'json', '-o', '-', file]))
+  // Only its ApplicationProperties: JSON has no dates, and the archive's CreationDate is one.
+  const properties = JSON.parse(
+    run([
+      'plutil',
+      '-extract',
+      'ApplicationProperties',
+      'json',
+      '-o',
+      '-',
+      join(archive, 'Info.plist'),
+    ])
+  )
+  const bundle = join(archive, 'Products', properties.ApplicationPath ?? '')
+  check(existsSync(join(bundle, 'Info.plist')), `the archive holds the app it names (${properties.ApplicationPath})`)
+  if (!existsSync(join(bundle, 'Info.plist'))) return
+  const plist = json(join(bundle, 'Info.plist'))
+  check(plist.DTPlatformName === 'iphoneos', `it is built for a device (${plist.DTPlatformName})`)
+  check(
+    /^[1-9][0-9]{5}\.[0-9]+$/.test(plist.CFBundleVersion) &&
+      plist.CFBundleVersion === properties.CFBundleVersion,
+    `its build number is the moment it was built (${plist.CFBundleVersion}), in the archive too`
+  )
+  check(
+    properties.CFBundleShortVersionString === app.version && properties.Team === team,
+    `the archive says version ${app.version}, for team ${team}`
+  )
+  check(existsSync(join(bundle, 'PrivacyInfo.xcprivacy')), 'it has a privacy manifest')
+  const signature = Bun.spawnSync(['codesign', '-dv', bundle], { stderr: 'pipe' }).stderr.toString()
+  const entitlements = run(['codesign', '-d', '--entitlements', '-', '--xml', bundle])
+  check(
+    signature.includes('Signature=adhoc') &&
+      entitlements.includes(`${team}.${app.id}`) &&
+      !entitlements.includes('get-task-allow'),
+    `it is signed ad hoc, as ${team}.${app.id}, with no debugger allowed`
+  )
 }
 
 for (const example of readdirSync(join(PKG, 'examples')).sort()) {
@@ -342,6 +408,25 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
           ', '
         )})`
       )
+      check(made.platform === 'iphonesimulator', `it names the SDK it was built with (${made.platform})`)
+      check(made.privacyManifest, 'it has a privacy manifest')
+      check(
+        made.encryption === app.usesNonExemptEncryption,
+        app.usesNonExemptEncryption == null
+          ? 'it leaves the export-compliance question to App Store Connect'
+          : `it answers the export-compliance question ${app.usesNonExemptEncryption}`
+      )
+      const locating = declared.includes('location')
+      check(
+        made.locationCode === locating,
+        `location's request is ${locating ? 'in' : 'not in'} its binary`
+      )
+      const capturing = declared.includes('camera') || declared.includes('microphone')
+      check(
+        made.captureCode === capturing,
+        `the camera's and microphone's request is ${capturing ? 'in' : 'not in'} its binary`
+      )
+      await checkStoreBuild(app, dir)
     }
   }
 }
