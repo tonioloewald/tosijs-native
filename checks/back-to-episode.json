@@ -1,0 +1,51 @@
+{
+  "title": "Back from an episode: the show's list at that episode",
+  "sections": [
+    {
+      "title": "Galaxy A17, Longtime Listener (just installed)",
+      "items": [
+        {
+          "id": "a17-back-after-next",
+          "text": "After Next a few times, Back finds the list at the episode you were on",
+          "steps": [
+            "Open Longtime Listener, go to Shows, open a show with a long list of episodes, and scroll to somewhere in the middle.",
+            "Tap an episode, then press Next ten times or so.",
+            "Go back (the back gesture or the page's back button).",
+            "The episode list should be at the episode you were last on, with its row tinted for a moment."
+          ]
+        },
+        {
+          "id": "a17-back-no-jump",
+          "text": "Opening an episode on screen and going straight back leaves the list where it was",
+          "steps": [
+            "In the same list, tap an episode near the bottom of the screen, then go straight back.",
+            "The list should not have moved. The row is tinted for a moment."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "This Mac, Longtime Listener (built at ~/longtime-listener/native/mac)",
+      "items": [
+        {
+          "id": "mac-wide-follows",
+          "text": "In a wide window, the list beside an episode follows Previous and Next",
+          "steps": [
+            "Open Longtime Listener from ~/longtime-listener/native/mac and make the window wide enough to show the show's list beside an episode.",
+            "Open an episode and press Next or Previous until it is further than the list shows.",
+            "The list should scroll to keep the chosen row in view (only once it would leave the view)."
+          ]
+        },
+        {
+          "id": "mac-narrow-back",
+          "text": "In a narrow window, Back finds the list at the episode",
+          "steps": [
+            "Make the window narrow, so an episode covers its show's list.",
+            "Open an episode, press Next several times, then go back.",
+            "The list should be at the episode you were last on, tinted for a moment."
+          ]
+        }
+      ]
+    }
+  ]
+}
