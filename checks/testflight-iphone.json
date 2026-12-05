@@ -2,17 +2,24 @@
   "title": "Longtime Listener from TestFlight, on the iPhone (after deleting the development build)",
   "sections": [
     {
-      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.111546 or later)",
+      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.114506 or later)",
       "items": [
         {
           "id": "tf-installed",
-          "text": "TestFlight installs it once the development build is gone, and your library comes back from library.json",
+          "text": "TestFlight installs it once the development build is gone, and Restore from a file brings your library back",
           "steps": [
-            "In the Files app, go to Browse › On My iPhone › Longtime Listener, and copy library.json into iCloud Drive.",
-            "Delete Longtime Listener from the home screen.",
-            "In TestFlight, install Longtime Listener. It should finish, and TestFlight should then say Open.",
-            "Open it once, then copy library.json from iCloud Drive back into On My iPhone › Longtime Listener (Replace). If your shows don't appear, close the app and open it again.",
-            "Your shows, how each is played, and your place in each episode should all be back. Settings should say \"Unlimited shows: a tester's build.\""
+            "With the development build deleted, install Longtime Listener from TestFlight (build 261205.114506, or update to it). It should finish, and TestFlight should then say Open.",
+            "Open it, go to Settings › Your library, and tap Restore from a file….",
+            "The picker should open straight onto your files (no Take Photo). Find library.json under Recents, or search for \"library\", and tap it.",
+            "It should say what it restored. Your shows, how each is played, and your place in each episode should all be back. Settings should say \"Unlimited shows: a tester's build.\""
+          ]
+        },
+        {
+          "id": "tf-backup",
+          "text": "Back up… hands you library.json to keep anywhere",
+          "steps": [
+            "In Settings › Your library, tap Back up….",
+            "The share sheet should come up with library.json. Save to Files (iCloud Drive) should keep a copy there."
           ]
         },
         {
