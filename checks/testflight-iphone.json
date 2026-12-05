@@ -2,7 +2,7 @@
   "title": "Longtime Listener from TestFlight, on the iPhone",
   "sections": [
     {
-      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.92240)",
+      "title": "iPhone, Longtime Listener installed from TestFlight (0.1.0, build 261205.95249 or later)",
       "items": [
         {
           "id": "tf-library-kept",
@@ -29,6 +29,16 @@
           "steps": [
             "In the same list, tap an episode near the bottom of the screen, then swipe straight back.",
             "The list should not have moved. The row is tinted for a moment."
+          ]
+        },
+        {
+          "id": "tf-came-from-play",
+          "text": "The episode you came from, or were sent to, has the play button",
+          "steps": [
+            "Open a show, tap an episode that is neither next up nor playing (a played one is fine), then go back.",
+            "Its row should have the round play button where the tick or nothing was, and keep it after the tint fades.",
+            "Tap that play button: it should play the episode (a played one from the start).",
+            "From Listen, open an episode's place in its show's list: that episode's row should have the play button too."
           ]
         },
         {
