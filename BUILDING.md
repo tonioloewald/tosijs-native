@@ -179,7 +179,8 @@ New App) with the config's `appId` as its bundle id.
 Instead of Xcode's signed-in account, Xcode can use an App Store Connect API key (Users and
 Access, Integrations, App Store Connect API; an Admin key, so Xcode may make the certificate):
 `--api-key <AuthKey_….p8> --api-key-id <key id> --api-issuer <issuer id>`, or
-`APP_STORE_CONNECT_API_KEY_PATH`, `_ID` and `_ISSUER_ID`. The command passes the key's path to
+`APP_STORE_CONNECT_API_KEY_PATH`, `APP_STORE_CONNECT_API_KEY_ID` and
+`APP_STORE_CONNECT_API_ISSUER_ID` (a missing one is named). The command passes the key's path to
 Xcode and never reads it. Keep the key where only you can read it: it can do in App Store
 Connect whatever its role allows.
 

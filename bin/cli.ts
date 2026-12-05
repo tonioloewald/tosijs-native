@@ -34,7 +34,8 @@
   using the Apple account Xcode is signed in to (Xcode makes the certificate and the App Store
   profile if the team has none). --internal keeps the build to internal TestFlight testing:
   App Store Connect will not take it to external testers or App Review. --api-key, with its
-  id and issuer (or APP_STORE_CONNECT_API_KEY_PATH, _ID, _ISSUER_ID), has Xcode use an App
+  id and issuer (or APP_STORE_CONNECT_API_KEY_PATH, APP_STORE_CONNECT_API_KEY_ID and
+  APP_STORE_CONNECT_API_ISSUER_ID), has Xcode use an App
   Store Connect API key instead of its signed-in account; only the key's path is passed on.
 */
 import { existsSync } from 'node:fs'
@@ -213,10 +214,16 @@ async function upload(app: App, flags: Flags) {
   const keyFile = text(flags, 'api-key', 'APP_STORE_CONNECT_API_KEY_PATH')
   const keyId = text(flags, 'api-key-id', 'APP_STORE_CONNECT_API_KEY_ID')
   const issuer = text(flags, 'api-issuer', 'APP_STORE_CONNECT_API_ISSUER_ID')
-  const given = [keyFile, keyId, issuer].filter(Boolean).length
-  if (given > 0 && given < 3)
+  const parts = [
+    ['--api-key <file.p8>', 'APP_STORE_CONNECT_API_KEY_PATH', keyFile],
+    ['--api-key-id', 'APP_STORE_CONNECT_API_KEY_ID', keyId],
+    ['--api-issuer', 'APP_STORE_CONNECT_API_ISSUER_ID', issuer],
+  ]
+  const missing = parts.filter(([, , value]) => !value)
+  if (missing.length > 0 && missing.length < 3)
     throw new Error(
-      'an App Store Connect API key needs all three: --api-key <file.p8>, --api-key-id and --api-issuer'
+      'an App Store Connect API key needs all three; missing ' +
+        missing.map(([flag, env]) => `${flag} (or ${env})`).join(' and ')
     )
   if (keyFile && !existsSync(resolve(keyFile)))
     throw new Error(`no API key file at ${resolve(keyFile)}`)
