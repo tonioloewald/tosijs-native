@@ -70,7 +70,8 @@ with your development profile), Mac apps (ad hoc signed, so they run on your own
 Android apps (debug-signed, or with your keystore). It does not yet make anything a store
 takes, nor Steam, Windows or Linux builds of your app, nor Mac builds signed for other people.
 Since 0.5.0, unreleased: an iOS build for App Store Connect, which `tosijs-native upload`
-sends for TestFlight and the App Store (BUILDING.md; not yet tried with a real upload).
+sends for TestFlight and the App Store (BUILDING.md; the first upload, 2026-12-05, passed App
+Store Connect's checks).
 The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
 and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository's
 Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17

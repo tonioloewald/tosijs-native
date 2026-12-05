@@ -12,8 +12,9 @@ examples install and open on a Samsung Galaxy A17 (with the debug key), and the 
 builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
 On those phones the owner saw Notes' own icon and name on the iPhone, and the Material look
 on the A17 and Glass on the iPhones, in light and dark.
-For the App Store, `upload` sends an iOS store build to App Store Connect (below); none has
-been uploaded yet. The package is on npm (`bun add tosijs-native`). While
+For the App Store, `upload` sends an iOS store build to App Store Connect (below): the first,
+Longtime Listener's, passed App Store Connect's checks on upload on 2026-12-05 (with an API
+key). The package is on npm (`bun add tosijs-native`). While
 working on tosijs-native itself, link it into an app (`bun link` in this repo, then
 `bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`
 dependency is a copy, and the command refuses to build from a stale one.
@@ -189,6 +190,9 @@ an opaque 1024-pixel icon, and a build number it has not had: a store build's is
 was built in UTC (`261205.95300` is 09:53:00 on 5 December 2026), so it only goes up, whatever
 the version. `usesNonExemptEncryption` in the config answers the export-compliance question;
 without it App Store Connect asks for each build before it can be tested.
+
+Without a usable account Xcode stops with "Failed to Use Accounts" (its log: no account with
+App Store Connect access for the team): sign in again in Xcode, or give an API key.
 
 `build --target ios --store --team <id>` makes the archive alone, to look at or to upload some
 other way (Xcode's Organizer opens it). Xcode's export of it as a development build (method
