@@ -35,6 +35,7 @@ export function settingsPage({
   large = true,
   localized = false,
   onSet,
+  icons: iconsByKey = {},
 }: {
   native: Native
   schema: SettingsSchema
@@ -50,6 +51,11 @@ export function settingsPage({
    * that acts on a setting listens to both.
    */
   onSet?: (key: string, value: Value) => void
+  /**
+   * An icon beside a setting's title, by its key (`language: () => icons.globe()`): for the few
+   * a listener should find at a glance.
+   */
+  icons?: Record<string, () => Node>
 }): HTMLElement {
   const { div, p, span, input } = elements
   const fields = settingFields(schema)
@@ -107,15 +113,17 @@ export function settingsPage({
   const rowFor = (field: SettingField): HTMLElement => {
     const setting = field.schema
     const title = titleOf(field)
+    const icon = iconsByKey[field.key]?.()
     if (setting.readOnly || picked(field)) {
       const value = span()
       updates.push(() => {
         value.textContent = textOf(localized, shown(field, valueOf(field.key)))
       })
       return setting.readOnly
-        ? row({ title, value, localized })
+        ? row({ icon, title, value, localized })
         : row({
             localized,
+            icon,
             title,
             value,
             opens: true,
@@ -132,7 +140,7 @@ export function settingsPage({
       updates.push(() => {
         toggle.checked = valueOf(field.key) === true
       })
-      return row({ title, value: toggle, localized })
+      return row({ icon, title, value: toggle, localized })
     }
     if (
       field.kind === 'number' &&
@@ -158,7 +166,7 @@ export function settingsPage({
         slider.value = String(valueOf(field.key))
         say()
       })
-      return row({ title, subtitle: said, value: slider, localized })
+      return row({ icon, title, subtitle: said, value: slider, localized })
     }
     // Text, or a number with no bounds to slide between.
     const number = field.kind === 'number'
@@ -183,7 +191,7 @@ export function settingsPage({
       if (document.activeElement !== text)
         text.value = String(valueOf(field.key))
     })
-    return row({ title, value: text, localized })
+    return row({ icon, title, value: text, localized })
   }
 
   // The settings outside any group in one list, then each group under its heading.
