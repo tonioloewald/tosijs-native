@@ -90,7 +90,9 @@ bun run linux deb              # arm64 .deb into shells/linux/out/ (needs `conta
 **Features and fixes the owner will judge, and what only a person can check** (feel on a
 real device, the app on the Pi, how an icon reads): don't ask in chat and don't call it
 verified. Hand them over as a test checklist on the dev site (`bun bin/checklist-post.ts
-checks/<list>.json`, which saves the current answers to checks/answers/ before it replaces them, then
+checks/<list>.json`, which saves the current answers to answers/ beside the list before it replaces
+them; a closed-source app's lists and answers live in its own repo and are posted from there by
+path, never committed here, since this repo is public; then
 `tosijs-checklist wait --timeout=3600`; see tosijs-ui's
 test-checklists docs), wait on it like CI, treat a 👎 as a failing test, and put the
 answers on the card as its acceptance record. The owner answers on the real devices (two

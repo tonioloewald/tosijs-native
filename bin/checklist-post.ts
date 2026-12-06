@@ -2,15 +2,19 @@
   Posts a test checklist without losing the answers to the one it replaces.
 
     bun bin/checklist-post.ts checks/<list>.json
+    bun ~/tosijs-native/bin/checklist-post.ts ~/<app>/checks/<list>.json
 
   `tosijs-checklist post` replaces the current list and its answers (tosijs-ui #4853). Twice the
   owner's answers were lost that way, the second time (2026-12-06) because the status read before
   posting was cut short on screen. So this saves the whole status, every answer and note, to
-  checks/answers/<time>.txt first, refuses to post if it can't, and only then posts. The answers
-  are the cards' acceptance records: commit them with the list.
+  answers/<time>.txt beside the list first, refuses to post if it can't, and only then posts. The
+  answers are the cards' acceptance records: commit them with the list, in the list's own repo.
+  This repo is public: an app that isn't keeps its lists (and so their answers, which quote the
+  owner) in its own repo, and posts them from there by path (2026-12-06: a closed-source app's
+  lists and answers had been committed here).
 */
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const file = process.argv[2]
 if (!file) {
@@ -18,6 +22,7 @@ if (!file) {
   process.exit(2)
 }
 const root = join(import.meta.dir, '..')
+const list = resolve(file)
 const run = (args: string[]) => Bun.spawnSync(['bunx', 'tosijs-checklist', ...args], { cwd: root, stdout: 'pipe', stderr: 'pipe' })
 
 const status = run(['status'])
@@ -29,14 +34,14 @@ if (status.exitCode !== 0 && !/no list/i.test(text)) {
   process.exit(1)
 }
 if (answered) {
-  const dir = join(root, 'checks/answers')
+  const dir = join(dirname(list), 'answers')
   mkdirSync(dir, { recursive: true })
   const saved = join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.txt`)
   writeFileSync(saved, text)
-  console.log(`the answers so far are saved in ${saved.slice(root.length + 1)}:\n`)
+  console.log(`the answers so far are saved in ${saved}:\n`)
   console.log(text)
 }
-const posted = run(['post', file])
+const posted = run(['post', list])
 process.stdout.write(posted.stdout.toString())
 process.stderr.write(posted.stderr.toString())
 process.exit(posted.exitCode ?? 1)
