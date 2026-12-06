@@ -1,48 +1,37 @@
 {
- "title": "Longtime Listener from TestFlight, on the iPhone: a show's own settings, the confirmation, time listened",
+ "title": "Longtime Listener from TestFlight, on the iPhone: which show Settings is for, the show page's summary, the play button after Done",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.82554 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.84556 or later)",
    "items": [
     {
-     "id": "tf9-show-insets",
-     "text": "A show's start and end insets, set in Settings for the show playing",
+     "id": "tf10-which-show",
+     "text": "Settings' show section is for the right show",
      "steps": [
-      "Update to build 261206.82554 in TestFlight first.",
-      "Play an episode of a show with an intro you'd skip. Let it get past the intro, then open Settings: the show's name heads the first section.",
-      "Tap Skip at the start and choose “Up to here (…)”. The row shows that time.",
-      "Start a different episode of the same show that you haven't begun: it starts after the intro, at that time.",
-      "Tap Skip at the end, choose 1 min, then drag to about 2 minutes before the end and play: about a minute later it finishes and goes on to the next episode, as if it had ended.",
-      "Set both back to Nothing.",
-      "👎 if an episode starts at the beginning anyway, or plays past the end inset."
+      "Update to build 261206.84556 in TestFlight first.",
+      "Pause what is playing. In Shows, open a different show, then tap Settings: its section is for the show you were looking at.",
+      "Go to Listen, then Settings: now it is for the show in the player.",
+      "Play something, open another show in Shows, then tap Settings: it is for the show playing.",
+      "👎 if it shows the wrong show in any of these."
      ]
     },
     {
-     "id": "tf9-show-choices",
-     "text": "A show's promos and order choices read well and take effect",
+     "id": "tf10-summary",
+     "text": "A show's page sums up what its list shows, and a tap opens its settings",
      "steps": [
-      "In the same section: Promos and trailers says “Skip (usual)” (following your main setting). Choose Play them, and it says Play.",
-      "Order: choose the other one, then open the show in Shows: its episodes are listed in that order, and its In order / Latest first button agrees.",
-      "Put them back as they were.",
-      "👎 if anything is cut off, unclear, or the order doesn't change."
+      "Open a show's page. Instead of the two switches, one line says how many episodes are shown, and how many played and cross-promotions are hidden.",
+      "Tap that line: Settings opens with that show's section (even while something else plays). Hide played in its list and Hide promos in its list are there.",
+      "Turn Hide played on, go back to the show: the line and the list follow. Turn it back as it was.",
+      "👎 if the line is unclear, the tap goes elsewhere, or the list doesn't follow."
      ]
     },
     {
-     "id": "tf9-confirm-older",
-     "text": "“This and older: played” asks first",
+     "id": "tf10-done-play",
+     "text": "After Done on an episode's page, the list's play button moves on",
      "steps": [
-      "Open any episode's page (Shows, a show, an episode) and tap “This and older: played”.",
-      "A dialog says how many episodes of which show it will mark. Tap Cancel: nothing changes.",
-      "👎 if it marks them without asking, or the count looks wrong."
-     ]
-    },
-    {
-     "id": "tf9-heard",
-     "text": "An episode's page shows how long you've listened to it",
-     "steps": [
-      "Listen to an episode for a couple of minutes (any speed), then open its page from Shows.",
-      "Beside its date and length it says “2 min listened” or so: your time, not how far into it you are.",
-      "👎 if it's missing after a couple of minutes, or plainly wrong."
+      "In a show's list, open an episode you haven't finished and tap Done on its page.",
+      "Go back to the list: that row is marked, but the play button is on the next episode, not on it.",
+      "👎 if the play button stays on the episode marked played."
      ]
     }
    ]
