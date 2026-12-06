@@ -1,14 +1,26 @@
 {
- "title": "Longtime Listener from TestFlight, on the iPhone: the sleep timer asks, and shows what plays next",
+ "title": "Longtime Listener from TestFlight, on the iPhone: near the end of an episode, and the sleep timer",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.24519 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.72227 or later)",
    "items": [
+    {
+     "id": "tf7-near-end",
+     "text": "Near the end of an episode, play and pause stay in that episode",
+     "steps": [
+      "Update to build 261206.72227 in TestFlight first.",
+      "Play an episode, then drag the slider to about a minute before its end.",
+      "Pause, wait a few seconds, and press play: it carries on in the same episode, from where you paused.",
+      "Do it once more from the lock screen (pause and play there).",
+      "Let it play to the end: it goes on to the next episode, as an episode that ends always does.",
+      "👎 if it jumps to the next episode before the end."
+     ]
+    },
     {
      "id": "tf6-sleep-asks",
      "text": "A timed sleep timer asks “Still listening?” half a minute before it pauses",
      "steps": [
-      "Update to build 261206.24519 in TestFlight first.",
+      "Update to build 261206.72227 in TestFlight first.",
       "Play any episode. In Listen, tap the moon (Sleep timer) and choose 1 minute (only testers’ builds have it).",
       "With 30 seconds left, a dialog asks “Still listening?”, counting down, with Another 1 minute and Pause now. (An iPhone can’t turn a page’s sound down, so it plays on at full volume meanwhile.)",
       "Tap Another 1 minute: the dialog goes and the moon shows about 1:00 again.",
