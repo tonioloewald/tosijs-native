@@ -1,142 +1,33 @@
 {
- "title": "Longtime Listener, build 261206.173340: reload this page first, then answer (iPhone, and the A17)",
+ "title": "Longtime Listener, build 261206.175307: Preload's dialog, removing from the queue, coming back online (iPhone)",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.173340 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.175307)",
    "items": [
     {
-     "id": "tf24-preload",
-     "text": "Preload: the plane button before Settings gets your episodes ready for going offline",
+     "id": "tf25-preload-dialog",
+     "text": "Preload asks how much more and from where, then shows its progress",
      "steps": [
-      "If this list looks old, reload the page first: answers sent from an old page are refused.",
-      "Update to build 261206.173340. The bottom bar reads Listen · Shows · Add · Preload · Settings; Preload has Lucide’s plane-takeoff and doesn’t switch tabs.",
-      "Queue an episode or two, then tap Preload: it says it’s getting episodes ready, then how many are on the phone (your queue first, then your favourites’ next episodes). Their rows get the coral badge.",
-      "Airplane Mode on: the preloaded ones play; tapping Preload says it needs a connection.",
-      "Add › paste a YouTube address: it says YouTube can’t be added yet (not that a feed failed)."
+      "Update to build 261206.175307 in TestFlight.",
+      "Tap Preload (the plane, before Settings): a dialog asks “How much more?” (8 hours chosen; 2, 4, 8, 12 hours or a day), and from where: your queue and favourite shows, or shows you choose (a checklist; it won’t start with none ticked).",
+      "Preload: a progress notification (“Preloading 8 h of episodes…”) fills as episodes arrive; closing it stops after the one in hand. At the end it says how much is on the phone.",
+      "Those episodes get the coral badge, and play in Airplane Mode. The hours are extra: preloading again fetches new episodes, not the ones already here."
      ]
     },
     {
-     "id": "tf21-bbc",
-     "text": "BBC shows: their pictures, and their episodes play (iPhone and the Galaxy A17)",
+     "id": "tf26-unqueue",
+     "text": "Removing an episode from your queue doesn’t start the next one",
      "steps": [
-      "iPhone: update to build 261206.173340 in TestFlight. The A17 already has the matching tester build (opened on it just now).",
-      "On each: Add, search “More or Less”, open the BBC’s show. Its picture shows (it didn’t before), on the show and its episodes.",
-      "Play an episode: it plays. (The BBC sends its audio over plain HTTP; the app now allows that for audio only.)",
-      "iPhone: follow it and make it a favourite; after a while its next episode says “on this device” (kept for offline).",
-      "A 👎 if a BBC episode won’t play, with which phone."
+      "Queue two or three episodes. On Listen, swipe one in Your queue and tap Unqueue (or use its … menu).",
+      "It leaves the queue, and nothing starts playing. Try it a few times, quickly, and on the last one in the list."
      ]
     },
     {
-     "id": "tf22-offline-dim",
-     "text": "Offline: what isn’t on the phone is dimmed (or hidden), purchases have their own card, and Download again",
+     "id": "tf27-reconnect",
+     "text": "Back online, what said you were offline catches up by itself",
      "steps": [
-      "iPhone, Airplane Mode on: on Listen and on a show’s page, episodes not on the phone are dimmed; ones marked “on this device” aren’t.",
-      "Settings › Keeping episodes › “Offline, hide what isn’t on this device”: turn it on; the dimmed ones disappear. Turn Airplane Mode off: they’re back, undimmed. (Turn the setting off again if you prefer.)",
-      "Settings: “Purchases” holds Restore purchase; “Your shows” appears only if you’ve hidden a show (“Not for me”).",
-      "Open an episode marked “on this device”: there’s a small “Download again” button; tapping it says it will download again, and a moment later it’s on the phone again.",
-      "Settings in another language (Deutsch, say): the library card’s description is translated now."
-     ]
-    },
-    {
-     "id": "tf23-follow-ups",
-     "text": "From your notes: Play lands at the top of Listen, a globe on Language, and a badge on what's on the phone",
-     "steps": [
-      "Build 261206.173340.",
-      "Scroll Listen down, go to a show and play an episode (its page’s Play, or a row’s play button): Listen comes forward scrolled to the top, at the player.",
-      "Settings: Language has a globe beside it; in another language, Cloud’s heading is translated (Cloud-Synchronisierung, クラウド同期…).",
-      "Episodes kept on the phone have a small coral badge with a down arrow: on their artwork in Listen’s lists, and before their title on a show’s page.",
-      "Play an episode from a show you don’t follow (from a chart or search): on Listen, under the show’s name, a Follow button; tap it and the show is followed.",
-      "Open a chart offline, then come back online: it loads by itself (the offline note goes).",
-      "Report a show’s feed: your earlier comment on it was lost; could you add it again here?"
-     ]
-    },
-    {
-     "id": "tf20-icon",
-     "text": "The new icon on the home screen, and the whole illustration on Listen",
-     "steps": [
-      "Update to build 261206.173340 in TestFlight first.",
-      "On the home screen: the icon is the tight crop (her profile, her hand, the earbud low and right). Does it read at a glance, among your other apps? Look in a folder and in Spotlight too, where it's smaller.",
-      "Open the app with nothing playing: the Listen screen's cover is the whole new illustration, tinted as before.",
-      "It's a 2x crop of a 1024 px picture, so it's a little soft up close at the largest size; the tighter, larger version you asked for fixes that."
-     ]
-    },
-    {
-     "id": "tf19-offline",
-     "text": "Offline: nothing breaks, nothing blames a feed, and it catches up by itself",
-     "steps": [
-      "Update to build 261206.173340 in TestFlight first. Open the app once online, so your shows are fresh.",
-      "Turn on Airplane Mode (and Wi-Fi off). In Shows, tap “Check for new episodes”: one note says you’re offline. No show should say its feed could not be read.",
-      "Play an episode marked “on this device”: it plays. Then try one that isn’t: a note says you’re offline and it will play when you’re back.",
-      "In Add, search for a show, then paste a feed address: each says it needs a connection, with no “Report this feed”.",
-      "If you’re signed in to Cloud (Settings), you stay signed in; it says it isn’t synced because you’re offline.",
-      "Turn Airplane Mode off and wait a few seconds without tapping anything: new episodes, if there are any, appear on their own, and Cloud says synced."
-     ]
-    },
-    {
-     "id": "tf18-languages",
-     "text": "The app in other languages, switched in a moment (no restart)",
-     "steps": [
-      "Update to build 261206.173340 in TestFlight first.",
-      "In Settings, tap Language (near the bottom) and choose Deutsch: everything turns German at once, without the app starting again (tabs: Hören · Shows · Hinzufügen · Einstellungen).",
-      "Look around: the player, a show's page, an episode's page, Add, Settings. Anything still in English (other than show and episode titles) is a miss: note where.",
-      "Try another you can judge (Français, Italiano, Español…), then choose “The device’s language” to go back.",
-      "The translations are machine-made and not yet checked by native speakers: note anything that reads badly; a 👎 is for the mechanism (slow, a restart, or English showing through)."
-     ]
-    },
-    {
-     "id": "tf14-queue",
-     "text": "Your queue: lined up from an episode or a swipe, played first, and shown on Listen",
-     "steps": [
-      "Update to build 261206.173340 in TestFlight first.",
-      "Open an episode's page: there are “Play next” and “Add to queue”. Tap Add to queue (it becomes “Remove from your queue”).",
-      "In a show's list, swipe another episode's row to the left: Play next and Queue. Tap Play next.",
-      "On Listen, below the player: “Your queue” with the Play next one first, then “Then, from your shows”.",
-      "Swipe a queued row: To the top and Unqueue work.",
-      "Let the playing episode end (or drag near its end): the queue's first plays next and leaves the queue.",
-      "👎 if anything is in the wrong order, missing, or the queue doesn't play first."
-     ]
-    },
-    {
-     "id": "tf15-visit",
-     "text": "A show you don't follow: open it, listen, queue, and follow it from there",
-     "steps": [
-      "In Add, search for a show you don't follow and tap it: its page opens (it is not followed yet), with Follow at the top and its episodes below.",
-      "Open one of its episodes: Play, Play next / Add to queue, and “Follow <show>”. Queue it, and play another.",
-      "On Listen, the queued one shows in Your queue with the show's name. Shows still lists only what you follow.",
-      "Tap Follow (on the show's page or an episode's): it is now in Shows, and the page has In order / Latest first and the star.",
-      "Tapping a show in the charts or in Trending opens it the same way, rather than following it at once.",
-      "👎 if a tap follows a show without asking, or an episode of a show you don't follow won't play or queue."
-     ]
-    },
-    {
-     "id": "tf13-report-show",
-     "text": "A show's page can report a problem with its feed",
-     "steps": [
-      "Update to build 261206.173340 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
-      "Open a show's page. Under Rate & review is “⚑ Report a problem with this feed”. Tap it.",
-      "The share sheet opens with a report: the feed's address, the show, the app's version, and “What I noticed:”. (Once the support address exists it opens Mail instead.)",
-      "Cancel it, or send it to yourself to see how it reads.",
-      "👎 if nothing opens, or the report is unclear."
-     ]
-    },
-    {
-     "id": "tf13-report-add",
-     "text": "A feed that won't add can be reported",
-     "steps": [
-      "In Add, type https://www.wikipedia.org/ as a feed address and add it.",
-      "It says it could not be added and why, with “⚑ Report this feed” beside it. Tap it: the report carries that reason.",
-      "👎 if there's no report button, or the reason is missing from the report."
-     ]
-    },
-    {
-     "id": "tf16-portcast",
-     "text": "Export as PortCast, and bring it back",
-     "steps": [
-      "In Settings, under Your library, tap “Export as PortCast”: the share sheet offers “Longtime Listener.portcast.json”. Save it to Files.",
-      "If you follow a private feed (Patreon, say), a note says it was left out, because its address is a key.",
-      "Tap “Restore…” and choose that file: it says it brought nothing new (everything is already here), or your places if any had changed.",
-      "If you have Overcast's “All data” export (overcast.fm › Account › Export your data), import it with “Import OPML…”: your places in its episodes come too.",
-      "👎 if the export fails, or bringing a file back loses or changes anything."
+      "Airplane Mode on: open a chart in Add › Browse (it says you’re offline), and search for something (likewise).",
+      "Airplane Mode off and wait a few seconds without tapping: the chart and the search fill in by themselves."
      ]
     }
    ]
