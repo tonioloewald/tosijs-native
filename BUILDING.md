@@ -13,7 +13,7 @@ builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 202
 On those phones the owner saw Notes' own icon and name on the iPhone, and the Material look
 on the A17 and Glass on the iPhones, in light and dark.
 For the App Store, `upload` sends an iOS store build to App Store Connect (below): the first,
-Longtime Listener's, passed App Store Connect's checks on upload on 2026-12-05 (with an API
+a closed-source app's, passed App Store Connect's checks on upload on 2026-12-05 (with an API
 key). The package is on npm (`bun add tosijs-native`). While
 working on tosijs-native itself, link it into an app (`bun link` in this repo, then
 `bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`

@@ -106,8 +106,8 @@ function packageVersion(dir: string): string | null {
 /*
   An app that installs this package from a folder (`"tosijs-native": "file:../tosijs-native"`)
   gets a copy, made at its last `bun install`. A build from that copy uses the shells as they
-  were then, and succeeds: a feature added since is silently not in the app (Longtime
-  Listener's iPhone build once lacked the status-bar tap that way). So a build run from such a
+  were then, and succeeds: a feature added since is silently not in the app (an app's
+  iPhone build once lacked the status-bar tap that way). So a build run from such a
   copy is refused, saying how to link the folder instead; a linked package is the folder itself.
   `pkg` is this package's root, as the build runs it.
 */

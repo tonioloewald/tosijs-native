@@ -42,8 +42,8 @@
   <article class="doc-content" data-doc="TJS-FINDINGS.md">
 <!--{ "pin": "bottom", "order": 2 }--><h1 id="tjs-findings">TJS findings</h1>
 <p>tosijs-native is the first project written natively in <code>.tjs</code> from scratch (tjs-lang 0.14.1
-since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun 1.4.2), and Longtime Listener,
-an app built on it, the second (below: <a href="#a-second-project-an-app-2026-12-04">A second project</a>).
+since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun 1.4.2), and an app built on it (closed source),
+the second (below: <a href="#a-second-project-an-app-2026-12-04">A second project</a>).
 The owner&#39;s question
 was whether that is viable, or whether to switch to Bun + TypeScript and file the issues. This
 file is the evidence. Each finding was reproduced in isolation and is filed on the virta board
@@ -88,7 +88,7 @@ bundle carries one TJS runtime.</li>
 main (2026-12-04): a misspelt local (<code>return summ</code> beside <code>let sum</code>) and a build-time
 define a build forgot (<code>TESTR</code>) both get ✓, and each throws <code>ReferenceError</code> the first time
 it runs. A signature example catches one only on the paths it walks, and a <code>:!</code> return runs
-none. Longtime Listener&#39;s dev server, started before its <code>TESTER</code> define existed, served an
+none. The app&#39;s dev server, started before its <code>TESTER</code> define existed, served an
 app that died at start after <code>tjs check src --max-warnings 0</code> had passed. Suggested: a
 no-undef rule against the file&#39;s declarations, its imports and the target&#39;s globals, and a
 way to declare build-time globals with an example value, so they are typed too.</p>
@@ -111,7 +111,7 @@ compiles against the generated file, <code>src/index.d.ts</code> goes.</p>
 <h2 id="fixed-on-main-after-0142-unreleased">Fixed on main (after 0.14.2, unreleased)</h2>
 <ol start="31">
 <li><del><strong>A documented <code>mock { }</code> block is a parse error in <code>tjs check</code>.</strong></del> [#4719] Filed from
-Longtime Listener at 09:37 on 2026-12-04, fixed upstream at 12:27 (one recognizer for test
+the app at 09:37 on 2026-12-04, fixed upstream at 12:27 (one recognizer for test
 blocks in <code>parse()</code> and <code>tjs()</code>; on the way, <code>class Latest { }</code> and <code>class Unmock { }</code> had
 been losing their bodies in plain <code>.js</code> too). Verified on main with the repro and a control
 (a mock test that should fail still fails). Until the release, the second project&#39;s shared
@@ -181,7 +181,7 @@ options, no reflow, a before/after program comparison, made possible by TJS&#39;
 which removes the need for semicolons.</li>
 </ul>
 <h2 id="a-second-project-an-app-2026-12-04">A second project: an app (2026-12-04)</h2>
-<p>Longtime Listener, the owner&#39;s podcast player (closed source, so described here, not quoted),
+<p>The owner&#39;s podcast player (closed source, so described here, not quoted or named)
 was written in <code>.tjs</code> from an empty repo to an app on two iPhones, an Android phone and a Mac
 in about three and a half hours: 15 modules, about 3,900 lines, a pure core (feed parsing, the
 listening rules, the cache planner, promotion detection, the library file and its merge) under
@@ -210,7 +210,7 @@ tosijs-native&#39;s media docs.</li>
 1.20.1 (and the same code on main): <code>icons.star({ style: { fill: &#39;red&#39; } })</code> comes back
 with <code>fill: var(--tosi-icon-fill, none)</code>, because the icon&#39;s own fill and stroke are set
 after the caller&#39;s props. The documented ways work (<code>--tosi-icon-fill</code>, or a <code>_FF9500F</code>
-suffix), and Longtime Listener&#39;s favourite star uses the variable.</p>
+suffix), and the app&#39;s favourite star uses the variable.</p>
 </li>
 <li><p><del><strong><code>buildSite</code> needs <code>happy-dom</code>, which tosijs-ui declares as an <em>optional</em> peer.</strong></del> [#3600]
 Fixed in tosijs-ui 1.17.0: the build stops before writing anything and prints the install

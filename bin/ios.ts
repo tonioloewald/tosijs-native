@@ -287,7 +287,7 @@ export function profilePrefix(profile: string, id: string): string {
 // under the team's prefix, and a phone refuses to install over an app whose
 // application-identifier differs ("rejecting upgrade"): a build from TestFlight or the App
 // Store downloads, fails to install, and leaves the old one, until the app and everything it
-// keeps are deleted. Longtime Listener's iPhone build did, 2026-12-05.
+// keeps are deleted. An app's iPhone build did, 2026-12-05.
 export function prefixProblem(
   prefix: string,
   team: string,

@@ -2079,8 +2079,8 @@ Source: /PLAN/
 # TJS findings
 
 tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.1
-since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun 1.4.2), and Longtime Listener,
-an app built on it, the second (below: [A second project](#a-second-project-an-app-2026-12-04)).
+since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun 1.4.2), and an app built on it (closed source),
+the second (below: [A second project](#a-second-project-an-app-2026-12-04)).
 The owner's question
 was whether that is viable, or whether to switch to Bun + TypeScript and file the issues. This
 file is the evidence. Each finding was reproduced in isolation and is filed on the virta board
@@ -2133,7 +2133,7 @@ states in TJS, not perfect inference.
     main (2026-12-04): a misspelt local (`return summ` beside `let sum`) and a build-time
     define a build forgot (`TESTR`) both get ✓, and each throws `ReferenceError` the first time
     it runs. A signature example catches one only on the paths it walks, and a `:!` return runs
-    none. Longtime Listener's dev server, started before its `TESTER` define existed, served an
+    none. The app's dev server, started before its `TESTER` define existed, served an
     app that died at start after `tjs check src --max-warnings 0` had passed. Suggested: a
     no-undef rule against the file's declarations, its imports and the target's globals, and a
     way to declare build-time globals with an example value, so they are typed too.
@@ -2155,7 +2155,7 @@ states in TJS, not perfect inference.
 ## Fixed on main (after 0.14.2, unreleased)
 
 31. ~~**A documented `mock { }` block is a parse error in `tjs check`.**~~ [#4719] Filed from
-    Longtime Listener at 09:37 on 2026-12-04, fixed upstream at 12:27 (one recognizer for test
+    the app at 09:37 on 2026-12-04, fixed upstream at 12:27 (one recognizer for test
     blocks in `parse()` and `tjs()`; on the way, `class Latest { }` and `class Unmock { }` had
     been losing their bodies in plain `.js` too). Verified on main with the repro and a control
     (a mock test that should fail still fails). Until the release, the second project's shared
@@ -2227,7 +2227,7 @@ What would make the toolchain one round wheel, from this project's experience:
 
 ## A second project: an app (2026-12-04)
 
-Longtime Listener, the owner's podcast player (closed source, so described here, not quoted),
+The owner's podcast player (closed source, so described here, not quoted or named)
 was written in `.tjs` from an empty repo to an app on two iPhones, an Android phone and a Mac
 in about three and a half hours: 15 modules, about 3,900 lines, a pure core (feed parsing, the
 listening rules, the cache planner, promotion detection, the library file and its merge) under
@@ -2256,7 +2256,7 @@ run in WKWebView, Android's WebView and Chrome. It used tjs-lang 0.14.1.
     1.20.1 (and the same code on main): `icons.star({ style: { fill: 'red' } })` comes back
     with `fill: var(--tosi-icon-fill, none)`, because the icon's own fill and stroke are set
     after the caller's props. The documented ways work (`--tosi-icon-fill`, or a `_FF9500F`
-    suffix), and Longtime Listener's favourite star uses the variable.
+    suffix), and the app's favourite star uses the variable.
 
 14. ~~**`buildSite` needs `happy-dom`, which tosijs-ui declares as an *optional* peer.**~~ [#3600]
     Fixed in tosijs-ui 1.17.0: the build stops before writing anything and prints the install
