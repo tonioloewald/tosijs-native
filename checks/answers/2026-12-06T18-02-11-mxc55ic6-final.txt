@@ -1,0 +1,14 @@
+Longtime Listener, build 261206.175307: Preload's dialog, removing from the queue, coming back online (iPhone) (mxc55ic6): 3 passed, 0 failed, 0 to check
+
+iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.175307)
+  PASS  tf25-preload-dialog  Preload asks how much more and from where, then shows its progress
+        > Can we make it your favorites, your queue and favorites, and pick shows? When it finished it reported fewer hours than it said it downloaded. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf25-preload-dialog.svg
+  PASS  tf26-unqueue  Removing an episode from your queue doesn’t start the next one
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf26-unqueue.svg
+  PASS  tf27-reconnect  Back online, what said you were offline catches up by itself
+        > Note that the preload button should disable if you are offline. It worked and offered to preload. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf27-reconnect.svg
