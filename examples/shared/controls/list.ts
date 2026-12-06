@@ -165,6 +165,13 @@ function close(row: HTMLElement, animate = true) {
 }
 
 function run(row: HTMLElement, action: SwipeAction) {
+  /*
+    No row takes a tap for a moment after an action: on an iPhone the click a touch makes is
+    aimed at whatever is under the finger when it's made, and an action that removes its row
+    (Unqueue) moves the next row there first, which then played (the owner, 2026-12-06). The
+    row's own hush can't cover a different row.
+  */
+  quietUntil = Date.now() + 700
   Promise.resolve()
     .then(() => action.run(itemOf(row), row))
     .catch((e) => console.error(e))

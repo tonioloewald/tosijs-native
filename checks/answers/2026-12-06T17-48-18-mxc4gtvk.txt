@@ -1,0 +1,43 @@
+Longtime Listener, build 261206.173340: reload this page first, then answer (iPhone, and the A17) (mxc4gtvk): 11 passed, 0 failed, 1 to check
+
+iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.173340 or later)
+  PASS  tf24-preload  Preload: the plane button before Settings gets your episodes ready for going offline
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf24-preload.svg
+  PASS  tf21-bbc  BBC shows: their pictures, and their episodes play (iPhone and the Galaxy A17)
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf21-bbc.svg
+  PASS  tf22-offline-dim  Offline: what isn’t on the phone is dimmed (or hidden), purchases have their own card, and Download again
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf22-offline-dim.svg
+  PASS  tf23-follow-ups  From your notes: Play lands at the top of Listen, a globe on Language, and a badge on what's on the phone
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf23-follow-ups.svg
+  ----  tf20-icon  The new icon on the home screen, and the whole illustration on Listen
+        > The app defaults to the last thing you played so once you’ve played something you never really see the black listen UI. 
+        page: https://native.edit.dev.tosijs.net/
+  PASS  tf19-offline  Offline: nothing breaks, nothing blames a feed, and it catches up by itself
+        > One nit. I hit browse while offline and got told I was offline. When I went back online it didn’t update or search. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf19-offline.svg
+  PASS  tf18-languages  The app in other languages, switched in a moment (no restart)
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf18-languages.svg
+  PASS  tf14-queue  Your queue: lined up from an episode or a swipe, played first, and shown on Listen
+        > If you remove a queued item it starts playing the next item. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf14-queue.svg
+  PASS  tf15-visit  A show you don't follow: open it, listen, queue, and follow it from there
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf15-visit.svg
+  PASS  tf13-report-show  A show's page can report a problem with its feed
+        > I asked if this automatically gets reported to us since the issue might be at our end. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf13-report-show.svg
+  PASS  tf13-report-add  A feed that won't add can be reported
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf13-report-add.svg
+  PASS  tf16-portcast  Export as PortCast, and bring it back
+        > It exports. I assume we have good test coverage here. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf16-portcast.svg
