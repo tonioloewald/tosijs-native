@@ -76,6 +76,24 @@ states in TJS, not perfect inference.
     event name (`on('pause', …)`) wait on a language decision [#4593]. When `types/consumer.ts`
     compiles against the generated file, `src/index.d.ts` goes.
 
+34. **`tjs check` can't run the examples of a module whose imports need a DOM.** [#4920]
+    Reproduced on 0.14.1 (2026-12-06): a function using tosijs-ui's `localize` gets
+    `signature-example-inconclusive` ("threw while loading: HTMLElement is not defined"), which
+    fails `--max-warnings 0`. tosijs-ui defines its elements at import, so any module importing
+    it loses its examples. Worked around in the app by keeping its translator `t()` in a module
+    that imports nothing and handing it `localize` at startup. Suggested: a `--dom` flag, or
+    honouring bunfig's test preload. The other side is tosijs-ui #4904.
+
+35. **`dict-default-excess-key` flags every key of an empty `{}` default.** [#4919] Reproduced
+    on 0.14.1 (2026-12-06): `attrs(map = {})` called with `{ 'aria-label': …, title: … }` warns
+    on each key, says a passed-through key "will have no effect" (it reaches the function), and
+    doesn't mention `LegacyDefault({})`, the documented form for a free-form map. I reached for
+    `map = null` first.
+
+36. **AJS's member-assignment error stops short of its fix.** [#4918] `r.b = 1` gives "Only
+    simple variable assignment is supported", where the callback error shows the rewrite.
+    DOCS-AJS.md has the answer ("build a new object"); the error could carry it.
+
 ## Fixed on main (after 0.14.2, unreleased)
 
 31. ~~**A documented `mock { }` block is a parse error in `tjs check`.**~~ [#4719] Filed from
@@ -173,6 +191,21 @@ run in WKWebView, Android's WebView and Chrome. It used tjs-lang 0.14.1.
 - **Lessons that were not TJS's:** WebKit hangs a seek made before an audio element's first
   play, and draws Apple's lock screen from the page's own media session; both are written up in
   tosijs-native's media docs.
+
+## AJS in production: stored procedures on service-compris (2026-12-06)
+
+tosijs-platform's service-compris runs stored procedures as AJS on tjs-lang's VM. The same app's
+App Store handling is two of them: a notification handler and a purchase handler, about 20
+lines each. They verify a signed transaction, claim a purchase made before sign-in, then grant
+or revoke an entitlement. The owner, reading the purchase handler on the approval page: it
+looks almost exactly like JavaScript, and it is a few lines of readable code doing real work.
+
+- **The security isn't in the procedure.** The atoms verify Apple's signatures and pin the app,
+  the declared capabilities bound what it may touch, and the platform supplies the caller. So the
+  source says only the business rule, and approving it approves everything it can do.
+- **Tests in the manifest have teeth.** The platform's mocks insist on the real atoms' shapes
+  and refusals: 16 tests, and with the claim removed from the source, the four claim tests fail.
+- **The one friction** was not knowing the subset (36). The docs had it; the error didn't.
 
 ## Not tjs-lang (tosijs-ui)
 
