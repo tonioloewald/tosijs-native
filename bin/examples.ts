@@ -102,6 +102,8 @@ function inspect(app: App, target: string): Record<string, any> {
         .filter((p) => !p.includes('DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'))
         .sort(),
       backup: /allowBackup\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
+      // Plain-HTTP traffic allowed (cleartextMedia only).
+      cleartext: /usesCleartextTraffic\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
       // The activity's screenOrientation, as a number (-1 unspecified, 11 userLandscape,
       // 12 userPortrait).
       orientation: Number(
@@ -170,6 +172,8 @@ function inspect(app: App, target: string): Record<string, any> {
       .filter((key) => key.endsWith('UsageDescription'))
       .sort(),
     filesApp: plist.UIFileSharingEnabled === true,
+    // Plain HTTP past App Transport Security (cleartextMedia only).
+    cleartext: plist.NSAppTransportSecurity?.NSAllowsArbitraryLoads === true,
     backgroundModes: (plist.UIBackgroundModes ?? []).slice().sort(),
     orientations: (plist.UISupportedInterfaceOrientations ?? []).map(
       (name: string) => name.replace('UIInterfaceOrientation', '')
@@ -350,6 +354,11 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
       `it asks for ${expected.join(', ') || 'no permission'} (it asks for ${
         made.permissions.join(', ') || 'none'
       })`
+    )
+    // Plain HTTP only for an app that declares cleartextMedia, on every target.
+    check(
+      made.cleartext === declared.includes('cleartextMedia'),
+      `plain HTTP is ${declared.includes('cleartextMedia') ? 'allowed (cleartextMedia)' : 'refused'} (it is ${made.cleartext ? 'allowed' : 'refused'})`
     )
     if (target === 'android') {
       check(

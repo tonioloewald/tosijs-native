@@ -517,6 +517,16 @@ export async function buildIosApp(
           : ''
       }`
     : ''
+  // cleartextMedia: plain-HTTP audio and video, for the page and the shell's own downloads. App
+  // Transport Security has one key that covers both (NSAllowsArbitraryLoads; Apple ignores it
+  // when the web-content or media keys are present, so those are left out). The page stays held
+  // by its content policy (http: for media alone), the shell's downloads by allowedMediaLink, and
+  // net.text, artwork and links by allowedLink: nothing else gains plain HTTP. App Review asks
+  // why: podcast audio from publishers' own servers.
+  const cleartextKeys = declares(app, 'cleartextMedia')
+    ? `
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>`
+    : ''
   // What the app may do in the background: fetch for its task, audio for background audio,
   // location for a route the player started.
   const backgroundModes = [
@@ -581,7 +591,7 @@ export async function buildIosApp(
   )}</array>
   <key>UISupportedInterfaceOrientations~ipad</key><array>${orientations(
     true
-  )}</array>${usageStrings}${locationKeys}${
+  )}</array>${usageStrings}${locationKeys}${cleartextKeys}${
       backgroundModes.length > 0
         ? `
   <key>UIBackgroundModes</key><array>${backgroundModes

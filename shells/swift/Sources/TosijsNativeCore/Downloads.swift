@@ -89,10 +89,10 @@ final class Downloads {
         return folder.appendingPathComponent(name)
     }
 
-    func start(_ link: String, _ name: String, bytes: [Int]?, entries: [String]) -> String {
+    func start(_ link: String, _ name: String, bytes: [Int]?, entries: [String], cleartext: Bool = false) -> String {
         if running[name] != nil { return "started" }
         running[name] = Task { [weak self] in
-            let result = await Downloads.fetch(link, name, bytes: bytes, entries: entries)
+            let result = await Downloads.fetch(link, name, bytes: bytes, entries: entries, cleartext: cleartext)
             guard let self else { return }
             self.running[name] = nil
             self.emit?("downloads", result)
@@ -143,10 +143,15 @@ final class Downloads {
         return Int(range[range.index(after: slash)...].trimmingCharacters(in: .whitespaces))
     }
 
-    nonisolated static func fetch(_ link: String, _ name: String, bytes: [Int]?, entries: [String]) async -> [String: Any] {
+    nonisolated static func fetch(_ link: String, _ name: String, bytes: [Int]?, entries: [String], cleartext: Bool = false) async -> [String: Any] {
         func failed(_ reason: String) -> [String: Any] { ["name": name, "status": "failed", "reason": reason] }
-        guard link.hasPrefix("https://"), let url = allowedLink(link, entries: entries), let dest = file(name) else {
-            return failed("\(link) is not an https address the config's network allows")
+        // https the network allows; plain http too with cleartextMedia (allowedMediaLink).
+        func allowed(_ link: String) -> URL? {
+            guard link.hasPrefix("https://") || (cleartext && link.hasPrefix("http://")) else { return nil }
+            return allowedMediaLink(link, entries: entries, cleartext: cleartext)
+        }
+        guard let url = allowed(link), let dest = file(name) else {
+            return failed("\(link) is not an address the config's network (or cleartextMedia) allows")
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         if let bytes, bytes.count == 2 {
@@ -155,7 +160,7 @@ final class Downloads {
         do {
             // Every redirect checked before it is followed (Hops, in Core.swift): nothing from a
             // host the network forbids is fetched, let alone written to disk.
-            let hops = Hops(entries: entries)
+            let hops = Hops(entries: entries, cleartext: cleartext)
             let (temp, response) = try await URLSession.shared.download(for: request, delegate: hops)
             defer { try? FileManager.default.removeItem(at: temp) }
             if let refused = hops.refused {
@@ -164,7 +169,7 @@ final class Downloads {
             guard let http = response as? HTTPURLResponse else { return failed("the server sent no HTTP answer") }
             guard (200...299).contains(http.statusCode) else { return failed("its host answered \(http.statusCode)") }
             let landed = http.url?.absoluteString ?? link
-            guard landed.hasPrefix("https://"), allowedLink(landed, entries: entries) != nil else {
+            guard allowed(landed) != nil else {
                 return failed("it redirected to \(landed), which the network does not allow")
             }
             let ranged = http.statusCode == 206

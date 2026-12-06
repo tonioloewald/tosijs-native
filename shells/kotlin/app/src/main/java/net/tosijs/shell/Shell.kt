@@ -158,6 +158,14 @@ fun allowedLink(link: String, entries: List<String>): Boolean {
     return entries.any { it != "mailto:" && link.startsWith(it) }
 }
 
+// A download's address, and every address it is redirected to: allowedLink, and with
+// cleartextMedia declared a plain http:// address on any host, held to allowedLink's rules.
+// The same rule, line for line, as allowedMediaLink in src/config.tjs.
+fun allowedMediaLink(link: String, entries: List<String>, cleartext: Boolean): Boolean {
+    if (cleartext && link.startsWith("http://")) return allowedLink("https://" + link.removePrefix("http://"), listOf("https://"))
+    return link.startsWith("https://") && allowedLink(link, entries)
+}
+
 // The most net.text reads, and for how long: a podcast feed of a thousand episodes is a few
 // megabytes.
 const val NET_TEXT_LIMIT = 25 * 1024 * 1024
@@ -611,8 +619,8 @@ class Shell(
                 val link = arg("url")
                 val list = capabilities.optJSONArray("network") ?: JSONArray()
                 val entries = (0 until list.length()).mapNotNull { list.opt(it) as? String }
-                if (!link.startsWith("https://") || !allowedLink(link, entries)) {
-                    throw BridgeError("downloads.start: \"$link\" is not an https address the config's network allows")
+                if (!allowedMediaLink(link, entries, capabilities.optBoolean("cleartextMedia", false))) {
+                    throw BridgeError("downloads.start: \"$link\" is not an address the config's network (or cleartextMedia) allows")
                 }
                 plainName(args.opt("name")) ?: throw BridgeError("downloads.start: that is not a plain file name")
                 answer(JSONObject().put("status", "unavailable"))

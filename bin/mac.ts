@@ -97,6 +97,16 @@ export async function buildMacApp(app: App): Promise<string> {
     location.reason
   )}</string>`
     : ''
+  // cleartextMedia: plain-HTTP audio and video, for the page and the shell's own downloads. App
+  // Transport Security has one key that covers both (NSAllowsArbitraryLoads; Apple ignores it
+  // when the web-content or media keys are present, so those are left out). The page stays held
+  // by its content policy (http: for media alone), the shell's downloads by allowedMediaLink, and
+  // net.text, artwork and links by allowedLink: nothing else gains plain HTTP. App Review asks
+  // why: podcast audio from publishers' own servers.
+  const cleartextKeys = declares(app, 'cleartextMedia')
+    ? `
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>`
+    : ''
   // Files: the shell keeps them in Documents, in a folder named after the app, and macOS
   // asks the player once with this reason.
   const filesKey = declares(app, 'files')
@@ -130,7 +140,7 @@ export async function buildMacApp(app: App): Promise<string> {
       ([capability, key]) => `
   <key>${key}</key><string>${xml(app.shell.capabilities[capability])}</string>`
     )
-    .join('')}${locationKeys}${filesKey}
+    .join('')}${locationKeys}${filesKey}${cleartextKeys}
 </dict>
 </plist>
 `

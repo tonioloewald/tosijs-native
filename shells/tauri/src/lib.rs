@@ -161,6 +161,18 @@ fn allowed_link(link: &str, entries: &[&str]) -> bool {
     entries.iter().any(|e| *e != "mailto:" && link.starts_with(e))
 }
 
+// A download's address, and every address it is redirected to: allowed_link, and with
+// cleartextMedia declared a plain http:// address on any host, held to allowed_link's rules.
+// The same rule, line for line, as allowedMediaLink in src/config.tjs.
+fn allowed_media_link(link: &str, entries: &[&str], cleartext: bool) -> bool {
+    if cleartext {
+        if let Some(rest) = link.strip_prefix("http://") {
+            return allowed_link(&format!("https://{rest}"), &["https://"]);
+        }
+    }
+    link.starts_with("https://") && allowed_link(link, entries)
+}
+
 // One plain file name: not empty, no leading dot, no separator, no control character.
 // A name is never a path, whatever the page sends.
 fn plain_name(name: &str) -> bool {
@@ -571,9 +583,10 @@ fn bridge(
                 .as_array()
                 .map(|list| list.iter().filter_map(Value::as_str).collect())
                 .unwrap_or_default();
-            if !link.starts_with("https://") || !allowed_link(link, &entries) {
+            let cleartext = shell.capabilities["cleartextMedia"].as_bool().unwrap_or(false);
+            if !allowed_media_link(link, &entries, cleartext) {
                 return Err(format!(
-                    "downloads.start: \"{link}\" is not an https address the config's network allows"
+                    "downloads.start: \"{link}\" is not an address the config's network (or cleartextMedia) allows"
                 ));
             }
             if !plain_name(arg(&args, "name")?) {

@@ -125,6 +125,9 @@ android {
         manifestPlaceholders["backgroundAudio"] = declaresAudio.toString()
         // And the one that keeps a route the player started recording.
         manifestPlaceholders["locationBackground"] = locationBackground.toString()
+        // Plain-HTTP audio and video (cleartextMedia): cleartext only then. The page stays held by
+        // its content policy (http: for media alone), the shell by allowedMediaLink.
+        manifestPlaceholders["cleartextMedia"] = (declared["cleartextMedia"] == true).toString()
     }
     val keystore = optional("keystore")
     if (keystore != null) {

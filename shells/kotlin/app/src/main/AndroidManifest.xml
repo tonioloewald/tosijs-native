@@ -19,7 +19,7 @@
         android:label="${appName}"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Shell"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="${cleartextMedia}"
         tools:targetApi="31">
 
         <activity

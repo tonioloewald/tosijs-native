@@ -53,6 +53,8 @@ export interface Capabilities {
    * Saves survive a reinstall and follow the player to their other devices, where the
    * platform has a cloud store. Also makes `saves` keep to SAVE_LIMITS on every target.
    */
+  /** Audio and video from plain-HTTP addresses (media only; downloads may start at or be redirected to one). Off unless declared. */
+  cleartextMedia?: boolean
   cloudSaves?: boolean
   /** `native.files`: a folder of the player's own documents */
   files?: boolean

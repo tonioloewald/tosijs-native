@@ -120,7 +120,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: backgroundAudio, camera, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
+    'capability "teleport" is not one of: backgroundAudio, camera, cleartextMedia, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -529,4 +529,15 @@ test('orientation and the launch screen are checked, and the launch screen gets 
       launch: { background: '#000000', image: 'a.svg' },
     } as any).launch
   ).toEqual({ background: '#000000', image: true, fit: 'center', width: 200 })
+})
+
+test('cleartextMedia opens plain HTTP to media alone, and only when declared', () => {
+  const directive = (policy: string, name: string) => policy.split('; ').find((part) => part.startsWith(name + ' ')) ?? ''
+  const closed = contentSecurityPolicy({ ...base, capabilities: { network: ['https://'] } } as any)
+  expect(directive(closed, 'media-src')).not.toContain('http:')
+  const open = contentSecurityPolicy({ ...base, capabilities: { network: ['https://'], cleartextMedia: true } } as any)
+  expect(directive(open, 'media-src').split(' ')).toContain('http:')
+  for (const name of ['default-src', 'script-src', 'img-src', 'connect-src', 'font-src', 'frame-src'])
+    expect(directive(open, name).split(' ')).not.toContain('http:')
+  expect(configProblems({ ...base, capabilities: { cleartextMedia: 'yes' } } as any)).toEqual(['capability "cleartextMedia" is true or left out'])
 })

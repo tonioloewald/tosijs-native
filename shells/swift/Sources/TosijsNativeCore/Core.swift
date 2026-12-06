@@ -149,12 +149,18 @@ let netTextTimeout: TimeInterval = 30
 // the landing was checked, by which time the forbidden host had been asked and read).
 final class Hops: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let entries: [String]
+    // A download's hops with cleartextMedia declared: plain http:// passes too (allowedMediaLink).
+    let cleartext: Bool
     private(set) var refused: String?
 
-    init(entries: [String]) { self.entries = entries }
+    init(entries: [String], cleartext: Bool = false) {
+        self.entries = entries
+        self.cleartext = cleartext
+    }
 
-    static func allowed(_ url: URL?, entries: [String]) -> Bool {
+    static func allowed(_ url: URL?, entries: [String], cleartext: Bool = false) -> Bool {
         guard let link = url?.absoluteString else { return false }
+        if cleartext && link.hasPrefix("http://") { return allowedMediaLink(link, entries: entries, cleartext: true) != nil }
         return link.hasPrefix("https://") && allowedLink(link, entries: entries) != nil
     }
 
@@ -162,7 +168,7 @@ final class Hops: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
-        if Hops.allowed(request.url, entries: entries) { return request }
+        if Hops.allowed(request.url, entries: entries, cleartext: cleartext) { return request }
         refused = request.url?.absoluteString ?? "nowhere"
         return nil
     }
@@ -251,6 +257,16 @@ func allowedLink(_ link: String, entries: [String]) -> URL? {
     }
     guard entries.contains(where: { $0 != "mailto:" && link.hasPrefix($0) }) else { return nil }
     return URL(string: link)
+}
+
+// A download's address, and every address it is redirected to: allowedLink, and with
+// cleartextMedia declared a plain http:// address on any host, held to allowedLink's rules.
+// The same rule, line for line, as allowedMediaLink in src/config.tjs.
+func allowedMediaLink(_ link: String, entries: [String], cleartext: Bool) -> URL? {
+    if cleartext && link.hasPrefix("http://") {
+        return allowedLink("https://" + link.dropFirst("http://".count), entries: ["https://"]) == nil ? nil : URL(string: link)
+    }
+    return allowedLink(link, entries: entries)
 }
 
 #if DEBUG
@@ -739,8 +755,9 @@ final class Shell {
             let link = try arg("url")
             let name = try arg("name")
             let entries = capabilities["network"] as? [String] ?? []
-            guard link.hasPrefix("https://"), allowedLink(link, entries: entries) != nil else {
-                throw BridgeError(message: "downloads.start: \"\(link)\" is not an https address the config's network allows")
+            let cleartext = capabilities["cleartextMedia"] as? Bool ?? false
+            guard allowedMediaLink(link, entries: entries, cleartext: cleartext) != nil, link.hasPrefix("https://") || (cleartext && link.hasPrefix("http://")) else {
+                throw BridgeError(message: "downloads.start: \"\(link)\" is not an address the config's network (or cleartextMedia) allows")
             }
             guard Downloads.file(name) != nil else {
                 throw BridgeError(message: "downloads.start: that is not a plain file name")
@@ -753,7 +770,7 @@ final class Shell {
                 else { throw BridgeError(message: "downloads.start: bytes is [first, last]") }
                 bytes = [first, last]
             }
-            return ["status": Downloads.shared.start(link, name, bytes: bytes, entries: entries)]
+            return ["status": Downloads.shared.start(link, name, bytes: bytes, entries: entries, cleartext: cleartext)]
         case "downloads.list":
             return ["files": Downloads.shared.list()]
         case "downloads.remove":

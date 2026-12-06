@@ -13,6 +13,24 @@ final class NetTests: XCTestCase {
         XCTAssertFalse(Hops.allowed(nil, entries: entries))
     }
 
+    // cleartextMedia: plain http:// reaches a download and its redirects only when declared, held
+    // to allowedLink's rules; the same cases as allowedMediaLink's test in src/config.tjs.
+    func testPlainHttpReachesADownloadOnlyWithCleartextMedia() {
+        let bbc = "http://open.live.bbc.co.uk/mediaselector/6/redir/version/2.0/mediaset/audio-nondrm-download-rss/proto/http/vpid/p0prh85j.mp3"
+        XCTAssertEqual(allowedMediaLink(bbc, entries: ["https://"], cleartext: true)?.absoluteString, bbc)
+        XCTAssertNil(allowedMediaLink(bbc, entries: ["https://"], cleartext: false))
+        XCTAssertNil(allowedMediaLink("http://me@evil.example/a.mp3", entries: ["https://"], cleartext: true))
+        XCTAssertNil(allowedMediaLink("http://a.example/%2E%2E/a.mp3", entries: ["https://"], cleartext: true))
+        XCTAssertNil(allowedMediaLink("http://a.example", entries: ["https://"], cleartext: true))
+        XCTAssertEqual(allowedMediaLink("https://cdn.example/a.mp3", entries: ["https://cdn.example/"], cleartext: true)?.absoluteString, "https://cdn.example/a.mp3")
+        XCTAssertNil(allowedMediaLink("https://elsewhere.example/a.mp3", entries: ["https://cdn.example/"], cleartext: true))
+        // A download redirected to plain http (the BBC's, to its ad-measurement host): followed
+        // only with cleartextMedia.
+        let hop = URL(string: "http://bbc.pdn.tritondigital.com/media/a.mp3")
+        XCTAssertFalse(Hops.allowed(hop, entries: ["https://"]))
+        XCTAssertTrue(Hops.allowed(hop, entries: ["https://"], cleartext: true))
+    }
+
     func testAnAnswerIsReadNoFurtherThanItsLimit() async throws {
         struct Bytes: AsyncSequence {
             typealias Element = UInt8

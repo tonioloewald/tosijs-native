@@ -15,6 +15,7 @@ citizen of its platform:
 
 | capability | what the app gets |
 |---|---|
+| `cleartextMedia` | audio and video from plain-HTTP addresses, which many podcast feeds still use (the BBC's ends on HTTP behind a redirect): `http:` for media in the page's policy and nothing else, and downloads that start at or are redirected to an `http://` address (`allowedMediaLink`); `net.text`, artwork and links stay https. On Apple, App Transport Security's `NSAllowsArbitraryLoads` (the one key that covers the web view and the shell's own downloads; App Review asks why); on Android, cleartext and mixed-content media. Off unless declared |
 | `cloudSaves` | saves that survive a reinstall and follow the player to their other devices |
 | `files` | a folder of the player's own documents |
 | `settings` | the app's settings, declared as a schema, shown where the platform shows them |
@@ -377,6 +378,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | launch screen, orientation | the overlay (no system launch screen) | a storyboard and the overlay, seen with no white frame, also on an iPhone (the owner); orientation keys read back | the theme's colour and the overlay, seen with no white frame, also on a Galaxy A17 (the owner); `screenOrientation` read back | the window's own (not yet from the config) | the app's own page |
 | `settings` | contract; `UserDefaults`; Settings… (⌘,) in a menu bar the app now has, which asks the page to show them | contract; `UserDefaults`, and the app's own page in the Settings app (a Settings bundle the build makes from the schema); on an iPhone (the owner, 2026-12-04) the page shows and a change there reaches the app | contract; `SharedPreferences`; the entry on App info opens the app at its settings, on the emulator ("Additional settings in the app") and on a Galaxy A17 (the owner; Samsung words it "Configure in …") | contract; its save file; no system page | contract; the page's storage |
 | `files` | contract; an app's folder is `~/Documents/<name>/`, made on first use, when macOS's prompt is answered (a private folder if refused, and for the contract's unbundled binary) | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
+| `cleartextMedia` | the policy and `allowedMediaLink` (NetTests); `NSAllowsArbitraryLoads` in the build, checked by `bun run examples` | the same | cleartext and mixed-content media in the build, checked by `bun run examples`; downloads are `unavailable` there | the policy; downloads `unavailable` | the policy |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |

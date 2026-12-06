@@ -150,6 +150,11 @@ class Page(
                 allowFileAccess = false
                 allowContentAccess = false
                 setGeolocationEnabled(false)
+                // cleartextMedia: plain-HTTP audio on the app's https page (passive mixed content).
+                // What the page may load stays its content policy's: http: for media alone.
+                if (shell.bundled.optBoolean("cleartextMedia", false)) {
+                    mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                }
             }
             view.webViewClient = object : WebViewClient() {
                 // The app's own origin is the web build in the APK. A top-level load of anything
