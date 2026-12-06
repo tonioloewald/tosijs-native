@@ -1,14 +1,24 @@
 {
- "title": "Longtime Listener from TestFlight, on the iPhone: offline and outages, languages, shows you don’t follow, your queue, PortCast, reporting a feed",
+ "title": "Longtime Listener from TestFlight, on the iPhone: the new icon, offline and outages, languages, shows you don’t follow, your queue, PortCast, reporting a feed",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.150612 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.160510 or later)",
    "items": [
+    {
+     "id": "tf20-icon",
+     "text": "The new icon on the home screen, and the whole illustration on Listen",
+     "steps": [
+      "Update to build 261206.160510 in TestFlight first.",
+      "On the home screen: the icon is the tight crop (her profile, her hand, the earbud low and right). Does it read at a glance, among your other apps? Look in a folder and in Spotlight too, where it's smaller.",
+      "Open the app with nothing playing: the Listen screen's cover is the whole new illustration, tinted as before.",
+      "It's a 2x crop of a 1024 px picture, so it's a little soft up close at the largest size; the tighter, larger version you asked for fixes that."
+     ]
+    },
     {
      "id": "tf19-offline",
      "text": "Offline: nothing breaks, nothing blames a feed, and it catches up by itself",
      "steps": [
-      "Update to build 261206.150612 in TestFlight first. Open the app once online, so your shows are fresh.",
+      "Update to build 261206.160510 in TestFlight first. Open the app once online, so your shows are fresh.",
       "Turn on Airplane Mode (and Wi-Fi off). In Shows, tap “Check for new episodes”: one note says you’re offline. No show should say its feed could not be read.",
       "Play an episode marked “on this device”: it plays. Then try one that isn’t: a note says you’re offline and it will play when you’re back.",
       "In Add, search for a show, then paste a feed address: each says it needs a connection, with no “Report this feed”.",
@@ -20,7 +30,7 @@
      "id": "tf18-languages",
      "text": "The app in other languages, switched in a moment (no restart)",
      "steps": [
-      "Update to build 261206.150612 in TestFlight first.",
+      "Update to build 261206.160510 in TestFlight first.",
       "In Settings, tap Language (near the bottom) and choose Deutsch: everything turns German at once, without the app starting again (tabs: Hören · Shows · Hinzufügen · Einstellungen).",
       "Look around: the player, a show's page, an episode's page, Add, Settings. Anything still in English (other than show and episode titles) is a miss: note where.",
       "Try another you can judge (Français, Italiano, Español…), then choose “The device’s language” to go back.",
@@ -31,7 +41,7 @@
      "id": "tf14-queue",
      "text": "Your queue: lined up from an episode or a swipe, played first, and shown on Listen",
      "steps": [
-      "Update to build 261206.150612 in TestFlight first.",
+      "Update to build 261206.160510 in TestFlight first.",
       "Open an episode's page: there are “Play next” and “Add to queue”. Tap Add to queue (it becomes “Remove from your queue”).",
       "In a show's list, swipe another episode's row to the left: Play next and Queue. Tap Play next.",
       "On Listen, below the player: “Your queue” with the Play next one first, then “Then, from your shows”.",
@@ -56,7 +66,7 @@
      "id": "tf13-report-show",
      "text": "A show's page can report a problem with its feed",
      "steps": [
-      "Update to build 261206.150612 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
+      "Update to build 261206.160510 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
       "Open a show's page. Under Rate & review is “⚑ Report a problem with this feed”. Tap it.",
       "The share sheet opens with a report: the feed's address, the show, the app's version, and “What I noticed:”. (Once the support address exists it opens Mail instead.)",
       "Cancel it, or send it to yourself to see how it reads.",
