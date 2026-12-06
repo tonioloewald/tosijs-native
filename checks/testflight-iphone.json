@@ -1,14 +1,15 @@
 {
- "title": "Longtime Listener from TestFlight, on the iPhone: near the end of an episode, and the sleep timer",
+ "title": "Longtime Listener from TestFlight, on the iPhone: near the end of an episode, and the sleep timer’s end of episode",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.72227 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.74759 or later)",
    "items": [
     {
-     "id": "tf7-near-end",
-     "text": "Near the end of an episode, play and pause stay in that episode",
+     "id": "tf8-near-end",
+     "text": "Near the end of an episode, play and pause stay in that episode (the slider now shows the audio’s real length)",
      "steps": [
-      "Update to build 261206.72227 in TestFlight first.",
+      "Update to build 261206.74759 in TestFlight first.",
+      "Best on a long show with ads (Joe Rogan, say), where the feed’s length and the audio’s differ most. Once it plays, the time left may change a little: that is the audio’s real length replacing the feed’s.",
       "Play an episode, then drag the slider to about a minute before its end.",
       "Pause, wait a few seconds, and press play: it carries on in the same episode, from where you paused.",
       "Do it once more from the lock screen (pause and play there).",
@@ -17,20 +18,7 @@
      ]
     },
     {
-     "id": "tf6-sleep-asks",
-     "text": "A timed sleep timer asks “Still listening?” half a minute before it pauses",
-     "steps": [
-      "Update to build 261206.72227 in TestFlight first.",
-      "Play any episode. In Listen, tap the moon (Sleep timer) and choose 1 minute (only testers’ builds have it).",
-      "With 30 seconds left, a dialog asks “Still listening?”, counting down, with Another 1 minute and Pause now. (An iPhone can’t turn a page’s sound down, so it plays on at full volume meanwhile.)",
-      "Tap Another 1 minute: the dialog goes and the moon shows about 1:00 again.",
-      "Let it ask again and answer nothing: it pauses when the count reaches 0, with a note saying so.",
-      "Press play: it carries on from where it paused, in the same episode.",
-      "👎 if it never asks, pauses at the wrong time, or play does anything but carry on."
-     ]
-    },
-    {
-     "id": "tf6-sleep-end",
+     "id": "tf8-sleep-end",
      "text": "“End of episode” stops, shows the episode that comes next, and asks whether to play it",
      "steps": [
       "Play an episode and drag the slider to about a minute before its end.",
