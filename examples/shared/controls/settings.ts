@@ -34,6 +34,7 @@ export function settingsPage({
   heading = 'Settings',
   large = true,
   localized = false,
+  onSet,
 }: {
   native: Native
   schema: SettingsSchema
@@ -43,6 +44,12 @@ export function settingsPage({
   large?: boolean
   /** the heading, each setting's title, group and choice are reference strings for localize */
   localized?: boolean
+  /**
+   * Told of each change made on this page, once it is stored. native.settings.onChange hears
+   * only changes made elsewhere (the iOS Settings app, another window), by design, so an app
+   * that acts on a setting listens to both.
+   */
+  onSet?: (key: string, value: Value) => void
 }): HTMLElement {
   const { div, p, span, input } = elements
   const fields = settingFields(schema)
@@ -69,6 +76,7 @@ export function settingsPage({
   const set = async (field: SettingField, value: Value) => {
     try {
       await native.settings.set(field.key, value)
+      onSet?.(field.key, value)
     } catch (e) {
       // A value the schema refuses (text over its maximum length): the row shows what is
       // kept instead.
