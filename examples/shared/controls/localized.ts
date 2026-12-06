@@ -5,7 +5,7 @@
   redrawn when it changes. Unset, text is shown as given. A control's own few words ("Back",
   "Actions") are always looked up: localize answers its input when nothing translates it.
 */
-import { localize, tosiLocalized, TosiLocalized } from 'tosijs-ui/localize'
+import { i18n, localize, tosiLocalized } from 'tosijs-ui/localize'
 
 /** Text for an attribute or a textContent: translated when `localized`. */
 export const textOf = (localized: boolean, ref: string): string =>
@@ -16,21 +16,19 @@ export const labelOf = (localized: boolean, ref: unknown): any =>
   localized && typeof ref === 'string' && ref !== '' ? tosiLocalized(ref) : ref
 
 /**
- * Has `render` called again whenever the language changes, while connected. A component calls
- * `start()` when connected and `stop()` when disconnected.
+ * Has `render` called again whenever the language changes, while connected: it observes
+ * i18n.locale, as tosijs-ui's own updateLocalized does. A component calls `start()` when
+ * connected and `stop()` when disconnected.
  */
 export function followLanguage(component: { queueRender(): void }) {
-  const instance = {
-    localeChanged: () => component.queueRender(),
-    connectedCallback() {},
-    disconnectedCallback() {},
-  }
+  let unobserve: (() => void) | null = null
   return {
     start: () => {
-      TosiLocalized.allInstances.add(instance)
+      unobserve ??= i18n.locale.tosi.observe(() => component.queueRender())
     },
     stop: () => {
-      TosiLocalized.allInstances.delete(instance)
+      unobserve?.()
+      unobserve = null
     },
   }
 }
