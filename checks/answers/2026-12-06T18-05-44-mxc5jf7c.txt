@@ -1,0 +1,6 @@
+Longtime Listener, build 261206.180352: reload first (iPhone) (mxc5jf7c): 0 passed, 0 failed, 3 to check
+
+iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.180352)
+  ----  tf28-unfollow-visit  Unfollowing what’s playing doesn’t leave the app on “Nothing playing”
+  ----  tf29-preload-sources  Preload’s three choices, and its summary matching what it fetched
+  ----  tf30-preload-offline  Preload is greyed out while offline

@@ -1,0 +1,14 @@
+Longtime Listener, build 261206.180352: reload first (iPhone) (mxc5jf7c): 3 passed, 0 failed, 0 to check
+
+iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.180352)
+  PASS  tf28-unfollow-visit  Unfollowing what’s playing doesn’t leave the app on “Nothing playing”
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf28-unfollow-visit.svg
+  PASS  tf29-preload-sources  Preload’s three choices, and its summary matching what it fetched
+        > Maybe it should say “an extra” however much. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf29-preload-sources.svg
+  PASS  tf30-preload-offline  Preload is greyed out while offline
+        > It doesn’t react instantly so we still need to handle the case where the user tries to prefetch when offline. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf30-preload-offline.svg

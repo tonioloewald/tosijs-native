@@ -1,32 +1,16 @@
 {
- "title": "Longtime Listener, build 261206.180352: reload first (iPhone)",
+ "title": "Longtime Listener 1.0.0, build 261206.181608: reload first (iPhone)",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.180352)",
+   "title": "iPhone, Longtime Listener 1.0.0 from TestFlight (build 261206.181608)",
    "items": [
     {
-     "id": "tf28-unfollow-visit",
-     "text": "Unfollowing what’s playing doesn’t leave the app on “Nothing playing”",
+     "id": "tf31-preload-extra-offline",
+     "text": "1.0.0: Preload speaks of extra hours, and stops when the connection goes",
      "steps": [
-      "Update to build 261206.180352.",
-      "Play an episode of a show you don’t follow; on Listen tap Follow; then unfollow it (Shows, swipe it, Unfollow).",
-      "Close the app fully (swipe it away) and open it: it opens on that episode, and Listen offers Follow again."
-     ]
-    },
-    {
-     "id": "tf29-preload-sources",
-     "text": "Preload’s three choices, and its summary matching what it fetched",
-     "steps": [
-      "Tap Preload: three choices, “Your favourite shows”, “Your queue and favourite shows” (chosen), “Shows you choose”.",
-      "Preload 2 hours: the summary at the end (“Ready for offline: …”) should match the progress notification’s “Preloading …” (unless it says some couldn’t be kept)."
-     ]
-    },
-    {
-     "id": "tf30-preload-offline",
-     "text": "Preload is greyed out while offline",
-     "steps": [
-      "Airplane Mode on: within a couple of seconds Preload in the bottom bar dims and doesn’t respond.",
-      "Airplane Mode off: it comes back."
+      "Update to build 261206.181608: TestFlight now lists it as version 1.0.0; Settings › Version says 1.0.0.",
+      "Preload 2 hours: “Preloading an extra … of episodes…”, then “Ready for offline: an extra … on this device”.",
+      "Start a preload of a day, and turn on Airplane Mode while it runs: it stops within a few seconds and says the connection dropped, with how much it got first."
      ]
     }
    ]
