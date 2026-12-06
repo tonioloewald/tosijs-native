@@ -2,17 +2,17 @@
  "title": "Longtime Listener from TestFlight, on the iPhone: “Mark as listened”, with the check",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.85313 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.90626 or later)",
    "items": [
     {
-     "id": "tf11-listened",
+     "id": "tf12-listened",
      "text": "Marking an episode says “listened”, with the check, everywhere",
      "steps": [
-      "Update to build 261206.85313 in TestFlight first.",
+      "Update to build 261206.90626 in TestFlight first.",
       "Open an episode's page: beside Play is “✓ Mark as listened”. Tap it: it becomes “↺ Mark as not listened”, and the page says Listened.",
       "Back in the show's list, that row says Listened, with the check.",
       "On Listen, the button that was Done is “✓ Listened”.",
-      "A row's swipe action, “This and older: listened”, its confirmation, and the show's summary line (“… listened hidden”) all use the same word.",
+      "A row's swipe action, “Mark this and older listened” (now a smaller button under Mark as listened), its confirmation, and the show's summary line (“… listened hidden”) all use the same word.",
       "👎 if any place still says played or Done for this, or the check is missing."
      ]
     }
