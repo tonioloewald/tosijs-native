@@ -1,0 +1,16 @@
+Longtime Listener: BBC audio, offline dimming, the new icon, offline and outages, languages, your queue and more (iPhone, and the A17) (mxc3pte0): 1 passed, 0 failed, 10 to check
+
+iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.164910 or later)
+  PASS  tf21-bbc  BBC shows: their pictures, and their episodes play (iPhone and the Galaxy A17)
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/tf21-bbc.svg
+  ----  tf22-offline-dim  Offline: what isn’t on the phone is dimmed (or hidden), purchases have their own card, and Download again
+  ----  tf23-follow-ups  From your notes: Play lands at the top of Listen, a globe on Language, and a badge on what's on the phone
+  ----  tf20-icon  The new icon on the home screen, and the whole illustration on Listen
+  ----  tf19-offline  Offline: nothing breaks, nothing blames a feed, and it catches up by itself
+  ----  tf18-languages  The app in other languages, switched in a moment (no restart)
+  ----  tf14-queue  Your queue: lined up from an episode or a swipe, played first, and shown on Listen
+  ----  tf15-visit  A show you don't follow: open it, listen, queue, and follow it from there
+  ----  tf13-report-show  A show's page can report a problem with its feed
+  ----  tf13-report-add  A feed that won't add can be reported
+  ----  tf16-portcast  Export as PortCast, and bring it back
