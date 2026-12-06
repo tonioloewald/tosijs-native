@@ -1,22 +1,35 @@
 {
-  "title": "Longtime Listener from TestFlight, on the iPhone: the Actions menu is readable",
-  "sections": [
+ "title": "Longtime Listener from TestFlight, on the iPhone: the sleep timer asks, and shows what plays next",
+ "sections": [
+  {
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.24519 or later)",
+   "items": [
     {
-      "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261205.161602 or later)",
-      "items": [
-        {
-          "id": "tf5-menu-readable",
-          "text": "A row's Actions menu is easy to read, in dark mode and in light",
-          "steps": [
-            "Update to build 261205.161602 in TestFlight first (this build changes the menu's colours).",
-            "Turn on VoiceOver. In Shows, touch a show you follow, flick right once to its Actions button, and double-tap.",
-            "Look at the menu: Favourite (or Unfavourite) and Unfollow should be clearly readable, light text on a dark menu in dark mode.",
-            "If you can, switch the phone's appearance (Control Centre, Dark Mode) and open the menu again: dark text on a light menu.",
-            "Double-tap outside the menu, or use the two-finger scrub, to close it without choosing.",
-            "If either menu is hard to read, mark this 👎 and say which mode."
-          ]
-        }
-      ]
+     "id": "tf6-sleep-asks",
+     "text": "A timed sleep timer asks “Still listening?” half a minute before it pauses",
+     "steps": [
+      "Update to build 261206.24519 in TestFlight first.",
+      "Play any episode. In Listen, tap the moon (Sleep timer) and choose 1 minute (only testers’ builds have it).",
+      "With 30 seconds left, a dialog asks “Still listening?”, counting down, with Another 1 minute and Pause now. (An iPhone can’t turn a page’s sound down, so it plays on at full volume meanwhile.)",
+      "Tap Another 1 minute: the dialog goes and the moon shows about 1:00 again.",
+      "Let it ask again and answer nothing: it pauses when the count reaches 0, with a note saying so.",
+      "Press play: it carries on from where it paused, in the same episode.",
+      "👎 if it never asks, pauses at the wrong time, or play does anything but carry on."
+     ]
+    },
+    {
+     "id": "tf6-sleep-end",
+     "text": "“End of episode” stops, shows the episode that comes next, and asks whether to play it",
+     "steps": [
+      "Play an episode and drag the slider to about a minute before its end.",
+      "Tap the moon and choose End of episode.",
+      "When it ends, it stops, and the player now shows the episode that follows, with a dialog: “Stopped at the end of the episode. Next is …”, Play it and Not now.",
+      "Tap Not now, then press the big play button: the episode shown plays (from its start, or where you were in it).",
+      "Try it once more, but this time lock the phone before it ends and press play on the lock screen afterwards: the next episode plays, and the dialog is gone when you unlock.",
+      "👎 if play starts the finished episode again, or plays something other than the episode shown."
+     ]
     }
-  ]
+   ]
+  }
+ ]
 }
