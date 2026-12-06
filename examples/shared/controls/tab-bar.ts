@@ -10,7 +10,8 @@
   A child with the `action` attribute is not a tab but a button in the bar (its `label` and
   `icon` too): tapping it sends `action` to that child, and nothing is shown or chosen. For an
   app-wide action that belongs beside the tabs (getting episodes ready before going offline,
-  say); it is never a page.
+  say); it is never a page. The child's `disabled` attribute disables its button (dimmed), and
+  follows changes.
 
   The bar is the look's (./nav-style.ts): on iOS a floating capsule of frosted glass, the
   shown tab in the accent; on Material a full-width bar whose shown tab has a pill behind
@@ -67,9 +68,21 @@ export class TosiTabBar extends withAttributes({
     nav({ part: 'bar', role: 'tablist' }),
   ]
 
+  // An action's `disabled`, followed as it changes.
+  private watched?: MutationObserver
   connectedCallback(): void {
     super.connectedCallback()
+    this.watched ??= new MutationObserver(() => this.queueRender())
+    this.watched.observe(this, { subtree: false, childList: true, attributes: false })
+    for (const tab of this.tabs)
+      if (tab.hasAttribute('action'))
+        this.watched.observe(tab, { attributes: true, attributeFilter: ['disabled'] })
     this.queueRender()
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback()
+    this.watched?.disconnect()
   }
 
   render(): void {
@@ -121,12 +134,18 @@ export class TosiTabBar extends withAttributes({
       tab.inert = !chosen
     }
     for (const button of this.parts.bar
-      .children as HTMLCollectionOf<HTMLElement>)
+      .children as HTMLCollectionOf<HTMLButtonElement>) {
       if (button.getAttribute('role') === 'tab')
         button.setAttribute(
           'aria-selected',
           String(button.dataset.name === this.value)
         )
+      else
+        button.disabled =
+          tabs
+            .find((tab) => tab.getAttribute('name') === button.dataset.name)
+            ?.hasAttribute('disabled') ?? false
+    }
     // History follows the shown tab's stack (only when the tab changes: a stack in the
     // middle of a pop still counts the page that is leaving).
     if (this.synced !== this.value) {
@@ -209,6 +228,7 @@ export class TosiTabBar extends withAttributes({
       _tosiIconSize: '24px',
       _tosiIconStroke: 'currentColor',
     },
+    '[part="tab"]:disabled': { opacity: '0.4', cursor: 'default' },
     '[part="tab"][aria-selected="true"]': {
       color: 'var(--tosi-accent, #007aff)',
     },
