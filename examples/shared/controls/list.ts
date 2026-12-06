@@ -373,6 +373,7 @@ export function row({
   onClick,
   swipe,
   localized = false,
+  bind,
 }: {
   icon?: Child
   tile?: string
@@ -382,6 +383,8 @@ export function row({
   opens?: boolean
   onClick?: (event: Event) => void
   swipe?: SwipeSource
+  /** A tosijs binding on the row itself (a list item's state as a class, say). */
+  bind?: unknown
   /** a string title and subtitle are reference strings for tosijs-ui's localize */
   localized?: boolean
 }): HTMLElement {
@@ -402,7 +405,7 @@ export function row({
       : []),
   ]
   const classes = ['tosi-row', ...(subtitle != null ? ['two'] : [])]
-  const style = tile ? { style: { _tosiRowTile: tile } } : {}
+  const style = { ...(tile ? { style: { _tosiRowTile: tile } } : {}), ...(bind ? { bind } : {}) }
   if (!swipe)
     return (acts ? button : div)(
       {
