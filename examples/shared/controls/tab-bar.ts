@@ -7,6 +7,11 @@
   `value` is the shown tab's name; changing it sends `change`. Tapping the shown tab again
   goes back to its first page, and on the first page scrolls it to the top.
 
+  A child with the `action` attribute is not a tab but a button in the bar (its `label` and
+  `icon` too): tapping it sends `action` to that child, and nothing is shown or chosen. For an
+  app-wide action that belongs beside the tabs (getting episodes ready before going offline,
+  say); it is never a page.
+
   The bar is the look's (./nav-style.ts): on iOS a floating capsule of frosted glass, the
   shown tab in the accent; on Material a full-width bar whose shown tab has a pill behind
   its icon. The tabs' pages scroll under it: the bar sets --tosi-page-bottom-inset for them.
@@ -79,7 +84,7 @@ export class TosiTabBar extends withAttributes({
       String(this.localized) +
       tabs
         .map((tab) =>
-          ['name', 'label', 'icon'].map((key) => tab.getAttribute(key))
+          ['name', 'label', 'icon', 'action'].map((key) => tab.getAttribute(key))
         )
         .join('|')
     if (signature !== this.built) {
@@ -90,13 +95,16 @@ export class TosiTabBar extends withAttributes({
           const name = tab.getAttribute('name') ?? ''
           const icon = tab.getAttribute('icon') ?? 'circle'
           const draw = (icons as Record<string, () => Element>)[icon]
+          const action = tab.hasAttribute('action')
           return button(
             {
               part: 'tab',
               type: 'button',
-              role: 'tab',
+              // An action is drawn as a tab is, but is a plain button to assistive tech.
+              ...(action ? { 'data-action': '' } : { role: 'tab' }),
               'data-name': name,
-              onClick: () => this.choose(name),
+              onClick: () =>
+                action ? tab.dispatchEvent(new Event('action')) : this.choose(name),
             },
             span({ part: 'indicator' }, draw ? draw() : ''),
             span(
@@ -114,10 +122,11 @@ export class TosiTabBar extends withAttributes({
     }
     for (const button of this.parts.bar
       .children as HTMLCollectionOf<HTMLElement>)
-      button.setAttribute(
-        'aria-selected',
-        String(button.dataset.name === this.value)
-      )
+      if (button.getAttribute('role') === 'tab')
+        button.setAttribute(
+          'aria-selected',
+          String(button.dataset.name === this.value)
+        )
     // History follows the shown tab's stack (only when the tab changes: a stack in the
     // middle of a pop still counts the page that is leaving).
     if (this.synced !== this.value) {
