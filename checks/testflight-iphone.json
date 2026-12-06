@@ -1,33 +1,32 @@
 {
- "title": "Longtime Listener, build 261206.175307: Preload's dialog, removing from the queue, coming back online (iPhone)",
+ "title": "Longtime Listener, build 261206.180352: reload first (iPhone)",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.175307)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.180352)",
    "items": [
     {
-     "id": "tf25-preload-dialog",
-     "text": "Preload asks how much more and from where, then shows its progress",
+     "id": "tf28-unfollow-visit",
+     "text": "Unfollowing what’s playing doesn’t leave the app on “Nothing playing”",
      "steps": [
-      "Update to build 261206.175307 in TestFlight.",
-      "Tap Preload (the plane, before Settings): a dialog asks “How much more?” (8 hours chosen; 2, 4, 8, 12 hours or a day), and from where: your queue and favourite shows, or shows you choose (a checklist; it won’t start with none ticked).",
-      "Preload: a progress notification (“Preloading 8 h of episodes…”) fills as episodes arrive; closing it stops after the one in hand. At the end it says how much is on the phone.",
-      "Those episodes get the coral badge, and play in Airplane Mode. The hours are extra: preloading again fetches new episodes, not the ones already here."
+      "Update to build 261206.180352.",
+      "Play an episode of a show you don’t follow; on Listen tap Follow; then unfollow it (Shows, swipe it, Unfollow).",
+      "Close the app fully (swipe it away) and open it: it opens on that episode, and Listen offers Follow again."
      ]
     },
     {
-     "id": "tf26-unqueue",
-     "text": "Removing an episode from your queue doesn’t start the next one",
+     "id": "tf29-preload-sources",
+     "text": "Preload’s three choices, and its summary matching what it fetched",
      "steps": [
-      "Queue two or three episodes. On Listen, swipe one in Your queue and tap Unqueue (or use its … menu).",
-      "It leaves the queue, and nothing starts playing. Try it a few times, quickly, and on the last one in the list."
+      "Tap Preload: three choices, “Your favourite shows”, “Your queue and favourite shows” (chosen), “Shows you choose”.",
+      "Preload 2 hours: the summary at the end (“Ready for offline: …”) should match the progress notification’s “Preloading …” (unless it says some couldn’t be kept)."
      ]
     },
     {
-     "id": "tf27-reconnect",
-     "text": "Back online, what said you were offline catches up by itself",
+     "id": "tf30-preload-offline",
+     "text": "Preload is greyed out while offline",
      "steps": [
-      "Airplane Mode on: open a chart in Add › Browse (it says you’re offline), and search for something (likewise).",
-      "Airplane Mode off and wait a few seconds without tapping: the chart and the search fill in by themselves."
+      "Airplane Mode on: within a couple of seconds Preload in the bottom bar dims and doesn’t respond.",
+      "Airplane Mode off: it comes back."
      ]
     }
    ]
