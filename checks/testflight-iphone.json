@@ -8,7 +8,7 @@
      "id": "tf21-bbc",
      "text": "BBC shows: their pictures, and their episodes play (iPhone and the Galaxy A17)",
      "steps": [
-      "iPhone: update to build 261206.164910 in TestFlight. The A17 already has the matching tester build (opened on it just now).",
+      "iPhone: update to build 261206.170213 in TestFlight. The A17 already has the matching tester build (opened on it just now).",
       "On each: Add, search “More or Less”, open the BBC’s show. Its picture shows (it didn’t before), on the show and its episodes.",
       "Play an episode: it plays. (The BBC sends its audio over plain HTTP; the app now allows that for audio only.)",
       "iPhone: follow it and make it a favourite; after a while its next episode says “on this device” (kept for offline).",
@@ -27,10 +27,21 @@
      ]
     },
     {
+     "id": "tf23-follow-ups",
+     "text": "From your notes: Play lands at the top of Listen, a globe on Language, and a badge on what's on the phone",
+     "steps": [
+      "Build 261206.170213.",
+      "Scroll Listen down, go to a show and play an episode (its page’s Play, or a row’s play button): Listen comes forward scrolled to the top, at the player.",
+      "Settings: Language has a globe beside it.",
+      "Episodes kept on the phone have a small coral badge with a down arrow: on their artwork in Listen’s lists, and before their title on a show’s page. Clearer than “on this device”?",
+      "Cloud: everything in its card follows the language now except the word “Cloud” itself (and the example address). Should the name be translated too (クラウド, Nube…), or stay a name?"
+     ]
+    },
+    {
      "id": "tf20-icon",
      "text": "The new icon on the home screen, and the whole illustration on Listen",
      "steps": [
-      "Update to build 261206.164910 in TestFlight first.",
+      "Update to build 261206.170213 in TestFlight first.",
       "On the home screen: the icon is the tight crop (her profile, her hand, the earbud low and right). Does it read at a glance, among your other apps? Look in a folder and in Spotlight too, where it's smaller.",
       "Open the app with nothing playing: the Listen screen's cover is the whole new illustration, tinted as before.",
       "It's a 2x crop of a 1024 px picture, so it's a little soft up close at the largest size; the tighter, larger version you asked for fixes that."
@@ -40,7 +51,7 @@
      "id": "tf19-offline",
      "text": "Offline: nothing breaks, nothing blames a feed, and it catches up by itself",
      "steps": [
-      "Update to build 261206.164910 in TestFlight first. Open the app once online, so your shows are fresh.",
+      "Update to build 261206.170213 in TestFlight first. Open the app once online, so your shows are fresh.",
       "Turn on Airplane Mode (and Wi-Fi off). In Shows, tap “Check for new episodes”: one note says you’re offline. No show should say its feed could not be read.",
       "Play an episode marked “on this device”: it plays. Then try one that isn’t: a note says you’re offline and it will play when you’re back.",
       "In Add, search for a show, then paste a feed address: each says it needs a connection, with no “Report this feed”.",
@@ -52,7 +63,7 @@
      "id": "tf18-languages",
      "text": "The app in other languages, switched in a moment (no restart)",
      "steps": [
-      "Update to build 261206.164910 in TestFlight first.",
+      "Update to build 261206.170213 in TestFlight first.",
       "In Settings, tap Language (near the bottom) and choose Deutsch: everything turns German at once, without the app starting again (tabs: Hören · Shows · Hinzufügen · Einstellungen).",
       "Look around: the player, a show's page, an episode's page, Add, Settings. Anything still in English (other than show and episode titles) is a miss: note where.",
       "Try another you can judge (Français, Italiano, Español…), then choose “The device’s language” to go back.",
@@ -63,7 +74,7 @@
      "id": "tf14-queue",
      "text": "Your queue: lined up from an episode or a swipe, played first, and shown on Listen",
      "steps": [
-      "Update to build 261206.164910 in TestFlight first.",
+      "Update to build 261206.170213 in TestFlight first.",
       "Open an episode's page: there are “Play next” and “Add to queue”. Tap Add to queue (it becomes “Remove from your queue”).",
       "In a show's list, swipe another episode's row to the left: Play next and Queue. Tap Play next.",
       "On Listen, below the player: “Your queue” with the Play next one first, then “Then, from your shows”.",
@@ -88,7 +99,7 @@
      "id": "tf13-report-show",
      "text": "A show's page can report a problem with its feed",
      "steps": [
-      "Update to build 261206.164910 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
+      "Update to build 261206.170213 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
       "Open a show's page. Under Rate & review is “⚑ Report a problem with this feed”. Tap it.",
       "The share sheet opens with a report: the feed's address, the show, the app's version, and “What I noticed:”. (Once the support address exists it opens Mail instead.)",
       "Cancel it, or send it to yourself to see how it reads.",
