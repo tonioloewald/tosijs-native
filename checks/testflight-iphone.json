@@ -1,14 +1,27 @@
 {
- "title": "Longtime Listener from TestFlight, on the iPhone: reporting a feed",
+ "title": "Longtime Listener from TestFlight, on the iPhone: your queue, and reporting a feed",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.104913 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.111041 or later)",
    "items": [
+    {
+     "id": "tf14-queue",
+     "text": "Your queue: lined up from an episode or a swipe, played first, and shown on Listen",
+     "steps": [
+      "Update to build 261206.111041 in TestFlight first.",
+      "Open an episode's page: there are “Play next” and “Add to queue”. Tap Add to queue (it becomes “Remove from your queue”).",
+      "In a show's list, swipe another episode's row to the left: Play next and Queue. Tap Play next.",
+      "On Listen, below the player: “Your queue” with the Play next one first, then “Then, from your shows”.",
+      "Swipe a queued row: To the top and Unqueue work.",
+      "Let the playing episode end (or drag near its end): the queue's first plays next and leaves the queue.",
+      "👎 if anything is in the wrong order, missing, or the queue doesn't play first."
+     ]
+    },
     {
      "id": "tf13-report-show",
      "text": "A show's page can report a problem with its feed",
      "steps": [
-      "Update to build 261206.104913 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
+      "Update to build 261206.111041 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
       "Open a show's page. Under Rate & review is “⚑ Report a problem with this feed”. Tap it.",
       "The share sheet opens with a report: the feed's address, the show, the app's version, and “What I noticed:”. (Once the support address exists it opens Mail instead.)",
       "Cancel it, or send it to yourself to see how it reads.",
