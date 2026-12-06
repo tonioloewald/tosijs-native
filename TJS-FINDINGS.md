@@ -94,6 +94,14 @@ states in TJS, not perfect inference.
     simple variable assignment is supported", where the callback error shows the rewrite.
     DOCS-AJS.md has the answer ("build a new object"); the error could carry it.
 
+37. **A build-time flag isn't folded away, and an unused module isn't shaken out.** [#4924]
+    Reproduced on 0.14.1 (2026-12-06) with `Bun.build` (`define: { SHOTS: 'false' }`, minify):
+    `if (SHOTS)` emits `if (Mn.toBool(SHOTS))`, a call the minifier can't fold, so the debug-only
+    branch shipped in every build; and a module imported statically but never called stayed in,
+    the `__tjs` metadata on its functions reading as side effects. Worked around with
+    `if (SHOTS === true)` (a plain comparison, folded) and a dynamic import inside the branch.
+    Found by checking the store build for the app's screenshot tour, which it shouldn't carry.
+
 ## Fixed on main (after 0.14.2, unreleased)
 
 31. ~~**A documented `mock { }` block is a parse error in `tjs check`.**~~ [#4719] Filed from

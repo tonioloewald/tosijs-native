@@ -320,6 +320,7 @@ import {
   entitlementsFor,
   declaredCapabilities,
   allowedLink,
+  withPath,
   CAPABILITIES,
   PERMISSIONS,
   SAVE_LIMITS,
@@ -1041,10 +1042,11 @@ export async function createNative(
         // The artwork is fetched by the shell, so it is held to what the network allows.
         if (artwork != null) {
           const entries = declaredCapabilities(config).network ?? []
-          if (typeof artwork != 'string' || !artwork.startsWith('https://') || allowedLink(entries, artwork) == null) {
+          const href = typeof artwork == 'string' && artwork.startsWith('https://') ? allowedLink(entries, withPath(artwork)) : null
+          if (href == null) {
             throw Error(`tosijs-native: media.update(): artwork is an https image the config's network allows (${entries.join(', ') || 'none declared'})`)
           }
-          args.artwork = artwork
+          args.artwork = href
         }
         if (rate != null) {
           if (typeof rate != 'number' || !(rate > 0 && rate <= 4)) {
@@ -1296,7 +1298,7 @@ export async function createNative(
 
     openExternal: async (url) => {
       const entries = need('openExternal')
-      const href = typeof url == 'string' ? allowedLink(entries, url) : null
+      const href = typeof url == 'string' ? allowedLink(entries, withPath(url)) : null
       if (href == null) {
         throw Error(
           `tosijs-native: openExternal("${url}") is not allowed by config.capabilities.openExternal (${entries.join(', ')}); a link is written in full, as the address bar shows it`
@@ -1311,7 +1313,7 @@ export async function createNative(
     net: {
       text: async (url) => {
         const entries = need('network')
-        const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, url) : null
+        const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, withPath(url)) : null
         if (href == null) {
           throw Error(
             `tosijs-native: net.text("${url}") is not allowed by config.capabilities.network (${entries.join(', ')}); an https address, written in full`
@@ -1335,7 +1337,7 @@ export async function createNative(
       start: async (url, name, options = LegacyDefault({})) => {
         need('downloads')
         const entries = need('network')
-        const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, url) : null
+        const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, withPath(url)) : null
         if (href == null) {
           throw Error(
             `tosijs-native: downloads.start("${url}") is not allowed by config.capabilities.network (${entries.join(', ')}); an https address, written in full`

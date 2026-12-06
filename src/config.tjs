@@ -584,6 +584,17 @@ export function allowedLink(entries: [''], url: 'https://tosijs.net/'):! '' | nu
 }
 
 /*
+  An address with no path at all (`https://feed.20k.org`, `https://example.com?q=1`) is the same
+  address with `/` for its path: HTTP sends `/` for an empty one, so nothing is reinterpreted, and
+  feeds are published that way. The API adds the slash before allowedLink (net.text, downloads,
+  links, artwork); the shells get the address with it, so their own check stays as strict.
+*/
+export function withPath(url = 'https://example.com'):! '' {
+  const match = /^(https?:\/\/[^/?#]+)([?#].*)?$/.exec(url)
+  return match == null ? url : `${match[1]}/${match[2] ?? ''}`
+}
+
+/*
   A download's address, and every address it is redirected to: what allowedLink allows, and with
   `cleartextMedia` declared a plain http:// address too, on any host, held to allowedLink's rules
   (printable ASCII, no backslash, no user name, no `.` or `..` segment). Nothing else reaches the

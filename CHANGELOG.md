@@ -8,6 +8,9 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **`debug.cue`** (debug builds, Swift shell): the page prints one line to the app's stdout and
+  runs on, so a script outside can act at the right moment (an app's store screenshots, staged by
+  the page and taken with `simctl io screenshot`).
 - **The App Store, for iOS.** `tosijs-native build --target ios --store --team <id>` makes an
   archive for App Store Connect (`native/ios-store/<Name>.xcarchive`), and `tosijs-native upload
   --target ios --team <id>` makes a new one and has Xcode sign it with the team's distribution
@@ -44,6 +47,11 @@ All notable changes to tosijs-native. The format follows
   that will never come from a store.
 
 ### Fixed
+
+- **An address with no path** (`https://feed.20k.org`) is read as the same address with `/`,
+  which is what HTTP sends: `net.text`, downloads, `openExternal` and media artwork used to refuse
+  it as not written in full, so such a podcast feed could not be followed. The shells still get
+  only addresses written in full.
 
 - **Android:** a file input opened nothing: WebView shows no chooser unless the app supplies
   one. The shell now opens the system's document picker (filtered by the input's types only

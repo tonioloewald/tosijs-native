@@ -1085,6 +1085,14 @@ final class Shell {
             guard let deadline = args["deadline"] as? Double else { throw BridgeError(message: "debug.task: deadline") }
             wake(deadline, { _ in })
             return [:]
+        case "debug.cue":
+            // The page saying a moment has come (a scene staged for a screenshot), to whatever
+            // reads the app's stdout (bin/screenshots.ts); unlike debug.report the app runs on.
+            let cue = (args["cue"] as? String) ?? ""
+            guard !cue.isEmpty, !cue.contains("\n") else { throw BridgeError(message: "debug.cue: one line of text") }
+            print("TOSIJS_NATIVE_CUE \(cue)")
+            fflush(stdout)
+            return [:]
         case "debug.report":
             let report = args["report"] ?? NSNull()
             let json = (try? JSONSerialization.data(withJSONObject: report, options: [.fragmentsAllowed]))

@@ -9,6 +9,7 @@ import {
   contentSecurityPolicy,
   launchScreen,
 } from './index.tjs'
+import { withPath } from './config.tjs'
 import { CONTRACT_CONFIG } from './contract.tjs'
 import { s } from 'tosijs-schema'
 
@@ -213,6 +214,23 @@ test('an openExternal entry that could match more than it says is refused', () =
   ]) {
     expect(problems(entry)).toEqual([])
   }
+})
+
+test('withPath gives an address with no path the `/` HTTP sends for it, and leaves the rest alone', () => {
+  expect(withPath('https://feed.20k.org')).toBe('https://feed.20k.org/')
+  expect(withPath('https://example.com?q=1#a')).toBe('https://example.com/?q=1#a')
+  expect(withPath('http://example.com')).toBe('http://example.com/')
+  for (const url of [
+    'https://example.com/',
+    'https://example.com/feed.xml',
+    'mailto:hello@tosijs.net',
+    'https://',
+    'ftp://example.com',
+  ])
+    expect(withPath(url)).toBe(url)
+  // Tidied, it is then held to allowedLink as any other address.
+  expect(allowedLink(['https://'], withPath('https://feed.20k.org'))).toBe('https://feed.20k.org/')
+  expect(allowedLink(['https://'], withPath('https://someone@example.com'))).toBe(null)
 })
 
 test('allowedLink allows only what starts with an entry and means what it reads', () => {

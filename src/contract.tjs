@@ -1201,6 +1201,9 @@ export const contractCases = [
       same(answer.code, 200, 'the code')
       check(typeof answer.type == 'string', `the type: ${JSON.stringify(answer.type)}`)
       check(/user-agent/i.test(answer.text ?? ''), `the text: ${JSON.stringify(String(answer.text).slice(0, 80))}`)
+      // An address with no path is read as the one with `/` (feeds are published so).
+      const bare = await n.net.text('https://www.iana.org')
+      same(bare.status, 'ok', `an address with no path (${bare.reason ?? ''})`)
     },
   },
   {
