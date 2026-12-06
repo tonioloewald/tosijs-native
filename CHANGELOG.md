@@ -48,6 +48,10 @@ All notable changes to tosijs-native. The format follows
 
 ### Fixed
 
+- **Downloads are no longer kept in the caches**, which iOS (and macOS) empty without a word when
+  space runs short: an episode kept for offline could be gone when it was needed. The Swift shell
+  keeps them in Application Support, excluded from backup (Apple's place for what people expect
+  offline), and moves those already kept there once.
 - **An address with no path** (`https://feed.20k.org`) is read as the same address with `/`,
   which is what HTTP sends: `net.text`, downloads, `openExternal` and media artwork used to refuse
   it as not written in full, so such a podcast feed could not be followed. The shells still get

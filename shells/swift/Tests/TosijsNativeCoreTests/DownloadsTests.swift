@@ -38,4 +38,29 @@ final class DownloadsTests: XCTestCase {
         XCTAssertNotEqual(one, Downloads.folder.path)
         XCTAssertTrue(one.contains("/net.example.one/"))
     }
+
+    // Kept where the system won't empty it when space runs short, out of backups, and what was
+    // kept in the caches before comes along (a preload is not lost to the move).
+    func testKeptInApplicationSupportNotBackedUpAndMovedFromTheCaches() throws {
+        let saved = Downloads.appId
+        let id = "net.example.downloads-\(UUID().uuidString)"
+        Downloads.appId = id
+        let files = FileManager.default
+        let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(id)
+        let caches = files.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(id)
+        defer {
+            Downloads.appId = saved
+            try? files.removeItem(at: support)
+            try? files.removeItem(at: caches)
+        }
+        let old = caches.appendingPathComponent("tosijs-downloads")
+        try files.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: old.appendingPathComponent("ep.mp3"))
+
+        let folder = Downloads.folder
+        XCTAssertTrue(folder.path.hasPrefix(support.path), folder.path)
+        XCTAssertEqual(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("ep.mp3"), encoding: .utf8), "audio")
+        XCTAssertFalse(files.fileExists(atPath: old.path))
+    }
 }

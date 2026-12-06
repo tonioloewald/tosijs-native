@@ -2,7 +2,8 @@ import Foundation
 
 /*
   Downloads (the `downloads` capability): files the shell fetches straight to disk, in the app's
-  caches folder (the system may clear it when space runs short; the app fetches again), and the
+  Application Support, marked not to be backed up (not the caches, which the system empties when
+  space runs short: what was kept for offline would be gone when it was needed), and the
   file server (Files in Core.swift) serves to the page at tosijs://app/downloads/<name>, byte
   ranges and all. They exist for what a page cannot keep itself: WKWebView will not play audio
   the page stored (it refused a blob: URL of IndexedDB audio, NotSupportedError), nor hold a file
@@ -20,28 +21,41 @@ final class Downloads {
     private var running: [String: Task<Void, Never>] = [:]
 
     // The app whose downloads these are (set from the config's appId as the shell starts).
-    // A Mac app is not sandboxed, so the caches folder is shared by every app: each keeps its
+    // A Mac app is not sandboxed, so Application Support is shared by every app: each keeps its
     // downloads under its own id, as its save file is.
     nonisolated(unsafe) static var appId = Bundle.main.bundleIdentifier ?? "net.tosijs.native"
 
-    // The folder, in the caches, made on first use.
+    /*
+      The folder, made on first use: in Application Support, excluded from backup (iCloud and the
+      computer's), which on a folder excludes all it holds. Not the caches: the system empties an
+      app's caches when the device runs short of space, without a word, so an episode kept for a
+      flight could be gone at the gate (the owner, 2026-12-06: "having your preload automatically
+      garbage collected would suck"). Apple's storage guidelines put what people expect offline
+      here, marked so; the app's own budget is what bounds it. Downloads kept in the caches
+      before move here once: under the app's id (0.5), and on iOS straight in the caches (before).
+    */
     nonisolated static var folder: URL {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let dir = caches.appendingPathComponent(appId, isDirectory: true)
+        let files = FileManager.default
+        let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        var dir = support.appendingPathComponent(appId, isDirectory: true)
             .appendingPathComponent("tosijs-downloads", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? files.createDirectory(at: dir, withIntermediateDirectories: true)
+        var notBackedUp = URLResourceValues()
+        notBackedUp.isExcludedFromBackup = true
+        try? dir.setResourceValues(notBackedUp)
+        let caches = files.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        var before = [caches.appendingPathComponent(appId, isDirectory: true).appendingPathComponent("tosijs-downloads", isDirectory: true)]
         #if os(iOS)
-        // Before 0.5.0 they were kept straight in the caches. An iOS app's caches are its own,
-        // so what is there is this app's, and moves (a Mac's are shared: those stay, and are
-        // fetched again).
-        let old = caches.appendingPathComponent("tosijs-downloads", isDirectory: true)
-        if FileManager.default.fileExists(atPath: old.path) {
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: old.path)) ?? [] {
-                try? FileManager.default.moveItem(at: old.appendingPathComponent(name), to: dir.appendingPathComponent(name))
-            }
-            try? FileManager.default.removeItem(at: old)
-        }
+        // An iOS app's caches are its own, so what is straight in them is this app's (a Mac's are
+        // shared: those stay, and are fetched again).
+        before.append(caches.appendingPathComponent("tosijs-downloads", isDirectory: true))
         #endif
+        for old in before where files.fileExists(atPath: old.path) {
+            for name in (try? files.contentsOfDirectory(atPath: old.path)) ?? [] {
+                try? files.moveItem(at: old.appendingPathComponent(name), to: dir.appendingPathComponent(name))
+            }
+            try? files.removeItem(at: old)
+        }
         return dir
     }
 
