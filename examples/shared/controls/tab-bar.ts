@@ -21,6 +21,7 @@ import {
 import { icons } from 'tosijs-ui/icons'
 import { navStyle } from './nav-style'
 import { syncHistory, TosiNavStack } from './nav-stack'
+import { labelOf } from './localized'
 
 interface TabBarParts extends PartsMap {
   bar: HTMLElement
@@ -29,6 +30,8 @@ interface TabBarParts extends PartsMap {
 export class TosiTabBar extends withAttributes({
   // Reflected from the look, for the styles below.
   navStyle: '',
+  // Each tab's label is a reference string for tosijs-ui's localize (./localized.ts).
+  localized: false,
 })<TabBarParts> {
   static preferredTagName = 'tosi-tab-bar'
 
@@ -72,11 +75,13 @@ export class TosiTabBar extends withAttributes({
     if (!this.value && tabs.length)
       this.value = tabs[0].getAttribute('name') ?? ''
     // The bar's buttons, made again only when the tabs change.
-    const signature = tabs
-      .map((tab) =>
-        ['name', 'label', 'icon'].map((key) => tab.getAttribute(key))
-      )
-      .join('|')
+    const signature =
+      String(this.localized) +
+      tabs
+        .map((tab) =>
+          ['name', 'label', 'icon'].map((key) => tab.getAttribute(key))
+        )
+        .join('|')
     if (signature !== this.built) {
       this.built = signature
       const { button, span } = elements
@@ -94,7 +99,10 @@ export class TosiTabBar extends withAttributes({
               onClick: () => this.choose(name),
             },
             span({ part: 'indicator' }, draw ? draw() : ''),
-            span({ part: 'label' }, tab.getAttribute('label') ?? name)
+            span(
+              { part: 'label' },
+              labelOf(this.localized, tab.getAttribute('label') ?? name)
+            )
           )
         })
       )

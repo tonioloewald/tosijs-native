@@ -32,6 +32,7 @@
 import { ElementCreator, ElementsProxy, PartsMap, withAttributes } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import { navStyle } from './nav-style'
+import { followLanguage, localize, textOf } from './localized'
 
 interface PageParts extends PartsMap {
   bar: HTMLElement
@@ -44,6 +45,9 @@ interface PageParts extends PartsMap {
 
 export class TosiPage extends withAttributes({
   heading: '',
+  // The heading (and the back button's name of the page before) is a reference string for
+  // tosijs-ui's localize (./localized.ts).
+  localized: false,
   large: false,
   hasBack: false,
   back: '',
@@ -114,7 +118,7 @@ export class TosiPage extends withAttributes({
           {
             part: 'back',
             type: 'button',
-            'aria-label': 'Back',
+            'aria-label': localize('Back'),
             hidden: true,
             onClick: this.goBack,
           },
@@ -134,9 +138,17 @@ export class TosiPage extends withAttributes({
     ),
   ]
 
+  private language = followLanguage(this)
+
   connectedCallback(): void {
     super.connectedCallback()
+    this.language.start()
     this.queueRender()
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback()
+    this.language.stop()
   }
 
   render(): void {
@@ -144,10 +156,12 @@ export class TosiPage extends withAttributes({
     const style = navStyle(this)
     if (this.navStyle !== style) this.navStyle = style
     const { title, largeTitle, back, backLabel } = this.parts
-    title.textContent = this.heading
-    largeTitle.textContent = this.heading
+    const heading = textOf(this.localized, this.heading)
+    title.textContent = heading
+    largeTitle.textContent = heading
     back.hidden = !this.hasBack
-    backLabel.textContent = this.back
+    backLabel.textContent = textOf(this.localized, this.back)
+    back.setAttribute('aria-label', localize('Back'))
     const bare =
       !this.hasBack &&
       this.querySelector(

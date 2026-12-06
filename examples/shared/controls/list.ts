@@ -43,6 +43,7 @@ import {
 import { icons } from 'tosijs-ui/icons'
 import { popMenu } from 'tosijs-ui/menu'
 import { navStyle, NavStyle } from './nav-style'
+import { labelOf, localize } from './localized'
 
 const HEIGHTS: Record<NavStyle, [number, number]> = {
   ios: [44, 60],
@@ -67,6 +68,8 @@ export interface SwipeAction {
   run: (item: any, row: HTMLElement) => unknown
 }
 export interface Swipe {
+  /** each action's label is a reference string for tosijs-ui's localize (./localized.ts) */
+  localized?: boolean
   leading?: SwipeAction[]
   trailing?: SwipeAction[]
 }
@@ -113,6 +116,7 @@ const longEnough = (swipe: Swipe, offset: number, width: number) => {
 // The actions under a row, made as it is swiped (not in a bound list's template).
 function panels(row: HTMLElement, swipe: Swipe) {
   const { span } = elements
+  const localized = swipe.localized === true
   for (const side of ['leading', 'trailing'] as Side[]) {
     row.querySelector(`:scope > .tosi-row-actions.${side}`)?.remove()
     const actions = swipe[side] ?? []
@@ -131,7 +135,10 @@ function panels(row: HTMLElement, swipe: Swipe) {
               },
             },
             ...(action.icon ? [action.icon()] : []),
-            span({ class: 'tosi-row-action-label' }, action.label)
+            span(
+              { class: 'tosi-row-action-label' },
+              labelOf(localized, action.label)
+            )
           )
         )
       )
@@ -321,7 +328,7 @@ const actionsButton = (source: SwipeSource) =>
     {
       class: 'tosi-row-more',
       type: 'button',
-      'aria-label': 'Actions',
+      'aria-label': localize('Actions'),
       onClick(event: Event) {
         const more = (event.target as Element).closest(
           '.tosi-row-more'
@@ -334,6 +341,7 @@ const actionsButton = (source: SwipeSource) =>
         if (actions.length === 0) return
         popMenu({
           target: more,
+          localized: swipe?.localized === true,
           menuItems: actions.map((action) => ({
             caption: action.label,
             ...(action.icon ? { icon: action.icon() } : {}),
@@ -364,6 +372,7 @@ export function row({
   opens = false,
   onClick,
   swipe,
+  localized = false,
 }: {
   icon?: Child
   tile?: string
@@ -373,6 +382,8 @@ export function row({
   opens?: boolean
   onClick?: (event: Event) => void
   swipe?: SwipeSource
+  /** a string title and subtitle are reference strings for tosijs-ui's localize */
+  localized?: boolean
 }): HTMLElement {
   const { button, div, span } = elements
   const acts = onClick != null || opens
@@ -380,9 +391,9 @@ export function row({
     ...(icon != null ? [span({ class: 'tosi-row-icon' }, icon)] : []),
     span(
       { class: 'tosi-row-text' },
-      span({ class: 'tosi-row-title' }, title),
+      span({ class: 'tosi-row-title' }, labelOf(localized, title)),
       ...(subtitle != null
-        ? [span({ class: 'tosi-row-subtitle' }, subtitle)]
+        ? [span({ class: 'tosi-row-subtitle' }, labelOf(localized, subtitle))]
         : [])
     ),
     ...(value != null ? [span({ class: 'tosi-row-value' }, value)] : []),

@@ -20,6 +20,8 @@ import {
   type SettingsSchema,
 } from 'tosijs-native'
 import { tosiPage } from './page'
+import { labelOf, localize, textOf } from './localized'
+import { TosiLocalized } from 'tosijs-ui/localize'
 import { row, tosiList } from './list'
 import type { TosiNavStack } from './nav-stack'
 
@@ -31,6 +33,7 @@ export function settingsPage({
   stack,
   heading = 'Settings',
   large = true,
+  localized = false,
 }: {
   native: Native
   schema: SettingsSchema
@@ -38,6 +41,8 @@ export function settingsPage({
   stack: TosiNavStack
   heading?: string
   large?: boolean
+  /** the heading, each setting's title, group and choice are reference strings for localize */
+  localized?: boolean
 }): HTMLElement {
   const { div, p, span, input } = elements
   const fields = settingFields(schema)
@@ -74,11 +79,12 @@ export function settingsPage({
 
   const choicesPage = (field: SettingField) =>
     tosiPage(
-      { heading: titleOf(field) },
+      { heading: titleOf(field), localized },
       tosiList(
         { inset: true, style: { marginTop: '16px' } },
         ...settingChoices(field.schema).map((choice) =>
           row({
+            localized,
             title: choice.title,
             value: choice.value === valueOf(field.key) ? icons.check() : span(),
             onClick: async () => {
@@ -96,11 +102,12 @@ export function settingsPage({
     if (setting.readOnly || picked(field)) {
       const value = span()
       updates.push(() => {
-        value.textContent = shown(field, valueOf(field.key))
+        value.textContent = textOf(localized, shown(field, valueOf(field.key)))
       })
       return setting.readOnly
-        ? row({ title, value })
+        ? row({ title, value, localized })
         : row({
+            localized,
             title,
             value,
             opens: true,
@@ -111,13 +118,13 @@ export function settingsPage({
       const toggle = input({
         type: 'checkbox',
         class: 'tosi-switch',
-        'aria-label': title,
+        'aria-label': textOf(localized, title),
         onChange: () => set(field, toggle.checked),
       }) as HTMLInputElement
       updates.push(() => {
         toggle.checked = valueOf(field.key) === true
       })
-      return row({ title, value: toggle })
+      return row({ title, value: toggle, localized })
     }
     if (
       field.kind === 'number' &&
@@ -135,7 +142,7 @@ export function settingsPage({
         min: setting.minimum,
         max: setting.maximum,
         step: setting.multipleOf ?? (setting.type === 'integer' ? 1 : 'any'),
-        'aria-label': title,
+        'aria-label': textOf(localized, title),
         onInput: say,
         onChange: () => set(field, Number(slider.value)),
       }) as HTMLInputElement
@@ -143,7 +150,7 @@ export function settingsPage({
         slider.value = String(valueOf(field.key))
         say()
       })
-      return row({ title, subtitle: said, value: slider })
+      return row({ title, subtitle: said, value: slider, localized })
     }
     // Text, or a number with no bounds to slide between.
     const number = field.kind === 'number'
@@ -160,15 +167,15 @@ export function settingsPage({
           ? 'numeric'
           : 'decimal'
         : undefined,
-      placeholder: String(setting.default) || 'Not set',
-      'aria-label': title,
+      placeholder: String(setting.default) || localize('Not set'),
+      'aria-label': textOf(localized, title),
       onChange: () => set(field, number ? Number(text.value) : text.value),
     }) as HTMLInputElement
     updates.push(() => {
       if (document.activeElement !== text)
         text.value = String(valueOf(field.key))
     })
-    return row({ title, value: text })
+    return row({ title, value: text, localized })
   }
 
   // The settings outside any group in one list, then each group under its heading.
@@ -179,7 +186,10 @@ export function settingsPage({
     const members: SettingField[] = []
     while (at < fields.length && fields[at].group?.key === group?.key)
       members.push(fields[at++])
-    if (group) sections.push(p({ class: 'tosi-list-heading' }, group.title))
+    if (group)
+      sections.push(
+        p({ class: 'tosi-list-heading' }, labelOf(localized, group.title))
+      )
     sections.push(
       tosiList(
         { inset: true, style: group ? {} : { marginTop: '8px' } },
@@ -187,10 +197,23 @@ export function settingsPage({
       )
     )
     if (group?.description)
-      sections.push(p({ class: 'tosi-list-footer' }, group.description))
+      sections.push(
+        p({ class: 'tosi-list-footer' }, labelOf(localized, group.description))
+      )
   }
 
   refresh()
   native.settings.onChange(refresh)
-  return tosiPage({ heading, large }, ...sections, div({ class: 'page-body' }))
+  // The values shown follow the language too.
+  if (localized)
+    TosiLocalized.allInstances.add({
+      localeChanged: refresh,
+      connectedCallback() {},
+      disconnectedCallback() {},
+    })
+  return tosiPage(
+    { heading, large, localized },
+    ...sections,
+    div({ class: 'page-body' })
+  )
 }
