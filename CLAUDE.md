@@ -89,8 +89,9 @@ bun run linux deb              # arm64 .deb into shells/linux/out/ (needs `conta
 
 **Features and fixes the owner will judge, and what only a person can check** (feel on a
 real device, the app on the Pi, how an icon reads): don't ask in chat and don't call it
-verified. Hand them over as a test checklist on the dev site (`tosijs-checklist post
-checks/<list>.json`, then `tosijs-checklist wait --timeout=3600`; see tosijs-ui's
+verified. Hand them over as a test checklist on the dev site (`bun bin/checklist-post.ts
+checks/<list>.json`, which saves the current answers to checks/answers/ before it replaces them, then
+`tosijs-checklist wait --timeout=3600`; see tosijs-ui's
 test-checklists docs), wait on it like CI, treat a 👎 as a failing test, and put the
 answers on the card as its acceptance record. The owner answers on the real devices (two
 iPhones, a Galaxy A17, this Mac), so steps say what to open on which, already installed.
