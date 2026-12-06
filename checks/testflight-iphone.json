@@ -1,32 +1,48 @@
 {
- "title": "Longtime Listener from TestFlight, on the iPhone: near the end of an episode, and the sleep timer’s end of episode",
+ "title": "Longtime Listener from TestFlight, on the iPhone: a show's own settings, the confirmation, time listened",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.74759 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.82554 or later)",
    "items": [
     {
-     "id": "tf8-near-end",
-     "text": "Near the end of an episode, play and pause stay in that episode (the slider now shows the audio’s real length)",
+     "id": "tf9-show-insets",
+     "text": "A show's start and end insets, set in Settings for the show playing",
      "steps": [
-      "Update to build 261206.74759 in TestFlight first.",
-      "Best on a long show with ads (Joe Rogan, say), where the feed’s length and the audio’s differ most. Once it plays, the time left may change a little: that is the audio’s real length replacing the feed’s.",
-      "Play an episode, then drag the slider to about a minute before its end.",
-      "Pause, wait a few seconds, and press play: it carries on in the same episode, from where you paused.",
-      "Do it once more from the lock screen (pause and play there).",
-      "Let it play to the end: it goes on to the next episode, as an episode that ends always does.",
-      "👎 if it jumps to the next episode before the end."
+      "Update to build 261206.82554 in TestFlight first.",
+      "Play an episode of a show with an intro you'd skip. Let it get past the intro, then open Settings: the show's name heads the first section.",
+      "Tap Skip at the start and choose “Up to here (…)”. The row shows that time.",
+      "Start a different episode of the same show that you haven't begun: it starts after the intro, at that time.",
+      "Tap Skip at the end, choose 1 min, then drag to about 2 minutes before the end and play: about a minute later it finishes and goes on to the next episode, as if it had ended.",
+      "Set both back to Nothing.",
+      "👎 if an episode starts at the beginning anyway, or plays past the end inset."
      ]
     },
     {
-     "id": "tf8-sleep-end",
-     "text": "“End of episode” stops, shows the episode that comes next, and asks whether to play it",
+     "id": "tf9-show-choices",
+     "text": "A show's promos and order choices read well and take effect",
      "steps": [
-      "Play an episode and drag the slider to about a minute before its end.",
-      "Tap the moon and choose End of episode.",
-      "When it ends, it stops, and the player now shows the episode that follows, with a dialog: “Stopped at the end of the episode. Next is …”, Play it and Not now.",
-      "Tap Not now, then press the big play button: the episode shown plays (from its start, or where you were in it).",
-      "Try it once more, but this time lock the phone before it ends and press play on the lock screen afterwards: the next episode plays, and the dialog is gone when you unlock.",
-      "👎 if play starts the finished episode again, or plays something other than the episode shown."
+      "In the same section: Promos and trailers says “Skip (usual)” (following your main setting). Choose Play them, and it says Play.",
+      "Order: choose the other one, then open the show in Shows: its episodes are listed in that order, and its In order / Latest first button agrees.",
+      "Put them back as they were.",
+      "👎 if anything is cut off, unclear, or the order doesn't change."
+     ]
+    },
+    {
+     "id": "tf9-confirm-older",
+     "text": "“This and older: played” asks first",
+     "steps": [
+      "Open any episode's page (Shows, a show, an episode) and tap “This and older: played”.",
+      "A dialog says how many episodes of which show it will mark. Tap Cancel: nothing changes.",
+      "👎 if it marks them without asking, or the count looks wrong."
+     ]
+    },
+    {
+     "id": "tf9-heard",
+     "text": "An episode's page shows how long you've listened to it",
+     "steps": [
+      "Listen to an episode for a couple of minutes (any speed), then open its page from Shows.",
+      "Beside its date and length it says “2 min listened” or so: your time, not how far into it you are.",
+      "👎 if it's missing after a couple of minutes, or plainly wrong."
      ]
     }
    ]
