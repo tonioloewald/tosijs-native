@@ -21,6 +21,11 @@ export interface Product {
   id: string
   /** the entitlements owning this product grants */
   grants: string[]
+  /**
+   * An auto-renewing subscription, owned while it is paid for: its store subscription group,
+   * by name, and how often it renews. Without it, a one-time purchase.
+   */
+  subscription?: { group: string; period: 'week' | 'month' | 'year' }
 }
 
 export interface Achievement {
@@ -229,6 +234,7 @@ export type BridgeMethod =
   | 'products.owned'
   | 'products.purchase'
   | 'products.restore'
+  | 'products.proofs'
   | 'achievements.unlocked'
   | 'achievements.unlock'
   | 'store.get'
@@ -410,11 +416,26 @@ export interface Native {
     has(entitlement: string): boolean
     list(): string[]
     onChange(listener: (entitlements: string[]) => void): () => void
+    /**
+     * Replaces the entitlements the app's server says the player's account holds (bought on
+     * another platform, say): `has()` is true for these and for what this device's store
+     * says is owned. One no product of this build grants is ignored. Not kept: grant again
+     * after hearing from the server.
+     */
+    grant(entitlements: string[]): void
   }
+  /**
+   * `account`: the app's account for the player, a UUID, handed to the store (StoreKit's
+   * appAccountToken). `proof`, with a purchase: the store's signed record of it, for the
+   * app's server to verify with the store.
+   */
   purchase(
-    productId: string
-  ): Promise<{ status: PurchaseStatus; entitlements: string[] }>
+    productId: string,
+    options?: { account?: string }
+  ): Promise<{ status: PurchaseStatus; entitlements: string[]; proof?: string }>
   restore(): Promise<{ entitlements: string[] }>
+  /** The store's signed record of each product owned now (none where there is no store). */
+  proofs(): Promise<Array<{ productId: string; proof: string }>>
   achievements: {
     unlock(achievementId: string): Promise<void>
     unlocked(): Promise<string[]>

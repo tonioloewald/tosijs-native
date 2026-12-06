@@ -128,6 +128,17 @@ function webHarness() {
         )
         window.storageEvent(stored)
       },
+      // A subscription lapses as a refund does here: the stored list loses it.
+      expired: async (bridge: unknown, productId: string) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = 'tosijs-native/owned'
+        const owned: string[] = JSON.parse(storage.getItem(stored) ?? '[]')
+        storage.setItem(
+          stored,
+          JSON.stringify(owned.filter((id) => id !== productId))
+        )
+        window.storageEvent(stored)
+      },
     },
   }
 }

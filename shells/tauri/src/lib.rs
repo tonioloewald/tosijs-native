@@ -414,6 +414,15 @@ fn send(app: &AppHandle, event: &str, payload: Value) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+// The account rule of src/bridge.tjs (ACCOUNT_TOKEN): a UUID, written out (8-4-4-4-12 hex).
+fn is_account_token(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    parts.len() == 5
+        && parts.iter().zip([8, 4, 4, 4, 12]).all(|(part, len)| {
+            part.len() == len && part.chars().all(|c| c.is_ascii_hexdigit())
+        })
+}
+
 fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
     args.get(name)
         .and_then(Value::as_str)
@@ -505,8 +514,17 @@ fn bridge(
         "products.owned" | "products.restore" => Ok(json!({ "owned": shell.data.owned })),
         "products.purchase" => {
             arg(&args, "productId")?;
+            // The account a purchase is for: a UUID (src/bridge.tjs ACCOUNT_TOKEN), checked
+            // before anything else, store or no store.
+            match args.get("account") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(account)) if is_account_token(account) => {}
+                Some(other) => return Err(format!("products.purchase: account {other} is not a UUID")),
+            }
             Ok(json!({ "status": "failed", "owned": shell.data.owned }))
         }
+        // No store in this shell: no proofs.
+        "products.proofs" => Ok(json!({ "proofs": [] })),
         "achievements.unlocked" => Ok(json!({ "unlocked": shell.data.achievements })),
         "achievements.unlock" => {
             let id = arg(&args, "achievementId")?.to_string();

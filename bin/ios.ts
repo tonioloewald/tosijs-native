@@ -129,36 +129,90 @@ const PRIVACY_MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
 // person. Four things make that work, each found by a failure (spikes/storekit.md):
 //   1. `-D STOREKIT_TEST` and StoreKitTest on the framework path, which compile and link
 //      shells/swift/Sources/TosijsNativeCore/StoreTest.swift (nothing without the flag);
-//   2. `Products.storekit` in the bundle, written here from the config's product ids;
+//   2. `Products.storekit` in the bundle, written here from the config's products;
 //   3. `get-task-allow` in the app's entitlements, or the system refuses the session;
 //   4. XCTest loadable when the app starts, which is the launch's job: see
 //      `testStoreEnvironment`, used by bin/contract-ios.ts.
 
-// A StoreKit configuration with each product as a non-consumable. Only the ids matter: the
-// shell asks the store about ids and maps nothing.
-const storeKitConfiguration = (products: string[]) =>
-  JSON.stringify(
-    {
-      identifier: 'TOSIJS00',
-      nonRenewingSubscriptions: [],
-      products: products.map((productID, index) => ({
-        displayPrice: '0.99',
-        familyShareable: false,
-        internalID: `TOSIJS${String(index + 1).padStart(2, '0')}`,
-        localizations: [
-          { description: productID, displayName: productID, locale: 'en_US' },
-        ],
-        productID,
-        referenceName: productID,
-        type: 'NonConsumable',
-      })),
-      settings: {},
-      subscriptionGroups: [],
-      version: { major: 4, minor: 0 },
-    },
-    null,
-    2
-  ) + '\n'
+// A StoreKit configuration: each product a non-consumable, or, when the config says it is a
+// subscription, an auto-renewable one in its group, renewing at its period. Only the ids,
+// groups and periods matter: the shell asks the store about ids and maps nothing.
+type TestProduct = {
+  id: string
+  subscription?: { group: string; period: string }
+}
+const PERIODS: Record<string, string> = {
+  week: 'P1W',
+  month: 'P1M',
+  year: 'P1Y',
+}
+const storeKitConfiguration = (products: TestProduct[]) => {
+  const internalID = (index: number) =>
+    `TOSIJS${String(index + 1).padStart(2, '0')}`
+  const localizations = (id: string) => [
+    { description: id, displayName: id, locale: 'en_US' },
+  ]
+  const groups = [
+    ...new Set(
+      products.flatMap((p) => (p.subscription ? [p.subscription.group] : []))
+    ),
+  ]
+  return (
+    JSON.stringify(
+      {
+        identifier: 'TOSIJS00',
+        nonRenewingSubscriptions: [],
+        products: products.flatMap((product, index) =>
+          product.subscription
+            ? []
+            : [
+                {
+                  displayPrice: '0.99',
+                  familyShareable: false,
+                  internalID: internalID(index),
+                  localizations: localizations(product.id),
+                  productID: product.id,
+                  referenceName: product.id,
+                  type: 'NonConsumable',
+                },
+              ]
+        ),
+        settings: {},
+        subscriptionGroups: groups.map((group, g) => ({
+          id: `TOSIJSG${g + 1}`,
+          localizations: [],
+          name: group,
+          subscriptions: products.flatMap((product, index) =>
+            product.subscription?.group == group
+              ? [
+                  {
+                    adHocOffers: [],
+                    codeOffers: [],
+                    displayPrice: '0.99',
+                    familyShareable: false,
+                    groupNumber: 1,
+                    internalID: internalID(index),
+                    introductoryOffer: null,
+                    localizations: localizations(product.id),
+                    productID: product.id,
+                    recurringSubscriptionPeriod:
+                      PERIODS[product.subscription.period],
+                    referenceName: product.id,
+                    subscriptionGroupID: `TOSIJSG${g + 1}`,
+                    type: 'RecurringSubscription',
+                    winbackOffers: [],
+                  },
+                ]
+              : []
+          ),
+        })),
+        version: { major: 4, minor: 0 },
+      },
+      null,
+      2
+    ) + '\n'
+  )
+}
 
 // A release build must carry none of the test store. StoreKitTest and XCTest exist only in
 // Xcode and the Simulator, so an app that links them does not launch anywhere else, and
@@ -313,7 +367,7 @@ export async function buildIosApp(
     )
     await writeFile(
       `${bundle}/Products.storekit`,
-      storeKitConfiguration(app.shell.products)
+      storeKitConfiguration(app.config.products)
     )
   }
   // A debug Simulator build of an app with a task takes a silent push as a run, because the

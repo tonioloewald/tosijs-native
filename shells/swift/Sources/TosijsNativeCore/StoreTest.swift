@@ -64,5 +64,10 @@ final class StoreTest {
         }
         try session.refundTransaction(identifier: bought.identifier)
     }
+
+    /// The subscription lapses: its period is over, and it was not renewed.
+    func expire(_ productId: String) throws {
+        try session.expireSubscription(productIdentifier: productId)
+    }
 }
 #endif

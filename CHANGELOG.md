@@ -16,6 +16,17 @@ All notable changes to tosijs-native. The format follows
   store build's number is the moment it was built (UTC), so no upload repeats one.
 - `usesNonExemptEncryption` in the config: App Store Connect's export-compliance question,
   answered once instead of for every build.
+- **Subscriptions, and purchases an account carries** (#4724). A product can be an
+  auto-renewing subscription (`subscription: { group, period }`), owned while it is paid for;
+  its lapsing reaches the page as `owned` (StoreKit's subscription status updates).
+  `purchase(id, { account })` hands the app's own account for the player (a UUID) to the store
+  as `appAccountToken`, and returns `proof`, the store's signed transaction (StoreKit 2's JWS),
+  for the app's server to verify. `proofs()` gives one for each product owned, and
+  `entitlements.grant(ids)` adds what the app's server says the account holds, so a purchase
+  made on one platform is owned on the others. Every shell checks a purchase's account by one
+  rule (`products.purchase` refuses one that is not a UUID) and answers the new
+  `products.proofs`; the debug test store carries subscription groups. Five contract cases,
+  each with a teeth test.
 
 ### Changed
 

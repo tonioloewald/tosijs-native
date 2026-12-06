@@ -28,6 +28,31 @@ await native.keepAwake(true)
 resolves and keeps current from purchase, restore and the bridge's `owned` event. A game
 asks this in render and content-selection code, which cannot await.
 
+## Purchases an account can carry
+
+An app with its own accounts (a sync service, say) hangs purchases on them, so what was bought
+on one platform is owned on the others:
+
+```typescript
+// The account is the app's server's UUID for the player.
+const { status, proof } = await native.purchase('cloud_yearly', { account })
+if (status == 'purchased') await postToServer(proof)       // the server checks it with the store
+
+// Something bought before there was an account: its proof, once signed in.
+for (const { productId, proof } of await native.proofs()) await postToServer(proof)
+
+// What the server says the account holds (bought on another platform, say).
+native.entitlements.grant(await entitlementsFromServer())
+```
+
+`account` reaches the store with the purchase (StoreKit's `appAccountToken`), so the store's
+own notifications to the server name the account. A `proof` is the store's signed record of a
+purchase, for the server to verify with the store; a web build's test purchases have
+`web-test:` ones that no server should accept. `entitlements.grant(ids)` replaces the set the
+account holds: `has()` is true for those and for what this device's store says is owned, and
+an entitlement no product of this build grants is ignored. Grants are not kept: an app grants
+them again when it has heard from its server.
+
 ## Saves have a synchronous face too
 
 `saves.storage()` is a localStorage-shaped store (`getItem`, `setItem`, `removeItem`,
@@ -302,6 +327,7 @@ import {
 import {
   Bridge,
   PURCHASE_STATUSES,
+  ACCOUNT_TOKEN,
   SHARE_STATUSES,
   REVIEW_STATUSES,
   TASK_STATUSES,
@@ -374,16 +400,23 @@ export async function createNative(
     return declared[name]
   }
   let owned = (await bridge.call('products.owned', {})).owned
-  let entitlements = entitlementsFor(config, owned)
+  // What the app's server says the player's account holds (entitlements.grant): owned too.
+  let granted = []
+  const grantable = new Set(config.products.flatMap((product) => product.grants))
+  const merged = () => [...new Set([...entitlementsFor(config, owned), ...granted])].sort()
+  let entitlements = merged()
   const entitlementListeners = new Set()
 
-  const setOwned = (next) => {
+  const recompute = () => {
     const before = entitlements
-    owned = [...next]
-    entitlements = entitlementsFor(config, owned)
+    entitlements = merged()
     if (before.join('\n') != entitlements.join('\n')) {
       for (const listener of [...entitlementListeners]) listener(entitlements)
     }
+  }
+  const setOwned = (next) => {
+    owned = [...next]
+    recompute()
   }
   bridge.on('owned', (payload) => setOwned(payload.owned))
 
@@ -1154,6 +1187,13 @@ export async function createNative(
     entitlements: {
       has: (entitlement) => entitlements.includes(entitlement),
       list: () => [...entitlements],
+      grant: (ids) => {
+        if (!Array.isArray(ids) || ids.some((id) => typeof id != 'string')) {
+          throw Error('tosijs-native: entitlements.grant takes a list of entitlement ids')
+        }
+        granted = ids.filter((id) => grantable.has(id))
+        recompute()
+      },
       onChange: (listener) => {
         entitlementListeners.add(listener)
         return () => {
@@ -1162,14 +1202,27 @@ export async function createNative(
       },
     },
 
-    purchase: async (productId) => {
+    purchase: async (productId, options = {}) => {
       knownProduct(productId)
-      const result = await bridge.call('products.purchase', { productId })
+      const account = options?.account
+      if (account != null && !(typeof account == 'string' && ACCOUNT_TOKEN.test(account))) {
+        throw Error(`tosijs-native: a purchase's account is a UUID, not ${JSON.stringify(account)}`)
+      }
+      const result = await bridge.call('products.purchase', account == null ? { productId } : { productId, account })
       if (!PURCHASE_STATUSES.includes(result.status)) {
         throw Error(`tosijs-native: bridge returned purchase status "${result.status}"`)
       }
       setOwned(result.owned)
-      return { status: result.status, entitlements: [...entitlements] }
+      const proof = result.status == 'purchased' && typeof result.proof == 'string' && result.proof != '' ? result.proof : null
+      return { status: result.status, entitlements: [...entitlements], ...(proof == null ? {} : { proof }) }
+    },
+
+    // The store's signed record of each product owned now, for the app's server.
+    proofs: async () => {
+      const result = await bridge.call('products.proofs', {})
+      return (Array.isArray(result?.proofs) ? result.proofs : [])
+        .filter((each) => productIds.includes(each?.productId) && typeof each.proof == 'string' && each.proof != '')
+        .map(({ productId, proof }) => ({ productId, proof }))
     },
 
     restore: async () => {

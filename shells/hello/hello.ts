@@ -253,6 +253,9 @@ const report = release
                 ? {
                     refunded: (_: unknown, productId: string) =>
                       bridge.call('debug.store.refund', { productId }),
+                    // The subscription lapses (its period over, not renewed).
+                    expired: (_: unknown, productId: string) =>
+                      bridge.call('debug.store.expire', { productId }),
                   }
                 : {}),
             },

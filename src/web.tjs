@@ -17,7 +17,10 @@ const native = await createNative(config, webBridge())
 - **Achievements** are recorded in the same storage.
 - **Purchases** are refused by default (`failed`), because the web build has no store.
   `purchases: 'approve'` makes every purchase succeed (for development and for the contract
-  suite), and `purchases: 'cancel'` makes every one cancel.
+  suite), and `purchases: 'cancel'` makes every one cancel. A purchase approved this way has
+  the proof `web-test:<productId>`, and `products.proofs` lists one for each product owned:
+  marked as tests, for no server to accept. A purchase's `account` is checked as a native
+  shell checks it (a UUID).
 - **Lifecycle** follows `document.visibilityState`.
 - **Saves written in another tab** arrive as `store.changed` (the browser's `storage`
   event), which is the web's version of a save from another device. `cloudSaves` itself is
@@ -49,7 +52,7 @@ records are kept apart from game saves, so `store.keys` lists only what the game
 */
 /*{ "parent": "index.tjs", "order": 5 }*/
 
-import { Bridge, bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
+import { ACCOUNT_TOKEN, Bridge, bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
 import { allowedLink, locationOptions, PERMISSIONS } from './config.tjs'
 import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
 import { memoryFiles, privateFiles } from './web-files.tjs'
@@ -390,16 +393,20 @@ export function webBridge(
   const methods = {
     info: () => ({ target: 'web', shell: 'web', durability, capabilities: capabilities() }),
     'products.owned': () => ({ owned: readList('owned') }),
-    'products.purchase': ({ productId }) => {
+    'products.purchase': ({ productId, account }) => {
+      if (account != null && !(typeof account == 'string' && ACCOUNT_TOKEN.test(account))) {
+        throw Error(`products.purchase: account ${JSON.stringify(account)} is not a UUID`)
+      }
       if (purchases == 'approve') {
         const owned = addToList('owned', productId)
         emit('owned', { owned })
-        return { status: 'purchased', owned }
+        return { status: 'purchased', owned, proof: `web-test:${productId}` }
       }
       const status = purchases == 'cancel' ? 'cancelled' : 'failed'
       return { status, owned: readList('owned') }
     },
     'products.restore': () => ({ owned: readList('owned') }),
+    'products.proofs': () => ({ proofs: readList('owned').map((productId) => ({ productId, proof: `web-test:${productId}` })) }),
     'achievements.unlocked': () => ({ unlocked: readList('achievements') }),
     'achievements.unlock': ({ achievementId }) => ({
       unlocked: addToList('achievements', achievementId),

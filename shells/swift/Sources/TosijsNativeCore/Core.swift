@@ -38,7 +38,8 @@ public protocol Platform: AnyObject {
     /// ends the hold, or nil where the platform has nothing to hold.
     func holdAwake() -> (@MainActor () -> Void)?
     /// Buys a product, with the system's payment sheet over the app's scene or window.
-    func purchase(_ product: Product) async throws -> Product.PurchaseResult
+    /// `options` carries the player's account (`appAccountToken`), when the page gave one.
+    func purchase(_ product: Product, options: Set<Product.PurchaseOption>) async throws -> Product.PurchaseResult
     /// Whether this install came from a store that takes reviews in the app.
     var reviewable: Bool { get }
     /// Asks the store for its rating prompt. True when the store was asked (it decides
@@ -651,9 +652,22 @@ final class Shell {
             return ["owned": appStore.enabled ? await appStore.restore() : data.owned]
         case "products.purchase":
             let productId = try arg("productId")
+            // The account a purchase is for: a UUID (src/bridge.tjs ACCOUNT_TOKEN), checked
+            // before anything else, store or no store.
+            var account: UUID?
+            if let given = args["account"], !(given is NSNull) {
+                guard let text = given as? String, Store.isAccountToken(text), let uuid = UUID(uuidString: text) else {
+                    throw BridgeError(message: "products.purchase: account \(given) is not a UUID")
+                }
+                account = uuid
+            }
             guard appStore.enabled else { return ["status": "failed", "owned": data.owned] }
-            let result = await appStore.purchase(productId)
-            return ["status": result.status, "owned": result.owned]
+            let result = await appStore.purchase(productId, account: account)
+            var answer: [String: Any] = ["status": result.status, "owned": result.owned]
+            if let proof = result.proof { answer["proof"] = proof }
+            return answer
+        case "products.proofs":
+            return ["proofs": appStore.enabled ? await appStore.proofs() : []]
         case "achievements.unlocked":
             return ["unlocked": data.achievements]
         case "achievements.unlock":
@@ -956,6 +970,17 @@ final class Shell {
             return [:]
             #else
             throw BridgeError(message: "debug.store.refund: this build has no test store")
+            #endif
+        case "debug.store.expire":
+            // The subscription lapses: its period is over and it was not renewed.
+            #if STOREKIT_TEST && canImport(StoreKitTest)
+            guard let storeTest else {
+                throw BridgeError(message: "debug.store.expire: this run has no test store")
+            }
+            try storeTest.expire(try arg("productId"))
+            return [:]
+            #else
+            throw BridgeError(message: "debug.store.expire: this build has no test store")
             #endif
         case "debug.setting":
             // The player changes a setting in the system's own page (the iOS Settings app):

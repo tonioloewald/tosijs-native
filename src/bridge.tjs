@@ -22,8 +22,9 @@ is the only place the protocol is written down.
 | --- | --- | --- |
 | `info` | `{}` | `{ target, shell, durability, capabilities: [name] }` |
 | `products.owned` | `{}` | `{ owned: [productId] }` |
-| `products.purchase` | `{ productId }` | `{ status, owned: [productId] }` |
+| `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
+| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
 | `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
 | `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
 | `store.get` | `{ key }` | `{ value }`, where `value` is a string or `null` |
@@ -68,6 +69,12 @@ is the only place the protocol is written down.
 | `downloads.remove` | `{ name }` | `{}` |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
+A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
+shell hands it to the store (StoreKit's `appAccountToken`, Play's `obfuscatedAccountId`), so
+the store's notifications to the app's server name the account; a shell refuses one that is
+not a UUID. A `proof` is the store's signed record of the purchase, a string the app's server
+verifies with the store (StoreKit 2's JWS transaction, Play's purchase token), and is there
+when the status is `purchased`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
 A permission `state` is `granted`, `denied`, `prompt` (the player has not been asked, or may
 be asked again) or `unavailable` (this install has no such thing).
@@ -215,6 +222,7 @@ export const BRIDGE_METHODS = [
   'products.owned',
   'products.purchase',
   'products.restore',
+  'products.proofs',
   'achievements.unlocked',
   'achievements.unlock',
   'store.get',
@@ -319,6 +327,10 @@ export const NOTIFICATION_STATUSES = ['scheduled', 'denied', 'unavailable']
 export const FILE_KINDS = ['icloud', 'folder', 'private']
 
 export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
+
+// An account a purchase is made for: a UUID, the one form both stores take (StoreKit's
+// appAccountToken must be one). Every shell checks it by this same rule.
+export const ACCOUNT_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
 

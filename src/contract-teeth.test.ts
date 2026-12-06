@@ -121,6 +121,17 @@ function broken(
         )
         window.storageEvent(stored)
       },
+      // A subscription lapses as a refund does here: the stored list loses it.
+      expired: async (bridge: unknown, productId: string) => {
+        const { storage, window } = made.get(bridge)!
+        const stored = 'tosijs-native/owned'
+        const owned: string[] = JSON.parse(storage.getItem(stored) ?? '[]')
+        storage.setItem(
+          stored,
+          JSON.stringify(owned.filter((id) => id !== productId))
+        )
+        window.storageEvent(stored)
+      },
     },
   }
 }
@@ -186,6 +197,62 @@ test('a bridge whose restore brings back a refunded purchase fails', async () =>
     )
   ).toContain('a refund takes the entitlement away, and the game is told')
 })
+
+test('a purchase that comes without its proof fails', async () => {
+  const harness = broken((method, args, real) =>
+    method === 'products.purchase'
+      ? real.call(method, args).then(({ proof, ...rest }: any) => rest)
+      : undefined
+  )
+  expect(
+    await failures(harness, "a purchase comes with the store's proof of it")
+  ).toContain("a purchase comes with the store's proof of it")
+})
+
+test('proofs for something not owned fail', async () => {
+  const harness = broken((method) =>
+    method === 'products.proofs'
+      ? Promise.resolve({
+          proofs: [{ productId: 'contract_sale', proof: 'signed' }],
+        })
+      : undefined
+  )
+  expect(
+    await failures(harness, 'proofs lists what is owned, and nothing else')
+  ).toContain('proofs lists what is owned, and nothing else')
+})
+
+test('a shell that takes any account fails', async () => {
+  const harness = broken((method, args, real) =>
+    method === 'products.purchase' && args?.account != null
+      ? real.call(method, { productId: args.productId })
+      : undefined
+  )
+  expect(
+    await failures(
+      harness,
+      'a purchase for an account takes a UUID, and the shell checks it too'
+    )
+  ).toContain(
+    'a purchase for an account takes a UUID, and the shell checks it too'
+  )
+})
+
+test('a subscription that never lapses fails', async () => {
+  const harness = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) =>
+      event === 'owned' ? () => undefined : real.on(event, listener)
+  )
+  expect(
+    await failures(
+      harness,
+      'a subscription is owned while it lasts, and the game is told when it lapses'
+    )
+  ).toContain(
+    'a subscription is owned while it lasts, and the game is told when it lapses'
+  )
+}, 20_000)
 
 test('a store that drops non-ASCII fails the contract', async () => {
   const harness = broken((method, args, real) =>

@@ -24,6 +24,41 @@ test('a valid config is returned as is', () => {
   expect(defineConfig(base)).toBe(base)
 })
 
+test('a product may be a subscription, with a group and a period', () => {
+  const cloud = {
+    id: 'cloud_yearly',
+    grants: ['cloud'],
+    subscription: { group: 'Cloud', period: 'year' },
+  }
+  expect(
+    defineConfig({ ...base, products: [...base.products, cloud] }).products[1]
+  ).toBe(cloud)
+  expect(
+    configProblems({
+      ...base,
+      products: [
+        {
+          id: 'monthly',
+          grants: ['cloud'],
+          subscription: { group: 'Cloud', period: 'fortnight' },
+        },
+        {
+          id: 'nameless',
+          grants: ['cloud'],
+          subscription: { group: ' ', period: 'month' },
+        },
+      ],
+    })
+  ).toEqual([
+    'product "monthly": a subscription renews every week, month, year, not "fortnight"',
+    'product "nameless": a subscription needs its group (the store\'s subscription group, by name)',
+  ])
+  // The shell is told ids only: a store knows which of its products renew.
+  expect(
+    shellConfig(defineConfig({ ...base, products: [cloud] })).products
+  ).toEqual(['cloud_yearly'])
+})
+
 test('problems the shape cannot express are each named', () => {
   const problems = configProblems({
     ...base,
@@ -219,7 +254,7 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
   expect(shellConfig(CONTRACT_CONFIG)).toEqual({
     appId: 'net.tosijs.native-hello',
     name: 'tosijs-native hello',
-    products: ['contract_unlock', 'contract_sale'],
+    products: ['contract_unlock', 'contract_sale', 'contract_monthly'],
     achievements: ['contract_first', 'contract_second'],
     capabilities: {
       cloudSaves: true,

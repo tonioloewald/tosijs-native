@@ -27,6 +27,21 @@ regular SKU can both grant `full_game`, and the game still asks one question.
 Native shells only ever report **product ids**. The mapping to entitlements happens here, in
 JS, once, so no shell re-implements it.
 
+A product is a one-time purchase unless it says it is a **subscription**: an auto-renewing
+one, owned while it is paid for, with the store's subscription group and its period.
+
+```typescript
+products: [
+  { id: 'unlimited_shows', grants: ['unlimited'] },
+  { id: 'cloud_yearly', grants: ['cloud'], subscription: { group: 'Cloud', period: 'year' } },
+],
+```
+
+The shells need nothing more: StoreKit and Play Billing know which of their products renew,
+and report one as owned only while it is active. The group and the period are for the local
+test store a debug build carries (bin/ios.ts), so a subscription can be bought, renewed and let
+lapse with no App Store Connect.
+
 ## Capabilities are declared, or they do not exist
 
 `capabilities` lists what the app uses beyond the basics. It is optional, and an app that
@@ -230,6 +245,9 @@ export const ORIENTATIONS = ['any', 'portrait', 'landscape']
 // screen, or scaled to fill it (cropped).
 export const LAUNCH_FITS = ['center', 'contain', 'cover']
 
+// How often a subscription renews (config.products[].subscription.period).
+export const SUBSCRIPTION_PERIODS = ['week', 'month', 'year']
+
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
 export const CAPABILITIES = [
@@ -313,6 +331,15 @@ export function configProblems(config: NativeConfig):! [''] {
   for (const product of config.products) {
     if (product.grants.length == 0) {
       problems.push(`product "${product.id}" grants no entitlements`)
+    }
+    const subscription = product.subscription
+    if (subscription != null) {
+      if (!SUBSCRIPTION_PERIODS.includes(subscription.period)) {
+        problems.push(`product "${product.id}": a subscription renews every ${SUBSCRIPTION_PERIODS.join(', ')}, not ${JSON.stringify(subscription.period)}`)
+      }
+      if (String(subscription.group ?? '').trim() == '') {
+        problems.push(`product "${product.id}": a subscription needs its group (the store's subscription group, by name)`)
+      }
     }
   }
   if (config.targets.length == 0) {

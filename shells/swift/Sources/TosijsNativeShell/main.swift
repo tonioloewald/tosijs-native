@@ -82,12 +82,12 @@ final class MacPlatform: NSObject, Platform, @MainActor NSSharingServicePickerDe
         return { ProcessInfo.processInfo.endActivity(activity) }
     }
 
-    func purchase(_ product: Product) async throws -> Product.PurchaseResult {
+    func purchase(_ product: Product, options: Set<Product.PurchaseOption>) async throws -> Product.PurchaseResult {
         // The payment sheet goes over the app's window where the system can put it there.
         if #available(macOS 15.2, *), let window = view?.window {
-            return try await product.purchase(confirmIn: window)
+            return try await product.purchase(confirmIn: window, options: options)
         }
-        return try await product.purchase()
+        return try await product.purchase(options: options)
     }
 
     // Only an app from the Mac App Store has anywhere to be reviewed: one sold directly has

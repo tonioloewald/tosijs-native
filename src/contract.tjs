@@ -33,7 +33,8 @@ A shell under test supplies a **harness**:
   `filed(bridge, name, base64)`, which puts a file in the app's folder from outside,
   `opened(bridge, id)`, which is the player opening the app through that notification,
   `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
-  outside any call the game made, `located(bridge, fixes)`, which is the device
+  outside any call the game made, `expired(bridge, productId)`, which is that subscription
+  lapsing (its period over, not renewed), `located(bridge, fixes)`, which is the device
   reporting those positions to the watch, in order, and `top(bridge)`, which is the player
   tapping an iPhone's status bar.
 
@@ -79,6 +80,7 @@ export const CONTRACT_CONFIG = defineConfig({
   products: [
     { id: 'contract_unlock', grants: ['full_game'] },
     { id: 'contract_sale', grants: ['full_game', 'soundtrack'] },
+    { id: 'contract_monthly', grants: ['supporter'], subscription: { group: 'Contract', period: 'month' } },
   ],
   achievements: [
     { id: 'contract_first', name: 'First' },
@@ -315,6 +317,85 @@ export const contractCases = [
       same(changes, [[]], 'onChange calls')
       check(!n.entitlements.has('full_game'), 'has() is still true after the refund')
       same((await n.restore()).entitlements, [], 'restored entitlements')
+    },
+  },
+  {
+    name: "a purchase comes with the store's proof of it",
+    run: async (harness) => {
+      if (harness.purchases != 'approve') return SKIP
+      const n = await native(harness)
+      const result = await n.purchase('contract_unlock')
+      same(result.status, 'purchased', 'status')
+      check(typeof result.proof == 'string' && result.proof.length > 0, `no proof with the purchase: ${JSON.stringify(result.proof)}`)
+    },
+  },
+  {
+    name: 'proofs lists what is owned, and nothing else',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const fresh = await bridge.call('products.proofs', {})
+      check(Array.isArray(fresh?.proofs), `products.proofs returned ${JSON.stringify(fresh)}`)
+      same(fresh.proofs, [], 'proofs before buying anything')
+      if (harness.purchases != 'approve') return
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      await n.purchase('contract_unlock')
+      const { proofs } = await bridge.call('products.proofs', {})
+      same(proofs.map((each) => each.productId), ['contract_unlock'], 'products with proofs')
+      check(proofs.every((each) => typeof each.proof == 'string' && each.proof.length > 0), 'a proof that is not a string')
+      same((await n.proofs()).map((each) => each.productId), ['contract_unlock'], 'native.proofs()')
+    },
+  },
+  {
+    name: 'a purchase for an account takes a UUID, and the shell checks it too',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      await rejects(n.purchase('contract_unlock', { account: 'player-7' }), /UUID/, 'purchase with an account that is not a UUID')
+      await rejects(
+        bridge.call('products.purchase', { productId: 'contract_unlock', account: 'player-7' }),
+        /account/,
+        'products.purchase with an account that is not a UUID'
+      )
+      if (harness.purchases != 'approve') return
+      const { status, proof } = await n.purchase('contract_unlock', { account: '6f9619ff-8b86-4011-b42d-00c04fc964ff' })
+      same(status, 'purchased', 'a purchase for an account')
+      check(typeof proof == 'string' && proof.length > 0, 'no proof with a purchase for an account')
+    },
+  },
+  {
+    name: 'a subscription is owned while it lasts, and the game is told when it lapses',
+    run: async (harness) => {
+      if (harness.purchases != 'approve' || !harness.simulate || !harness.simulate.expired) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      same((await n.purchase('contract_monthly')).status, 'purchased', 'status')
+      check(n.entitlements.has('supporter'), 'has() is false after subscribing')
+      const changes = []
+      n.entitlements.onChange((list) => changes.push(list))
+      await harness.simulate.expired(bridge, 'contract_monthly')
+      // A store takes its time to say so: up to five seconds.
+      await until(() => changes.length > 0, 'entitlements.onChange was never called', 1000)
+      check(!n.entitlements.has('supporter'), 'has() is still true after the subscription lapsed')
+      same((await n.restore()).entitlements, [], 'restored entitlements')
+    },
+  },
+  {
+    name: 'entitlements an account holds are owned, and a new grant replaces the last',
+    run: async (harness) => {
+      const n = await native(harness)
+      const changes = []
+      n.entitlements.onChange((list) => changes.push(list))
+      n.entitlements.grant(['soundtrack', 'not_in_this_build'])
+      check(n.entitlements.has('soundtrack'), 'a granted entitlement is not owned')
+      check(!n.entitlements.has('not_in_this_build'), 'an entitlement no product grants was taken')
+      n.entitlements.grant([])
+      check(!n.entitlements.has('soundtrack'), 'a grant taken back is still owned')
+      same(changes, [['soundtrack'], []], 'onChange calls')
+      if (harness.purchases != 'approve') return
+      await n.purchase('contract_unlock')
+      n.entitlements.grant(['full_game'])
+      n.entitlements.grant([])
+      check(n.entitlements.has('full_game'), 'a grant taken back took what the store says is owned')
     },
   },
   {

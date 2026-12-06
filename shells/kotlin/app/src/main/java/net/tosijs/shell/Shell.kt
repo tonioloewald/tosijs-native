@@ -31,6 +31,9 @@ import org.json.JSONObject
 
 class BridgeError(message: String) : Exception(message)
 
+// The account rule of src/bridge.tjs (ACCOUNT_TOKEN): a UUID, written out.
+val ACCOUNT_TOKEN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
 // What only the activity can do.
 interface Platform {
     /** Keeps the screen awake, or lets it sleep again. Returns the state now in force. */
@@ -551,8 +554,16 @@ class Shell(
             "products.owned", "products.restore" -> answer(JSONObject().put("owned", owned))
             "products.purchase" -> {
                 arg("productId")
+                // The account a purchase is for: a UUID (src/bridge.tjs ACCOUNT_TOKEN), checked
+                // before anything else, store or no store.
+                val account = args.opt("account")
+                if (account != null && account != JSONObject.NULL &&
+                    !(account is String && ACCOUNT_TOKEN.matches(account))
+                ) throw BridgeError("products.purchase: account $account is not a UUID")
                 answer(JSONObject().put("status", "failed").put("owned", owned))
             }
+            // No store yet (Play Billing comes with Android's first app that sells): no proofs.
+            "products.proofs" -> answer(JSONObject().put("proofs", JSONArray()))
             "achievements.unlocked" -> answer(JSONObject().put("unlocked", achievements))
             "achievements.unlock" -> {
                 val id = arg("achievementId")

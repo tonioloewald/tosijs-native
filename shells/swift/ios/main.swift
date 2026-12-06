@@ -60,10 +60,10 @@ final class PhonePlatform: Platform {
         return task == .invalid ? nil : end
     }
 
-    func purchase(_ product: Product) async throws -> Product.PurchaseResult {
+    func purchase(_ product: Product, options: Set<Product.PurchaseOption>) async throws -> Product.PurchaseResult {
         // The payment sheet goes over the app's scene. visionOS has no other way to buy.
-        guard let scene = window?.windowScene else { return try await product.purchase() }
-        return try await product.purchase(confirmIn: scene)
+        guard let scene = window?.windowScene else { return try await product.purchase(options: options) }
+        return try await product.purchase(confirmIn: scene, options: options)
     }
 
     // Every iOS app comes from the App Store, TestFlight or a developer's own build. The
@@ -173,7 +173,9 @@ final class HeadlessPlatform: Platform {
     func open(_ url: URL) async -> Bool { false }
     func share(title: String?, items: [Any]) async -> String { "unavailable" }
     func holdAwake() -> (@MainActor () -> Void)? { nil }
-    func purchase(_ product: Product) async throws -> Product.PurchaseResult { try await product.purchase() }
+    func purchase(_ product: Product, options: Set<Product.PurchaseOption>) async throws -> Product.PurchaseResult {
+        try await product.purchase(options: options)
+    }
     var reviewable: Bool { false }
     func requestReview() -> Bool { false }
     func scheduleTask(every: TimeInterval, network: Bool) -> String {

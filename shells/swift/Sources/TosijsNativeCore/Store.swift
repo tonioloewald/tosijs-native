@@ -1,5 +1,12 @@
-// StoreKit 2 behind `products.owned`, `products.purchase`, `products.restore` and the `owned`
-// event of src/bridge.tjs. Non-consumables only: a product is owned or it is not.
+// StoreKit 2 behind `products.owned`, `products.purchase`, `products.restore`,
+// `products.proofs` and the `owned` event of src/bridge.tjs. A product is owned or it is not:
+// a non-consumable once bought, an auto-renewable subscription while it is active (StoreKit's
+// `currentEntitlements` lists one only then, and its lapsing arrives as the `owned` event).
+//
+// A purchase can be for the app's own account for the player (`appAccountToken`, a UUID), so
+// the App Store's notifications to the app's server name the account; and each purchase, and
+// each product owned, has its proof: the transaction as StoreKit's signed JWS, for that server
+// to verify with Apple.
 //
 // StoreKit is the source of truth. `Transaction.currentEntitlements` is kept on the device by
 // the system and answers offline, so nothing is saved here. The store is asked only when the
@@ -39,6 +46,7 @@ final class Store {
     var answersItself = false
 
     private var updates: Task<Void, Never>?
+    private var statuses: Task<Void, Never>?
     private var products: [String: Product] = [:]
     // What StoreKit last said is owned, and the last list the page was given: an `owned`
     // event is sent only when the second has gone stale.
@@ -73,6 +81,15 @@ final class Store {
                 self.publish()
             }
         }
+        // A subscription lapsing makes no transaction, so `Transaction.updates` never says so
+        // (the contract's lapse case failed on that). Its status changing does.
+        statuses = Task { [weak self] in
+            for await _ in Product.SubscriptionInfo.Status.updates {
+                guard let self else { return }
+                await self.refresh()
+                self.publish()
+            }
+        }
     }
 
     /// `products.owned`: every verified, unrevoked product of the config this account owns.
@@ -82,38 +99,65 @@ final class Store {
         return reported!
     }
 
+    /// The account rule of src/bridge.tjs (`ACCOUNT_TOKEN`): a UUID, written out.
+    static func isAccountToken(_ text: String) -> Bool {
+        text.range(
+            of: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            options: .regularExpression
+        ) != nil
+    }
+
     /// `products.purchase`. A cancel is a status, not an error, and so is everything that
-    /// goes wrong: the bridge has four answers.
-    func purchase(_ productId: String) async -> (status: String, owned: [String]) {
+    /// goes wrong: the bridge has four answers. A purchase made has its proof.
+    func purchase(_ productId: String, account: UUID? = nil) async -> (status: String, owned: [String], proof: String?) {
         guard sheetsAllowed, let platform, let product = await product(productId) else {
-            return ("failed", await owned())
+            return ("failed", await owned(), nil)
         }
         #if DEBUG
         touched = true
         #endif
+        var options = Set<Product.PurchaseOption>()
+        if let account { options.insert(.appAccountToken(account)) }
         do {
-            switch try await platform.purchase(product) {
-            case .success(.verified(let transaction)):
+            switch try await platform.purchase(product, options: options) {
+            case .success(let verification):
+                guard case .verified(let transaction) = verification else {
+                    // Not signed by the App Store for this app and device: not a purchase.
+                    return ("failed", await owned(), nil)
+                }
                 await transaction.finish()
                 await settle(transaction)
-                return ("purchased", await owned())
-            case .success(.unverified):
-                // Not signed by the App Store for this app and device: not a purchase.
-                return ("failed", await owned())
+                return ("purchased", await owned(), verification.jwsRepresentation)
             case .userCancelled:
-                return ("cancelled", await owned())
+                return ("cancelled", await owned(), nil)
             case .pending:
                 // Ask to Buy, or a payment that needs something done outside the app.
                 // If it is approved, it arrives through `Transaction.updates`.
-                return ("pending", await owned())
+                return ("pending", await owned(), nil)
             @unknown default:
-                return ("failed", await owned())
+                return ("failed", await owned(), nil)
             }
         } catch StoreKitError.userCancelled {
-            return ("cancelled", await owned())
+            return ("cancelled", await owned(), nil)
         } catch {
-            return ("failed", await owned())
+            return ("failed", await owned(), nil)
         }
+    }
+
+    /// `products.proofs`: the signed transaction behind each product of the config owned now,
+    /// from what the device keeps (offline too, and never a sheet).
+    func proofs() async -> [[String: String]] {
+        var found: [String: String] = [:]
+        for await result in Transaction.currentEntitlements {
+            guard case .verified(let transaction) = result,
+                  transaction.revocationDate == nil, productIds.contains(transaction.productID)
+            else { continue }
+            #if DEBUG
+            if transaction.purchaseDate < emptiedAt { continue }
+            #endif
+            found[transaction.productID] = result.jwsRepresentation
+        }
+        return found.keys.sorted().map { ["productId": $0, "proof": found[$0]!] }
     }
 
     /// `products.restore`: asks the App Store again, then says what is owned. In production
