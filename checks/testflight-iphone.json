@@ -1,19 +1,27 @@
 {
- "title": "Longtime Listener from TestFlight, on the iPhone: “Mark as listened”, with the check",
+ "title": "Longtime Listener from TestFlight, on the iPhone: reporting a feed",
  "sections": [
   {
-   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.90626 or later)",
+   "title": "iPhone, Longtime Listener from TestFlight (0.1.0, build 261206.104913 or later)",
    "items": [
     {
-     "id": "tf12-listened",
-     "text": "Marking an episode says “listened”, with the check, everywhere",
+     "id": "tf13-report-show",
+     "text": "A show's page can report a problem with its feed",
      "steps": [
-      "Update to build 261206.90626 in TestFlight first.",
-      "Open an episode's page: beside Play is “✓ Mark as listened”. Tap it: it becomes “↺ Mark as not listened”, and the page says Listened.",
-      "Back in the show's list, that row says Listened, with the check.",
-      "On Listen, the button that was Done is “✓ Listened”.",
-      "A row's swipe action, “Mark this and older listened” (now a smaller button under Mark as listened), its confirmation, and the show's summary line (“… listened hidden”) all use the same word.",
-      "👎 if any place still says played or Done for this, or the check is missing."
+      "Update to build 261206.104913 in TestFlight first. (Settings has a Cloud card now: signing in there won't work until the host is redeployed, so skip it.)",
+      "Open a show's page. Under Rate & review is “⚑ Report a problem with this feed”. Tap it.",
+      "The share sheet opens with a report: the feed's address, the show, the app's version, and “What I noticed:”. (Once the support address exists it opens Mail instead.)",
+      "Cancel it, or send it to yourself to see how it reads.",
+      "👎 if nothing opens, or the report is unclear."
+     ]
+    },
+    {
+     "id": "tf13-report-add",
+     "text": "A feed that won't add can be reported",
+     "steps": [
+      "In Add, type https://www.wikipedia.org/ as a feed address and add it.",
+      "It says it could not be added and why, with “⚑ Report this feed” beside it. Tap it: the report carries that reason.",
+      "👎 if there's no report button, or the reason is missing from the report."
      ]
     }
    ]
