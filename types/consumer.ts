@@ -9,6 +9,8 @@ import {
   nativeBridge,
   isSwift,
   settingFields,
+  allowedAppLink,
+  appSiteAssociation,
   type Download,
   type Fix,
   type LocationStatus,
@@ -33,6 +35,7 @@ const config = defineConfig({
     openExternal: ['https://tosijs.net/', 'mailto:'],
     network: ['https://'],
     location: { reason: 'Find the nearest launch pad.', background: true },
+    appLinks: { domains: ['tosijs.net'], paths: ['/manta/play'] },
   },
   orientation: 'landscape',
   launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
@@ -160,6 +163,15 @@ export async function boot(): Promise<boolean> {
     void [status, off]
     await native.location.stop()
   }
+  // A shared link opens the app: the one that launched it, and those opened while it runs.
+  const launchedBy: string | null = await native.appLinks.initial()
+  const unlinked: () => void = native.onAppLink((url) => void url.length)
+  const site: string = appSiteAssociation(config, 'ABCDE12345')
+  const linked: string | null = allowedAppLink(
+    { domains: ['tosijs.net'], paths: ['/manta/play'] },
+    'https://tosijs.net/manta/play/7'
+  )
+  void [launchedBy, unlinked, site, linked]
   await native.ready()
   const report = await runContract({
     purchases: 'manual',
@@ -185,6 +197,8 @@ void ((n: Native) => n.permissions.query('share'))
 defineConfig({ ...config, capabilities: { teleport: true } })
 // @ts-expect-error not an orientation
 defineConfig({ ...config, orientation: 'sideways' })
+// @ts-expect-error appLinks names its domains and paths
+defineConfig({ ...config, capabilities: { appLinks: ['tosijs.net'] } })
 // @ts-expect-error not a fit
 defineConfig({ ...config, launch: { image: 'a.png', fit: 'stretch' } })
 

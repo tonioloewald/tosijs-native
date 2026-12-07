@@ -35,8 +35,10 @@ A shell under test supplies a **harness**:
   `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
   outside any call the game made, `expired(bridge, productId)`, which is that subscription
   lapsing (its period over, not renewed), `located(bridge, fixes)`, which is the device
-  reporting those positions to the watch, in order, and `top(bridge)`, which is the player
-  tapping an iPhone's status bar.
+  reporting those positions to the watch, in order, `top(bridge)`, which is the player
+  tapping an iPhone's status bar, and `appLink(bridge, url, launch)`, which is the system
+  handing the shell a link to the app's site (a Universal Link), the one that launched the
+  app when `launch` is true, else one opened while it runs.
 
 - `holding()`, optionally, answers whether the shell is holding the app awake right now,
   for the shells that hold it while the page pauses.
@@ -106,6 +108,8 @@ export const CONTRACT_CONFIG = defineConfig({
     tasks: true,
     backgroundAudio: true,
     location: { reason: 'The contract suite checks what is answered.', background: true },
+    // Links to tosijs.net/hello open the app (Universal Links), and nothing else on the site.
+    appLinks: { domains: ['tosijs.net'], paths: ['/hello'] },
     // One setting of each kind, and a group.
     settings: s.object({
       sound: s.boolean.title('Sound').default(true),
@@ -143,6 +147,28 @@ const FORBIDDEN_LINKS = [
   'javascript:alert(1)',
   'file:///etc/passwd',
   'tel:+15551234',
+]
+
+// A link the contract config's appLinks claim, query and fragment and all.
+const APP_LINK = 'https://tosijs.net/hello/episode/7?t=42#start'
+
+// Links it does not claim. Each would reach the page if a shell only compared the start of
+// the string, or tidied the link before checking it.
+const FORBIDDEN_APP_LINKS = [
+  'https://example.com/hello',
+  'https://tosijs.net.example.com/hello',
+  'https://www.tosijs.net/hello',
+  'https://tosijs.net/other',
+  'https://tosijs.net/hellothere',
+  'https://tosijs.net/',
+  'http://tosijs.net/hello',
+  'https://tosijs.net:8443/hello',
+  'https://user@tosijs.net/hello',
+  'https://tosijs.net/hello/../other',
+  'https://tosijs.net/hello/%2e%2e/other',
+  'https://TOSIJS.net/hello',
+  'https://tosijs.net/hello/a b',
+  'tosijs://app/hello',
 ]
 
 export const SKIP = Symbol.for('tosijs-native.contract.skip')
@@ -971,6 +997,7 @@ export const contractCases = [
         'notifications.opened': {},
         'settings.values': {},
         'settings.set': { key: 'volume', value: 1 },
+        'appLinks.initial': {},
       }
       for (const method of Object.keys(METHOD_CAPABILITY)) {
         check(args[method] != null, `the contract has no arguments for ${method}`)
@@ -1020,6 +1047,15 @@ export const contractCases = [
       await rejects(n.location.current(), /location/, 'location.current')
       await rejects(n.location.watch(), /location/, 'location.watch')
       await rejects(n.permissions.query('location'), /location/, "permissions.query('location')")
+      check(!n.can('appLinks'), "can('appLinks') said yes")
+      await rejects(n.appLinks.initial(), /appLinks/, 'appLinks.initial')
+      let linksRefused = false
+      try {
+        n.onAppLink(() => undefined)
+      } catch (e) {
+        linksRefused = /appLinks/.test(e.message)
+      }
+      check(linksRefused, 'onAppLink accepted a listener with appLinks undeclared')
       let threw = false
       try {
         n.can('contract_typo')
@@ -1639,6 +1675,78 @@ export const contractCases = [
       await harness.simulate.showSettings(bridge)
       await until(() => shown == 2, 'onShow was not told of the second request')
       off()
+    },
+  },
+  {
+    name: 'appLinks.initial answers null after a normal launch, and when asked again',
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const answer = await bridge.call('appLinks.initial', {})
+      check(
+        answer != null && typeof answer == 'object' && answer.url == null,
+        `appLinks.initial answered ${JSON.stringify(answer)} after a normal launch`
+      )
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      same(await n.appLinks.initial(), null, 'native.appLinks.initial()')
+      same(await n.appLinks.initial(), null, 'native.appLinks.initial(), asked again')
+    },
+  },
+  {
+    name: 'a link the config claims, opened while the app runs, reaches onAppLink once, and not after unsubscribing',
+    run: async (harness) => {
+      if (!harness.simulate?.appLink) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const heard = []
+      const off = n.onAppLink((url) => heard.push(url))
+      await harness.simulate.appLink(bridge, APP_LINK, false)
+      await until(() => heard.length > 0, 'the link never reached onAppLink')
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      same(heard, [APP_LINK], 'links heard')
+      off()
+      await harness.simulate.appLink(bridge, 'https://tosijs.net/hello', false)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      same(heard, [APP_LINK], 'links heard after unsubscribing')
+    },
+  },
+  {
+    name: "a link to a domain or path the config does not claim never reaches the page, nor even the shell's event",
+    run: async (harness) => {
+      if (!harness.simulate?.appLink) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const heard = []
+      n.onAppLink((url) => heard.push(url))
+      // What the shell itself sends, before the API checks it again.
+      const sent = []
+      bridge.on('appLink', (payload) => sent.push(payload?.url))
+      for (const url of FORBIDDEN_APP_LINKS) await harness.simulate.appLink(bridge, url, false)
+      // Then one it does claim: events arrive in order, so once it is here the others would be.
+      await harness.simulate.appLink(bridge, APP_LINK, false)
+      await until(() => heard.length > 0, 'the claimed link sent last never reached onAppLink')
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      same(sent, [APP_LINK], 'the links the shell sent the page')
+      same(heard, [APP_LINK], 'the links onAppLink heard')
+    },
+  },
+  {
+    name: 'the link that launched the app is answered once by appLinks.initial, and only one the config claims',
+    run: async (harness) => {
+      if (!harness.simulate?.appLink) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('appLinks')) {
+        same(await n.appLinks.initial(), null, 'without the capability')
+        return SKIP
+      }
+      for (const url of FORBIDDEN_APP_LINKS) {
+        await harness.simulate.appLink(bridge, url, true)
+        const kept = await bridge.call('appLinks.initial', {})
+        check(kept?.url == null, `the shell kept ${url} as the link that launched the app: ${JSON.stringify(kept)}`)
+      }
+      await harness.simulate.appLink(bridge, APP_LINK, true)
+      same(await n.appLinks.initial(), APP_LINK, 'the link that launched the app')
+      same(await n.appLinks.initial(), null, 'asked again')
     },
   },
   {

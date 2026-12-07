@@ -123,6 +123,7 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "settings.values" | "settings.set" => Some("settings"),
         "net.text" => Some("network"),
         "downloads.start" | "downloads.list" | "downloads.remove" => Some("downloads"),
+        "appLinks.initial" => Some("appLinks"),
         "notifications.schedule"
         | "notifications.cancel"
         | "notifications.pending"
@@ -634,6 +635,9 @@ fn bridge(
         // review page is for a later shell.
         "reviews.request" => Ok(json!({ "status": "unavailable" })),
         "reviews.open" => Ok(json!({ "opened": false })),
+        // No links open this shell's app yet (a desktop app's URL scheme, Android's App Links):
+        // none launched it, and `has` leaves appLinks out.
+        "appLinks.initial" => Ok(json!({ "url": null })),
         "share.open" => {
             check_share(&args)?;
             // No share sheet in this shell yet. Unattended, the checks are the answer.

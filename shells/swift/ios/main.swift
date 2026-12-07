@@ -209,6 +209,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // a task run): a page in a window there would only be suspended, so the scene's page
         // waits for the player, and a run meanwhile gets a headless page.
         if UIApplication.shared.applicationState != .background { attach() }
+        // A Universal Link that launched the app: kept for the page to ask for once.
+        for activity in connectionOptions.userActivities { openLink(activity) }
+    }
+
+    // A Universal Link opened while the app runs (or, before the page has loaded, the one that
+    // launched it). The shell takes it only if the config's appLinks claim it (Bridge.appLink).
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        openLink(userActivity)
+    }
+
+    private func openLink(_ activity: NSUserActivity) {
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL else { return }
+        bridge.appLink(url)
     }
 
     // The scene's page. A page started headless for a task gives way first: one page, and

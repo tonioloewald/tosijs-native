@@ -103,7 +103,8 @@ function inspect(app: App, target: string): Record<string, any> {
         .sort(),
       backup: /allowBackup\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
       // Plain-HTTP traffic allowed (cleartextMedia only).
-      cleartext: /usesCleartextTraffic\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
+      cleartext:
+        /usesCleartextTraffic\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
       // The activity's screenOrientation, as a number (-1 unspecified, 11 userLandscape,
       // 12 userPortrait).
       orientation: Number(
@@ -283,6 +284,22 @@ async function checkStoreBuild(app: App, dir: string) {
       !entitlements.includes('get-task-allow'),
     `it is signed ad hoc, as ${team}.${app.id}, with no debugger allowed`
   )
+  // Universal Links: the domains the config's appLinks name, each as applinks:<domain>, and
+  // none for an app that declares none.
+  const domains = (app.shell.capabilities.appLinks?.domains ?? []).map(
+    (domain: string) => `applinks:${domain}`
+  )
+  const claimed = [
+    ...entitlements.matchAll(/<string>(applinks:[^<]*)<\/string>/g),
+  ].map((m) => m[1])
+  check(
+    claimed.join() === domains.join(),
+    `${
+      domains.length > 0
+        ? `links to ${domains.join(', ')} open it`
+        : "no site's links open it"
+    } (it claims ${claimed.join(', ') || 'none'})`
+  )
 }
 
 for (const example of readdirSync(join(PKG, 'examples')).sort()) {
@@ -358,7 +375,11 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
     // Plain HTTP only for an app that declares cleartextMedia, on every target.
     check(
       made.cleartext === declared.includes('cleartextMedia'),
-      `plain HTTP is ${declared.includes('cleartextMedia') ? 'allowed (cleartextMedia)' : 'refused'} (it is ${made.cleartext ? 'allowed' : 'refused'})`
+      `plain HTTP is ${
+        declared.includes('cleartextMedia')
+          ? 'allowed (cleartextMedia)'
+          : 'refused'
+      } (it is ${made.cleartext ? 'allowed' : 'refused'})`
     )
     if (target === 'android') {
       check(

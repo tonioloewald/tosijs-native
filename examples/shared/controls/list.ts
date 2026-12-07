@@ -412,7 +412,10 @@ export function row({
       : []),
   ]
   const classes = ['tosi-row', ...(subtitle != null ? ['two'] : [])]
-  const style = { ...(tile ? { style: { _tosiRowTile: tile } } : {}), ...(bind ? { bind } : {}) }
+  const style = {
+    ...(tile ? { style: { _tosiRowTile: tile } } : {}),
+    ...(bind ? { bind } : {}),
+  }
   if (!swipe)
     return (acts ? button : div)(
       {

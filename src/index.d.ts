@@ -90,6 +90,18 @@ export interface Capabilities {
    * (anywhere), or an https prefix that ends its host with `/`. Never scripts or frames.
    */
   network?: string[] | false
+  /**
+   * Links to the app's own site open the app where it is installed (Universal Links on iOS):
+   * `native.appLinks.initial()` and `native.onAppLink(listener)`.
+   */
+  appLinks?: AppLinks | false
+}
+/** The links an app claims: on each domain, each path and everything below it. */
+export interface AppLinks {
+  /** host names as the browser writes them (`example.com`): no scheme, port, path or wildcard */
+  domains: string[]
+  /** paths that start with `/` (`/play` claims `/play` and `/play/7`); `/` is the whole site */
+  paths: string[]
 }
 export interface LocationDeclaration {
   /** the sentence the player is shown when asked */
@@ -204,6 +216,22 @@ export declare function allowedLink(
   entries: string[],
   url: string
 ): string | null
+/**
+ * The link if the config's `appLinks` claim it (https, a declared domain exactly, a declared
+ * path or below one; query and fragment ignored), else null.
+ */
+export declare function allowedAppLink(
+  appLinks: AppLinks,
+  url: string
+): string | null
+/**
+ * The apple-app-site-association file for the config's `appLinks`, as JSON text, for the
+ * site to serve at /.well-known/apple-app-site-association. `team` is the Apple team id.
+ */
+export declare function appSiteAssociation(
+  config: NativeConfig,
+  team: string
+): string
 /** What a shell is built with: written into the app bundle as tosijs-native.config.json. */
 export declare function shellConfig(config: NativeConfig): {
   appId: string
@@ -279,6 +307,7 @@ export type BridgeMethod =
   | 'downloads.start'
   | 'downloads.list'
   | 'downloads.remove'
+  | 'appLinks.initial'
 export type BridgeEvent =
   | 'pause'
   | 'resume'
@@ -292,6 +321,8 @@ export type BridgeEvent =
   | 'settings.changed'
   | 'settings.show'
   | 'downloads'
+  | 'scroll.top'
+  | 'appLink'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
@@ -645,6 +676,20 @@ export interface Native {
     /** The system asks the app to show its settings (Android's App info gear, the Mac's ⌘,). */
     onShow(listener: () => void): () => void
   }
+
+  /** Links to the app's own site that the config's `appLinks` claim. */
+  appLinks: {
+    /**
+     * The link that launched the app, once: null after that, after a normal launch, and where
+     * the install has no app links. On the web, the page's own address when the config claims it.
+     */
+    initial(): Promise<string | null>
+  }
+  /**
+   * A link the config's `appLinks` claim, opened while the app runs (one opened before anyone
+   * listened goes to the first listener). Returns a function that stops listening.
+   */
+  onAppLink(listener: (url: string) => void): () => void
 }
 
 /** An object schema of settings: a tosijs-schema builder, or its plain JSON Schema. */

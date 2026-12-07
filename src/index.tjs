@@ -17,6 +17,8 @@ export {
   entitlementsFor,
   declaredCapabilities,
   allowedLink,
+  allowedAppLink,
+  appSiteAssociation,
   shellConfig,
   contentSecurityPolicy,
   launchScreen,

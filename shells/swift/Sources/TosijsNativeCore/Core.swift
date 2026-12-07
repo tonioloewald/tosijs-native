@@ -12,6 +12,7 @@
 
 import AVFoundation
 import Foundation
+import Security
 import StoreKit
 import WebKit
 #if os(iOS)
@@ -102,6 +103,7 @@ let methodCapability = [
     "downloads.start": "downloads",
     "downloads.list": "downloads",
     "downloads.remove": "downloads",
+    "appLinks.initial": "appLinks",
 ]
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -259,6 +261,43 @@ func allowedLink(_ link: String, entries: [String]) -> URL? {
     return URL(string: link)
 }
 
+// The link if the config's appLinks claim it: https, a host that is one of the domains exactly,
+// and a path that is one of the paths or goes on below one (`/play` claims `/play/7`, not
+// `/player`; `/` claims the whole site; no path at all is `/`). The query and the fragment are
+// ignored. Refused rather than tidied, as allowedLink: anything outside printable ASCII, a
+// backslash, a `.` or `..` step (percent-encoded or not). The system hands the app whatever
+// link the site's association file matched; the page is given nothing else.
+// The same rule, line for line, as allowedAppLink in src/config.tjs.
+func allowedAppLink(_ link: String, appLinks: [String: Any]) -> URL? {
+    let domains = appLinks["domains"] as? [String] ?? []
+    let paths = appLinks["paths"] as? [String] ?? []
+    guard link.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7f }), !link.contains("\\"),
+          link.hasPrefix("https://")
+    else { return nil }
+    let end = link.firstIndex(where: { $0 == "?" || $0 == "#" }) ?? link.endIndex
+    let rest = link[link.index(link.startIndex, offsetBy: "https://".count)..<end]
+    let slash = rest.firstIndex(of: "/") ?? rest.endIndex
+    let host = String(rest[..<slash])
+    let path = slash == rest.endIndex ? "/" : String(rest[slash...])
+    guard domains.contains(host) else { return nil }
+    for segment in path.split(separator: "/", omittingEmptySubsequences: false) {
+        let plain = segment.lowercased().replacingOccurrences(of: "%2e", with: ".")
+        if plain == "." || plain == ".." { return nil }
+    }
+    guard paths.contains(where: { $0 == "/" || path == $0 || path.hasPrefix($0 + "/") }) else { return nil }
+    return URL(string: link)
+}
+
+#if os(macOS)
+// Whether the running app is signed with an entitlement. A Mac app's links reach it only when
+// its signature carries the Associated Domains entitlement, which needs a provisioning profile:
+// an ad hoc or a plain Developer ID build has none (bin/mac.ts).
+func signedWith(_ entitlement: String) -> Bool {
+    guard let task = SecTaskCreateFromSelf(nil) else { return false }
+    return SecTaskCopyValueForEntitlement(task, entitlement as CFString, nil) != nil
+}
+#endif
+
 // A download's address, and every address it is redirected to: allowedLink, and with
 // cleartextMedia declared a plain http:// address on any host, held to allowedLink's rules.
 // The same rule, line for line, as allowedMediaLink in src/config.tjs.
@@ -308,6 +347,8 @@ final class Shell {
     var hideSplash: () -> Void = {}
     // Started only to run the app's task, with no window.
     var headless = false
+    // The link that launched the app (appLinks), until the page asks for it once.
+    var launchLink: String?
     // A run the system woke the app for, waiting for the page: its deadline (ms), and who
     // to tell when the page says it is over.
     var due: Double?
@@ -334,6 +375,17 @@ final class Shell {
         deliverTask(deadline)
     }
     var holding: () -> Bool = { false }
+
+    // A link to the app's site that the system opened the app with (a Universal Link): kept
+    // for the page to ask for once when it launched the app, else sent to the page as it comes.
+    // Only a link the config's appLinks claim; the answer says whether it was taken.
+    @discardableResult
+    func appLink(_ link: String, launching: Bool) -> Bool {
+        guard let appLinks = capabilities["appLinks"] as? [String: Any], allowedAppLink(link, appLinks: appLinks) != nil
+        else { return false }
+        if launching { launchLink = link } else { emit("appLink", ["url": link]) }
+        return true
+    }
 
     // Saves mirrored to iCloud's key-value store: only with cloudSaves declared.
     private var store: SaveStore?
@@ -583,6 +635,10 @@ final class Shell {
         if capabilities["location"] != nil, Location.shared.available { has.append("location") }
         #if os(iOS)
         if capabilities["motion"] != nil { has.append("motion") }
+        // A build for the config's appLinks is given its domains (bin/ios.ts).
+        if capabilities["appLinks"] != nil { has.append("appLinks") }
+        #else
+        if capabilities["appLinks"] != nil, signedWith("com.apple.developer.associated-domains") { has.append("appLinks") }
         #endif
         return has.sorted()
     }
@@ -662,6 +718,11 @@ final class Shell {
                 "target": target, "shell": "swift", "durability": durability, "capabilities": has,
                 "headless": headless,
             ]
+        case "appLinks.initial":
+            // Asked once: the page has it now.
+            let link = launchLink
+            launchLink = nil
+            return ["url": link ?? NSNull()]
         case "products.owned":
             return ["owned": appStore.enabled ? await appStore.owned() : data.owned]
         case "products.restore":
@@ -958,6 +1019,7 @@ final class Shell {
                 UserDefaults.standard.removeObject(forKey: key)
             }
             settingsShowPending = false
+            launchLink = nil
             NowPlaying.shared.stop()
             Location.shared.reset()
             due = nil
@@ -1040,6 +1102,10 @@ final class Shell {
             #else
             throw BridgeError(message: "debug.interrupt: a Mac's audio is not interrupted by another app")
             #endif
+        case "debug.appLink":
+            // The system hands the shell a link to the app's site, as the iOS scene and the Mac's
+            // app delegate pass one on: `launch` for the one that launched the app.
+            return ["taken": appLink(try arg("url"), launching: args["launch"] as? Bool == true)]
         case "debug.notification":
             // The player opens the app through this notification.
             Notices.shared.wasOpened(try arg("id"))
@@ -1266,6 +1332,8 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     let splash = Splash()
     weak var webView: WKWebView?
     private var holds = 0
+    // The page has loaded once: a link that comes before then is the one that launched the app.
+    private var pageLoaded = false
 
     public init(platform: Platform, headless: Bool = false) {
         super.init()
@@ -1277,6 +1345,7 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         shell.hideSplash = { [weak self] in self?.splash.hide() }
         // A page that never says it is ready (`native.ready()`) still gets the screen.
         guardian.loaded = { [weak self] in
+            self?.pageLoaded = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self?.splash.hide() }
         }
         Downloads.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
@@ -1342,6 +1411,15 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             "return await globalThis.__tosijsNative?.task(deadline)", arguments: ["deadline": deadline], in: nil,
             in: .page
         ) { _ in }
+    }
+
+    /// The system opened the app with a link to its site (a Universal Link). Before the page
+    /// has loaded it is the link that launched the app, which the page asks for once
+    /// (`appLinks.initial`); after, the page hears of it (`appLink`). Only a link the config's
+    /// appLinks claim is taken: false for any other.
+    @discardableResult
+    public func appLink(_ url: URL) -> Bool {
+        shell.appLink(url.absoluteString, launching: !pageLoaded)
     }
 
     /// The system asks the app to show its settings: the Mac's Settings… (⌘,).

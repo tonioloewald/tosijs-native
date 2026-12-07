@@ -283,6 +283,36 @@ export function profilePrefix(profile: string, id: string): string {
   return prefix
 }
 
+// Whether the named profile grants an entitlement. A phone refuses to install an app signed
+// with one its profile lacks ("invalid entitlements"), so a build checks before it signs.
+export function profileGrants(profile: string, entitlement: string): boolean {
+  const plist = join(mkdtempSync(join(tmpdir(), 'tosijs-profile-')), 'p.plist')
+  run(['security', 'cms', '-D', '-i', profile, '-o', plist])
+  const granted = run([
+    'plutil',
+    '-extract',
+    'Entitlements',
+    'xml1',
+    '-o',
+    '-',
+    plist,
+  ])
+  return granted.includes(`<key>${entitlement}</key>`)
+}
+
+// The Associated Domains entitlement for the config's appLinks, `applinks:<domain>` for each:
+// what makes iOS open the app for a link to its site, once the site serves the file that names
+// the app (appSiteAssociation in src/config.tjs). null for an app that declares none.
+export const ASSOCIATED_DOMAINS = 'com.apple.developer.associated-domains'
+export function associatedDomains(
+  appLinks: { domains: string[] } | null | undefined
+): string | null {
+  if (!appLinks) return null
+  return `<key>${ASSOCIATED_DOMAINS}</key><array>${appLinks.domains
+    .map((domain) => `<string>applinks:${xml(domain)}</string>`)
+    .join('')}</array>`
+}
+
 // Why a phone build under `prefix` would trap its users, or null. A store build is always
 // under the team's prefix, and a phone refuses to install over an app whose
 // application-identifier differs ("rejecting upgrade"): a build from TestFlight or the App
@@ -354,6 +384,21 @@ export async function buildIosApp(
       `<key>application-identifier</key><string>${prefix}.${app.id}</string>`,
       `<key>com.apple.developer.team-identifier</key><string>${team}</string>`
     )
+  // Universal Links (appLinks): the domains whose links open the app. A device build signs them
+  // in (the App ID needs Associated Domains: Xcode's automatic signing turns it on as it makes
+  // the profile; a profile named here must already grant it, or the phone refuses the install).
+  // A debug Simulator build carries them in its binary, as the others; a release Simulator
+  // build carries no entitlements at all (assertNoTestStore).
+  const domains = associatedDomains(app.shell.capabilities.appLinks)
+  if (domains && (device ? team != null : debug)) {
+    if (sign && !profileGrants(sign.profile, ASSOCIATED_DOMAINS))
+      throw new Error(
+        `the app declares appLinks, but the profile ${sign.profile} does not grant Associated Domains, ` +
+          `so a phone would refuse to install it. Turn on Associated Domains for ${app.id} ` +
+          `(Xcode's Signing & Capabilities, or the developer account's Identifiers) and make the profile again.`
+      )
+    entitlements.push(domains)
+  }
   // The test store (see TEST STORE above): only a debug Simulator build of an app with
   // products. StoreKitTest does not exist on a device.
   const testStore: string[] = []

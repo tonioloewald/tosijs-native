@@ -28,6 +28,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bridge.pause { app.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
+
+    // A Universal Link (appLinks), which reaches a Mac app only when its signature carries the
+    // Associated Domains entitlement (a build with a provisioning profile; bin/mac.ts does not
+    // write it). The shell takes it only if the config's appLinks claim it (Bridge.appLink).
+    func application(
+        _ application: NSApplication, continue userActivity: NSUserActivity,
+        restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
+    ) -> Bool {
+        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL,
+              let bridge
+        else { return false }
+        return bridge.appLink(url)
+    }
 }
 
 @MainActor

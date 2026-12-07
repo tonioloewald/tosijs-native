@@ -8,6 +8,22 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **Links that open the app** (#4935): `appLinks: { domains, paths }` in the config claims links
+  to the app's own site, which open the app where it is installed (Universal Links on iOS) and
+  the site where it is not. `native.appLinks.initial()` answers the link that launched the app,
+  once, and `native.onAppLink(listener)` hears each one opened while it runs; only a link the
+  config claims reaches the page, checked by the API and again by the shell with one plain
+  string rule (`allowedAppLink`, exported). The iOS build writes the Associated Domains
+  entitlement (`applinks:<domain>`) into device, store and debug Simulator builds, and refuses
+  a signing profile that does not grant it; `appSiteAssociation(config, team)` makes the
+  apple-app-site-association file for the site's build to serve. The Swift shell takes a link
+  from the iOS scene and the Mac's app delegate (a Mac reports `appLinks` only when signed with
+  the entitlement, which bin/mac.ts does not write); Kotlin and Tauri answer
+  `appLinks.initial` with `{ url: null }` until Android's App Links are built; on the web the
+  page's own address is the launch link. New protocol method `appLinks.initial` and event
+  `appLink`, a debug-only `debug.appLink` in the Swift shell, and four contract cases, each
+  with a teeth test.
+
 - **`debug.cue`** (debug builds, Swift shell): the page prints one line to the app's stdout and
   runs on, so a script outside can act at the right moment (an app's store screenshots, staged by
   the page and taken with `simctl io screenshot`).

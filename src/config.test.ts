@@ -5,6 +5,8 @@ import {
   entitlementsFor,
   declaredCapabilities,
   allowedLink,
+  allowedAppLink,
+  appSiteAssociation,
   shellConfig,
   contentSecurityPolicy,
   launchScreen,
@@ -121,7 +123,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: backgroundAudio, camera, cleartextMedia, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
+    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, cleartextMedia, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -218,7 +220,9 @@ test('an openExternal entry that could match more than it says is refused', () =
 
 test('withPath gives an address with no path the `/` HTTP sends for it, and leaves the rest alone', () => {
   expect(withPath('https://feed.20k.org')).toBe('https://feed.20k.org/')
-  expect(withPath('https://example.com?q=1#a')).toBe('https://example.com/?q=1#a')
+  expect(withPath('https://example.com?q=1#a')).toBe(
+    'https://example.com/?q=1#a'
+  )
   expect(withPath('http://example.com')).toBe('http://example.com/')
   for (const url of [
     'https://example.com/',
@@ -229,8 +233,12 @@ test('withPath gives an address with no path the `/` HTTP sends for it, and leav
   ])
     expect(withPath(url)).toBe(url)
   // Tidied, it is then held to allowedLink as any other address.
-  expect(allowedLink(['https://'], withPath('https://feed.20k.org'))).toBe('https://feed.20k.org/')
-  expect(allowedLink(['https://'], withPath('https://someone@example.com'))).toBe(null)
+  expect(allowedLink(['https://'], withPath('https://feed.20k.org'))).toBe(
+    'https://feed.20k.org/'
+  )
+  expect(
+    allowedLink(['https://'], withPath('https://someone@example.com'))
+  ).toBe(null)
 })
 
 test('allowedLink allows only what starts with an entry and means what it reads', () => {
@@ -268,6 +276,162 @@ test('allowedLink allows only what starts with an entry and means what it reads'
   )
 })
 
+test('appLinks names bare host names and plain paths, at least one of each', () => {
+  const problems = (appLinks: unknown) =>
+    configProblems({ ...base, capabilities: { appLinks } as any })
+  expect(
+    problems({
+      domains: ['example.com', 'www.example.com'],
+      paths: ['/play', '/code'],
+    })
+  ).toEqual([])
+  expect(problems({ domains: ['example.com'], paths: ['/'] })).toEqual([])
+  expect(
+    problems({ domains: ['example.com'], paths: ['/a-b/c_d/e.f~'] })
+  ).toEqual([])
+  expect(problems(false)).toEqual([])
+  for (const domain of [
+    'https://example.com', // a scheme
+    'example.com:8443', // a port
+    'example.com/play', // a path
+    '*.example.com', // a wildcard
+    'Example.com', // not as the browser writes it
+    'localhost', // not a domain Apple will ask
+    'example..com',
+    '-example.com',
+    ' example.com',
+    42,
+  ]) {
+    expect(problems({ domains: [domain], paths: ['/play'] })).toHaveLength(1)
+    expect(problems({ domains: [domain], paths: ['/play'] })[0]).toMatch(
+      /appLinks domain/
+    )
+  }
+  for (const path of [
+    'play', // no leading slash
+    '/play/', // a trailing slash
+    '/play/*', // a wildcard
+    '/play?x=1',
+    '/play#top',
+    '/a/../b',
+    '/.',
+    '//play',
+    '/pl ay',
+    '/pl%61y',
+    '',
+    null,
+  ]) {
+    expect(problems({ domains: ['example.com'], paths: [path] })).toHaveLength(
+      1
+    )
+    expect(problems({ domains: ['example.com'], paths: [path] })[0]).toMatch(
+      /appLinks path/
+    )
+  }
+  expect(problems({ domains: [], paths: [] })).toEqual([
+    "appLinks.domains is a list of at least one host name, e.g. ['example.com']",
+    "appLinks.paths is a list of at least one path, e.g. ['/play'] (or ['/'] for the whole site)",
+  ])
+  expect(
+    problems({ domains: ['example.com'], paths: ['/play'], apps: [] })
+  ).toEqual(['appLinks.apps is not one of: domains, paths'])
+  expect(problems(['example.com'])).toHaveLength(1)
+  expect(problems(true)).toHaveLength(1)
+  expect(() =>
+    defineConfig({
+      ...base,
+      capabilities: { appLinks: { domains: ['example.com'], paths: ['play'] } },
+    } as any)
+  ).toThrow(/appLinks path "play"/)
+})
+
+test('allowedAppLink lets through a link the config claims, and refuses the rest rather than tidying it', () => {
+  const appLinks = {
+    domains: ['example.com', 'www.example.com'],
+    paths: ['/play', '/code'],
+  }
+  for (const url of [
+    'https://example.com/play',
+    'https://example.com/play/',
+    'https://example.com/play/7',
+    'https://example.com/play/7?t=42#start', // query and fragment are the app's own
+    'https://example.com/play?next=../admin', // not a step in the path
+    'https://www.example.com/code/abc',
+  ])
+    expect(allowedAppLink(appLinks, url)).toBe(url)
+  for (const url of [
+    'https://example.com/player', // only starts like a claimed path
+    'https://example.com/', // the site itself
+    'https://example.com', // the same, with no path
+    'https://example.com/other/play',
+    'https://example.com/Play', // paths are case-sensitive, as Apple's matching is
+    'https://example.org/play', // another domain
+    'https://example.com.evil.example/play',
+    'https://api.example.com/play', // each host is its own
+    'https://EXAMPLE.com/play', // not as the browser writes it
+    'https://example.com:443/play', // a port
+    'https://user@example.com/play',
+    'http://example.com/play',
+    'example.com/play',
+    'https://example.com/play/../admin',
+    'https://example.com/play/%2e%2e/admin',
+    'https://example.com/play/.%2E/admin',
+    'https://example.com/play/./7',
+    'https://example.com/play/a b',
+    'https://example.com\\@evil.example/play',
+    'tosijs://app/play',
+    '',
+  ])
+    expect(allowedAppLink(appLinks, url)).toBeNull()
+  // `/` claims the whole site, and a link with no path is the site's `/`.
+  const site = { domains: ['example.com'], paths: ['/'] }
+  for (const url of [
+    'https://example.com',
+    'https://example.com/',
+    'https://example.com/a/b?c',
+  ])
+    expect(allowedAppLink(site, url)).toBe(url)
+  expect(allowedAppLink(site, 'https://example.com/a/../b')).toBeNull()
+})
+
+test("appSiteAssociation is the site's file naming the app, for each path and what is below it", () => {
+  const config = defineConfig({
+    ...base,
+    capabilities: {
+      appLinks: { domains: ['example.com'], paths: ['/play', '/code'] },
+    },
+  })
+  const text = appSiteAssociation(config, 'ABCDE12345')
+  expect(JSON.parse(text)).toEqual({
+    applinks: {
+      details: [
+        {
+          appIDs: ['ABCDE12345.net.tosijs.game'],
+          components: [
+            { '/': '/play' },
+            { '/': '/play/*' },
+            { '/': '/code' },
+            { '/': '/code/*' },
+          ],
+        },
+      ],
+    },
+  })
+  const whole = defineConfig({
+    ...base,
+    capabilities: { appLinks: { domains: ['example.com'], paths: ['/'] } },
+  })
+  expect(
+    JSON.parse(appSiteAssociation(whole, 'ABCDE12345')).applinks.details[0]
+      .components
+  ).toEqual([{ '/': '/*' }])
+  expect(() => appSiteAssociation(base, 'ABCDE12345')).toThrow(
+    /declares no appLinks/
+  )
+  expect(() => appSiteAssociation(config, 'abcde12345')).toThrow(/team id/)
+  expect(() => appSiteAssociation(config, 'ABCDE')).toThrow(/team id/)
+})
+
 test('the shell gets the declared capabilities and nothing it does not need', () => {
   expect(shellConfig(CONTRACT_CONFIG)).toEqual({
     appId: 'net.tosijs.native-hello',
@@ -293,6 +457,7 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
         background: true,
         approximate: false,
       },
+      appLinks: { domains: ['tosijs.net'], paths: ['/hello'] },
       // As plain JSON Schema, though the config wrote it with tosijs-schema's builders.
       settings: (CONTRACT_CONFIG.capabilities as any).settings.schema,
     },
@@ -550,12 +715,28 @@ test('orientation and the launch screen are checked, and the launch screen gets 
 })
 
 test('cleartextMedia opens plain HTTP to media alone, and only when declared', () => {
-  const directive = (policy: string, name: string) => policy.split('; ').find((part) => part.startsWith(name + ' ')) ?? ''
-  const closed = contentSecurityPolicy({ ...base, capabilities: { network: ['https://'] } } as any)
+  const directive = (policy: string, name: string) =>
+    policy.split('; ').find((part) => part.startsWith(name + ' ')) ?? ''
+  const closed = contentSecurityPolicy({
+    ...base,
+    capabilities: { network: ['https://'] },
+  } as any)
   expect(directive(closed, 'media-src')).not.toContain('http:')
-  const open = contentSecurityPolicy({ ...base, capabilities: { network: ['https://'], cleartextMedia: true } } as any)
+  const open = contentSecurityPolicy({
+    ...base,
+    capabilities: { network: ['https://'], cleartextMedia: true },
+  } as any)
   expect(directive(open, 'media-src').split(' ')).toContain('http:')
-  for (const name of ['default-src', 'script-src', 'img-src', 'connect-src', 'font-src', 'frame-src'])
+  for (const name of [
+    'default-src',
+    'script-src',
+    'img-src',
+    'connect-src',
+    'font-src',
+    'frame-src',
+  ])
     expect(directive(open, name).split(' ')).not.toContain('http:')
-  expect(configProblems({ ...base, capabilities: { cleartextMedia: 'yes' } } as any)).toEqual(['capability "cleartextMedia" is true or left out'])
+  expect(
+    configProblems({ ...base, capabilities: { cleartextMedia: 'yes' } } as any)
+  ).toEqual(['capability "cleartextMedia" is true or left out'])
 })

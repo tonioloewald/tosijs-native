@@ -38,6 +38,9 @@ const native = await createNative(config, webBridge())
 - **Capabilities** use the browser's own APIs where it has them, and are reported absent
   where it does not: `keepAwake` is the Screen Wake Lock API, `share` is `navigator.share`,
   and `openExternal` opens a new tab.
+- **App links**: the link that opened the app is the page's own address, when the config's
+  `appLinks` claim it (`appLinks.initial`, once, as a shell answers). No `appLink` event comes:
+  in a browser a link opened later is a navigation.
 
 `capabilities` is the config's `capabilities`. Pass it and the bridge refuses what the config
 does not declare, exactly as a native shell does; leave it out and nothing is refused, which
@@ -53,7 +56,7 @@ records are kept apart from game saves, so `store.keys` lists only what the game
 /*{ "parent": "index.tjs", "order": 5 }*/
 
 import { ACCOUNT_TOKEN, Bridge, bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
-import { allowedLink, locationOptions, PERMISSIONS } from './config.tjs'
+import { allowedAppLink, allowedLink, locationOptions, PERMISSIONS } from './config.tjs'
 import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
 import { memoryFiles, privateFiles } from './web-files.tjs'
 import { settingFields } from './settings.tjs'
@@ -153,6 +156,8 @@ export function webBridge(
     location: () => typeof nav?.geolocation?.getCurrentPosition == 'function',
     // In the page's storage; the page draws its own settings page.
     settings: () => true,
+    // The page's own address is the link that opened it.
+    appLinks: () => true,
   }
   const capabilities = () =>
     Object.keys(supported).filter((name) => declares(name) && supported[name]())
@@ -369,6 +374,19 @@ export function webBridge(
       emit('settings.changed', { keys: Object.keys(readSettings()) })
     }
   })
+
+  // The link that opened the app is asked for once, as in a shell.
+  let initialAsked = false
+  // The page's address: the window's (one passed in, for a test), or this context's own,
+  // which a bare JavaScript host does not have.
+  const pageAddress = () => {
+    try {
+      const href = (options.window != null ? options.window.location : globalThis.location)?.href
+      return typeof href == 'string' ? href : null
+    } catch (e) {
+      return null
+    }
+  }
 
   // The screen wake lock. The browser drops it whenever the page is hidden, so it is taken
   // again when the page comes back, for as long as the game wants it.
@@ -658,6 +676,15 @@ export function webBridge(
     },
     'reviews.request': () => ({ status: 'unavailable' }),
     'reviews.open': () => ({ opened: false }),
+    'appLinks.initial': () => {
+      if (initialAsked) return { url: null }
+      initialAsked = true
+      const href = pageAddress()
+      const appLinks = declared?.appLinks
+      if (href == null || appLinks == null) return { url: null }
+      const url = allowedAppLink(appLinks, href)
+      return { url: typeof url == 'string' ? url : null }
+    },
     'share.open': async ({ title, text, url, files }) => {
       for (const file of files ?? []) {
         if (typeof file.name != 'string' || /[\/\\]/.test(file.name)) {

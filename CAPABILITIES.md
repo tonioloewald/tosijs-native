@@ -24,6 +24,7 @@ citizen of its platform:
 | `tasks` | one background task (a mail check, a feed refresh), run at most once per interval: certainly when the app is next open, and in the background where the platform allows |
 | `backgroundAudio` | audio the player started plays on in the background, with the system's media controls (lock screen, notification, headset) |
 | `openExternal` | opening a link in the system browser or mail app |
+| `appLinks` | links to the app's own site (`{ domains, paths }`) open the app where it is installed, and the site where it is not: Universal Links on iOS. The page hears of the link that launched the app once (`appLinks.initial()`) and of each one opened while it runs (`onAppLink`), only a link the config claims, checked by the API and again in the shell (`allowedAppLink`). The iOS build gives the app its domains (Associated Domains, `applinks:<domain>`); the site serves the file `appSiteAssociation(config, team)` makes. On the web, the page's own address. Android's App Links are not built yet |
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
 | `location` | where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
@@ -272,6 +273,7 @@ are the additions.
 | `permissions.settings` | `{ opened }`: the system's page where the player can change it (Android: the device's Location page while location is off, else the app's; iOS: the app's page in Settings; Mac: the Privacy & Security pane); `false` on the web and Linux |
 | `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
 | `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
+| `appLinks.initial` | `{ url }`: the link that launched the app, once; `null` after that, after a normal launch, and where the install has none |
 
 | event | means |
 |---|---|
@@ -282,6 +284,7 @@ are the additions.
 | `task` | the system woke the app for a run of its task (`deadline`); a pending call holds the page on Apple platforms |
 | `media` | one of the system's media buttons (`command`: play, pause, next, previous, seek with `position`, stop) |
 | `location` | the shell has fixes for the page (a nudge: the page takes them) |
+| `appLink` | a link the config's `appLinks` claim was opened while the app runs (`url`) |
 
 ## What was learned the hard way
 
@@ -386,6 +389,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | `net.text` | contract; reads a page with no CORS header | contract; reads a page with no CORS header | contract; reads a page with no CORS header (off the main thread) | `unavailable`: no HTTP client yet | `fetch`, so only what CORS allows |
 | `downloads` | contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass) | contract; the same | `unavailable` (the page keeps audio itself, which Android's WebView plays) | `unavailable` | `unavailable` (the page keeps files itself) |
+| `appLinks` | contract (a link handed to the shell as the app delegate would, `debug.appLink`); reported only when the app is signed with Associated Domains, which needs a profile, so the ad hoc and Developer ID builds do not have it and the build does not write it | contract, a link handed to the shell as the scene would (the launch link and one while running, each held to the config); the entitlement in device, store and debug Simulator builds; a real link from a real site not yet seen | `{ url: null }`: App Links not built yet | `{ url: null }` | the page's own address, when claimed |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
 The numbers, on the final tree: Swift on iOS 69 passed and none skipped; Swift on macOS 60

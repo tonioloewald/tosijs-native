@@ -109,6 +109,7 @@ val methodCapability = mapOf(
     "downloads.start" to "downloads",
     "downloads.list" to "downloads",
     "downloads.remove" to "downloads",
+    "appLinks.initial" to "appLinks",
 )
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -613,6 +614,10 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
+            // No App Links here yet (an autoVerify intent filter and the site's assetlinks.json,
+            // board #4935): nothing launches the app by a link, so there is none to answer, and
+            // has() leaves appLinks out.
+            "appLinks.initial" -> answer(JSONObject().put("url", JSONObject.NULL))
             // No downloads here yet: the page keeps audio itself, which Android's WebView plays.
             // The address and the name are refused as in every shell.
             "downloads.start" -> {

@@ -72,6 +72,7 @@ capabilities: {
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
 | `backgroundAudio` | `true` | `native.media`: audio the player started keeps playing in the background, with the system's media controls |
 | `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
+| `appLinks` | `{ domains, paths }` | links to the app's own site open the app where it is installed (Universal Links on iOS): `native.appLinks.initial()` and `native.onAppLink(listener)`; see Links that open the app |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -210,7 +211,7 @@ with no web view offers. Timers are used where they exist (the heartbeat that no
 sleep), and the contract suite needs `setTimeout`. `src/headless.test.ts` runs the suite in
 a context with only that.
 */
-/*{ "parent": "index.tjs", "order": 2, "description": "defineConfig and what a tosijs-native config declares: products, achievements, capabilities, links, the network and the launch screen." }*/
+/*{ "parent": "index.tjs", "order": 2, "description": "defineConfig and what a tosijs-native config declares: products, achievements, capabilities, links (out of the app and into it), the network and the launch screen." }*/
 
 import { settingsProblems, settingsSchemaOf } from './settings.tjs'
 
@@ -251,6 +252,7 @@ export const SUBSCRIPTION_PERIODS = ['week', 'month', 'year']
 export const TARGETS = ['web', 'ios', 'mac', 'mac-direct', 'windows', 'linux', 'steam', 'android']
 
 export const CAPABILITIES = [
+  'appLinks',
   'backgroundAudio',
   'camera',
   'cleartextMedia',
@@ -399,6 +401,49 @@ export function configProblems(config: NativeConfig):! [''] {
       for (const problem of linkEntryProblems(value, name, false)) problems.push(problem)
     } else if (name == 'settings') {
       for (const problem of settingsProblems(value)) problems.push(problem)
+    } else if (name == 'appLinks') {
+      for (const problem of appLinkProblems(value)) problems.push(problem)
+    }
+  }
+  return problems
+}
+
+// A host name as the browser writes it, with no scheme, port, path or wildcard: labels of
+// lower-case letters, digits and inner hyphens, at least two of them.
+const APP_LINK_DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/
+// `/` (the whole site), or steps of plain characters, with no wildcard and no trailing `/`.
+const APP_LINK_PATH = /^\/$|^(\/[A-Za-z0-9._~-]+)+$/
+
+// appLinks: { domains, paths }, at least one of each.
+function appLinkProblems(value) {
+  if (value == null || typeof value != 'object' || Array.isArray(value)) {
+    return ["capability \"appLinks\" is { domains, paths }: the site's host names and the paths on them that open the app, e.g. { domains: ['example.com'], paths: ['/play'] }"]
+  }
+  const problems = []
+  for (const key of Object.keys(value)) {
+    if (!['domains', 'paths'].includes(key)) problems.push(`appLinks.${key} is not one of: domains, paths`)
+  }
+  if (!Array.isArray(value.domains) || value.domains.length == 0) {
+    problems.push("appLinks.domains is a list of at least one host name, e.g. ['example.com']")
+  } else {
+    for (const domain of value.domains) {
+      if (typeof domain != 'string' || !APP_LINK_DOMAIN.test(domain)) {
+        problems.push(
+          `appLinks domain ${JSON.stringify(domain)} must be a host name as the browser writes it (e.g. "example.com"): lower case, with no scheme, port, path or wildcard`
+        )
+      }
+    }
+  }
+  if (!Array.isArray(value.paths) || value.paths.length == 0) {
+    problems.push("appLinks.paths is a list of at least one path, e.g. ['/play'] (or ['/'] for the whole site)")
+  } else {
+    for (const path of value.paths) {
+      const plain = typeof path == 'string' && APP_LINK_PATH.test(path) && !path.split('/').some((step) => step == '.' || step == '..')
+      if (!plain) {
+        problems.push(
+          `appLinks path ${JSON.stringify(path)} must start with "/" and be plain (e.g. "/play"): letters, digits and - _ . ~ between the slashes, no wildcard, no trailing "/"`
+        )
+      }
     }
   }
   return problems
@@ -581,6 +626,103 @@ export function allowedLink(entries: [''], url: 'https://tosijs.net/'):! '' | nu
     if (plain == '.' || plain == '..') return null
   }
   return entries.some((entry) => entry != 'mailto:' && url.startsWith(entry)) ? url : null
+}
+
+/*#
+## Links that open the app
+
+`appLinks` claims links to the app's own site: where the app is installed, a link to one of
+its `domains` whose path is one of its `paths` opens the app instead of the browser
+(Universal Links on iOS). Where it is not installed, the same link opens the site, so a link
+the app shares works for everyone.
+
+```typescript
+capabilities: {
+  appLinks: { domains: ['example.com'], paths: ['/play', '/code'] },
+}
+```
+
+A domain is a host name as the browser writes it (`example.com`, `www.example.com`: each
+host is its own). A path claims itself and everything below it (`/play` claims `/play` and
+`/play/7`, not `/player`); `/` claims the whole site. No wildcards: each is written out.
+
+The page hears of a link in two ways, and only of a link the config claims, checked by the
+API and again by the shell, whatever the system hands over:
+
+```typescript
+const link = await native.appLinks.initial()   // the link that launched the app, or null
+if (link) open(link)
+native.onAppLink((url) => open(url))           // a link opened while the app runs
+```
+
+`initial()` answers once: `null` after that, after a normal launch, and where the install has
+no app links. On the web it is the page's own address, when the config claims it, so an app
+routes from it the same way everywhere.
+
+Apple checks the claim against the site: each domain serves a file naming the app, and the
+build gives the app the domains (the Associated Domains entitlement, `applinks:<domain>`).
+`appSiteAssociation(config, team)` is that file's text, for the site's build to serve at
+`/.well-known/apple-app-site-association`, over https, as `application/json`, with no
+redirect. `team` is the Apple Developer team id.
+
+```typescript
+import { appSiteAssociation } from 'tosijs-native'
+await Bun.write('dist/.well-known/apple-app-site-association', appSiteAssociation(config, 'ABCDE12345'))
+```
+
+Android's App Links (an intent filter, and `/.well-known/assetlinks.json` with the signing
+certificate's fingerprint) are not built yet: there `can('appLinks')` is false.
+
+`allowedAppLink(appLinks, url)` is the rule: it returns the link when it is https, its host
+is one of the domains exactly, and its path is one of the paths or goes on below one, and
+`null` otherwise. The query and the fragment are the app's own and the rule ignores them. A
+link with no path at all has the path `/`, as HTTP sends it. Like `allowedLink`, it refuses
+rather than tidies anything a browser would read as a different address (a backslash, a `.`
+or `..` step, encoded or not, a space or control character), and it is the same few lines of
+string work in every shell.
+*/
+export function allowedAppLink(appLinks: { domains: [''], paths: [''] }, url: 'https://example.com/play'):! '' | null {
+  if (!/^[\x21-\x7e]+$/.test(url) || url.includes('\\') || !url.startsWith('https://')) return null
+  const beforeQuery = url.slice('https://'.length).split(/[?#]/)[0]
+  const slash = beforeQuery.indexOf('/')
+  const host = slash < 0 ? beforeQuery : beforeQuery.slice(0, slash)
+  const path = slash < 0 ? '/' : beforeQuery.slice(slash)
+  if (!appLinks.domains.includes(host)) return null
+  for (const step of path.split('/')) {
+    const plain = step.toLowerCase().split('%2e').join('.')
+    if (plain == '.' || plain == '..') return null
+  }
+  const claimed = appLinks.paths.some((each) => each == '/' || path == each || path.startsWith(`${each}/`))
+  return claimed ? url : null
+}
+
+test 'an app link is https, on a declared domain exactly, at a declared path or below one' {
+  const appLinks = { domains: ['example.com'], paths: ['/play', '/code'] }
+  expect(allowedAppLink(appLinks, 'https://example.com/play')).toBe('https://example.com/play')
+  expect(allowedAppLink(appLinks, 'https://example.com/play/7?t=42#x')).toBe('https://example.com/play/7?t=42#x')
+  expect(allowedAppLink(appLinks, 'https://example.com/player')).toBe(null)
+  expect(allowedAppLink(appLinks, 'https://www.example.com/play')).toBe(null)
+  expect(allowedAppLink(appLinks, 'https://example.com/play/../admin')).toBe(null)
+  expect(allowedAppLink({ domains: ['example.com'], paths: ['/'] }, 'https://example.com')).toBe('https://example.com')
+}
+
+/*#
+`appSiteAssociation(config, team)` is the text of the apple-app-site-association file for the
+config's `appLinks`: the app (`<team>.<appId>`) and, for each path, the path itself and what
+is below it. Every domain serves the same file.
+*/
+export function appSiteAssociation(config: NativeConfig, team: 'ABCDE12345'):! '' {
+  const appLinks = declaredCapabilities(config).appLinks
+  if (appLinks == null) throw Error('tosijs-native: appSiteAssociation(): the config declares no appLinks')
+  const problems = appLinkProblems(appLinks)
+  if (problems.length > 0) throw Error(`tosijs-native: appSiteAssociation(): ${problems.join('; ')}`)
+  if (!/^[A-Z0-9]{10}$/.test(team)) {
+    throw Error(
+      `tosijs-native: appSiteAssociation(): team ${JSON.stringify(team)} is the Apple Developer team id, ten capital letters and digits (e.g. "ABCDE12345")`
+    )
+  }
+  const components = appLinks.paths.flatMap((path) => (path == '/' ? [{ '/': '/*' }] : [{ '/': path }, { '/': `${path}/*` }]))
+  return JSON.stringify({ applinks: { details: [{ appIDs: [`${team}.${config.appId}`], components }] } }, null, 2)
 }
 
 /*

@@ -67,6 +67,7 @@ is the only place the protocol is written down.
 | `downloads.start` | `{ url, name, bytes? }` | `{ status: 'started' }` or `{ status: 'unavailable' }`; the end comes as a `downloads` event |
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
+| `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
@@ -106,7 +107,8 @@ side of a trust boundary, so a shell never takes the page's word for what is dec
 
 A declared capability the target lacks is not an error. The method answers anyway:
 `awake.set` with `{ on: false }`, `share.open` and `reviews.request` with
-`{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`. `links.open`
+`{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`, `appLinks.initial` with
+`{ url: null }`. `links.open`
 rejects a URL the config's `openExternal` list does not allow, and anything that is not an
 `https:` or `mailto:` link.
 
@@ -178,6 +180,13 @@ wrong kind (a toggle's must be a boolean, a number's a number, the rest a string
 true once, when the system opened the app to show its settings (Android's App info gear): a
 `settings.show` event can come before any page exists.
 
+`appLinks.initial` and the `appLink` event carry a link to the app's own site that the system
+opened the app with (a Universal Link on iOS): the one that launched it, kept until the page
+asks once, and one opened while it runs. A shell hands over only a link the config's
+`appLinks` claim, by `allowedAppLink`'s rule against its bundled config, whatever the system
+gave it; the API checks again. A link that arrives before the page has loaded is the launch
+link, whichever way the system delivered it.
+
 `lifecycle.settled` tells the shell the page has finished its pause work (its `pause`
 listeners and its save queue). A shell that holds the app awake while it is being
 backgrounded stops holding when it hears it; every other shell answers `{}`.
@@ -198,6 +207,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `location` | `{}` (the shell has fixes for the page: take them with `location.fixes`) |
 | `settings.changed` | `{ keys: [key] }` (settings changed outside this page: in the iOS Settings app, by another window; read them again) |
 | `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
+| `appLink` | `{ url }` (a link the config's `appLinks` claim was opened while the app runs) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -265,6 +275,7 @@ export const BRIDGE_METHODS = [
   'downloads.start',
   'downloads.list',
   'downloads.remove',
+  'appLinks.initial',
 ]
 
 export const METHOD_CAPABILITY = {
@@ -299,6 +310,7 @@ export const METHOD_CAPABILITY = {
   'downloads.start': 'downloads',
   'downloads.list': 'downloads',
   'downloads.remove': 'downloads',
+  'appLinks.initial': 'appLinks',
 }
 
 // Methods gated by the capability their `name` argument names (a permission).
@@ -318,6 +330,7 @@ export const BRIDGE_EVENTS = [
   'settings.show',
   'downloads',
   'scroll.top',
+  'appLink',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']

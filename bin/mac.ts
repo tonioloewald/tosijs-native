@@ -145,6 +145,11 @@ export async function buildMacApp(app: App): Promise<string> {
 </plist>
 `
   )
+  // Not appLinks: on a Mac, Associated Domains is an entitlement only a provisioning profile can
+  // grant, and macOS refuses to launch an app signed with one no profile grants (this ad hoc
+  // build, or Developer ID alone). A Mac App Store build, or a Developer ID one with a profile,
+  // would add `com.apple.developer.associated-domains` here (associatedDomains in bin/ios.ts);
+  // the shell already takes a link that reaches it, and reports appLinks only when signed so.
   await writeFile(
     macEntitlements(bundle),
     `<?xml version="1.0" encoding="UTF-8"?>

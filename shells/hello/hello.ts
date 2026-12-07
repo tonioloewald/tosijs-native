@@ -49,6 +49,7 @@ const EXPECTS: Record<string, string[]> = {
     'share',
   ],
   'swift/ios': [
+    'appLinks',
     'backgroundAudio',
     'files',
     'keepAwake',
@@ -226,6 +227,17 @@ const report = release
                       bridge.call('debug.interrupt', { phase, resume }),
                     // The player taps the status bar (TopTap.swift).
                     top: () => bridge.call('debug.top', {}),
+                  }
+                : {}),
+              // The system hands the shell a link to the app's site (a Universal Link), as the
+              // iOS scene and the Mac's app delegate do: the one that launched it, or one later.
+              ...(where.shell === 'swift'
+                ? {
+                    appLink: (_: unknown, url: string, launch?: boolean) =>
+                      bridge.call('debug.appLink', {
+                        url,
+                        launch: launch === true,
+                      }),
                   }
                 : {}),
               // The device reports positions, as the system's location service would.

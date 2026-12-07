@@ -1,7 +1,8 @@
 // The contract suite, run against the web fallback. Each shell gets a file like this one,
 // differing only in its harness.
-import { describe, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { contractCases, CONTRACT_CONFIG, SKIP } from './contract.tjs'
+import { createNative } from './native.tjs'
 import { webBridge, memoryStorage } from './web.tjs'
 import { memoryFiles } from './web-files.tjs'
 import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
@@ -47,6 +48,7 @@ function webHarness() {
       'share',
       'backgroundAudio',
       'location',
+      'appLinks',
     ],
     completes: ['links', 'share', 'prompts', 'reviews'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
@@ -157,6 +159,11 @@ const NOT_ON_THE_WEB = [
   'downloads keep a file on disk and serve it to the page a byte range at a time, whole or in part',
   // Nor does a page hear a tap on the status bar: Safari scrolls the document itself.
   "a tap on the status bar reaches on('scrollToTop'), once a tap, and not after unsubscribing",
+  // A page is opened by its address once (the case below checks it), and a link opened while
+  // it runs is a navigation, not something it hears of.
+  'a link the config claims, opened while the app runs, reaches onAppLink once, and not after unsubscribing',
+  "a link to a domain or path the config does not claim never reaches the page, nor even the shell's event",
+  'the link that launched the app is answered once by appLinks.initial, and only one the config claims',
 ]
 
 describe('contract: web fallback', () => {
@@ -167,4 +174,50 @@ describe('contract: web fallback', () => {
         throw new Error('skipped: the web harness should support every case')
     })
   }
+})
+
+describe('app links: web fallback', () => {
+  const opened = (
+    href: string | undefined,
+    capabilities: unknown = CONTRACT_CONFIG.capabilities
+  ) =>
+    webBridge({
+      storage: memoryStorage(),
+      files: memoryFiles(),
+      capabilities: capabilities as any,
+      window: {
+        ...fakeWindow(),
+        location: href === undefined ? undefined : { href },
+      },
+    })
+
+  test("the page's own address is the link that opened it, once, when the config claims it", async () => {
+    const bridge = opened('https://tosijs.net/hello/episode/7?t=42')
+    expect(await bridge.call('appLinks.initial', {})).toEqual({
+      url: 'https://tosijs.net/hello/episode/7?t=42',
+    })
+    expect(await bridge.call('appLinks.initial', {})).toEqual({ url: null })
+  })
+
+  test('an address the config does not claim, or no address at all, is no link', async () => {
+    for (const href of [
+      'https://tosijs.net/other',
+      'https://localhost:8046/hello',
+      undefined,
+    ])
+      expect(await opened(href).call('appLinks.initial', {})).toEqual({
+        url: null,
+      })
+  })
+
+  test('the API hands on what the config claims, and the page has it as can() says', async () => {
+    const n = await createNative(
+      CONTRACT_CONFIG,
+      opened('https://tosijs.net/hello'),
+      { heartbeat: 0 }
+    )
+    expect(n.can('appLinks')).toBe(true)
+    expect(await n.appLinks.initial()).toBe('https://tosijs.net/hello')
+    expect(await n.appLinks.initial()).toBe(null)
+  })
 })

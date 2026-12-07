@@ -307,6 +307,23 @@ writer wins. A file is at most 64 MB.
 On a target with no files, `list()` is empty, `read()` is `null`, and `write()` and
 `remove()` resolve `false`.
 
+## Links that open the app
+
+With `appLinks` declared, a link to the app's own site opens the app where it is installed
+(see Config, Links that open the app). The page hears of each one it claims:
+
+```typescript
+const link = await native.appLinks.initial()   // the link that launched the app, or null
+if (link) router.open(link)
+native.onAppLink((url) => router.open(url))    // one opened while the app runs
+```
+
+`initial()` answers once: `null` after that, after a normal launch, and where the install has
+no app links (`can('appLinks')`). On the web it is the page's own address when the config
+claims it. A link opened while nobody listens waits for the first listener. Every link is
+checked against the config here, by `allowedAppLink`, as well as in the shell: one the config
+does not claim never reaches the page.
+
 ## Ids are checked
 
 A product or achievement id that is not in the config is refused at the call, with a message
@@ -320,6 +337,7 @@ import {
   entitlementsFor,
   declaredCapabilities,
   allowedLink,
+  allowedAppLink,
   withPath,
   CAPABILITIES,
   PERMISSIONS,
@@ -602,6 +620,33 @@ export async function createNative(
     )
   })
   await drainOpened()
+
+  // Links that open the app: held to the config's appLinks here, whatever the shell sends, and
+  // kept for the first listener when one arrives before anyone listens.
+  const appLinkListeners = new Set()
+  const unheardLinks = []
+  const claimed = (url) => {
+    if (declared.appLinks == null || typeof url != 'string') return null
+    const href = allowedAppLink(declared.appLinks, url)
+    return typeof href == 'string' ? href : null
+  }
+  const tellLink = (href) => {
+    if (appLinkListeners.size == 0) {
+      unheardLinks.push(href)
+      return
+    }
+    for (const listener of [...appLinkListeners]) {
+      try {
+        listener(href)
+      } catch (e) {
+        logError(e)
+      }
+    }
+  }
+  bridge.on('appLink', (payload) => {
+    const href = claimed(payload?.url)
+    if (href != null) tellLink(href)
+  })
 
   // Files: a name is one plain file name on every target, so a file written on one can be
   // read on any other (the strictest rule is Windows').
@@ -1607,6 +1652,25 @@ export async function createNative(
           showListeners.delete(listener)
         }
       },
+    },
+
+    appLinks: {
+      // The link that launched the app, once; null after that, and where the install has none.
+      initial: async () => {
+        need('appLinks')
+        if (!has('appLinks')) return null
+        const answer = await bridge.call('appLinks.initial', {})
+        return claimed(answer?.url)
+      },
+    },
+
+    onAppLink: (listener) => {
+      need('appLinks')
+      appLinkListeners.add(listener)
+      for (const href of unheardLinks.splice(0)) tellLink(href)
+      return () => {
+        appLinkListeners.delete(listener)
+      }
     },
 
     ready: async () => {

@@ -40,12 +40,16 @@ type Vars = Record<string, string>
 */
 const mix = (a: string, b: string, weight: number): string => {
   const hex = /^#[0-9a-f]{6}$/i
-  if (!hex.test(a) || !hex.test(b)) return `color-mix(in srgb, ${a} ${Math.round(weight * 100)}%, ${b})`
-  const channel = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
+  if (!hex.test(a) || !hex.test(b))
+    return `color-mix(in srgb, ${a} ${Math.round(weight * 100)}%, ${b})`
+  const channel = (c: string, i: number) =>
+    parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
   return (
     '#' +
     [0, 1, 2]
-      .map((i) => Math.round(channel(a, i) * weight + channel(b, i) * (1 - weight)))
+      .map((i) =>
+        Math.round(channel(a, i) * weight + channel(b, i) * (1 - weight))
+      )
       .map((v) => v.toString(16).padStart(2, '0'))
       .join('')
   )
@@ -544,7 +548,12 @@ const RULES = {
   // as what the browser shows (inset: 0), not body's 100vh: Safari's 100vh is the viewport with its
   // toolbars hidden, 40pt taller than what it shows on an iPhone 17 Pro Max (iOS 26), more with the
   // classic bottom bar, so the tab bar at the bottom was cut off or hidden (the owner, 2026-12-07).
-  'body.fills': { position: 'fixed', inset: 0, overflow: 'hidden', minHeight: 0 },
+  'body.fills': {
+    position: 'fixed',
+    inset: 0,
+    overflow: 'hidden',
+    minHeight: 0,
+  },
   // A page's content column (../shared/controls/page.ts).
   '.page-body': {
     display: 'grid',
@@ -660,7 +669,9 @@ export function applyLook(target: string, accent: string): Look {
   */
   const themeColor = (scheme: string, color: string) => {
     const media = `(prefers-color-scheme: ${scheme})`
-    let meta = document.head.querySelector(`meta[name="theme-color"][media="${media}"]`)
+    let meta = document.head.querySelector(
+      `meta[name="theme-color"][media="${media}"]`
+    )
     if (meta == null) {
       meta = document.createElement('meta')
       meta.setAttribute('name', 'theme-color')

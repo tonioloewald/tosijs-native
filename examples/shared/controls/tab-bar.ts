@@ -73,10 +73,17 @@ export class TosiTabBar extends withAttributes({
   connectedCallback(): void {
     super.connectedCallback()
     this.watched ??= new MutationObserver(() => this.queueRender())
-    this.watched.observe(this, { subtree: false, childList: true, attributes: false })
+    this.watched.observe(this, {
+      subtree: false,
+      childList: true,
+      attributes: false,
+    })
     for (const tab of this.tabs)
       if (tab.hasAttribute('action'))
-        this.watched.observe(tab, { attributes: true, attributeFilter: ['disabled'] })
+        this.watched.observe(tab, {
+          attributes: true,
+          attributeFilter: ['disabled'],
+        })
     this.queueRender()
   }
 
@@ -97,7 +104,9 @@ export class TosiTabBar extends withAttributes({
       String(this.localized) +
       tabs
         .map((tab) =>
-          ['name', 'label', 'icon', 'action'].map((key) => tab.getAttribute(key))
+          ['name', 'label', 'icon', 'action'].map((key) =>
+            tab.getAttribute(key)
+          )
         )
         .join('|')
     if (signature !== this.built) {
@@ -117,7 +126,9 @@ export class TosiTabBar extends withAttributes({
               ...(action ? { 'data-action': '' } : { role: 'tab' }),
               'data-name': name,
               onClick: () =>
-                action ? tab.dispatchEvent(new Event('action')) : this.choose(name),
+                action
+                  ? tab.dispatchEvent(new Event('action'))
+                  : this.choose(name),
             },
             span({ part: 'indicator' }, draw ? draw() : ''),
             span(

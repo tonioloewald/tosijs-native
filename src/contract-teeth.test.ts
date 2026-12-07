@@ -2,6 +2,8 @@
 // suite has to name the case it breaks; a suite that passes these is not a gate.
 import { expect, test } from 'bun:test'
 import { contractCases, runContract, CONTRACT_CONFIG } from './contract.tjs'
+import { createNative } from './native.tjs'
+import { allowedAppLink } from './config.tjs'
 import { webBridge, memoryStorage } from './web.tjs'
 import { memoryFiles } from './web-files.tjs'
 import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
@@ -476,6 +478,122 @@ test('a shell that loses the status-bar tap, or sends it twice, fails', async ()
   expect(await failures(tapping(1), name)).not.toContain(name)
   expect(await failures(tapping(0), name)).toContain(name)
   expect(await failures(tapping(2), name)).toContain(name)
+})
+
+// A shell taking the links the system hands it (appLinks). `checks` holds each to the config's
+// rule, as a shell must; `times` sends one opened while the app runs that many times; `once`
+// answers the one that launched the app once, then null; `keeps` keeps that one at all.
+function linking({ checks = true, times = 1, once = true, keeps = true } = {}) {
+  const listeners = new Set<(payload: unknown) => void>()
+  let launch: string | null = null
+  const appLinks = (CONTRACT_CONFIG.capabilities as any).appLinks
+  const base = broken(
+    (method) => {
+      if (method !== 'appLinks.initial') return undefined
+      const url = launch
+      if (once) launch = null
+      return Promise.resolve({ url })
+    },
+    (real) => (event: string, listener: (payload: unknown) => void) => {
+      if (event !== 'appLink') return real.on(event, listener)
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  )
+  return {
+    ...base,
+    make: async (capabilities?: unknown) => {
+      launch = null
+      return base.make(capabilities)
+    },
+    simulate: {
+      ...base.simulate,
+      appLink: async (_: unknown, url: string, launching: boolean) => {
+        if (checks && allowedAppLink(appLinks, url) !== url) return
+        if (launching) {
+          if (keeps) launch = url
+          return
+        }
+        for (let i = 0; i < times; i++)
+          for (const listener of [...listeners]) listener({ url })
+      },
+    },
+  }
+}
+
+const LINK_REACHES =
+  'a link the config claims, opened while the app runs, reaches onAppLink once, and not after unsubscribing'
+const LINK_REFUSED =
+  "a link to a domain or path the config does not claim never reaches the page, nor even the shell's event"
+const LINK_LAUNCHED =
+  'the link that launched the app is answered once by appLinks.initial, and only one the config claims'
+const LINK_NONE =
+  'appLinks.initial answers null after a normal launch, and when asked again'
+
+test('a shell that loses a link opened while the app runs, or sends it twice, fails', async () => {
+  expect(await failures(linking(), LINK_REACHES)).not.toContain(LINK_REACHES)
+  expect(await failures(linking({ times: 0 }), LINK_REACHES)).toContain(
+    LINK_REACHES
+  )
+  expect(await failures(linking({ times: 2 }), LINK_REACHES)).toContain(
+    LINK_REACHES
+  )
+})
+
+test('a shell that hands the page a link the config does not claim fails, though the API drops it', async () => {
+  expect(await failures(linking(), LINK_REFUSED)).not.toContain(LINK_REFUSED)
+  expect(await failures(linking({ checks: false }), LINK_REFUSED)).toContain(
+    LINK_REFUSED
+  )
+})
+
+test('a shell that keeps any launch link, answers it every time, or loses it, fails', async () => {
+  expect(await failures(linking(), LINK_LAUNCHED)).not.toContain(LINK_LAUNCHED)
+  expect(await failures(linking({ checks: false }), LINK_LAUNCHED)).toContain(
+    LINK_LAUNCHED
+  )
+  expect(await failures(linking({ once: false }), LINK_LAUNCHED)).toContain(
+    LINK_LAUNCHED
+  )
+  expect(await failures(linking({ keeps: false }), LINK_LAUNCHED)).toContain(
+    LINK_LAUNCHED
+  )
+})
+
+test('a shell that answers a launch link after a normal launch fails', async () => {
+  expect(await failures(linking(), LINK_NONE)).not.toContain(LINK_NONE)
+  const invented = broken((method) =>
+    method === 'appLinks.initial'
+      ? Promise.resolve({ url: 'https://tosijs.net/hello' })
+      : undefined
+  )
+  expect(await failures(invented, LINK_NONE)).toContain(LINK_NONE)
+})
+
+test('the API drops a link the config does not claim, whatever the shell sends', async () => {
+  const harness = linking({ checks: false, keeps: true, once: false })
+  const bridge = await harness.make()
+  const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+  const heard: string[] = []
+  n.onAppLink((url: string) => heard.push(url))
+  for (const url of [
+    'https://example.com/hello',
+    'https://tosijs.net/other',
+    'https://tosijs.net/hello/../other',
+  ]) {
+    await harness.simulate.appLink(bridge, url, false)
+    await harness.simulate.appLink(bridge, url, true)
+    expect(await n.appLinks.initial()).toBe(null)
+  }
+  expect(heard).toEqual([])
+  // One that arrives before anyone listens waits for the first listener.
+  const later = await createNative(CONTRACT_CONFIG, await harness.make(), {
+    heartbeat: 0,
+  })
+  await harness.simulate.appLink(null, 'https://tosijs.net/hello/1', false)
+  const waited: string[] = []
+  later.onAppLink((url: string) => waited.push(url))
+  expect(waited).toEqual(['https://tosijs.net/hello/1'])
 })
 
 test('a shell that does not pass an audio interruption on to the page fails', async () => {
@@ -1084,6 +1202,9 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
   expect(skipped).toContain(
     'share reports a known status that agrees with can()'
   )
+  // Nor can a link be handed to it as the system would.
+  expect(skipped).toContain(LINK_REACHES)
+  expect(skipped).toContain(LINK_LAUNCHED)
   expect(report.filter((r: any) => r.outcome === 'failed')).toEqual([])
 })
 
