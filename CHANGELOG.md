@@ -33,6 +33,9 @@ All notable changes to tosijs-native. The format follows
 
 ### Changed
 
+- Built with tjs-lang 0.14.4 (from 0.14.1), which fixes five of the findings this project filed
+  (TJS-FINDINGS.md 32, 34 to 37): a name never declared is reported, a build-time flag folds
+  away, and `tjs check --preload` runs examples whose imports need a DOM.
 - Every iOS build carries what App Store Connect checks of an upload: the toolchain's keys
   (DTPlatformName and the rest, as Xcode writes them), a privacy manifest for the APIs the
   shell uses that Apple asks a reason for (UserDefaults, file dates), and

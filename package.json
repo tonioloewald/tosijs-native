@@ -14,7 +14,7 @@
     "happy-dom": "^21.0.4",
     "marked": "^18.2.1",
     "prettier": "2.8.8",
-    "tjs-lang": "0.14.1",
+    "tjs-lang": "0.14.4",
     "tosijs": "^1.10.12",
     "tosijs-schema": "1.14.0",
     "tosijs-ui": "1.20.3",
