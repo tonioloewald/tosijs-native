@@ -300,6 +300,23 @@ async function checkStoreBuild(app: App, dir: string) {
         : "no site's links open it"
     } (it claims ${claimed.join(', ') || 'none'})`
   )
+  // cloudFiles: the app's one iCloud container, for iCloud Drive, and its folder shown under the
+  // app's name; none for an app that keeps its files on the device.
+  const inICloud =
+    app.shell.capabilities.cloudFiles === true &&
+    app.shell.capabilities.files === true
+  const container = `iCloud.${app.id}`
+  const entitled =
+    entitlements.includes('com.apple.developer.icloud-container-identifiers') &&
+    entitlements.includes(`<string>${container}</string>`) &&
+    entitlements.includes('<string>CloudDocuments</string>')
+  check(
+    entitled === inICloud &&
+      (plist.NSUbiquitousContainers?.[container] != null) === inICloud,
+    inICloud
+      ? `its files are in iCloud Drive (${container}, shown as ${plist.NSUbiquitousContainers?.[container]?.NSUbiquitousContainerName})`
+      : 'its files stay on the device (no iCloud container)'
+  )
 }
 
 for (const example of readdirSync(join(PKG, 'examples')).sort()) {

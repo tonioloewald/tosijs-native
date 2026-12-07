@@ -59,6 +59,11 @@ export interface Capabilities {
   /** `native.files`: a folder of the player's own documents */
   files?: boolean
   /**
+   * With `files`: that folder in the player's iCloud Drive, shared by their Apple devices on one
+   * iCloud account; the device's own folder where iCloud isn't available (`files.info()` says).
+   */
+  cloudFiles?: boolean
+  /**
    * `native.downloads`: files the shell fetches to disk and serves back to the page (audio
    * Apple's web view will not play from the page's own storage, files too big for it)
    */

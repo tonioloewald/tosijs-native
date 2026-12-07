@@ -1,6 +1,11 @@
 // The iOS build's rules that need no Xcode.
 import { expect, test } from 'bun:test'
-import { associatedDomains, prefixProblem } from './ios'
+import {
+  associatedDomains,
+  cloudFilesEntitlements,
+  prefixProblem,
+  ubiquitousContainers,
+} from './ios'
 
 test('a phone build under the team prefix is fine; another prefix would trap the store build', () => {
   expect(
@@ -18,5 +23,24 @@ test("an app's links are its Associated Domains, one applinks: entry a domain; n
     associatedDomains({ domains: ['example.com', 'www.example.com'] })
   ).toBe(
     '<key>com.apple.developer.associated-domains</key><array><string>applinks:example.com</string><string>applinks:www.example.com</string></array>'
+  )
+})
+
+test("cloudFiles: the app's one iCloud container, for iCloud Drive, shown under the app's name", () => {
+  const entitlements = cloudFilesEntitlements('net.example.app')
+  expect(entitlements).toContain(
+    '<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.net.example.app</string></array>'
+  )
+  expect(entitlements).toContain(
+    '<key>com.apple.developer.icloud-services</key><array><string>CloudDocuments</string></array>'
+  )
+  expect(entitlements).toContain(
+    '<key>com.apple.developer.ubiquity-container-identifiers</key><array><string>iCloud.net.example.app</string></array>'
+  )
+  const plist = ubiquitousContainers('net.example.app', 'Tom & Jerry')
+  expect(plist).toContain('<key>iCloud.net.example.app</key>')
+  expect(plist).toContain('<string>Tom &amp; Jerry</string>')
+  expect(plist).toContain(
+    '<key>NSUbiquitousContainerIsDocumentScopePublic</key><true/>'
   )
 })

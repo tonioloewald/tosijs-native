@@ -123,7 +123,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, cleartextMedia, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
+    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, cleartextMedia, cloudFiles, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -439,6 +439,7 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
     products: ['contract_unlock', 'contract_sale', 'contract_monthly'],
     achievements: ['contract_first', 'contract_second'],
     capabilities: {
+      cloudFiles: true,
       cloudSaves: true,
       files: true,
       keepAwake: true,
@@ -739,4 +740,15 @@ test('cleartextMedia opens plain HTTP to media alone, and only when declared', (
   expect(
     configProblems({ ...base, capabilities: { cleartextMedia: 'yes' } } as any)
   ).toEqual(['capability "cleartextMedia" is true or left out'])
+})
+
+test('cloudFiles needs files: it says where the files folder lives', () => {
+  expect(
+    configProblems({ ...base, capabilities: { cloudFiles: true } })
+  ).toEqual([
+    'capability "cloudFiles" needs "files": it puts the files folder in iCloud Drive',
+  ])
+  expect(
+    configProblems({ ...base, capabilities: { files: true, cloudFiles: true } })
+  ).toEqual([])
 })

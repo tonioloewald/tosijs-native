@@ -313,6 +313,37 @@ export function associatedDomains(
     .join('')}</array>`
 }
 
+// cloudFiles: the app's iCloud container, which holds its iCloud Drive folder. One container,
+// named after the app's id, as Xcode names one (its automatic signing makes it with the
+// profile, as it does Associated Domains).
+export const ICLOUD_CONTAINERS =
+  'com.apple.developer.icloud-container-identifiers'
+export function iCloudContainer(appId: string): string {
+  return `iCloud.${appId}`
+}
+export function cloudFilesEntitlements(appId: string): string {
+  const container = `<array><string>${xml(
+    iCloudContainer(appId)
+  )}</string></array>`
+  return [
+    `<key>${ICLOUD_CONTAINERS}</key>${container}`,
+    '<key>com.apple.developer.icloud-services</key><array><string>CloudDocuments</string></array>',
+    `<key>com.apple.developer.ubiquity-container-identifiers</key>${container}`,
+  ].join('\n  ')
+}
+// The container's folder in iCloud Drive, shown under the app's name, holding files only (the
+// app's folder is one flat folder).
+export function ubiquitousContainers(appId: string, name: string): string {
+  return `
+  <key>NSUbiquitousContainers</key><dict><key>${xml(
+    iCloudContainer(appId)
+  )}</key><dict>
+    <key>NSUbiquitousContainerIsDocumentScopePublic</key><true/>
+    <key>NSUbiquitousContainerName</key><string>${xml(name)}</string>
+    <key>NSUbiquitousContainerSupportedFolderLevels</key><string>None</string>
+  </dict></dict>`
+}
+
 // Why a phone build under `prefix` would trap its users, or null. A store build is always
 // under the team's prefix, and a phone refuses to install over an app whose
 // application-identifier differs ("rejecting upgrade"): a build from TestFlight or the App
@@ -398,6 +429,26 @@ export async function buildIosApp(
           `(Xcode's Signing & Capabilities, or the developer account's Identifiers) and make the profile again.`
       )
     entitlements.push(domains)
+  }
+  // cloudFiles: the files folder in the app's iCloud container. Signed in as appLinks is (a
+  // store build's profile is made with it; a profile named here must grant it); a debug
+  // Simulator build carries it in its binary (iCloud Drive there needs an Apple Account signed in
+  // in the Simulator's Settings); a release Simulator build carries no entitlements at all.
+  const cloudFiles =
+    declares(app, 'cloudFiles') &&
+    declares(app, 'files') &&
+    (device ? team != null : debug)
+  if (cloudFiles) {
+    if (sign && !profileGrants(sign.profile, ICLOUD_CONTAINERS))
+      throw new Error(
+        `the app declares cloudFiles, but the profile ${sign.profile} does not grant iCloud containers, ` +
+          `so a phone would refuse to install it. Turn on iCloud (CloudKit or iCloud Documents) with the container ` +
+          `${iCloudContainer(app.id)} for ${
+            app.id
+          } (Xcode's Signing & Capabilities, or the developer account's Identifiers) ` +
+          `and make the profile again.`
+      )
+    entitlements.push(cloudFilesEntitlements(app.id))
   }
   // The test store (see TEST STORE above): only a debug Simulator build of an app with
   // products. StoreKitTest does not exist on a device.
@@ -653,6 +704,10 @@ export async function buildIosApp(
         ? `
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>`
+        : ''
+    }${
+      declares(app, 'files') && declares(app, 'cloudFiles')
+        ? ubiquitousContainers(app.id, app.name)
         : ''
     }${
       app.usesNonExemptEncryption == null

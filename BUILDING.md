@@ -170,6 +170,11 @@ The command uses only what it is told, and never looks in a keychain.
   (`<Name>.entitlements`: a hardened runtime needs one for each declared device
   permission). A signing step in this command is still to come.
 
+An app that declares `cloudFiles` needs iCloud in its profile too: the container
+`iCloud.<app id>` with iCloud Documents. Xcode's automatic signing makes the container and the
+profile for a store build, as it turns on Associated Domains; a profile named for a device build
+must already grant it, or the build refuses (a phone would refuse the install).
+
 ## The App Store (iOS)
 
 ```sh

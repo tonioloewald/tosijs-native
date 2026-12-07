@@ -8,6 +8,18 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **Files in iCloud Drive** (`cloudFiles`): with `files`, the app's folder is its iCloud
+  container's Documents on an iPhone or iPad signed in to iCloud, so the player's devices share
+  it with nothing to sign in to, and the Files app shows it under iCloud Drive with the app's
+  name. Elsewhere, or signed out, it is the device's folder, and `files.info()` says which
+  (`kind: 'icloud'` and `synced`, answered for the first time). The device's files move in the
+  first time; a file another device wrote is fetched, and a read waits for it rather than
+  answering that it isn't there; reads and writes are coordinated with iCloud, and two devices'
+  versions are settled by keeping the current one (an app keeping data there merges what it
+  reads, as `files.changed` already invites). The iOS build writes the iCloud container
+  entitlements (`iCloud.<app id>`, CloudDocuments) and `NSUbiquitousContainers`, refusing a
+  signing profile that lacks them; a contract case, with teeth. The Mac keeps its own folder for
+  now.
 - **Links that open the app** (#4935): `appLinks: { domains, paths }` in the config claims links
   to the app's own site, which open the app where it is installed (Universal Links on iOS) and
   the site where it is not. `native.appLinks.initial()` answers the link that launched the app,

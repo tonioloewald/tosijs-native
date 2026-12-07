@@ -91,6 +91,7 @@ export const CONTRACT_CONFIG = defineConfig({
   targets: ['web'],
   // Not declared, on purpose: camera. The suite checks it is refused.
   capabilities: {
+    cloudFiles: true,
     cloudSaves: true,
     files: true,
     keepAwake: true,
@@ -882,6 +883,25 @@ export const contractCases = [
       check(FILE_KINDS.includes(info.kind), `unknown kind "${info.kind}"`)
       check(typeof info.visible == 'boolean' && typeof info.synced == 'boolean', 'visible and synced are true or false')
       await n.files.remove('contract-ada.json')
+    },
+  },
+  {
+    /*
+      cloudFiles puts the folder in the app's iCloud Drive where the install can (an iPhone or
+      iPad signed in to iCloud, built with the container), and only then: the folder says so
+      (kind 'icloud', synced), and the install reports cloudFiles. Elsewhere, or with iCloud
+      signed out, it is the device's own folder and says that.
+    */
+    name: 'the files folder is in iCloud only with cloudFiles, says so, and the install reports it',
+    run: async (harness) => {
+      const n = await native(harness)
+      if (!n.can('files')) return SKIP
+      const info = await n.files.info()
+      check(info.synced === (info.kind == 'icloud'), `kind "${info.kind}" with synced ${info.synced}: synced is the iCloud folder, and only it`)
+      check(info.kind != 'icloud' || CONTRACT_CONFIG.capabilities.cloudFiles === true, 'in iCloud, though cloudFiles is not declared')
+      // Asked again now the folder is made: the install reports cloudFiles exactly when it is in iCloud.
+      const again = await native(harness)
+      check(again.can('cloudFiles') == (info.kind == 'icloud'), `can('cloudFiles') is ${again.can('cloudFiles')} with the folder ${info.kind}`)
     },
   },
   {

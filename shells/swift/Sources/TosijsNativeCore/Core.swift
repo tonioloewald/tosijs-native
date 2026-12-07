@@ -532,10 +532,21 @@ final class Shell {
             // The app's Documents: shown in the Files app when the build says so (bin/ios.ts
             // writes UIFileSharingEnabled when the config declares files).
             let shared = Bundle.main.object(forInfoDictionaryKey: "UIFileSharingEnabled") as? Bool == true
+            let wantsCloud = capabilities["cloudFiles"] != nil
             let make: () async -> AppFolder = {
-                AppFolder(
-                    url: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0],
-                    kind: shared ? "folder" : "private", visible: shared)
+                let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                // cloudFiles: the app's iCloud Drive folder (its container's Documents, which the
+                // Files app shows under iCloud Drive), where the device is signed in to iCloud and
+                // the build is entitled (bin/ios.ts). Asked off the main thread: the first call
+                // can take a while. The files already here move in.
+                if wantsCloud, let container = await Task.detached(operation: {
+                    FileManager.default.url(forUbiquityContainerIdentifier: nil)
+                }).value {
+                    let documents = container.appendingPathComponent("Documents", isDirectory: true)
+                    await Task.detached { AppFolder.moveIn(from: local, to: documents) }.value
+                    return AppFolder(url: documents, kind: "icloud", visible: true, synced: true)
+                }
+                return AppFolder(url: local, kind: shared ? "folder" : "private", visible: shared)
             }
             #endif
             makeFolder = { [weak self] in
@@ -628,6 +639,11 @@ final class Shell {
         var has = ["backgroundAudio", "downloads", "files", "keepAwake", "network", "openExternal", "settings", "share", "tasks"]
             .filter { capabilities[$0] != nil }
         if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
+        #if os(iOS)
+        // The folder in iCloud Drive: once made, whether it is; before, whether iCloud is signed
+        // in. (iPhone and iPad only: the Mac keeps its own folder rule.)
+        if capabilities["cloudFiles"] != nil, folder?.synced ?? (FileManager.default.ubiquityIdentityToken != nil) { has.append("cloudFiles") }
+        #endif
         if capabilities["camera"] != nil, usage("NSCameraUsageDescription") { has.append("camera") }
         if capabilities["microphone"] != nil, usage("NSMicrophoneUsageDescription") { has.append("microphone") }
         if capabilities["notifications"] != nil, Notices.shared.available { has.append("notifications") }
@@ -955,7 +971,7 @@ final class Shell {
             return ["ids": Notices.shared.takeOpened()]
         case "files.info":
             let folder = try await files(method)
-            return ["kind": folder.kind, "visible": folder.visible, "synced": false]
+            return ["kind": folder.kind, "visible": folder.visible, "synced": folder.synced]
         case "files.list":
             return ["files": try await files(method).list()]
         case "files.read":

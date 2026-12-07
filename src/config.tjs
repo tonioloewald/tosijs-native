@@ -63,6 +63,7 @@ capabilities: {
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `files` | `true` | `native.files`: a folder of the player's own documents |
+| `cloudFiles` | `true` | with `files`: that folder in the player's iCloud Drive, so their iPhone and iPad (signed in to the same iCloud account) share it, and the Files app shows it under iCloud Drive; the device's own folder where iCloud isn't available (`native.files.info()` says which) |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
 | `share` | `true` | `native.share(content)` |
 | `notifications` | `true` | `native.notifications`: a local notification at a time the app chooses |
@@ -256,6 +257,7 @@ export const CAPABILITIES = [
   'backgroundAudio',
   'camera',
   'cleartextMedia',
+  'cloudFiles',
   'cloudSaves',
   'downloads',
   'files',
@@ -276,7 +278,7 @@ export const CAPABILITIES = [
 export const PERMISSIONS = ['camera', 'location', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['backgroundAudio', 'cleartextMedia', 'cloudSaves', 'downloads', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
+const FLAGS = ['backgroundAudio', 'cleartextMedia', 'cloudFiles', 'cloudSaves', 'downloads', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
 
 // Device permissions, whose config value is the reason the player is shown.
 const REASONED = ['camera', 'microphone', 'motion']
@@ -405,6 +407,8 @@ export function configProblems(config: NativeConfig):! [''] {
       for (const problem of appLinkProblems(value)) problems.push(problem)
     }
   }
+  // cloudFiles says where the files folder lives: there is none without files.
+  if (capabilities.cloudFiles === true && capabilities.files !== true) problems.push('capability "cloudFiles" needs "files": it puts the files folder in iCloud Drive')
   return problems
 }
 

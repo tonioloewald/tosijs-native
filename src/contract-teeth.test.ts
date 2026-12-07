@@ -1243,3 +1243,31 @@ test('a shell that never says a setting changed outside the app fails', async ()
   )
   expect(await failures(silent, OUTSIDE)).toContain(OUTSIDE)
 })
+
+// cloudFiles: the folder's own word for where it is has to agree with itself and with the install.
+const ICLOUD_CASE =
+  'the files folder is in iCloud only with cloudFiles, says so, and the install reports it'
+test('a folder that says it is in iCloud but not synced fails', async () => {
+  const harness = broken((method) =>
+    method === 'files.info'
+      ? Promise.resolve({ kind: 'icloud', visible: true, synced: false })
+      : undefined
+  )
+  expect(await failures(harness, ICLOUD_CASE)).toContain(ICLOUD_CASE)
+})
+test('a device folder that says it is synced fails', async () => {
+  const harness = broken((method) =>
+    method === 'files.info'
+      ? Promise.resolve({ kind: 'folder', visible: true, synced: true })
+      : undefined
+  )
+  expect(await failures(harness, ICLOUD_CASE)).toContain(ICLOUD_CASE)
+})
+test('a folder in iCloud the install does not report as cloudFiles fails', async () => {
+  const harness = broken((method) =>
+    method === 'files.info'
+      ? Promise.resolve({ kind: 'icloud', visible: true, synced: true })
+      : undefined
+  )
+  expect(await failures(harness, ICLOUD_CASE)).toContain(ICLOUD_CASE)
+})
