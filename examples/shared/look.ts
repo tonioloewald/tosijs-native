@@ -506,8 +506,11 @@ const RULES = {
   ':root[data-look="material"] body:has(tosi-tab-bar)': {
     _notificationBottomInset: '80px',
   },
-  // An app whose pages scroll themselves (../shared/controls): the window never scrolls.
-  'body.fills': { position: 'fixed', inset: 0, overflow: 'hidden' },
+  // An app whose pages scroll themselves (../shared/controls): the window never scrolls. As tall
+  // as what the browser shows (inset: 0), not body's 100vh: Safari's 100vh is the viewport with its
+  // toolbars hidden, 40pt taller than what it shows on an iPhone 17 Pro Max (iOS 26), more with the
+  // classic bottom bar, so the tab bar at the bottom was cut off or hidden (the owner, 2026-12-07).
+  'body.fills': { position: 'fixed', inset: 0, overflow: 'hidden', minHeight: 0 },
   // A page's content column (../shared/controls/page.ts).
   '.page-body': {
     display: 'grid',
