@@ -33,6 +33,24 @@ export const lookFor = (target: string): Look =>
 
 type Vars = Record<string, string>
 
+/*
+  Two colours mixed in sRGB, as CSS's color-mix(in srgb, a w%, b) does, as #rrggbb: what a browser
+  takes where a CSS function isn't (a theme-color meta). A colour that isn't #rrggbb comes back as
+  the CSS expression.
+*/
+const mix = (a: string, b: string, weight: number): string => {
+  const hex = /^#[0-9a-f]{6}$/i
+  if (!hex.test(a) || !hex.test(b)) return `color-mix(in srgb, ${a} ${Math.round(weight * 100)}%, ${b})`
+  const channel = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
+  return (
+    '#' +
+    [0, 1, 2]
+      .map((i) => Math.round(channel(a, i) * weight + channel(b, i) * (1 - weight)))
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+  )
+}
+
 // A tone of the accent for dark mode: lighter, so it reads on a dark backdrop.
 const lighter = (accent: string, by = 55) =>
   `color-mix(in srgb, ${accent} ${100 - by}%, white)`
@@ -41,6 +59,9 @@ function material(accent: string): { light: Vars; dark: Vars } {
   return {
     light: {
       backdrop: '#fef7ff',
+      // The backdrop's colour at its top and bottom, solid (a browser's bars take them: applyLook).
+      'bar-top': '#fef7ff',
+      'bar-bottom': '#fef7ff',
       solid: '#fef7ff',
       'nav-style': 'material',
       'bar-scrolled': '#f3edf7',
@@ -85,6 +106,8 @@ function material(accent: string): { light: Vars; dark: Vars } {
     },
     dark: {
       backdrop: '#141218',
+      'bar-top': '#141218',
+      'bar-bottom': '#141218',
       solid: '#141218',
       'bar-scrolled': '#211f26',
       'tab-bar-bg': '#211f26',
@@ -113,6 +136,8 @@ function glass(accent: string): { light: Vars; dark: Vars } {
   return {
     light: {
       backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 45%, white), color-mix(in srgb, ${accent} 10%, white))`,
+      'bar-top': mix(accent, '#ffffff', 0.45),
+      'bar-bottom': mix(accent, '#ffffff', 0.1),
       solid: '#f2f2f7',
       'nav-style': 'ios',
       'bar-scrolled': '#ffffff99',
@@ -157,6 +182,8 @@ function glass(accent: string): { light: Vars; dark: Vars } {
     },
     dark: {
       backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 70%, black), #0b0f1a)`,
+      'bar-top': mix(accent, '#000000', 0.7),
+      'bar-bottom': '#0b0f1a',
       solid: '#000000',
       'bar-scrolled': '#1c1c1e99',
       'tab-bar-bg': '#1c1c1e8c',
@@ -186,6 +213,8 @@ function plain(accent: string): { light: Vars; dark: Vars } {
   return {
     light: {
       backdrop: '#f6f6f6',
+      'bar-top': '#f6f6f6',
+      'bar-bottom': '#f6f6f6',
       solid: '#f6f6f6',
       'nav-style': 'plain',
       'bar-scrolled': '#f6f6f6',
@@ -230,6 +259,8 @@ function plain(accent: string): { light: Vars; dark: Vars } {
     },
     dark: {
       backdrop: '#121212',
+      'bar-top': '#121212',
+      'bar-bottom': '#121212',
       solid: '#121212',
       'bar-scrolled': '#121212',
       'tab-bar-bg': '#1e1e1e',
@@ -326,6 +357,9 @@ const themeFor = (
 const RULES = {
   html: {
     background: 'var(--app-backdrop)',
+    // Solid behind the gradient, which a browser can't take a colour from for its bars or for
+    // what shows past the page's edge (after `background`, which would reset it).
+    backgroundColor: 'var(--app-bar-bottom)',
     backgroundAttachment: 'fixed',
     minHeight: '100%',
     colorScheme: 'light dark',
@@ -619,6 +653,24 @@ export function applyLook(target: string, accent: string): Look {
     ...RULES,
   })
   document.documentElement.dataset.look = look
+  /*
+    The browser's bars in the backdrop's colour, light and dark (Safari on an iPhone drew them white
+    around a gradient it couldn't take a colour from: the page looked letterboxed, the owner,
+    2026-12-07). A shell's web view has no bars and ignores it.
+  */
+  const themeColor = (scheme: string, color: string) => {
+    const media = `(prefers-color-scheme: ${scheme})`
+    let meta = document.head.querySelector(`meta[name="theme-color"][media="${media}"]`)
+    if (meta == null) {
+      meta = document.createElement('meta')
+      meta.setAttribute('name', 'theme-color')
+      meta.setAttribute('media', media)
+      document.head.append(meta)
+    }
+    meta.setAttribute('content', color)
+  }
+  themeColor('light', light['bar-top'])
+  themeColor('dark', { ...light, ...dark }['bar-top'])
   // A snackbar at the bottom on Android, a banner at the top on iOS and macOS. (Presses show
   // on a touch screen through applyThemePreset, since tosijs-ui 1.20.3.)
   TosiNotification.placement = look === 'glass' ? 'top' : 'bottom'
