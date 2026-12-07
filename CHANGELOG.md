@@ -18,7 +18,9 @@ All notable changes to tosijs-native. The format follows
   versions are settled by keeping the current one (an app keeping data there merges what it
   reads, as `files.changed` already invites). The iOS build writes the iCloud container
   entitlements (`iCloud.<app id>`, CloudDocuments) and `NSUbiquitousContainers`, refusing a
-  signing profile that lacks them; a contract case, with teeth. The Mac keeps its own folder for
+  signing profile that lacks them. The container must exist on the developer account first
+  (signing cannot make it, unlike Associated Domains): `upload` says so when Xcode refuses
+  for want of it. A contract case, with teeth. The Mac keeps its own folder for
   now.
 - **Links that open the app** (#4935): `appLinks: { domains, paths }` in the config claims links
   to the app's own site, which open the app where it is installed (Universal Links on iOS) and

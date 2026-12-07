@@ -171,9 +171,13 @@ The command uses only what it is told, and never looks in a keychain.
   permission). A signing step in this command is still to come.
 
 An app that declares `cloudFiles` needs iCloud in its profile too: the container
-`iCloud.<app id>` with iCloud Documents. Xcode's automatic signing makes the container and the
-profile for a store build, as it turns on Associated Domains; a profile named for a device build
-must already grant it, or the build refuses (a phone would refuse the install).
+`iCloud.<app id>`. Unlike Associated Domains, signing cannot make it: the account holder makes
+the container once (developer.apple.com, Certificates, Identifiers & Profiles: Identifiers,
+iCloud Containers) and turns on iCloud for the App ID with it; after that a store build's
+automatic signing takes it into the profile. Before that, the upload is refused ("doesn't
+support the iCloud.<app id> iCloud Container", found 2026-12-07) and `upload` says what to do.
+A profile named for a device build must already grant it, or the build refuses (a phone would
+refuse the install).
 
 ## The App Store (iOS)
 

@@ -231,7 +231,9 @@ async function upload(app: App, flags: Flags) {
     keyFile && keyId && issuer
       ? { file: resolve(keyFile), id: keyId, issuer }
       : undefined
-  const { buildIosApp, uploadIosArchive } = await import('./ios')
+  const { buildIosApp, iCloudContainer, uploadIosArchive } = await import(
+    './ios'
+  )
   // Always a new build: never an archive left from before, which could hold an older web build.
   console.log(`ios: ${app.name} ${app.version}, a store build…`)
   const archive = await buildIosApp(app, { store: { team } })
@@ -253,7 +255,18 @@ async function upload(app: App, flags: Flags) {
   const status = uploadIosArchive(archive, team, { internal, key })
   if (status !== 0)
     throw new Error(
-      `Xcode's upload failed (exit ${status}): its output is above`
+      `Xcode's upload failed (exit ${status}): its output is above` +
+        // The one step signing can't take for an app (found 2026-12-07: "doesn't support the
+        // iCloud.<id> iCloud Container"): the container has to exist on the account first.
+        (app.shell.capabilities.cloudFiles === true
+          ? `. The app declares cloudFiles: if Xcode said the profile doesn't support the iCloud container, ` +
+            `the account holder makes it once (developer.apple.com, Certificates, Identifiers & Profiles: ` +
+            `Identifiers, iCloud Containers, + , ${iCloudContainer(
+              app.id
+            )}), then turns on iCloud for the ` +
+            `App ID ${app.id} with that container (CloudKit, which includes iCloud Documents), and uploads again. ` +
+            `Signing with an API key cannot make the container itself.`
+          : '')
     )
   console.log(
     `✓ uploaded ${app.name} ${app.version} (${build}). App Store Connect processes it before TestFlight offers it (minutes; an email says when).`

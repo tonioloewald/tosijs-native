@@ -314,8 +314,8 @@ export function associatedDomains(
 }
 
 // cloudFiles: the app's iCloud container, which holds its iCloud Drive folder. One container,
-// named after the app's id, as Xcode names one (its automatic signing makes it with the
-// profile, as it does Associated Domains).
+// named after the app's id, as Xcode names one. Signing can't make it (an API key's export was
+// refused for want of it, 2026-12-07): the account holder makes it once (BUILDING.md).
 export const ICLOUD_CONTAINERS =
   'com.apple.developer.icloud-container-identifiers'
 export function iCloudContainer(appId: string): string {
