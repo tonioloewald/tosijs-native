@@ -1784,6 +1784,31 @@ func webRoot() -> URL {
 // the camera is made to accept any file (public.data, which WebKit does not count as an
 // image) and loses `capture`. The chooser then goes straight to Files, where images can still
 // be picked. Declaring camera brings back Take Photo and the photo library (board #4807).
+// A native app's page doesn't zoom. iOS's web view lets a pinch, or a quick second tap (on a
+// skip button pressed twice, say), zoom the page unless its viewport says otherwise, which an app's
+// page rarely does (the owner, 2026-12-08: "It's easy to accidentally zoom it now"). So the
+// viewport is held at its scale (the web view honours user-scalable=no; Safari doesn't, which is
+// why it stays the page's own choice on the web) and taps are never double-tap zooms (touch-action:
+// manipulation, which descendants inherit by intersection). The system's own Zoom still works.
+let noPageZoom = """
+    (() => {
+      const head = document.head || document.documentElement
+      let meta = document.querySelector('meta[name="viewport"]')
+      if (!meta) {
+        meta = document.createElement('meta')
+        meta.name = 'viewport'
+        meta.content = 'width=device-width, initial-scale=1'
+        head.append(meta)
+      }
+      const kept = meta.content.split(',').map((part) => part.trim())
+        .filter((part) => part && !/^(maximum-scale|minimum-scale|user-scalable)\\s*=/i.test(part))
+      meta.content = [...kept, 'maximum-scale=1', 'user-scalable=no'].join(', ')
+      const style = document.createElement('style')
+      style.textContent = 'html { touch-action: manipulation; }'
+      head.append(style)
+    })()
+    """
+
 let noCameraChooser = """
     (() => {
       const ANY_FILE = 'application/octet-stream'
@@ -1863,6 +1888,8 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
             WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     }
     #if os(iOS)
+    config.userContentController.addUserScript(
+        WKUserScript(source: noPageZoom, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     if bridge.shell.bundled["camera"] == nil {
         config.userContentController.addUserScript(
             WKUserScript(source: noCameraChooser, injectionTime: .atDocumentStart, forMainFrameOnly: false))

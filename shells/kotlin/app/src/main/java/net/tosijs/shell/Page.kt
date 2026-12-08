@@ -151,6 +151,11 @@ class Page(
                 allowFileAccess = false
                 allowContentAccess = false
                 setGeolocationEnabled(false)
+                // A native app's page doesn't zoom (as the Swift shell's noPageZoom): no pinch, no
+                // double-tap, no zoom buttons. Android's own accessibility zoom still works.
+                setSupportZoom(false)
+                builtInZoomControls = false
+                displayZoomControls = false
                 // cleartextMedia: plain-HTTP audio on the app's https page (passive mixed content).
                 // What the page may load stays its content policy's: http: for media alone.
                 if (shell.bundled.optBoolean("cleartextMedia", false)) {

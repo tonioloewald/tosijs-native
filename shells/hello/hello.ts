@@ -472,6 +472,32 @@ if (inShell && phase !== 'second') {
       },
     ],
     [
+      'shell: the page does not zoom (no pinch, no double-tap zoom), as a native app does not',
+      async () => {
+        // iOS's web view zooms a page unless its viewport says not to; the shell says so for it
+        // (noPageZoom). Android's is set in WebSettings, which the page cannot see; the desktop
+        // shells' web views do not pinch-zoom a page.
+        if (where.target !== 'ios')
+          return `skipped on ${where.target}: only iOS's web view zooms a page by itself`
+        const viewport =
+          document
+            .querySelector('meta[name="viewport"]')
+            ?.getAttribute('content') ?? ''
+        if (
+          !/user-scalable\s*=\s*no/.test(viewport) ||
+          !/maximum-scale\s*=\s*1(\.0*)?(\s*,|\s*$)/.test(viewport)
+        )
+          throw new Error(
+            `the viewport still lets the page zoom: "${viewport}"`
+          )
+        const touch = getComputedStyle(document.documentElement).touchAction
+        if (touch !== 'manipulation')
+          throw new Error(
+            `a double tap can still zoom: the page's touch-action is "${touch}"`
+          )
+      },
+    ],
+    [
       "shell: a file chooser never offers the camera to an app that doesn't declare it (iOS's Take Photo would crash it)",
       async () => {
         // The contract's config does not declare camera. Only iOS's chooser offers the
