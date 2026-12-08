@@ -2,7 +2,7 @@
 
 # tosijs-native
 
-<p align="center"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160"></p>
+<p align="center"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
 aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.5.0
@@ -24,7 +24,7 @@ builds, and what it does not yet, is under Status below. The docs are at
 ## How it fits together
 
 <p align="center">
-  <img alt="How tosijs-native fits together, in three layers. Your native app, one codebase: HTML, CSS and JavaScript in any framework (ours: tjs-lang, tosijs and tosijs-ui web components, with native controls in Glass and Material), calling const native = await createNative(config, nativeBridge()) for products, saves, files, location, media and settings. One bridge, call(method, args) and events, the same in every shell, which a contract suite checks each one against. The platform's own web view: WKWebView (iOS, iPadOS, macOS), Android WebView, WebKitGTK (Linux), and on the web the browser itself (the web fallback). A thin native shell built from your config: Swift (Apple), Kotlin (Android), Tauri and Rust (Linux), closed by default, so only what the config declares exists: purchases, cloud saves, files, sharing, notifications, location (and a route in the background), background audio and the lock screen, background tasks, downloads, settings in the system's own place, reviews and permissions." src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/architecture.jpg" width="600">
+  <img alt="How tosijs-native fits together, in three layers. Your native app, one codebase: HTML, CSS and JavaScript in any framework (ours: tjs-lang, tosijs and tosijs-ui web components, with native controls in Glass and Material), calling const native = await createNative(config, nativeBridge()) for products, saves, files, location, media and settings. One bridge, call(method, args) and events, the same in every shell, which a contract suite checks each one against. The platform's own web view: WKWebView (iOS, iPadOS, macOS), Android WebView, WebKitGTK (Linux), and on the web the browser itself (the web fallback). A thin native shell built from your config: Swift (Apple), Kotlin (Android), Tauri and Rust (Linux), closed by default, so only what the config declares exists: purchases, cloud saves, files, sharing, notifications, location (and a route in the background), background audio and the lock screen, background tasks, downloads, settings in the system's own place, reviews and permissions." src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/architecture.jpg" width="600" style="max-width: 100%; height: auto;">
 </p>
 
 Any framework works: the API and the bridge are plain JavaScript, and the page is an ordinary
@@ -33,9 +33,9 @@ web app. The examples here use the toolchain we prefer, [tjs-lang](https://githu
 controls (page and top bar, navigation stack, tab bar, list rows) in each platform's look.
 
 <p align="center">
-  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300">
+  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300" style="max-width: 100%; height: auto;">
   &nbsp;&nbsp;
-  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300">
+  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300" style="max-width: 100%; height: auto;">
   <br>
   <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
 </p>
