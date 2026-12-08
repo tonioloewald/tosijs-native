@@ -16,6 +16,9 @@
   The bar is the look's (./nav-style.ts): on iOS a floating capsule of frosted glass, the
   shown tab in the accent; on Material a full-width bar whose shown tab has a pill behind
   its icon. The tabs' pages scroll under it: the bar sets --tosi-page-bottom-inset for them.
+  Each button is at most 120px wide (they share a narrower bar evenly), so on a wide screen
+  (an iPad, a phone on its side) the buttons stay together in the middle: the iOS capsule
+  is only as wide as its buttons, and Material's bar keeps its full width with them centred.
 */
 import {
   ElementCreator,
@@ -193,6 +196,7 @@ export class TosiTabBar extends withAttributes({
       bottom: '0',
       boxSizing: 'border-box',
       display: 'flex',
+      justifyContent: 'center',
       height:
         'calc(56px + max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)))',
       paddingBottom:
@@ -200,11 +204,21 @@ export class TosiTabBar extends withAttributes({
       background: 'var(--tosi-tab-bar-bg, #fff)',
       boxShadow: '0 -1px 0 var(--tosi-separator, #0000001f)',
     },
-    // iOS 26: a floating capsule of glass above the home indicator.
+    // iOS 26: a floating capsule of glass above the home indicator, as wide as its buttons
+    // (left and right are the least room either side; the auto margins centre it). Its
+    // buttons' widths are its least width too, so max-width keeps it inside the gutters
+    // on a phone, where they shrink to share it.
     ':host([nav-style="ios"]) [part="bar"]': {
-      left: 'max(20px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
-      right:
+      _tosiTabBarLeft:
+        'max(20px, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))',
+      _tosiTabBarRight:
         'max(20px, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))',
+      left: 'var(--tosi-tab-bar-left)',
+      right: 'var(--tosi-tab-bar-right)',
+      width: 'fit-content',
+      maxWidth:
+        'calc(100% - var(--tosi-tab-bar-left) - var(--tosi-tab-bar-right))',
+      marginInline: 'auto',
       bottom:
         'max(10px, calc(max(env(safe-area-inset-bottom), var(--tosi-safe-bottom, 0px)) - 12px))',
       height: '62px',
@@ -221,8 +235,10 @@ export class TosiTabBar extends withAttributes({
       boxShadow: 'none',
     },
 
+    // A definite width (not flex-basis) so the capsule's fit-content counts 120px a button.
     '[part="tab"]': {
-      flex: '1',
+      flex: '0 1 auto',
+      width: '120px',
       minWidth: '0',
       display: 'flex',
       flexDirection: 'column',
