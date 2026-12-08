@@ -1597,6 +1597,14 @@ export const contractCases = [
       await audio.play()
       await saw('ended', `it never ended, at ${audio.currentTime}`)
       check(audio.ended && audio.paused, `after its end: ended ${audio.ended}, paused ${audio.paused}`)
+      // Sent to its very end while it plays (a skip past what is left): it ends, as <audio> does.
+      // AVPlayer stopped there without a word of its end, and the page took it for a pause.
+      await audio.play()
+      await until(() => !audio.paused && audio.currentTime < 2, `playing again from the start, at ${audio.currentTime}`, 1000)
+      heard.length = 0
+      audio.currentTime = audio.duration
+      await saw('ended', `sent to its end while playing, at ${audio.currentTime}`)
+      check(audio.ended && audio.paused, `sent to its end: ended ${audio.ended}, paused ${audio.paused}`)
       // A source the network does not allow fails as it would in <audio>, and the shell refuses it.
       heard.length = 0
       audio.src = 'https://elsewhere.invalid/a.mp3'
