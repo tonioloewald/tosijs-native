@@ -404,8 +404,12 @@ class Shell(
             // No save file yet, or one that cannot be read: start empty.
         }
         Notices.emit = emit
-        // Fixes are announced to the page the player sees, not a headless one.
-        if (!headless) Location.emit = emit
+        Downloads.emit = emit
+        // Fixes are announced to the page the player sees, not a headless one; so is its player.
+        if (!headless) {
+            Location.emit = emit
+            Playback.emit = emit
+        }
         if (built("notifications")) Notices.rearm(context)
         folder.mkdirs()
         picture = snapshot()
@@ -423,6 +427,43 @@ class Shell(
         watcher.stopWatching()
         Notices.emit = null
         if (Location.emit === emit) Location.emit = null
+        if (Downloads.emit === emit) Downloads.emit = null
+        if (Playback.emit === emit) Playback.emit = null
+    }
+
+    private fun networkEntries(): List<String> {
+        val list = capabilities.optJSONArray("network") ?: JSONArray()
+        return (0 until list.length()).mapNotNull { list.opt(it) as? String }
+    }
+
+    /*
+      What the shell's player opens for a source, or null if it may not: a download by its src
+      (the file), one of the app's own files (the page's origin: the APK's assets), or an address
+      the network allows (allowedMediaLink, as downloads.start). Where the network allows less
+      than all of https, the address's redirects are followed and checked first. As
+      playbackSource in the Swift shell.
+    */
+    internal fun playbackSource(src: String): Playback.Source? {
+        val address = android.net.Uri.parse(src)
+        Downloads.nameOf(address)?.let { name ->
+            val file = Downloads.file(context, name)?.takeIf { it.isFile } ?: return null
+            return Playback.Source.Kept(file)
+        }
+        if (ownOrigin(address)) {
+            val path = address.path?.removePrefix("/")?.takeIf { it.isNotEmpty() } ?: return null
+            if (path.split('/').any { it == ".." || it == "." || it.isEmpty() }) return null
+            val exists = try {
+                context.assets.openFd(path).close()
+                true
+            } catch (e: IOException) {
+                false
+            }
+            return if (exists) Playback.Source.Asset(path) else null
+        }
+        val entries = networkEntries()
+        val cleartext = capabilities.optBoolean("cleartextMedia", false)
+        if (!allowedMediaLink(src, entries, cleartext)) return null
+        return Playback.Source.Remote(src, !entries.contains("https://"), entries, cleartext)
     }
 
     private fun declares(capability: String) = !capabilities.isNull(capability)
@@ -461,6 +502,8 @@ class Shell(
         if (built("network")) has.add("network")
         if (built("tasks")) has.add("tasks")
         if (Media.built(context)) has.add("backgroundAudio")
+        // Fetched by the shell: only with the network the build was given.
+        if (built("network")) has.add("downloads")
         if (Reviews.BUILT && playStore()) has.add("reviews")
         if (built("location") && feature(PackageManager.FEATURE_LOCATION)) has.add("location")
         return has.filter { declares(it) }.sorted()
@@ -561,12 +604,13 @@ class Shell(
                 // back with a reinstall or a new phone, if the player has backups on.
                 val backedUp = declares("cloudSaves") &&
                     context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0
-                answer(
-                    JSONObject().put("target", "android").put("shell", "kotlin")
-                        .put("durability", if (backedUp) "backup" else "device")
-                        .put("headless", headless)
-                        .put("capabilities", JSONArray(has()))
-                )
+                val said = JSONObject().put("target", "android").put("shell", "kotlin")
+                    .put("durability", if (backedUp) "backup" else "device")
+                    .put("headless", headless)
+                    .put("capabilities", JSONArray(has()))
+                // The shell plays audio itself (Playback.kt): for a page with a window only.
+                if (!headless) said.put("playback", "native")
+                answer(said)
             }
             "products.owned", "products.restore" -> answer(JSONObject().put("owned", owned))
             "products.purchase" -> {
@@ -626,21 +670,34 @@ class Shell(
             // board #4935): nothing launches the app by a link, so there is none to answer, and
             // has() leaves appLinks out.
             "appLinks.initial" -> answer(JSONObject().put("url", JSONObject.NULL))
-            // No downloads here yet: the page keeps audio itself, which Android's WebView plays.
-            // The address and the name are refused as in every shell.
+            // Files fetched straight to disk and served back at their own origin (Downloads.kt).
             "downloads.start" -> {
                 val link = arg("url")
-                val list = capabilities.optJSONArray("network") ?: JSONArray()
-                val entries = (0 until list.length()).mapNotNull { list.opt(it) as? String }
-                if (!allowedMediaLink(link, entries, capabilities.optBoolean("cleartextMedia", false))) {
+                val entries = networkEntries()
+                val cleartext = capabilities.optBoolean("cleartextMedia", false)
+                if (!allowedMediaLink(link, entries, cleartext)) {
                     throw BridgeError("downloads.start: \"$link\" is not an address the config's network (or cleartextMedia) allows")
                 }
-                plainName(args.opt("name")) ?: throw BridgeError("downloads.start: that is not a plain file name")
-                answer(JSONObject().put("status", "unavailable"))
+                val name = plainName(args.opt("name"))?.takeIf { Downloads.file(context, it) != null }
+                    ?: throw BridgeError("downloads.start: that is not a plain file name")
+                var bytes: LongArray? = null
+                if (args.has("bytes") && !args.isNull("bytes")) {
+                    val pair = args.optJSONArray("bytes")
+                    val first = (pair?.opt(0) as? Number)?.toLong()
+                    val last = (pair?.opt(1) as? Number)?.toLong()
+                    if (pair == null || pair.length() != 2 || first == null || last == null || first < 0 || last < first) {
+                        throw BridgeError("downloads.start: bytes is [first, last]")
+                    }
+                    bytes = longArrayOf(first, last)
+                }
+                if ("downloads" !in has()) return answer(JSONObject().put("status", "unavailable"))
+                answer(JSONObject().put("status", Downloads.start(context, link, name, bytes, entries, cleartext)))
             }
-            "downloads.list" -> answer(JSONObject().put("files", JSONArray()))
+            "downloads.list" -> answer(JSONObject().put("files", if ("downloads" in has()) Downloads.list(context) else JSONArray()))
             "downloads.remove" -> {
-                plainName(args.opt("name")) ?: throw BridgeError("downloads.remove: that is not a plain file name")
+                val name = plainName(args.opt("name"))?.takeIf { Downloads.file(context, it) != null }
+                    ?: throw BridgeError("downloads.remove: that is not a plain file name")
+                Downloads.remove(context, name)
                 answer(JSONObject())
             }
             "net.text" -> {
@@ -675,11 +732,55 @@ class Shell(
                 Media.stop(context)
                 answer(JSONObject())
             }
-            // No player of its own yet (board #4976): the page plays, and media.audio() is an
-            // audio element here.
+            // The shell's own player (Playback.kt). A page with no window (a task) has none: the
+            // windowed page's is the app's one.
             "playback.load", "playback.play", "playback.pause", "playback.seek", "playback.rate",
-            "playback.volume", "playback.unload" -> answer(JSONObject().put("status", "unavailable"))
-            "playback.state" -> answer(JSONObject().put("state", JSONObject.NULL))
+            "playback.volume", "playback.unload" -> {
+                if (headless) return answer(JSONObject().put("status", "unavailable"))
+                when (method) {
+                    "playback.load" -> {
+                        val src = arg("src")
+                        val source = playbackSource(src)
+                            ?: throw BridgeError("playback.load: \"$src\" is not an address the config's network (or cleartextMedia) allows, nor one of the app's own")
+                        Playback.taken(args)
+                        Playback.load(context, src, source)
+                        return answer(JSONObject().put("status", "loading"))
+                    }
+                    "playback.seek" -> {
+                        val position = (args.opt("position") as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 }
+                            ?: throw BridgeError("playback.seek: position is a number of seconds, 0 or more")
+                        Playback.taken(args)
+                        Playback.seek(position)
+                    }
+                    "playback.rate" -> {
+                        val rate = (args.opt("rate") as? Number)?.toDouble()?.takeIf { it > 0 && it <= 4 }
+                            ?: throw BridgeError("playback.rate: rate is the speed, more than 0 and at most 4")
+                        Playback.taken(args)
+                        Playback.setRate(rate)
+                    }
+                    "playback.volume" -> {
+                        val volume = (args.opt("volume") as? Number)?.toDouble()?.takeIf { it >= 0 && it <= 1 }
+                            ?: throw BridgeError("playback.volume: volume is from 0 to 1")
+                        Playback.taken(args)
+                        Playback.setVolume(volume)
+                    }
+                    "playback.play" -> {
+                        Playback.taken(args)
+                        Playback.play()
+                    }
+                    "playback.pause" -> {
+                        Playback.taken(args)
+                        Playback.pause()
+                    }
+                    else -> {
+                        Playback.taken(args)
+                        Playback.unload()
+                    }
+                }
+                answer(JSONObject().put("status", "ok"))
+            }
+            "playback.state" ->
+                answer(JSONObject().put("state", if (headless || !Playback.loaded) JSONObject.NULL else Playback.state()))
             "location.current" -> {
                 if ("location" !in has()) return answer(JSONObject().put("fix", JSONObject.NULL))
                 Location.current(context) { fix -> answer(JSONObject().put("fix", fix ?: JSONObject.NULL)) }

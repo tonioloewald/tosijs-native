@@ -61,6 +61,9 @@ val manifestLines = buildSet {
         permission("FOREGROUND_SERVICE")
         permission("FOREGROUND_SERVICE_MEDIA_PLAYBACK")
         permission("POST_NOTIFICATIONS") // the media notification, on Android 13 and later
+        // The shell's player keeps the CPU (and a stream's Wi-Fi) awake while it plays with the
+        // screen off (Playback.kt). A normal permission: nothing is asked.
+        permission("WAKE_LOCK")
     }
     if (declaresTasks) {
         permission("RECEIVE_BOOT_COMPLETED") // the job is kept across a reboot

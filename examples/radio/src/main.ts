@@ -14,8 +14,11 @@ const TRACKS = ['Silence One', 'Silence Two', 'Silence Three']
 const bridge = nativeBridge({ capabilities: config.capabilities })
 const native = await createNative(config, bridge)
 const store = native.saves.storage()
-// The silence is long, and played track after track: Android's player stalls on `loop`.
-const audio = new Audio('track.wav')
+// The app's player: the shell's own where it has one (it plays on with the page asleep, and
+// the system's play and pause act on it at once), an audio element elsewhere. The silence is
+// long, and played track after track: Android's player stalls on `loop`.
+const audio = native.media.audio() ?? new Audio()
+audio.src = 'track.wav'
 
 const { radioExample: app } = tosi({
   radioExample: {
@@ -112,8 +115,22 @@ native.media.onCommand(async (command, position) => {
     await tell()
   }
 })
-// The page's own heartbeat, kept in the saves: shows from outside that it is still running.
-setInterval(() => store.setItem('alive', String(Date.now())), 1000)
+// The page's heartbeat, kept in the saves: shows from outside that it is still running and
+// hearing its player, where the player is, which track, and whose player it is
+// (bin/media-android.ts). Beaten as the player reports (timeupdate), at most once a second, and
+// by a timer: a hidden page that plays nothing itself has its timers held back to a burst every
+// half minute or so, while what the shell's player reports still reaches it at once.
+let beaten = 0
+const beat = () => {
+  if (Date.now() - beaten < 1000) return
+  beaten = Date.now()
+  store.setItem('alive', String(Date.now()))
+  store.setItem('position', String(audio.currentTime))
+  store.setItem('track', String(app.index.value))
+  store.setItem('player', 'native' in audio && audio.native ? 'shell' : 'page')
+}
+audio.addEventListener('timeupdate', beat)
+setInterval(beat, 1000)
 await native.ready()
 
 const mode = await bridge.call('debug.mode', {}).catch(() => null)

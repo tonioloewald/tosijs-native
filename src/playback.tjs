@@ -3,7 +3,8 @@
 
 `native.media.audio()` is the app's one audio player: an object shaped like an `<audio>`
 element (the part of `HTMLMediaElement` a player uses), played by the shell where the shell
-has a player of its own, and an `Audio` element everywhere else. A player written for an
+has a player of its own (AVPlayer on Apple platforms, MediaPlayer on Android), and an `Audio`
+element everywhere else (the web, Tauri). A player written for an
 `<audio>` element works on it unchanged.
 
 ```typescript
@@ -44,6 +45,11 @@ at once, and still reach `native.media.onCommand`, so the page keeps its own acc
 skipping, next and previous are the page's to decide, as before: they reach `onCommand` only.
 What plays is still described with `native.media.update` (the title, artwork, skip buttons);
 the shell tells the system the position and speed itself.
+
+A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
+one-second interval in a burst every half minute or so behind the activity), while what the
+shell's player reports reaches it at once: keep a player's account on its events (`timeupdate`,
+`ended`), not on timers of its own.
 */
 
 const EVENTS = [

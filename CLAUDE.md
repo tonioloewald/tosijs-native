@@ -64,8 +64,9 @@ bun bin/tasks-android.ts       # the background task end to end: a forced JobSch
                                #   the feed example's page headless, its process killed
 bun bin/tasks-ios.ts           # the same in the Simulator, by a silent push (debug builds take
                                #   one as a run: the Simulator cannot run refresh tasks)
-bun bin/media-android.ts       # background audio end to end: the radio example plays on 90 s
-                               #   after leaving the app, and the system's pause reaches it
+bun bin/media-android.ts       # background audio end to end: the radio example plays on the
+                               #   shell's player 90 s after leaving the app (a track through,
+                               #   then the next), and the system's pause pauses it
 bun bin/location-ios.ts        # background location end to end in the Simulator: the trail
                                #   example records a route while in another app
 bun bin/location-android.ts    # the same on the emulator, 90 s after HOME (needs an emulator)

@@ -20,8 +20,27 @@ All notable changes to tosijs-native. The format follows
   where it allows less than all of https), the app's own files, a download's `src` (played from
   the file). An iOS page with `backgroundAudio` is throttled, not suspended, in the background,
   so it hears the player there. New bridge methods `playback.*` and event `playback`; `info`
-  says `playback: 'native'`; the Kotlin and Tauri shells answer `unavailable` (the page plays).
-  A contract case, with teeth.
+  says `playback: 'native'`; the Tauri shell answers `unavailable` (the page plays). A contract
+  case, with teeth.
+
+- **The Kotlin shell's own audio player**: `native.media.audio()` on Android is the platform's
+  MediaPlayer (no library), behind the same `playback.*` contract and events as the Swift
+  shell's: the app's audio focus (another app taking it pauses the player and tells the page as
+  the system's pause; given back after a transient loss it plays on; asked to duck, quieter), a
+  partial wake lock and a stream's Wi-Fi lock (the manifest asks for `WAKE_LOCK` with
+  `backgroundAudio`), the MediaSession's buttons acting on it at once and still reaching
+  `onCommand` (one `Media.press` path, which the harness's `debug.media` goes through too), the
+  session's position and speed from the player, and the mediaPlayback service kept while it
+  plays. `bin/media-android.ts` now plays the radio example on it: 90 s behind the activity it
+  plays a track through and starts the next, and the system's pause pauses it.
+
+- **Downloads in the Kotlin shell** (`downloads`, `unavailable` there before): the same contract
+  as the Swift shell's, files in the app's private files (never backed up), every redirect
+  checked, byte ranges with the whole size from the Content-Range, a sidecar each, and served to
+  the page with byte ranges at an origin of their own, `https://downloads.tosijs.invalid` (a host
+  that never resolves, answered by the shell: Android's web view will not fetch from a scheme of
+  the app's own), with a policy that runs nothing, unsniffed; the page's policy lists it for
+  media, images and fetch beside `tosijs://downloads`.
 
 - **Private files** (`files: 'private'`): the app's own data, never shown to the player, beside
   `files: true`, a folder they can find. On iOS no Files-app keys (the app's Documents, not

@@ -1,7 +1,9 @@
-// Background audio (`media.*` in src/bridge.tjs) on Android. The page plays the audio; this
-// tells the system what is playing, with the platform's MediaSession and a MediaStyle
-// notification (no library: media3 would add 446 KB), and carries the system's buttons back
-// to the page as `media` events. A foreground service of type mediaPlayback keeps the app
+// Background audio (`media.*` in src/bridge.tjs) on Android: this tells the system what is
+// playing, with the platform's MediaSession and a MediaStyle notification (no library: media3
+// would add 446 KB), and carries the system's buttons back to the page as `media` events. The
+// shell's own player (Playback.kt, native.media.audio()) is told its play and pause at once,
+// and gives the session its position and speed: the page's account would be late with the page
+// asleep. A foreground service of type mediaPlayback keeps the app
 // from being frozen while it plays; without one, audio stops when Android freezes the app,
 // 70 s after the player leaves it, or 21 s if they open another app
 // (spikes/background-android.md). The service is in the manifest only for an app whose config
@@ -73,10 +75,37 @@ object Media {
         false
     }
 
-    private fun tell(command: String, position: Double? = null) {
+    // What the session last said: kept, so the shell's player can move its clock on its own.
+    private var actions = 0L
+    private var hasSkips = false
+    private var position = 0L
+    private var rate = 1f
+
+    // The page hears one of the system's buttons.
+    internal fun tell(command: String, position: Double? = null) {
         val payload = JSONObject().put("command", command)
         if (position != null) payload.put("position", position)
         emit?.invoke("media", payload)
+    }
+
+    /*
+      One of the system's buttons (a headset, the notification, a car): play and pause act on
+      the shell's player at once, since the page may be asleep (it hears when it wakes), and
+      every button reaches the page as a `media` event, so it keeps its own account. Seeking,
+      skipping, next and previous are the page's to decide. As NowPlaying.press in the Swift
+      shell. `tellPage`: the page to tell, where no update has named one yet (the harness).
+    */
+    fun press(command: String, position: Double? = null, tellPage: ((String, JSONObject) -> Unit)? = null) {
+        when (command) {
+            "play" -> Playback.playFromSystem()
+            "pause", "stop" -> Playback.pauseFromSystem()
+            "toggle" -> {
+                val playing = if (Playback.loaded) Playback.wanted else this.playing
+                return press(if (playing) "pause" else "play", null, tellPage)
+            }
+        }
+        if (emit == null && tellPage != null) emit = tellPage
+        tell(command, position)
     }
 
     /** What is playing. Answers "background" while the service keeps it playing on. */
@@ -85,25 +114,27 @@ object Media {
         emit = tellPage
         val held = session ?: MediaSession(app, "tosijs-native").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() = tell("play")
-                override fun onPause() = tell("pause")
-                override fun onSkipToNext() = tell("next")
-                override fun onSkipToPrevious() = tell("previous")
-                override fun onStop() = tell("stop")
-                override fun onSeekTo(position: Long) = tell("seek", position / 1000.0)
+                override fun onPlay() = press("play")
+                override fun onPause() = press("pause")
+                override fun onSkipToNext() = press("next")
+                override fun onSkipToPrevious() = press("previous")
+                override fun onStop() = press("stop")
+                override fun onSeekTo(position: Long) = press("seek", position / 1000.0)
                 // A headset's or a car's skip, and the media controls' buttons (custom actions).
-                override fun onRewind() = tell("skipBackward", skipBack ?: 15.0)
-                override fun onFastForward() = tell("skipForward", skipForward ?: 15.0)
+                override fun onRewind() = press("skipBackward", skipBack ?: 15.0)
+                override fun onFastForward() = press("skipForward", skipForward ?: 15.0)
                 override fun onCustomAction(action: String, extras: android.os.Bundle?) {
-                    if (action == SKIP_BACK) tell("skipBackward", skipBack ?: 15.0)
-                    if (action == SKIP_FORWARD) tell("skipForward", skipForward ?: 15.0)
+                    if (action == SKIP_BACK) press("skipBackward", skipBack ?: 15.0)
+                    if (action == SKIP_FORWARD) press("skipForward", skipForward ?: 15.0)
                 }
             })
             isActive = true
         }.also { session = it }
         title = args.optString("title")
         artist = args.optString("artist", "")
-        playing = args.optBoolean("playing")
+        // The shell's player knows whether it plays, and where, better than the page's last word.
+        val native = Playback.loaded
+        playing = if (native) Playback.wanted else args.optBoolean("playing")
         lastArgs = args
         val skip = args.optJSONObject("skip")
         skipBack = skip?.optDouble("back")?.takeIf { !it.isNaN() }
@@ -118,11 +149,28 @@ object Media {
         } else {
             PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
         }
-        val rate = args.optDouble("rate", 1.0).toFloat()
-        val position = (args.optDouble("position", 0.0) * 1000).toLong()
+        this.actions = actions
+        hasSkips = skip != null
+        rate = args.optDouble("rate", 1.0).toFloat()
+        position = ((if (native) Playback.position() else args.optDouble("position", 0.0)) * 1000).toLong()
+        publish()
+        val wanted = args.optString("artwork", "").ifEmpty { null }
+        if (wanted == null) {
+            artworkUrl = null
+            artwork = null
+        } else if (wanted != artworkUrl) {
+            fetchArtwork(app, wanted)
+        }
+        keepPlaying(app)
+        return if (running) "background" else "foreground"
+    }
+
+    // The session's state, from what it last heard.
+    private fun publish() {
+        val held = session ?: return
         val state = PlaybackState.Builder().setActions(actions)
             .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, position, if (playing) rate else 0f)
-        if (skip != null) {
+        if (hasSkips) {
             state.addCustomAction(
                 PlaybackState.CustomAction.Builder(SKIP_BACK, "Back ${(skipBack ?: 15.0).toInt()} seconds", android.R.drawable.ic_media_rew).build(),
             )
@@ -131,13 +179,12 @@ object Media {
             )
         }
         held.setPlaybackState(state.build())
-        val wanted = args.optString("artwork", "").ifEmpty { null }
-        if (wanted == null) {
-            artworkUrl = null
-            artwork = null
-        } else if (wanted != artworkUrl) {
-            fetchArtwork(app, wanted)
-        }
+    }
+
+    // Playing: the mediaPlayback service keeps the app from being frozen, started while Android
+    // allows it (from the foreground, or from the system's own media buttons); and the
+    // notification follows.
+    private fun keepPlaying(app: Context) {
         if (playing && !running) {
             try {
                 app.startForegroundService(Intent(app, MediaService::class.java))
@@ -148,7 +195,23 @@ object Media {
             }
         }
         if (running) app.getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(app))
-        return if (running) "background" else "foreground"
+    }
+
+    /**
+     * The shell's player moved (played, paused, sought, changed speed, learned its length): the
+     * session's clock follows, whatever the page last said, and playing keeps the service.
+     */
+    fun times(context: Context, position: Double, duration: Double?, rate: Double, playing: Boolean) {
+        this.playing = playing
+        this.position = (position * 1000).toLong()
+        this.rate = rate.toFloat()
+        if (session == null) return
+        if (duration != null && !lastArgs.has("duration")) {
+            lastArgs.put("duration", duration)
+            session?.setMetadata(metadata(lastArgs))
+        }
+        publish()
+        if (built(context)) keepPlaying(context.applicationContext)
     }
 
     private const val SKIP_BACK = "tosijs.skip.back"

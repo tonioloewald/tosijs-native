@@ -339,6 +339,7 @@ import {
   allowedLink,
   allowedAppLink,
   allowedMediaLink,
+  DOWNLOADS_ORIGINS,
   withPath,
   CAPABILITIES,
   PERMISSIONS,
@@ -944,6 +945,10 @@ export async function createNative(
     cannot reach. Anything else (the app's own files, a download's src) the shell decides.
   */
   const audioProblem = (src = '') => {
+    // The app's own files (the page's origin), and a download's src: the shell's to decide.
+    const page = String(globalThis.location?.origin ?? '')
+    const own = [...(page != '' && page != 'null' ? [page] : []), ...DOWNLOADS_ORIGINS]
+    if (own.some((origin) => src.startsWith(`${origin}/`))) return null
     if (/^https?:/i.test(src)) {
       const entries = declared.network ?? []
       return allowedMediaLink(entries, src, declared.cleartextMedia === true) == null

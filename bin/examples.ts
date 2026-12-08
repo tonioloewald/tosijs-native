@@ -38,6 +38,8 @@ const ANDROID_NEEDS = {
     'FOREGROUND_SERVICE',
     'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
     'POST_NOTIFICATIONS',
+    // The shell's player keeps the CPU (and a stream's Wi-Fi) awake with the screen off.
+    'WAKE_LOCK',
   ],
   camera: ['CAMERA'],
   microphone: ['MODIFY_AUDIO_SETTINGS', 'RECORD_AUDIO'],

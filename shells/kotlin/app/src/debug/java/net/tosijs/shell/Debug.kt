@@ -44,6 +44,8 @@ object Debug {
                 shell.tasks = JSONObject()
                 shell.abandonRun()
                 Media.stop(shell.context)
+                Playback.unload()
+                Downloads.removeContractFiles(shell.context)
                 Location.reset(shell.context)
                 TaskJob.cancel(shell.context)
                 shell.persist()
@@ -83,10 +85,9 @@ object Debug {
                 answer(JSONObject())
             }
             "debug.media" -> {
-                // The player presses one of the system's media buttons.
-                val payload = JSONObject().put("command", arg("command"))
-                (args.opt("position") as? Number)?.let { payload.put("position", it.toDouble()) }
-                shell.emit("media", payload)
+                // The player presses one of the system's media buttons: what the system's own
+                // would do (Media.press), play and pause acting on the shell's player too.
+                Media.press(arg("command"), (args.opt("position") as? Number)?.toDouble(), shell.emit)
                 answer(JSONObject())
             }
             "debug.task" -> {

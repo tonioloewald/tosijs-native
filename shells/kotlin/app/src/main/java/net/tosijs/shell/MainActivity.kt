@@ -294,14 +294,18 @@ class MainActivity : Activity(), Platform {
 
     // The page is hidden when the activity pauses (another app, the share sheet, the screen
     // going off), which is also what makes its own `visibilitychange` fire.
+    // (WebView.onPause stops animations and the like, not script: the page goes on hearing the
+    // shell's player behind the activity, which reports once a second there.)
     override fun onPause() {
         super.onPause()
         emit("pause", JSONObject())
         webView.onPause()
+        Playback.inFront = false
     }
 
     override fun onResume() {
         super.onResume()
+        Playback.inFront = true
         webView.onResume()
         shell.noticeFiles()
         emit("resume", JSONObject())

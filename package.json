@@ -158,6 +158,8 @@
       "shells/kotlin/app/src/main/java/net/tosijs/shell/TaskJob.kt",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/Location.kt",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/Media.kt",
+      "shells/kotlin/app/src/main/java/net/tosijs/shell/Playback.kt",
+      "shells/kotlin/app/src/main/java/net/tosijs/shell/Downloads.kt",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/Notices.kt",
       "shells/kotlin/app/src/debug/java/net/tosijs/shell/Debug.kt",
       "shells/kotlin/app/src/main/AndroidManifest.xml",
