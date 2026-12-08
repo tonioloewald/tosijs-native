@@ -23,34 +23,9 @@ builds, and what it does not yet, is under Status below. The docs are at
 
 ## How it fits together
 
-```text
-┌──────────────────────────────────────────────────────────────────┐
-│ Your web app: one codebase                                       │
-│ HTML, CSS and JavaScript in any framework. Ours: tjs-lang,       │
-│ tosijs and tosijs-ui web components (native controls in Glass    │
-│ and Material)                                                    │
-│                                                                  │
-│   const native = await createNative(config, nativeBridge())      │
-│   native.products · saves · files · location · media · settings  │
-└────────────────────────────────┬─────────────────────────────────┘
-                                 │ one bridge: call(method, args) and events,
-                                 │ the same in every shell (a contract suite
-                                 │ checks each one against it)
-┌────────────────────────────────┴─────────────────────────────────┐
-│ The platform's own web view                                      │
-│ WKWebView (iOS, iPadOS, macOS) · Android WebView · WebKitGTK     │
-│ (Linux) · on the web, the browser itself (the web fallback)      │
-└────────────────────────────────┬─────────────────────────────────┘
-┌────────────────────────────────┴─────────────────────────────────┐
-│ A thin native shell, built from your config                      │
-│ Swift (Apple) · Kotlin (Android) · Tauri / Rust (Linux)          │
-│ Closed by default: only what the config declares exists          │
-└────────────────────────────────┬─────────────────────────────────┘
-                                 │
-  purchases · cloud saves · files · sharing · notifications · location (and a route
-  in the background) · background audio and the lock screen · background tasks ·
-  downloads · settings in the system's own place · reviews · permissions
-```
+<p align="center">
+  <img alt="How tosijs-native fits together, in three layers. Your native app, one codebase: HTML, CSS and JavaScript in any framework (ours: tjs-lang, tosijs and tosijs-ui web components, with native controls in Glass and Material), calling const native = await createNative(config, nativeBridge()) for products, saves, files, location, media and settings. One bridge, call(method, args) and events, the same in every shell, which a contract suite checks each one against. The platform's own web view: WKWebView (iOS, iPadOS, macOS), Android WebView, WebKitGTK (Linux), and on the web the browser itself (the web fallback). A thin native shell built from your config: Swift (Apple), Kotlin (Android), Tauri and Rust (Linux), closed by default, so only what the config declares exists: purchases, cloud saves, files, sharing, notifications, location (and a route in the background), background audio and the lock screen, background tasks, downloads, settings in the system's own place, reviews and permissions." src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/architecture.jpg" width="600">
+</p>
 
 Any framework works: the API and the bridge are plain JavaScript, and the page is an ordinary
 web app. The examples here use the toolchain we prefer, [tjs-lang](https://github.com/tonioloewald/tjs-lang),
