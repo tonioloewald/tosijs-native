@@ -80,8 +80,12 @@ export interface Capabilities {
   reviews?: boolean
   /** `native.tasks`: the app's one background task, run at most once per interval */
   tasks?: boolean
-  /** `native.media`: audio the player started plays on in the background, with system controls */
-  backgroundAudio?: boolean
+  /**
+   * `native.media`: audio the player started plays on in the background, with system controls.
+   * `'speech'` (a podcast, an audiobook): paused for a short spoken prompt (Siri, directions)
+   * rather than ducked.
+   */
+  backgroundAudio?: boolean | 'speech'
   /**
    * `native.settings`: the app's settings, as an object schema (a tosijs-schema builder, or
    * the JSON Schema it makes), shown where the platform shows an app's settings (the iOS

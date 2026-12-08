@@ -194,7 +194,12 @@ web, Tauri) it is an `Audio` element, so one player's code runs everywhere. A so
 address `network` allows (each redirect checked first where it allows less than all of https),
 the app's own files, or a download's `src`, played from the file; never `blob:`. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player's reports (its end, to start the next track) while the app plays on. **A hidden page that
+player's reports (its end, to start the next track) while the app plays on.
+
+**`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
+spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on
+quieter (iOS's spoken-audio session mode; on Android speech content, paused where it would be
+ducked). The owner's episode was only dipped by Siri until it said so (2026-12-08). **A hidden page that
 plays nothing itself has its timers held back** (Android's WebView ran a one-second interval in a
 burst every half minute or so behind the activity, `bin/media-android.ts`), while what the
 shell's player reports reaches it at once: a player keeps its account on the player's events

@@ -907,6 +907,7 @@ final class Shell {
                     throw BridgeError(message: "playback.load: \"\(src)\" is not an address the config's network (or cleartextMedia) allows, nor one of the app's own")
                 }
                 player.taken(args)
+                player.speech = (capabilities["backgroundAudio"] as? String) == "speech"
                 player.load(src: src, url: url, type: type, landing: landing)
                 return ["status": "loading"]
             case "playback.seek":

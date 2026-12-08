@@ -328,6 +328,19 @@ final class Playback {
         emit("playback", ["events": events, "state": state()])
     }
 
+    /*
+      Speech (backgroundAudio: 'speech': a podcast, an audiobook): the session's spoken-audio mode,
+      so the system pauses it for a short spoken prompt (Siri, directions) and resumes it after,
+      where it would play music on quieter (the owner, 2026-12-08: Siri dipped the volume of an
+      episode; Apple's own podcast player pauses).
+    */
+    var speech = false {
+        didSet {
+            #if os(iOS)
+            if speech != oldValue { active = false }
+            #endif
+        }
+    }
     #if os(iOS)
     private var active = false
     #endif
@@ -338,7 +351,7 @@ final class Playback {
         #if os(iOS)
         guard !active else { return }
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default)
+        try? session.setCategory(.playback, mode: speech ? .spokenAudio : .default)
         active = (try? session.setActive(true)) != nil
         #endif
     }

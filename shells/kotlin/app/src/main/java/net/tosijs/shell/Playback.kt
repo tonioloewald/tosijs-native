@@ -79,9 +79,20 @@ object Playback {
     private var lastTick = 0L
     private var wifi: WifiManager.WifiLock? = null
 
-    private val attributes: AudioAttributes = AudioAttributes.Builder()
+    /*
+      Speech (backgroundAudio: 'speech': a podcast, an audiobook): its content type says so, and a
+      short spoken prompt (directions, an assistant) pauses it instead of ducking it, as Android
+      asks of speech (AudioFocusRequest.setWillPauseWhenDucked), which iOS's spoken-audio mode
+      does there.
+    */
+    var speech = false
+        set(value) {
+            if (field != value) abandonFocus()
+            field = value
+        }
+    private val attributes: AudioAttributes get() = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
-        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+        .setContentType(if (speech) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC)
         .build()
 
     val loaded: Boolean get() = src.isNotEmpty()
@@ -428,6 +439,7 @@ object Playback {
         val result = if (Build.VERSION.SDK_INT >= 26) {
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attributes)
+                .setWillPauseWhenDucked(speech)
                 .setOnAudioFocusChangeListener(focusListener, main)
                 .build()
             focus = request
@@ -474,7 +486,14 @@ object Playback {
                 pauseFromSystem()
                 Media.tell("pause")
             }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+            // Speech pauses for a prompt, to play on after it; anything else plays on quieter.
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> if (speech) {
+                if (wanted) {
+                    resumeOnGain = true
+                    pauseFromSystem()
+                    Media.tell("pause")
+                }
+            } else {
                 ducked = true
                 applyVolume()
             }

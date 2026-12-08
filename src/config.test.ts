@@ -782,3 +782,18 @@ test("files is a folder the player can find (true), the app's own (private), or 
     } as any)
   ).toHaveLength(2)
 })
+
+test("background audio is any audio (true), speech ('speech': paused for a prompt, not ducked), or nothing else", () => {
+  expect(
+    configProblems({ ...base, capabilities: { backgroundAudio: 'speech' } })
+  ).toEqual([])
+  expect(
+    configProblems({ ...base, capabilities: { backgroundAudio: true } })
+  ).toEqual([])
+  for (const backgroundAudio of ['music', 'yes', 1, {}])
+    expect(
+      configProblems({ ...base, capabilities: { backgroundAudio } } as any)
+    ).toEqual([
+      `capability "backgroundAudio" is true (any audio), 'speech' (a podcast, an audiobook: paused for a spoken prompt, not ducked), or left out`,
+    ])
+})

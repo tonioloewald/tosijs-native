@@ -71,7 +71,7 @@ capabilities: {
 | `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
 | `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
-| `backgroundAudio` | `true` | `native.media`: audio the player started keeps playing in the background, with the system's media controls |
+| `backgroundAudio` | `true`, or `'speech'` | `native.media`: audio the player started keeps playing in the background, with the system's media controls. `'speech'` (a podcast, an audiobook): the system pauses it for a short spoken prompt (Siri, a navigation app's directions) instead of playing it on quieter, as it does music (iOS's spoken-audio mode; Android's speech content, paused where it would be ducked) |
 | `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
 | `appLinks` | `{ domains, paths }` | links to the app's own site open the app where it is installed (Universal Links on iOS): `native.appLinks.initial()` and `native.onAppLink(listener)`; see Links that open the app |
 
@@ -278,10 +278,14 @@ export const CAPABILITIES = [
 export const PERMISSIONS = ['camera', 'location', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['backgroundAudio', 'cleartextMedia', 'cloudFiles', 'cloudSaves', 'downloads', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
+const FLAGS = ['cleartextMedia', 'cloudFiles', 'cloudSaves', 'downloads', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
 
 // What files may be: a folder the player can find, or the app's own, never shown.
 const FILES_CHOICES = [true, 'private']
+
+// What background audio may be: any audio, or speech (a podcast, an audiobook), which the system
+// pauses for a short spoken prompt (Siri, directions) rather than playing it on quieter.
+const AUDIO_CHOICES = [true, 'speech']
 
 // Device permissions, whose config value is the reason the player is shown.
 const REASONED = ['camera', 'microphone', 'motion']
@@ -392,6 +396,10 @@ export function configProblems(config: NativeConfig):! [''] {
       continue
     } else if (FLAGS.includes(name)) {
       if (value !== true) problems.push(`capability "${name}" is true or left out`)
+    } else if (name == 'backgroundAudio') {
+      if (!AUDIO_CHOICES.includes(value)) {
+        problems.push(`capability "backgroundAudio" is true (any audio), 'speech' (a podcast, an audiobook: paused for a spoken prompt, not ducked), or left out`)
+      }
     } else if (name == 'files') {
       if (!FILES_CHOICES.includes(value)) {
         problems.push(`capability "files" is true (a folder the player can find), 'private' (the app's own, never shown), or left out`)

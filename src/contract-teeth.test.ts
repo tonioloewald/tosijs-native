@@ -1398,6 +1398,8 @@ function fakePlayer(breakage: string) {
         }
         case 'playback.play':
           if (src === '' || error) return { status: 'ok' }
+          // Played after its end: from the start, as an audio element does.
+          if (ended) position = 0
           paused = false
           ended = false
           run()

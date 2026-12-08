@@ -743,6 +743,7 @@ class Shell(
                         val source = playbackSource(src)
                             ?: throw BridgeError("playback.load: \"$src\" is not an address the config's network (or cleartextMedia) allows, nor one of the app's own")
                         Playback.taken(args)
+                        Playback.speech = capabilities.opt("backgroundAudio") == "speech"
                         Playback.load(context, src, source)
                         return answer(JSONObject().put("status", "loading"))
                     }

@@ -8,6 +8,12 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **`backgroundAudio: 'speech'`**, for a podcast or an audiobook: the system pauses the shell's
+  player for a short spoken prompt (Siri, directions) and resumes it after, instead of playing it
+  on quieter as it does music. iOS's spoken-audio session mode; on Android speech content, with
+  `setWillPauseWhenDucked`, paused on a duck. Any other value of `backgroundAudio` than `true`
+  or `'speech'` is a config problem.
+
 - **The shell's own audio player** (`native.media.audio()`, with `backgroundAudio`): an object
   shaped like an audio element (`src`, `currentTime`, `duration`, `paused`, `ended`, `seeking`,
   `readyState`, `playbackRate`, `volume`, `error`, `play()`, `pause()`, `load()` and the events a
