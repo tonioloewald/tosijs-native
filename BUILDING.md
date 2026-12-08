@@ -112,7 +112,11 @@ the app with only what the config declares:
   Domains entitlement (`applinks:<domain>` for each declared domain) in iOS device, store and
   debug Simulator builds; the site serves `appSiteAssociation(config, team)` at
   `/.well-known/apple-app-site-association`. Not on the Mac, where the entitlement needs a
-  provisioning profile this build does not have.
+  provisioning profile this build does not have. On Android, a verified intent filter
+  (`android:autoVerify`) on the main activity for the domains and paths; the site serves
+  `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the fingerprint of
+  the key that signs the app (Play's app signing key, from Play Console's App signing page, for
+  an app from Google Play).
 - **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service

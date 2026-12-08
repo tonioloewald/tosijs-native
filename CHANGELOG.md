@@ -8,6 +8,16 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **Android App Links**: with `appLinks`, the Kotlin shell's build gives its main activity a
+  verified intent filter (`autoVerify`, https, each declared domain, each path and what is below
+  it), the activity hands the shell the link that launched the app and each one opened while it
+  runs, and the shell holds each to the config with the same `allowedAppLink` rule as the other
+  shells: `appLinks.initial()` answers the launch link once, `onAppLink` hears the rest, and
+  `can('appLinks')` is true where the build has the filter. `assetLinks(config, fingerprints)`
+  (exported) makes the site's `/.well-known/assetlinks.json`: the app's package and each SHA-256
+  certificate fingerprint (Play's app signing key for an app from Google Play). A debug-only
+  `debug.appLink` in the Kotlin shell, so the app links contract cases run there.
+
 - **`backgroundAudio: 'speech'`**, for a podcast or an audiobook: the system pauses the shell's
   player for a short spoken prompt (Siri, directions) and resumes it after, instead of playing it
   on quieter as it does music. iOS's spoken-audio session mode; on Android speech content, with

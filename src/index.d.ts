@@ -245,6 +245,17 @@ export declare function appSiteAssociation(
   config: NativeConfig,
   team: string
 ): string
+/**
+ * The Digital Asset Links file for the config's `appLinks` on Android, as JSON text, for the
+ * site to serve at /.well-known/assetlinks.json: the app's package may handle its links when
+ * signed with one of `fingerprints` (SHA-256 certificate fingerprints, as keytool and Play
+ * Console print them: Play's app signing key for a store install, the debug key for one from
+ * a computer).
+ */
+export declare function assetLinks(
+  config: NativeConfig,
+  fingerprints: string[]
+): string
 /** What a shell is built with: written into the app bundle as tosijs-native.config.json. */
 export declare function shellConfig(config: NativeConfig): {
   appId: string

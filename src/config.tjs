@@ -73,7 +73,7 @@ capabilities: {
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
 | `backgroundAudio` | `true`, or `'speech'` | `native.media`: audio the player started keeps playing in the background, with the system's media controls. `'speech'` (a podcast, an audiobook): the system pauses it for a short spoken prompt (Siri, a navigation app's directions) instead of playing it on quieter, as it does music (iOS's spoken-audio mode; Android's speech content, paused where it would be ducked) |
 | `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
-| `appLinks` | `{ domains, paths }` | links to the app's own site open the app where it is installed (Universal Links on iOS): `native.appLinks.initial()` and `native.onAppLink(listener)`; see Links that open the app |
+| `appLinks` | `{ domains, paths }` | links to the app's own site open the app where it is installed (Universal Links on iOS, App Links on Android): `native.appLinks.initial()` and `native.onAppLink(listener)`; see Links that open the app |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -652,7 +652,7 @@ export function allowedLink(entries: [''], url: 'https://tosijs.net/'):! '' | nu
 
 `appLinks` claims links to the app's own site: where the app is installed, a link to one of
 its `domains` whose path is one of its `paths` opens the app instead of the browser
-(Universal Links on iOS). Where it is not installed, the same link opens the site, so a link
+(Universal Links on iOS, App Links on Android). Where it is not installed, the same link opens the site, so a link
 the app shares works for everyone.
 
 ```typescript
@@ -689,8 +689,19 @@ import { appSiteAssociation } from 'tosijs-native'
 await Bun.write('dist/.well-known/apple-app-site-association', appSiteAssociation(config, 'ABCDE12345'))
 ```
 
-Android's App Links (an intent filter, and `/.well-known/assetlinks.json` with the signing
-certificate's fingerprint) are not built yet: there `can('appLinks')` is false.
+Android checks the claim the same way (App Links): the build gives the app a verified intent
+filter for the domains and paths, and each domain serves `/.well-known/assetlinks.json` naming
+the app's package and the SHA-256 fingerprint of the certificate it is signed with.
+`assetLinks(config, fingerprints)` is that file's text. For an app from Google Play the
+fingerprint is Play's app signing key (Play Console, App signing), not the upload key; for one
+installed from a computer, the key that signed it (a debug build's, `keytool -list -v -keystore
+~/.android/debug.keystore`). List both to have links open either. Until the file is there,
+Android shows the link in a browser, or asks.
+
+```typescript
+import { assetLinks } from 'tosijs-native'
+await Bun.write('dist/.well-known/assetlinks.json', assetLinks(config, ['14:6D:E9:…:5D']))
+```
 
 `allowedAppLink(appLinks, url)` is the rule: it returns the link when it is https, its host
 is one of the domains exactly, and its path is one of the paths or goes on below one, and
@@ -742,6 +753,44 @@ export function appSiteAssociation(config: NativeConfig, team: 'ABCDE12345'):! '
   }
   const components = appLinks.paths.flatMap((path) => (path == '/' ? [{ '/': '/*' }] : [{ '/': path }, { '/': `${path}/*` }]))
   return JSON.stringify({ applinks: { details: [{ appIDs: [`${team}.${config.appId}`], components }] } }, null, 2)
+}
+
+/*#
+`assetLinks(config, fingerprints)` is the text of the Digital Asset Links file
+(`/.well-known/assetlinks.json`) for the config's `appLinks` on Android: the app's package (its
+`appId`, a `-` written `_`, as Android requires and the build writes it) may handle every link
+to the domain, when signed with one of `fingerprints`, each a SHA-256 certificate fingerprint as
+`keytool` and Play Console print it: 32 pairs of capital hex digits joined by colons.
+*/
+export function assetLinks(config: NativeConfig, fingerprints: ['']):! '' {
+  const appLinks = declaredCapabilities(config).appLinks
+  if (appLinks == null) throw Error('tosijs-native: assetLinks(): the config declares no appLinks')
+  const problems = appLinkProblems(appLinks)
+  if (problems.length > 0) throw Error(`tosijs-native: assetLinks(): ${problems.join('; ')}`)
+  if (!Array.isArray(fingerprints) || fingerprints.length == 0) {
+    throw Error('tosijs-native: assetLinks(): fingerprints is a list of at least one SHA-256 certificate fingerprint')
+  }
+  for (const fingerprint of fingerprints) {
+    if (typeof fingerprint != 'string' || !/^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/.test(fingerprint)) {
+      throw Error(
+        `tosijs-native: assetLinks(): ${JSON.stringify(fingerprint)} is not a SHA-256 certificate fingerprint: 32 pairs of capital hex digits joined by colons, as keytool and Play Console print it`
+      )
+    }
+  }
+  const target = { namespace: 'android_app', package_name: config.appId.split('-').join('_'), sha256_cert_fingerprints: [...fingerprints] }
+  return JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target }], null, 2)
+}
+
+test 'the asset links file names the package, as Android writes it, and each fingerprint' {
+  const config = { appId: 'net.example.my-app', name: 'My App', products: [], achievements: [], targets: ['android'], capabilities: { appLinks: { domains: ['example.com'], paths: ['/play'] } } }
+  const print = Array(32).fill('AB').join(':')
+  const [entry] = JSON.parse(assetLinks(config, [print]))
+  expect(entry.relation).toEqual(['delegate_permission/common.handle_all_urls'])
+  expect(entry.target).toEqual({ namespace: 'android_app', package_name: 'net.example.my_app', sha256_cert_fingerprints: [print] })
+  expect(() => assetLinks(config, ['ab:cd'])).toThrow('fingerprint')
+  expect(() => assetLinks(config, [print.toLowerCase()])).toThrow('capital')
+  expect(() => assetLinks(config, [])).toThrow('at least one')
+  expect(() => assetLinks({ ...config, capabilities: {} }, [print])).toThrow('declares no appLinks')
 }
 
 /*
