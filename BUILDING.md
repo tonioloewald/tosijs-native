@@ -79,7 +79,7 @@ Builds go to `native/` beside the config. The folder ignores itself in git.
 | `ios --device` | the Swift shell | `native/ios/<Name>.app` | the identity and profile you name, or nothing |
 | `ios --store` | the Swift shell | `native/ios-store/<Name>.xcarchive`, for App Store Connect | ad hoc; Xcode signs it for the store as `upload` sends it |
 | `mac`, `mac-direct` | the Swift shell | `native/mac/<Name>.app` | ad hoc: it runs on this Mac |
-| `android` | the Kotlin shell | `native/android/<Name>-<version>.apk` and `.aab` | the keystore you name, or the debug key |
+| `android` | the Kotlin shell | `native/android/<Name>-<version>.apk`, and the `.aab` beside it when a keystore signs it (a store refuses one signed with the debug key) | the keystore you name, or the debug key |
 | `web` | nothing | the web build is the app | |
 | `windows`, `linux`, `steam` | not yet | `build` skips them and says so | |
 

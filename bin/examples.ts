@@ -134,7 +134,10 @@ function inspect(app: App, target: string): Record<string, any> {
           /enabled\([^)]*\)=(true|\(type 0x12\)0xffffffff)/.test(alias)
         )
       })(),
-      bundle: existsSync(apk.replace(/\.apk$/, '.aab')),
+      // Gradle made the bundle a store takes (beside the APK only when a keystore signs it).
+      bundle: existsSync(
+        join(app.work, 'android', 'app/outputs/bundle/release/app-release.aab')
+      ),
     }
   }
   const bundle =
@@ -423,7 +426,7 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
           declared.includes('reviews') ? 'in' : 'not in'
         } it`
       )
-      check(made.bundle, 'there is a bundle for the store (.aab) beside it')
+      check(made.bundle, 'a bundle for the store (.aab) is built')
       check(
         made.settingsGear === declared.includes('settings'),
         `App info ${
