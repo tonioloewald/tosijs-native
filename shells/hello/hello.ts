@@ -64,6 +64,7 @@ const EXPECTS: Record<string, string[]> = {
     'share',
   ],
   'kotlin/android': [
+    'appLinks',
     'backgroundAudio',
     'files',
     'keepAwake',
@@ -229,9 +230,10 @@ const report = release
                     top: () => bridge.call('debug.top', {}),
                   }
                 : {}),
-              // The system hands the shell a link to the app's site (a Universal Link), as the
-              // iOS scene and the Mac's app delegate do: the one that launched it, or one later.
-              ...(where.shell === 'swift'
+              // The system hands the shell a link to the app's site (a Universal Link, an App
+              // Link), as the iOS scene, the Mac's app delegate and Android's activity do: the
+              // one that launched it, or one later.
+              ...(where.shell === 'swift' || where.shell === 'kotlin'
                 ? {
                     appLink: (_: unknown, url: string, launch?: boolean) =>
                       bridge.call('debug.appLink', {

@@ -57,6 +57,7 @@ object Debug {
                 shell.resetSettings(next)
                 shell.capabilities = next
                 shell.settingsReset()
+                shell.launchLink = null
                 shell.platform.keepAwake(false)
                 answer(JSONObject())
             }
@@ -119,6 +120,11 @@ object Debug {
                 // Sends an event to the page the way the shell's own lifecycle does.
                 shell.emit(arg("event"), args.optJSONObject("payload") ?: JSONObject())
                 answer(JSONObject())
+            }
+            "debug.appLink" -> {
+                // The system hands the shell a link to the app's site, as an App Link intent
+                // would reach MainActivity: `launch` for the one that launched the app.
+                answer(JSONObject().put("taken", shell.appLink(arg("url"), launching = args.optBoolean("launch"))))
             }
             "debug.cue" -> {
                 // A page staging something for a script outside (an app's own check): one line,

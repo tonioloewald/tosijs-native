@@ -93,6 +93,33 @@ val manifestLines = buildSet {
     }
 }.joinToString("\n") { "    $it" }
 
+/*
+  App Links (appLinks: { domains, paths }): links to the app's own site open the app, verified
+  against the site's /.well-known/assetlinks.json (src/config.tjs, assetLinks), which names the
+  app and its signing certificate. One filter on the main activity, https, each domain a host;
+  each path claims itself and what is below it, as allowedAppLink has it (`/play` claims `/play`
+  and `/play/7`, not `/player`; `/` claims the whole site). The shell checks every link again
+  (allowedAppLink in Shell.kt). Nothing for an app that does not declare appLinks.
+*/
+val appLinks = declared["appLinks"] as? Map<*, *>
+fun xmlValue(text: String) = text.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+val appLinkFilter = if (appLinks == null) "" else buildList {
+    add("<intent-filter android:autoVerify=\"true\">")
+    add("    <action android:name=\"android.intent.action.VIEW\" />")
+    add("    <category android:name=\"android.intent.category.DEFAULT\" />")
+    add("    <category android:name=\"android.intent.category.BROWSABLE\" />")
+    add("    <data android:scheme=\"https\" />")
+    for (domain in (appLinks["domains"] as? List<*>).orEmpty()) add("    <data android:host=\"${xmlValue(domain.toString())}\" />")
+    for (path in (appLinks["paths"] as? List<*>).orEmpty().map { it.toString() }) {
+        if (path == "/") add("    <data android:pathPrefix=\"/\" />")
+        else {
+            add("    <data android:path=\"${xmlValue(path)}\" />")
+            add("    <data android:pathPrefix=\"${xmlValue("$path/")}\" />")
+        }
+    }
+    add("</intent-filter>")
+}.joinToString("\n") { "            $it" }
+
 android {
     namespace = "net.tosijs.shell"
     compileSdk = 36
@@ -178,11 +205,17 @@ val shellManifest = tasks.register("shellManifest") {
     val template = manifestTemplate
     val output = manifestFile
     val lines = manifestLines
+    val links = appLinkFilter
     inputs.file(template)
     inputs.property("lines", lines)
+    inputs.property("appLinks", links)
     outputs.file(output)
     doLast {
-        output.get().asFile.writeText(template.readText().replace("    <!-- PERMISSIONS -->", lines))
+        output.get().asFile.writeText(
+            template.readText()
+                .replace("    <!-- PERMISSIONS -->", lines)
+                .replace("            <!-- APP LINKS -->", links)
+        )
     }
 }
 android.sourceSets["main"].manifest.srcFile(manifestFile.get().asFile)

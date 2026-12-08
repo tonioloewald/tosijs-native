@@ -15,9 +15,11 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.FileObserver
 import android.os.Handler
@@ -165,6 +167,30 @@ fun allowedLink(link: String, entries: List<String>): Boolean {
         if (plain == "." || plain == "..") return false
     }
     return entries.any { it != "mailto:" && link.startsWith(it) }
+}
+
+// The link if the config's appLinks claim it: https, a host that is one of the domains exactly,
+// and a path that is one of the paths or goes on below one (`/play` claims `/play/7`, not
+// `/player`; `/` claims the whole site; no path at all is `/`). The query and the fragment are
+// ignored. Refused rather than tidied: anything outside printable ASCII, a backslash, a `.` or
+// `..` step (percent-encoded or not). The system hands the app whatever link its intent filter
+// matched; the page is given nothing else. The same rule, line for line, as allowedAppLink in
+// src/config.tjs and Core.swift.
+fun allowedAppLink(link: String, appLinks: JSONObject): String? {
+    val domains = appLinks.optJSONArray("domains")?.let { list -> (0 until list.length()).map { list.optString(it) } }.orEmpty()
+    val paths = appLinks.optJSONArray("paths")?.let { list -> (0 until list.length()).map { list.optString(it) } }.orEmpty()
+    if (!link.all { it.code in 0x21..0x7e } || link.contains('\\') || !link.startsWith("https://")) return null
+    val beforeQuery = link.removePrefix("https://").split('?', '#')[0]
+    val slash = beforeQuery.indexOf('/')
+    val host = if (slash < 0) beforeQuery else beforeQuery.substring(0, slash)
+    val path = if (slash < 0) "/" else beforeQuery.substring(slash)
+    if (host !in domains) return null
+    for (step in path.split('/')) {
+        val plain = step.lowercase().replace("%2e", ".")
+        if (plain == "." || plain == "..") return null
+    }
+    val claimed = paths.any { it == "/" || path == it || path.startsWith("$it/") }
+    return if (claimed) link else null
 }
 
 // A download's address, and every address it is redirected to: allowedLink, and with
@@ -358,6 +384,32 @@ class Shell(
     private val settingsStore: SharedPreferences =
         context.getSharedPreferences("tosijs-native.settings", Context.MODE_PRIVATE)
     internal var settingsShowPending = false
+    /*
+      A link to the app's site the system opened the app with (an App Link): kept for the page to
+      ask for once (`appLinks.initial`) when it launched the app, before the page had loaded;
+      after, sent to the page as it comes (`appLink`), which the API keeps for a first listener.
+      Only a link the config's appLinks claim; the answer says whether it was taken.
+    */
+    internal var launchLink: String? = null
+    internal var pageLoaded = false
+    internal fun appLink(link: String, launching: Boolean): Boolean {
+        val appLinks = capabilities.optJSONObject("appLinks") ?: return false
+        if (allowedAppLink(link, appLinks) == null) return false
+        if (launching) launchLink = link else emit("appLink", JSONObject().put("url", link))
+        return true
+    }
+    // The build wrote the app's App Links filter (build.gradle.kts): a link the bundled config
+    // claims finds this app. Whether Android has verified the site's assetlinks.json (so the link
+    // opens the app without asking) is the system's to know, and is not asked here.
+    private fun appLinksBuilt(): Boolean {
+        val appLinks = bundled.optJSONObject("appLinks") ?: return false
+        val domain = appLinks.optJSONArray("domains")?.optString(0) ?: return false
+        val path = appLinks.optJSONArray("paths")?.optString(0) ?: return false
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://$domain$path"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .setPackage(context.packageName)
+        return context.packageManager.queryIntentActivities(probe, 0).isNotEmpty()
+    }
     private var settingsSeen: Map<String, String> = emptyMap()
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> settingsMayHaveChanged() }
     internal fun settingKinds() = declaredSettingKinds(capabilities.optJSONObject("settings"))
@@ -506,6 +558,7 @@ class Shell(
         if (built("network")) has.add("downloads")
         if (Reviews.BUILT && playStore()) has.add("reviews")
         if (built("location") && feature(PackageManager.FEATURE_LOCATION)) has.add("location")
+        if (appLinksBuilt()) has.add("appLinks")
         return has.filter { declares(it) }.sorted()
     }
 
@@ -666,10 +719,12 @@ class Shell(
                 answer(JSONObject())
             }
             "share.open" -> share(args, answer)
-            // No App Links here yet (an autoVerify intent filter and the site's assetlinks.json,
-            // board #4935): nothing launches the app by a link, so there is none to answer, and
-            // has() leaves appLinks out.
-            "appLinks.initial" -> answer(JSONObject().put("url", JSONObject.NULL))
+            // The link that launched the app, asked once: the page has it now.
+            "appLinks.initial" -> {
+                val link = launchLink
+                launchLink = null
+                answer(JSONObject().put("url", link ?: JSONObject.NULL))
+            }
             // Files fetched straight to disk and served back at their own origin (Downloads.kt).
             "downloads.start" -> {
                 val link = arg("url")

@@ -183,6 +183,9 @@ class Page(
 
                 override fun onPageFinished(view: WebView, url: String) {
                     tellSafeArea()
+                    // A link opened from now on goes to the page as it comes, not as the one
+                    // that launched the app (Shell.appLink).
+                    shell.pageLoaded = true
                     onLoaded?.invoke()
                 }
 

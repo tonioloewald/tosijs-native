@@ -129,15 +129,25 @@ class MainActivity : Activity(), Platform {
         // Not when the system is only bringing this activity back with its old intent.
         val fresh = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         if (fresh) Notices.openedBy(intent)?.let(Notices::wasOpened)
+        // A link to the app's site launched it (an App Link): the page asks for it once.
+        if (fresh) appLinkIn(intent)?.let { shell.appLink(it, launching = true) }
     }
 
-    // A notification was tapped while the app was running.
+    // The address an App Link intent carries, if it is one (the shell checks it against the
+    // config's appLinks: Shell.appLink).
+    private fun appLinkIn(intent: Intent?): String? =
+        if (intent?.action == Intent.ACTION_VIEW) intent.dataString else null
+
+    // A notification was tapped, or a link opened, while the app was running.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         // The gear on App info, while the app was already running.
         if (intent.action == Intent.ACTION_APPLICATION_PREFERENCES) shell.emit("settings.show", JSONObject())
         Notices.openedBy(intent)?.let(Notices::wasOpened)
+        // A link to the app's site while it runs (singleTask: this activity hears it here). Still
+        // the launching one if the page hasn't loaded yet.
+        appLinkIn(intent)?.let { shell.appLink(it, launching = !shell.pageLoaded) }
     }
 
     // A web view, configured and loading the page. Run again if the page's process dies.

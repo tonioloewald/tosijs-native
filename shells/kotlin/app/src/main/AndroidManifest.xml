@@ -5,7 +5,8 @@
      permissions at all: the page is served from the APK in-process, so not even INTERNET
      (that comes with the `network` capability).
      No backup unless the config declares cloudSaves, and then only the save file
-     (res/xml/saves_*.xml). -->
+     (res/xml/saves_*.xml). Links to the app's site open it (App Links) only when the config
+     declares appLinks: the build writes their filter where APP LINKS is. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -33,6 +34,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- APP LINKS -->
         </activity>
 
         <!-- The gear on the app's App info screen, "Additional settings in the app": opens the
