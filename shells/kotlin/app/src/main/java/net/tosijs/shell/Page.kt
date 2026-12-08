@@ -21,7 +21,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 private const val HOST = "appassets.androidplatform.net"
-private const val ORIGIN = "https://$HOST"
+internal const val ORIGIN = "https://$HOST"
 
 // The page's half of the transport, run before any of the page's own script: a promise per
 // call, matched to the shell's reply by id. It gives the page the message handler WebKit
@@ -66,7 +66,7 @@ internal val CLOSED_CONTENT_SECURITY_POLICY = listOf(
 
 // The media type a file is served with, by its extension. The same table as the Swift
 // shell's (mediaTypes in Core.swift): keep the two in step; the hello page checks a sample.
-private val TYPES = mapOf(
+internal val MEDIA_TYPES = mapOf(
     "html" to "text/html", "js" to "text/javascript", "mjs" to "text/javascript", "css" to "text/css",
     "json" to "application/json", "svg" to "image/svg+xml", "txt" to "text/plain", "wasm" to "application/wasm",
     "png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "webp" to "image/webp",
@@ -128,6 +128,7 @@ class Page(
     private val onGone: (Page) -> Unit,
 ) {
     val view = WebView(context)
+    private val appContext = context.applicationContext
     val shell = Shell(context, platform, ::emit, headless)
     // Told when the page has finished loading.
     var onLoaded: (() -> Unit)? = null
@@ -160,10 +161,14 @@ class Page(
                 // The app's own origin is the web build in the APK. A top-level load of anything
                 // else gets an empty refusal; other requests go to a network the app has no
                 // permission to use, unless its config declares `network`.
+                // A download is served from its own origin (Downloads.kt), and only as something
+                // the page reads: never navigated to.
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     when {
                         ownOrigin(request.url) -> serve(request.url, request.requestHeaders["Range"] ?: request.requestHeaders["range"])
                         request.isForMainFrame -> refusal(403, "Forbidden")
+                        request.url.host == DOWNLOADS_HOST ->
+                            serveDownload(request.url, request.method, request.requestHeaders["Range"] ?: request.requestHeaders["range"])
                         else -> null
                     }
 
@@ -217,7 +222,7 @@ class Page(
         val headers = mutableMapOf("Accept-Ranges" to "bytes")
         if (extension == "html") headers["Content-Security-Policy"] = shell.policy
         fun response(status: Int, reason: String, body: java.io.InputStream) = WebResourceResponse(
-            TYPES[extension] ?: "application/octet-stream",
+            MEDIA_TYPES[extension] ?: "application/octet-stream",
             if (extension in TEXT) "utf-8" else null,
             status,
             reason,
@@ -251,6 +256,49 @@ class Page(
             }
         } catch (e: IOException) {
             refusal(404, "Not Found")
+        }
+    }
+
+    /*
+      A download, at its own origin (DOWNLOADS_ORIGIN), by its plain name: served as audio, video
+      or an image (or opaque bytes), with a policy that runs nothing, never sniffed, readable by
+      the page alone (and a byte range at a time, as audio is read). The same headers as the
+      Swift shell's (Downloads.servedHeaders).
+    */
+    private fun serveDownload(url: Uri, method: String, range: String?): WebResourceResponse {
+        val name = Downloads.nameOf(url)
+        val type = name?.let { Downloads.servedType(Downloads.meta(appContext, it).optString("type"), it) } ?: "application/octet-stream"
+        val headers = mutableMapOf(
+            "Content-Security-Policy" to "sandbox; default-src 'none'",
+            "X-Content-Type-Options" to "nosniff",
+            "Accept-Ranges" to "bytes",
+            "Access-Control-Allow-Origin" to ORIGIN,
+            "Access-Control-Allow-Headers" to "Range",
+            "Access-Control-Expose-Headers" to "Content-Range, Content-Length, Content-Security-Policy, X-Content-Type-Options",
+        )
+        fun response(status: Int, reason: String, body: java.io.InputStream) =
+            WebResourceResponse(type, null, status, reason, headers, body)
+        // The page asking (CORS) before it reads a range with fetch.
+        if (method == "OPTIONS") return response(204, "No Content", ByteArrayInputStream(ByteArray(0)))
+        val file = Downloads.file(appContext, name)?.takeIf { it.isFile }
+            ?: return response(404, "Not Found", ByteArrayInputStream(ByteArray(0)))
+        val size = file.length()
+        return when (val piece = range?.let { byteRange(it, size) }) {
+            null -> {
+                headers["Content-Length"] = size.toString()
+                response(200, "OK", file.inputStream())
+            }
+            LongRange.EMPTY -> {
+                headers["Content-Range"] = "bytes */$size"
+                response(416, "Range Not Satisfiable", ByteArrayInputStream(ByteArray(0)))
+            }
+            else -> {
+                // From the file's start, ending where the range ends: the web view skips to the
+                // range's start itself (as for the app's own files, above).
+                headers["Content-Range"] = "bytes ${piece.first}-${piece.last}/$size"
+                headers["Content-Length"] = (piece.last - piece.first + 1).toString()
+                response(206, "Partial Content", Bounded(file.inputStream(), piece.last + 1))
+            }
         }
     }
 
