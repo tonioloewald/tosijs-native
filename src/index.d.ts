@@ -56,11 +56,15 @@ export interface Capabilities {
   /** Audio and video from plain-HTTP addresses (media only; downloads may start at or be redirected to one). Off unless declared. */
   cleartextMedia?: boolean
   cloudSaves?: boolean
-  /** `native.files`: a folder of the player's own documents */
-  files?: boolean
   /**
-   * With `files`: that folder in the player's iCloud Drive, shared by their Apple devices on one
-   * iCloud account; the device's own folder where iCloud isn't available (`files.info()` says).
+   * `native.files`: a folder of files. `true`: the player's own documents, in a folder they can
+   * find (the Files app, Finder). `'private'`: the app's own data, never shown to the player.
+   */
+  files?: boolean | 'private'
+  /**
+   * With `files`: that folder in the player's iCloud, shared by their Apple devices on one
+   * iCloud account (shown under iCloud Drive with `files: true`, by nothing with `'private'`);
+   * the device's own folder where iCloud isn't available (`files.info()` says).
    */
   cloudFiles?: boolean
   /**
@@ -634,7 +638,8 @@ export interface Native {
     onOpen(listener: (id: string) => void): () => void
   }
   /**
-   * The player's own documents, in the app's one folder. A name is one plain file name,
+   * The app's one folder of files: the player's documents, or with `files: 'private'` the app's
+   * own data, never shown. A name is one plain file name,
    * never a path. On a target with no files, list() is empty, read() is null, and write()
    * and remove() resolve false.
    */

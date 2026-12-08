@@ -98,8 +98,9 @@ the app with only what the config declares:
 
 - **Apple:** a usage string for each declared device permission and no others (location's
   "while using" reason, and the `location` background mode only for `background: true`),
-  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files` (on
-  the Mac, the reason macOS shows when the app first opens its folder in Documents), and
+  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files: true`
+  (on the Mac, the reason macOS shows when the app first opens its folder in Documents; none
+  for `files: 'private'`, the app's own data, which nothing shows), and
   only with `settings` a Settings bundle (the app's page in the iOS Settings app, made from
   the settings schema, one specifier per setting) and the Mac's Settings… menu item. On
   iOS the location code is compiled only with `location`, and the camera and microphone's
@@ -177,7 +178,9 @@ iCloud Containers) and turns on iCloud for the App ID with it; after that a stor
 automatic signing takes it into the profile. Before that, the upload is refused ("doesn't
 support the iCloud.<app id> iCloud Container", found 2026-12-07) and `upload` says what to do.
 A profile named for a device build must already grant it, or the build refuses (a phone would
-refuse the install).
+refuse the install). With `files: true` the build also writes `NSUbiquitousContainers`, which
+shows the folder in iCloud Drive under the app's name; with `files: 'private'` it writes none,
+and the files sync in the container without being listed anywhere.
 
 ## The App Store (iOS)
 

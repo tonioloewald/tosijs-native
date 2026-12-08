@@ -8,6 +8,15 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **Private files** (`files: 'private'`): the app's own data, never shown to the player, beside
+  `files: true`, a folder they can find. On iOS no Files-app keys (the app's Documents, not
+  shown); with `cloudFiles`, the files are in the iCloud container's Data folder, outside
+  Documents, which iCloud Drive never lists, and the build writes no `NSUbiquitousContainers`,
+  so the player's devices share them with nothing shown. On the Mac, the private folder from the
+  start, with no Documents prompt. Android, Tauri and the web were private already.
+  `files.info()` says so (`visible: false`). Any other value of `files` is a config problem. A
+  contract case, with teeth.
+
 - **Files in iCloud Drive** (`cloudFiles`): with `files`, the app's folder is its iCloud
   container's Documents on an iPhone or iPad signed in to iCloud, so the player's devices share
   it with nothing to sign in to, and the Files app shows it under iCloud Drive with the app's

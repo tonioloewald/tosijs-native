@@ -41,6 +41,25 @@ const config = defineConfig({
   launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
 })
 
+// The app's own data, never shown to the player, shared by their Apple devices.
+defineConfig({
+  appId: 'net.tosijs.journal',
+  name: 'Journal',
+  products: [],
+  achievements: [],
+  targets: ['ios'],
+  capabilities: { files: 'private', cloudFiles: true },
+})
+defineConfig({
+  appId: 'net.tosijs.journal',
+  name: 'Journal',
+  products: [],
+  achievements: [],
+  targets: ['ios'],
+  // @ts-expect-error files is true or 'private', nothing else
+  capabilities: { files: 'hidden' },
+})
+
 export async function boot(): Promise<boolean> {
   const native: Native = await createNative(
     config,

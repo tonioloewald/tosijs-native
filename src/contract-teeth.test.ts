@@ -1271,3 +1271,39 @@ test('a folder in iCloud the install does not report as cloudFiles fails', async
   )
   expect(await failures(harness, ICLOUD_CASE)).toContain(ICLOUD_CASE)
 })
+
+// files: 'private': the folder is never shown, and says so.
+const PRIVATE_CASE =
+  'a private files folder is never shown, in iCloud or on the device'
+test('a private folder that says the player can see it fails', async () => {
+  const harness = broken((method) =>
+    method === 'files.info'
+      ? Promise.resolve({ kind: 'private', visible: true, synced: false })
+      : undefined
+  )
+  expect(await failures(harness, PRIVATE_CASE)).toContain(PRIVATE_CASE)
+})
+test('a private folder in iCloud Drive, listed there, fails', async () => {
+  const harness = broken((method) =>
+    method === 'files.info'
+      ? Promise.resolve({ kind: 'icloud', visible: true, synced: true })
+      : undefined
+  )
+  expect(await failures(harness, PRIVATE_CASE)).toContain(PRIVATE_CASE)
+})
+test('a private folder that is a folder the player can find fails', async () => {
+  const harness = broken((method) =>
+    method === 'files.info'
+      ? Promise.resolve({ kind: 'folder', visible: false, synced: false })
+      : undefined
+  )
+  expect(await failures(harness, PRIVATE_CASE)).toContain(PRIVATE_CASE)
+})
+test('the private case passes on the web fallback, which is private', async () => {
+  expect(
+    await failures(
+      broken(() => undefined),
+      PRIVATE_CASE
+    )
+  ).toEqual([])
+})

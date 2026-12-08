@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import {
   associatedDomains,
   cloudFilesEntitlements,
+  filesPlist,
   prefixProblem,
   ubiquitousContainers,
 } from './ios'
@@ -43,4 +44,20 @@ test("cloudFiles: the app's one iCloud container, for iCloud Drive, shown under 
   expect(plist).toContain(
     '<key>NSUbiquitousContainerIsDocumentScopePublic</key><true/>'
   )
+})
+
+test("the player's files show in the Files app and iCloud Drive; private files in neither", () => {
+  const app = (capabilities: Record<string, unknown>) =>
+    ({ id: 'net.example.app', name: 'Example', shell: { capabilities } } as any)
+  const shown = filesPlist(app({ files: true }))
+  expect(shown).toContain('<key>UIFileSharingEnabled</key><true/>')
+  expect(shown).toContain('<key>LSSupportsOpeningDocumentsInPlace</key><true/>')
+  expect(shown).not.toContain('NSUbiquitousContainers')
+  const inICloud = filesPlist(app({ files: true, cloudFiles: true }))
+  expect(inICloud).toContain('<key>UIFileSharingEnabled</key><true/>')
+  expect(inICloud).toContain('<key>NSUbiquitousContainers</key>')
+  // Private: no key that shows the folder anywhere, in iCloud or not.
+  expect(filesPlist(app({ files: 'private' }))).toBe('')
+  expect(filesPlist(app({ files: 'private', cloudFiles: true }))).toBe('')
+  expect(filesPlist(app({}))).toBe('')
 })

@@ -746,9 +746,34 @@ test('cloudFiles needs files: it says where the files folder lives', () => {
   expect(
     configProblems({ ...base, capabilities: { cloudFiles: true } })
   ).toEqual([
-    'capability "cloudFiles" needs "files": it puts the files folder in iCloud Drive',
+    'capability "cloudFiles" needs "files": it puts the files folder in iCloud',
   ])
   expect(
     configProblems({ ...base, capabilities: { files: true, cloudFiles: true } })
   ).toEqual([])
+  expect(
+    configProblems({
+      ...base,
+      capabilities: { files: 'private', cloudFiles: true },
+    })
+  ).toEqual([])
+})
+
+test("files is a folder the player can find (true), the app's own (private), or nothing else", () => {
+  expect(
+    configProblems({ ...base, capabilities: { files: 'private' } })
+  ).toEqual([])
+  for (const files of ['hidden', 'yes', 1, {}])
+    expect(configProblems({ ...base, capabilities: { files } } as any)).toEqual(
+      [
+        `capability "files" is true (a folder the player can find), 'private' (the app's own, never shown), or left out`,
+      ]
+    )
+  // cloudFiles over a files that is neither is the files problem and the cloudFiles one.
+  expect(
+    configProblems({
+      ...base,
+      capabilities: { files: 'hidden', cloudFiles: true },
+    } as any)
+  ).toHaveLength(2)
 })

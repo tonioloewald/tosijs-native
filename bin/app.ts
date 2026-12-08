@@ -251,6 +251,10 @@ export async function stage(app: App): Promise<string> {
 export const declares = (app: App, capability: string) =>
   app.shell.capabilities[capability] != null
 
+// The app's files are the player's, in a folder they can find (files: true), not the app's own
+// data, never shown (files: 'private').
+export const filesShown = (app: App) => app.shell.capabilities.files === true
+
 // Text as it is written inside an XML element or attribute.
 export const xml = (text: string) =>
   text

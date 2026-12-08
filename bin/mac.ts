@@ -17,6 +17,7 @@ import {
   copyFolder,
   declares,
   fileName,
+  filesShown,
   run,
   stage,
   xml,
@@ -108,8 +109,9 @@ export async function buildMacApp(app: App): Promise<string> {
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>`
     : ''
   // Files: the shell keeps them in Documents, in a folder named after the app, and macOS
-  // asks the player once with this reason.
-  const filesKey = declares(app, 'files')
+  // asks the player once with this reason. Private files are in the app's own folder from the
+  // start, which needs no asking.
+  const filesKey = filesShown(app)
     ? `
   <key>NSDocumentsFolderUsageDescription</key><string>${xml(
     `${app.name} keeps your files in Documents, in a folder named ${app.name}.`

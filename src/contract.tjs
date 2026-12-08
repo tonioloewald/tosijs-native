@@ -131,6 +131,10 @@ const SETTING_DEFAULTS = { sound: true, speed: 'slow', volume: 70, name: '', dis
 // The same app with nothing declared.
 const BARE_CONFIG = defineConfig({ ...CONTRACT_CONFIG, capabilities: {} })
 
+// The same app keeping its files as its own data, never shown, in iCloud where it can be.
+const PRIVATE_FILES = { files: 'private', cloudFiles: true }
+const PRIVATE_FILES_CONFIG = defineConfig({ ...CONTRACT_CONFIG, capabilities: PRIVATE_FILES })
+
 // Links the contract config must not open. Each would open somewhere outside
 // https://tosijs.net/native/ if a shell only compared the start of the string.
 const FORBIDDEN_LINKS = [
@@ -902,6 +906,25 @@ export const contractCases = [
       // Asked again now the folder is made: the install reports cloudFiles exactly when it is in iCloud.
       const again = await native(harness)
       check(again.can('cloudFiles') == (info.kind == 'icloud'), `can('cloudFiles') is ${again.can('cloudFiles')} with the folder ${info.kind}`)
+    },
+  },
+  {
+    /*
+      files: 'private' is the app's own data, never shown to the player: not in the Files app,
+      Finder or iCloud Drive, in iCloud or not. It is a folder like any other for the app.
+    */
+    name: 'a private files folder is never shown, in iCloud or on the device',
+    run: async (harness) => {
+      const n = await createNative(PRIVATE_FILES_CONFIG, await harness.make(PRIVATE_FILES), { heartbeat: 0 })
+      if (!n.can('files')) return SKIP
+      const info = await n.files.info()
+      same(info.visible, false, `the ${info.kind} folder is shown to the player`)
+      check(info.kind != 'folder', 'kind "folder" is a folder the player can find')
+      check(info.synced === (info.kind == 'icloud'), `kind "${info.kind}" with synced ${info.synced}: synced is the iCloud folder, and only it`)
+      same(await n.files.writeText('contract-private.txt', 'mine'), true, 'write')
+      same(await n.files.readText('contract-private.txt'), 'mine', 'read back')
+      same((await n.files.list()).filter((file) => file.name == 'contract-private.txt').length, 1, 'listed')
+      await n.files.remove('contract-private.txt')
     },
   },
   {

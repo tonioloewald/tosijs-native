@@ -300,11 +300,15 @@ async function checkStoreBuild(app: App, dir: string) {
         : "no site's links open it"
     } (it claims ${claimed.join(', ') || 'none'})`
   )
-  // cloudFiles: the app's one iCloud container, for iCloud Drive, and its folder shown under the
-  // app's name; none for an app that keeps its files on the device.
+  // cloudFiles: the app's one iCloud container, and for the player's files (files: true) its
+  // folder shown in iCloud Drive under the app's name; the app's private files (files:
+  // 'private') sync in the container with no folder shown; none for an app that keeps its files
+  // on the device.
+  const files = app.shell.capabilities.files
   const inICloud =
     app.shell.capabilities.cloudFiles === true &&
-    app.shell.capabilities.files === true
+    (files === true || files === 'private')
+  const shownInICloud = inICloud && files === true
   const container = `iCloud.${app.id}`
   const entitled =
     entitlements.includes('com.apple.developer.icloud-container-identifiers') &&
@@ -312,9 +316,11 @@ async function checkStoreBuild(app: App, dir: string) {
     entitlements.includes('<string>CloudDocuments</string>')
   check(
     entitled === inICloud &&
-      (plist.NSUbiquitousContainers?.[container] != null) === inICloud,
-    inICloud
+      (plist.NSUbiquitousContainers?.[container] != null) === shownInICloud,
+    shownInICloud
       ? `its files are in iCloud Drive (${container}, shown as ${plist.NSUbiquitousContainers?.[container]?.NSUbiquitousContainerName})`
+      : inICloud
+      ? `its private files are in iCloud (${container}), shown nowhere`
       : 'its files stay on the device (no iCloud container)'
   )
 }
@@ -379,7 +385,12 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
           ]
     const expected = [
       ...new Set([
-        ...declared.flatMap((name) => needs[name] ?? []),
+        // The Mac asks for Documents only for the player's files, not private ones.
+        ...declared.flatMap((name) =>
+          name === 'files' && app.shell.capabilities.files !== true
+            ? []
+            : needs[name] ?? []
+        ),
         ...locationNeeds,
       ]),
     ].sort()
@@ -450,11 +461,10 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
             })`
           : `its page in the Settings app shows its ${settings} settings (${made.settingsShown})`
       )
+      const filesShown = app.shell.capabilities.files === true
       check(
-        made.filesApp === declared.includes('files'),
-        `its folder ${
-          declared.includes('files') ? 'shows' : 'does not show'
-        } in the Files app`
+        made.filesApp === filesShown,
+        `its folder ${filesShown ? 'shows' : 'does not show'} in the Files app`
       )
       const location = app.shell.capabilities.location
       const modes = [

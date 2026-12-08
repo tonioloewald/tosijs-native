@@ -62,8 +62,8 @@ capabilities: {
 | `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
-| `files` | `true` | `native.files`: a folder of the player's own documents |
-| `cloudFiles` | `true` | with `files`: that folder in the player's iCloud Drive, so their iPhone and iPad (signed in to the same iCloud account) share it, and the Files app shows it under iCloud Drive; the device's own folder where iCloud isn't available (`native.files.info()` says which) |
+| `files` | `true`, or `'private'` | `native.files`: a folder of files. `true`: the player's own documents, a folder they can find (the Files app, Finder). `'private'`: the app's own data, never shown to the player (an app that wants them to have a copy offers export and import itself) |
+| `cloudFiles` | `true` | with `files`: that folder in the player's iCloud, so their iPhone and iPad (signed in to the same iCloud account) share it; with `files: true` the Files app shows it under iCloud Drive, with `'private'` nothing shows it; the device's own folder where iCloud isn't available (`native.files.info()` says which) |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
 | `share` | `true` | `native.share(content)` |
 | `notifications` | `true` | `native.notifications`: a local notification at a time the app chooses |
@@ -278,7 +278,10 @@ export const CAPABILITIES = [
 export const PERMISSIONS = ['camera', 'location', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['backgroundAudio', 'cleartextMedia', 'cloudFiles', 'cloudSaves', 'downloads', 'files', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
+const FLAGS = ['backgroundAudio', 'cleartextMedia', 'cloudFiles', 'cloudSaves', 'downloads', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
+
+// What files may be: a folder the player can find, or the app's own, never shown.
+const FILES_CHOICES = [true, 'private']
 
 // Device permissions, whose config value is the reason the player is shown.
 const REASONED = ['camera', 'microphone', 'motion']
@@ -389,6 +392,10 @@ export function configProblems(config: NativeConfig):! [''] {
       continue
     } else if (FLAGS.includes(name)) {
       if (value !== true) problems.push(`capability "${name}" is true or left out`)
+    } else if (name == 'files') {
+      if (!FILES_CHOICES.includes(value)) {
+        problems.push(`capability "files" is true (a folder the player can find), 'private' (the app's own, never shown), or left out`)
+      }
     } else if (REASONED.includes(name)) {
       if (typeof value != 'string' || value.trim() == '') {
         problems.push(
@@ -408,7 +415,7 @@ export function configProblems(config: NativeConfig):! [''] {
     }
   }
   // cloudFiles says where the files folder lives: there is none without files.
-  if (capabilities.cloudFiles === true && capabilities.files !== true) problems.push('capability "cloudFiles" needs "files": it puts the files folder in iCloud Drive')
+  if (capabilities.cloudFiles === true && !FILES_CHOICES.includes(capabilities.files)) problems.push('capability "cloudFiles" needs "files": it puts the files folder in iCloud')
   return problems
 }
 

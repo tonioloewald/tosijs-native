@@ -505,14 +505,16 @@ final class Shell {
         folder = nil
         makeFolder = nil
         if capabilities["files"] != nil {
+            // files: 'private': the app's own data, never shown to the player, wherever it is.
+            let privateFiles = capabilities["files"] as? String == "private"
             #if os(macOS)
             let hidden = url.deletingLastPathComponent().appendingPathComponent("files", isDirectory: true)
             // An app keeps the player's files in Documents, in a folder named after it, where
             // Finder shows them. macOS asks the player the first time (the Info.plist's
             // NSDocumentsFolderUsageDescription, from bin/mac.ts); refused, the files stay in a
-            // private folder. The unbundled debug binary has no app to name, and a contract run
-            // nobody to ask, so theirs is private from the start.
-            let documents = Bundle.main.bundleURL.pathExtension == "app" && !unattended
+            // private folder. Private files, the unbundled debug binary (no app to name) and a
+            // contract run (nobody to ask) are in the private folder from the start.
+            let documents = Bundle.main.bundleURL.pathExtension == "app" && !unattended && !privateFiles
                 ? appName.flatMap { AppFolder.plain($0) ? $0 : nil }.map {
                     FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                         .appendingPathComponent($0, isDirectory: true)
@@ -530,21 +532,27 @@ final class Shell {
             }
             #else
             // The app's Documents: shown in the Files app when the build says so (bin/ios.ts
-            // writes UIFileSharingEnabled when the config declares files).
-            let shared = Bundle.main.object(forInfoDictionaryKey: "UIFileSharingEnabled") as? Bool == true
+            // writes UIFileSharingEnabled for files: true, never for 'private').
+            let shared = !privateFiles && Bundle.main.object(forInfoDictionaryKey: "UIFileSharingEnabled") as? Bool == true
+            // iCloud Drive lists the container's Documents when the build says so (bin/ios.ts
+            // writes NSUbiquitousContainers, public, for files: true with cloudFiles).
+            let listed = !privateFiles && ((Bundle.main.object(forInfoDictionaryKey: "NSUbiquitousContainers") as? [String: Any]) ?? [:])
+                .values.contains { ($0 as? [String: Any])?["NSUbiquitousContainerIsDocumentScopePublic"] as? Bool == true }
             let wantsCloud = capabilities["cloudFiles"] != nil
             let make: () async -> AppFolder = {
                 let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                // cloudFiles: the app's iCloud Drive folder (its container's Documents, which the
-                // Files app shows under iCloud Drive), where the device is signed in to iCloud and
-                // the build is entitled (bin/ios.ts). Asked off the main thread: the first call
-                // can take a while. The files already here move in.
+                // cloudFiles: the app's iCloud container, where the device is signed in to iCloud
+                // and the build is entitled (bin/ios.ts). The player's files are in its Documents,
+                // which the Files app shows under iCloud Drive; private files are in its Data
+                // folder, outside Documents, in what Apple calls the container's data scope, which
+                // iCloud Drive never lists but syncs all the same. Asked off the main thread: the
+                // first call can take a while. The files already here move in.
                 if wantsCloud, let container = await Task.detached(operation: {
                     FileManager.default.url(forUbiquityContainerIdentifier: nil)
                 }).value {
-                    let documents = container.appendingPathComponent("Documents", isDirectory: true)
-                    await Task.detached { AppFolder.moveIn(from: local, to: documents) }.value
-                    return AppFolder(url: documents, kind: "icloud", visible: true, synced: true)
+                    let folder = container.appendingPathComponent(privateFiles ? "Data" : "Documents", isDirectory: true)
+                    await Task.detached { AppFolder.moveIn(from: local, to: folder) }.value
+                    return AppFolder(url: folder, kind: "icloud", visible: listed, synced: true)
                 }
                 return AppFolder(url: local, kind: shared ? "folder" : "private", visible: shared)
             }

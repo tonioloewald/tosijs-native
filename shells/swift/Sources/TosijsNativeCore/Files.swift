@@ -1,5 +1,6 @@
 // The app's folder: where `files.*` (src/bridge.tjs) reads and writes the player's own
-// documents. One flat folder; a name is one plain file name and never a path, whatever the
+// documents, or with files: 'private' the app's own data, never shown (Core.swift picks the
+// folder). One flat folder; a name is one plain file name and never a path, whatever the
 // page sends. Foundation only.
 //
 // The folder is watched, so a file that arrives from outside the app (the player in the
@@ -7,8 +8,9 @@
 // writes are not: after each of its own changes the shell takes a new picture of the folder,
 // and a change is only reported when the folder no longer matches the last picture.
 //
-// With cloudFiles, on an iPhone or iPad signed in to iCloud, the folder is the app's iCloud
-// Drive folder (`synced`). A file another device wrote may be here only as iCloud's placeholder
+// With cloudFiles, on an iPhone or iPad signed in to iCloud, the folder is in the app's iCloud
+// container (`synced`): its iCloud Drive folder, or for private files a folder iCloud Drive
+// doesn't list. A file another device wrote may be here only as iCloud's placeholder
 // (".name.icloud") until it is fetched: the folder asks for it, and a read waits for it rather
 // than answering that it isn't there (the app would write a new one over what is coming). Reads
 // and writes are coordinated with iCloud's own, and a conflict between two devices' versions is
@@ -23,7 +25,7 @@ final class AppFolder {
     /// What the folder is: "folder" (the player can find it) or "private".
     let kind: String
     let visible: Bool
-    /// The app's iCloud Drive folder (cloudFiles): shared by the player's devices.
+    /// In the app's iCloud container (cloudFiles): shared by the player's devices.
     let synced: Bool
     var onChange: () -> Void = {}
 

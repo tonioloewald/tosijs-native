@@ -33,6 +33,7 @@ import {
   copyFolder,
   declares,
   fileName,
+  filesShown,
   run,
   stage,
   storeBuildNumber,
@@ -332,7 +333,12 @@ export function cloudFilesEntitlements(appId: string): string {
   ].join('\n  ')
 }
 // The container's folder in iCloud Drive, shown under the app's name, holding files only (the
-// app's folder is one flat folder).
+// app's folder is one flat folder). Only for files: true. With files: 'private' there is no
+// entry: NSUbiquitousContainers only says how iCloud Drive shows a container (its absence, or
+// NSUbiquitousContainerIsDocumentScopePublic left NO, Apple's default, shows nothing) and is
+// not needed for the files to sync, which the entitlements do; and the shell keeps private files
+// outside the container's Documents anyway (Files.swift), in what Apple calls its data scope,
+// which iCloud Drive never lists, so a build that once said public can't show them either.
 export function ubiquitousContainers(appId: string, name: string): string {
   return `
   <key>NSUbiquitousContainers</key><dict><key>${xml(
@@ -349,6 +355,20 @@ export function ubiquitousContainers(appId: string, name: string): string {
 // application-identifier differs ("rejecting upgrade"): a build from TestFlight or the App
 // Store downloads, fails to install, and leaves the old one, until the app and everything it
 // keeps are deleted. An app's iPhone build did, 2026-12-05.
+// Files' Info.plist keys: the player's folder (files: true) shows in the Files app, under On My
+// iPhone, and with cloudFiles under iCloud Drive; the app's private files (files: 'private')
+// show in neither, and sync all the same with cloudFiles (the entitlements do that).
+export function filesPlist(app: Pick<App, 'id' | 'name' | 'shell'>): string {
+  if (!filesShown(app as App)) return ''
+  return `
+  <key>UIFileSharingEnabled</key><true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>${
+    declares(app as App, 'cloudFiles')
+      ? ubiquitousContainers(app.id, app.name)
+      : ''
+  }`
+}
+
 export function prefixProblem(
   prefix: string,
   team: string,
@@ -699,17 +719,7 @@ export async function buildIosApp(
         ? `
   <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>${app.id}.task</string></array>`
         : ''
-    }${
-      declares(app, 'files')
-        ? `
-  <key>UIFileSharingEnabled</key><true/>
-  <key>LSSupportsOpeningDocumentsInPlace</key><true/>`
-        : ''
-    }${
-      declares(app, 'files') && declares(app, 'cloudFiles')
-        ? ubiquitousContainers(app.id, app.name)
-        : ''
-    }${
+    }${filesPlist(app)}${
       app.usesNonExemptEncryption == null
         ? ''
         : `
