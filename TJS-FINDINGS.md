@@ -104,9 +104,10 @@ Each verified on 0.14.4 with its original repro and a control that should still 
     check` with `Unexpected token` at the `:`; a sync `plain(n = 1):! 0 { … }` fails the same way.
     A function declaration takes `:` and `:!`, and TJS-SYNTAX.md doesn't say a method can't, so
     a module whose API is closures in a returned object (`openAccount()` returning `{ signedIn,
-    deleteAccount, … }`) states none of its methods' returns. A developer-experience gap, not a
-    bug (the owner: "a dev ex ouchie"): nothing runs wrong, the return just goes unstated and
-    unchecked. Worked round by dropping the annotation.
+    deleteAccount, … }`) states none of its methods' returns. Nothing runs wrong at runtime, but
+    to the developer it is a crash (the owner: "Ouchies are the hill I die on. It's crashing on
+    the person."): reasonable code refused, and the return goes unstated and unchecked. Worked
+    round by dropping the annotation.
 
 ## Fixed in 0.14.3 (2026-12-04)
 
