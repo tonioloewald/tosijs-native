@@ -13,7 +13,7 @@
         "happy-dom": "^21.0.4",
         "marked": "^18.2.1",
         "prettier": "2.8.8",
-        "tjs-lang": "0.14.4",
+        "tjs-lang": "0.14.5",
         "tosijs": "^1.10.12",
         "tosijs-schema": "1.14.0",
         "tosijs-ui": "1.20.3",
@@ -127,7 +127,7 @@
 
     "style-mod": ["style-mod@4.1.4", "", {}, "sha512-XXWIQt633/EpAFx8aZDOTjBzrCaGmhvEQlQo6MVPfa2OzO2cWo+4hV9h+6UkHYlXGfy+ODXKUdP7Pthmcu5ATw=="],
 
-    "tjs-lang": ["tjs-lang@0.14.4", "", { "dependencies": { "acorn": "^8.15.0", "acorn-loose": "^8.5.2", "acorn-walk": "^8.3.4", "tosijs-schema": "^1.12.0" }, "peerDependencies": { "@codemirror/autocomplete": "^6.0.0", "@codemirror/lang-javascript": "^6.0.0", "@codemirror/language": "^6.0.0", "@codemirror/state": "^6.0.0", "@codemirror/view": "^6.0.0", "typescript": "^5.0.0" }, "optionalPeers": ["@codemirror/autocomplete", "@codemirror/lang-javascript", "@codemirror/language", "@codemirror/state", "@codemirror/view", "typescript"], "bin": { "tjs": "src/cli/tjs.ts", "tjsx": "src/cli/tjsx.ts", "create-tjs-app": "src/cli/create-app.ts", "tjs-playground": "src/cli/playground.ts", "ajs-install-cursor": "bin/install-cursor.sh", "ajs-install-vscode": "bin/install-vscode.sh" } }, "sha512-SRY4FlEaxwlM6UygyUh08GIMYQwcVu35xb1ggO2SWW4qb/IgYB0mWM/8rdWrcEhtuTq9xIWe+ZQhT90dqzykAw=="],
+    "tjs-lang": ["tjs-lang@0.14.5", "", { "dependencies": { "acorn": "^8.15.0", "acorn-loose": "^8.5.2", "acorn-walk": "^8.3.4", "tosijs-schema": "^1.12.0" }, "peerDependencies": { "@codemirror/autocomplete": "^6.0.0", "@codemirror/lang-javascript": "^6.0.0", "@codemirror/language": "^6.0.0", "@codemirror/state": "^6.0.0", "@codemirror/view": "^6.0.0", "typescript": "^5.0.0" }, "optionalPeers": ["@codemirror/autocomplete", "@codemirror/lang-javascript", "@codemirror/language", "@codemirror/state", "@codemirror/view", "typescript"], "bin": { "tjs": "src/cli/tjs.ts", "tjsx": "src/cli/tjsx.ts", "create-tjs-app": "src/cli/create-app.ts", "tjs-playground": "src/cli/playground.ts", "ajs-install-cursor": "bin/install-cursor.sh", "ajs-install-vscode": "bin/install-vscode.sh" } }, "sha512-7+NKDEUCkA1BJaJQs4zwlAqhlAzNjSb9JRhlaanHIiwcxbYG9c7I8bS0u9vZsfq2Sbf83BkZ+wj6yvzCQd4FvQ=="],
 
     "tosijs": ["tosijs@1.10.12", "", { "bin": { "tosijs": "dist/cli.mjs" } }, "sha512-fmup2AUDqHApnddqMyR1eAz3yja/DDbJRyDhRAyrp40gy92THgVHVTwgoJbRUQloXim2Fx0mCJCC0Hf+mExXUA=="],
 

@@ -22,7 +22,7 @@ example, not a type, and `:` on a return is a worked example that `tjs check` ru
 for a type-only return).
 
 Whether TJS is viable here is answered by evidence in **`TJS-FINDINGS.md`** (viable, as of
-tjs-lang 0.14.4; only the generated `.d.ts` is still short). This project is part of
+tjs-lang 0.14.5; only the generated `.d.ts` is still short). This project is part of
 tjs-lang's test suite. When TJS gets in the way, add a finding there (reproduced, with the
 exact error) and file it on tjs-lang, rather than working around it silently. Don't fix
 tjs-lang or tosijs-ui from here.

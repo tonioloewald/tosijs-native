@@ -2,8 +2,8 @@
 
 # TJS findings
 
-tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.4
-since 2026-12-07, 0.14.1, 0.14.0 and rc.9 before; tosijs-ui 1.20.3, Bun 1.4.2), and an app
+tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.5
+since 2026-12-08, 0.14.4, 0.14.1, 0.14.0 and rc.9 before; tosijs-ui 1.20.3, Bun 1.4.2), and an app
 built on it (closed source), the second (below: [A second project](#a-second-project-an-app-2026-12-04)).
 The owner's question
 was whether that is viable, or whether to switch to Bun + TypeScript and file the issues. This
@@ -15,15 +15,16 @@ its workaround here and strike the finding.
 ## Verdict
 
 **Viable**, now for an app as well as a library. Authoring, running, testing, linting and
-documenting `.tjs` all work, with no workarounds left in this project's code. Of the 37
-findings (34 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 38
+findings (35 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
 sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
 brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.14.4
 (2026-12-07) the four the app found on 2026-12-06 (34 to 37). `bun run check` is plain
 `tjs check src --max-warnings 0`.
 
 Open: the published types (28); a module only a folded branch imports staying in the bundle
-(the rest of 37, tjs-lang #4936); and on tosijs-ui, an icon's style fill dropped silently (33).
+(the rest of 37, tjs-lang #4936); a return annotation on an object-literal method (38, found by
+the app on 0.14.4, still on 0.14.5); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -96,6 +97,15 @@ Each verified on 0.14.4 with its original repro and a control that should still 
     `define: { SHOTS: 'false' }` and minify, the branch and its marker are gone and no `toBool`
     call is left; with `'true'` the branch stays. The app is back to `if (SHOTS)` (its store
     bundle checked: no tour, no `SHOTS`). The module half is open above (#4936).
+
+38. **A return annotation on an object-literal method is a syntax error.** [#5015] Found
+    2026-12-08 on 0.14.4 in the podcast app's account module, still on 0.14.5: `async
+    deleteAccount(waits = [1000, 2000]):! '' { … }` in the object a factory returns fails `tjs
+    check` with `Unexpected token` at the `:`; a sync `plain(n = 1):! 0 { … }` fails the same way.
+    A function declaration takes `:` and `:!`, and TJS-SYNTAX.md doesn't say a method can't, so
+    a module whose API is closures in a returned object (`openAccount()` returning `{ signedIn,
+    deleteAccount, … }`) states none of its methods' returns. Worked round by dropping the
+    annotation.
 
 ## Fixed in 0.14.3 (2026-12-04)
 
