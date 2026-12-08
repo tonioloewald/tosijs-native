@@ -25,7 +25,7 @@
 import { existsSync } from 'node:fs'
 import { cp, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { PKG, fileName, stage, type App } from './app'
+import { PKG, fileName, stage, storeVersionCode, type App } from './app'
 import { adb, androidEnv, device } from './android'
 import { androidLaunch } from './launch'
 import { appIcons } from './icons'
@@ -66,7 +66,8 @@ export async function buildKotlinApk(
       `-Ptosijs.appName=${app.name}`,
       `-Ptosijs.shortName=${app.shortName}`,
       `-Ptosijs.version=${app.version}`,
-      `-Ptosijs.versionCode=${app.build}`,
+      // Signed for a store: a code that only goes up (Play refuses one it has had).
+      `-Ptosijs.versionCode=${keystore ? storeVersionCode() : app.build}`,
       `-Ptosijs.web=${staged}`,
       `-Ptosijs.icons=${icons.android}`,
       `-Ptosijs.launch=${launch}`,

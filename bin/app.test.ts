@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { staleCopy, storeBuildNumber } from './app'
+import { staleCopy, storeBuildNumber, storeVersionCode } from './app'
 
 const scene = (spec: string | null) => {
   const root = mkdtempSync(join(tmpdir(), 'tosijs-native-stale-'))
@@ -74,4 +74,19 @@ test('it only goes up: a later build is a higher number, as App Store Connect co
   ].map((t) => storeBuildNumber(new Date(t)))
   for (let i = 1; i < times.length; i++)
     expect(later(times[i], times[i - 1])).toBe(true)
+})
+
+test("an Android store build's version code is the minutes since 2024 began, and only goes up", () => {
+  expect(storeVersionCode(new Date('2024-01-01T00:01:00Z'))).toBe(1)
+  expect(storeVersionCode(new Date('2026-12-08T09:00:00Z'))).toBe(1_544_220)
+  expect(storeVersionCode(new Date('2026-12-08T09:01:00Z'))).toBeGreaterThan(
+    storeVersionCode(new Date('2026-12-08T09:00:00Z'))
+  )
+  // Above the version's own number (1.0.0 is 1000000), and under Play's limit for millennia.
+  expect(storeVersionCode(new Date('2026-12-08T09:00:00Z'))).toBeGreaterThan(
+    1_000_000
+  )
+  expect(storeVersionCode(new Date('6000-01-01T00:00:00Z'))).toBeLessThan(
+    2_100_000_000
+  )
 })
