@@ -120,6 +120,14 @@ object Debug {
                 shell.emit(arg("event"), args.optJSONObject("payload") ?: JSONObject())
                 answer(JSONObject())
             }
+            "debug.cue" -> {
+                // A page staging something for a script outside (an app's own check): one line,
+                // to logcat, as the Swift shell's goes to stdout, for the script to read.
+                val cue = arg("cue")
+                if (cue.isEmpty() || cue.contains('\n')) throw BridgeError("debug.cue: one line of text")
+                Log.i("tosijs-native", "TOSIJS_NATIVE_CUE $cue")
+                answer(JSONObject())
+            }
             "debug.report" -> {
                 // An Android app has no stdout: the report goes to logcat. One entry holds
                 // about 4000 bytes, so a longer report is sent in numbered parts, which
