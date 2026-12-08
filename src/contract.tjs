@@ -242,6 +242,11 @@ export const contractCases = [
         'tasks.schedule': { every: TASK_MIN_INTERVAL, network: false },
         'tasks.done': { ok: true },
         'media.update': { title: 'Contract', playing: false },
+        // Allowed, and a host that cannot exist: loading, then an error event, nothing played.
+        'playback.load': { src: 'https://allowed.invalid/contract.mp3', seq: 0 },
+        'playback.seek': { position: 0, seq: 0 },
+        'playback.rate': { rate: 1, seq: 0 },
+        'playback.volume': { volume: 1, seq: 0 },
         'location.watch': { distance: 0 },
         'settings.set': { key: 'volume', value: 70 },
         // Allowed, and a host that cannot exist: answered (failed), with nothing sent.
@@ -1021,6 +1026,14 @@ export const contractCases = [
         'tasks.done': { ok: true },
         'media.update': { title: 'Contract', playing: false },
         'media.stop': {},
+        'playback.load': { src: 'https://www.iana.org/a.mp3', seq: 0 },
+        'playback.play': { seq: 0 },
+        'playback.pause': { seq: 0 },
+        'playback.seek': { position: 0, seq: 0 },
+        'playback.rate': { rate: 1, seq: 0 },
+        'playback.volume': { volume: 1, seq: 0 },
+        'playback.unload': { seq: 0 },
+        'playback.state': {},
         'location.current': {},
         'net.text': { url: 'https://www.iana.org/robots.txt' },
         'downloads.start': { url: 'https://www.iana.org/favicon.ico', name: 'contract-any.ico' },
@@ -1077,6 +1090,7 @@ export const contractCases = [
       check(refused, 'tasks.onRun accepted a handler with tasks undeclared')
       check(!n.can('backgroundAudio'), "can('backgroundAudio') said yes")
       await rejects(n.media.update({ title: 'x', playing: true }), /backgroundAudio/, 'media.update')
+      await rejects(Promise.resolve().then(() => n.media.audio()), /backgroundAudio/, 'media.audio')
       check(!n.can('settings'), "can('settings') said yes")
       let settingsRefused = false
       try {
@@ -1521,6 +1535,83 @@ export const contractCases = [
       await until(() => heard.length >= 5, `heard only ${JSON.stringify(heard)}`)
       same(heard, ['pause', 'seek 42', 'next', 'skipForward 30', 'skipBackward 15'], 'what the page heard')
       await n.media.stop()
+    },
+  },
+  {
+    name: "the shell's audio player plays, seeks, changes speed, pauses and ends as an audio element does, the system's play and pause act on it, and a source the network does not allow is refused",
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('backgroundAudio')) return SKIP
+      const audio = n.media.audio()
+      check(audio === n.media.audio(), 'the same player on every call')
+      // An audio element where the shell has no player: nothing here to hold it to.
+      if (audio?.native !== true) return SKIP
+      const heard = []
+      for (const name of ['loadedmetadata', 'play', 'playing', 'pause', 'seeked', 'timeupdate', 'ended', 'error'])
+        audio.addEventListener(name, () => heard.push(name))
+      const saw = (name, message, tries = 1000) => until(() => heard.includes(name), `${message}: heard ${JSON.stringify(heard)}`, tries)
+      const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      // The app's own file, by an address relative to the page, read against it as <audio> would.
+      audio.src = '_types/silence3.wav'
+      if (globalThis.location?.href) check(audio.src.includes('://') && audio.src.endsWith('/_types/silence3.wav'), `src read against the page: ${audio.src}`)
+      await until(() => audio.readyState >= 1 || audio.error != null, 'it never loaded', 1000)
+      same(audio.error, null, 'an error loading the app\'s own file')
+      check(Math.abs(audio.duration - 3) < 0.1, `its length: ${audio.duration}`)
+      audio.playbackRate = 2
+      same(audio.playbackRate, 2, 'the speed')
+      await audio.play()
+      check(!audio.paused, 'paused after play() resolved')
+      await until(() => audio.currentTime > 0.3, `its time never moved: ${audio.currentTime}`, 1000)
+      check(heard.includes('playing') && heard.includes('timeupdate'), `playing, and timeupdate as it plays: ${JSON.stringify(heard)}`)
+      audio.pause()
+      check(audio.paused, 'paused at once')
+      await pause(100)
+      const held = (await bridge.call('playback.state', {})).state
+      check(held?.paused === true, `the shell's player after pause(): ${JSON.stringify(held)}`)
+      const stopped = audio.currentTime
+      await pause(300)
+      check(Math.abs(audio.currentTime - stopped) < 0.1, `its time moved on paused: ${stopped} then ${audio.currentTime}`)
+      heard.length = 0
+      audio.currentTime = 1.5
+      check(audio.seeking, 'seeking at once')
+      await saw('seeked', 'it never sought')
+      check(Math.abs(audio.currentTime - 1.5) < 0.3, `sought to 1.5, at ${audio.currentTime}`)
+      // The system's play and pause (a headset) act on the player itself, and still reach the page.
+      if (harness.simulate?.media) {
+        const commands = []
+        n.media.onCommand((command) => commands.push(command))
+        await n.media.update({ title: 'Contract track', duration: 3, position: 1.5, playing: false })
+        heard.length = 0
+        await harness.simulate.media(bridge, 'play')
+        await until(() => !audio.paused && heard.includes('play'), `the system's play: paused ${audio.paused}, heard ${JSON.stringify(heard)}`, 1000)
+        await harness.simulate.media(bridge, 'pause')
+        await until(() => audio.paused, "the system's pause", 1000)
+        await until(() => commands.join(' ') == 'play pause', `onCommand heard ${JSON.stringify(commands)}`, 1000)
+        await n.media.stop()
+      }
+      heard.length = 0
+      audio.currentTime = 2.5
+      await saw('seeked', 'it never sought to 2.5')
+      await audio.play()
+      await saw('ended', `it never ended, at ${audio.currentTime}`)
+      check(audio.ended && audio.paused, `after its end: ended ${audio.ended}, paused ${audio.paused}`)
+      // A source the network does not allow fails as it would in <audio>, and the shell refuses it.
+      heard.length = 0
+      audio.src = 'https://elsewhere.invalid/a.mp3'
+      await saw('error', 'a source the network does not allow')
+      same(audio.error?.code, 4, 'its error code')
+      await rejects(audio.play(), /./, 'play() of a refused source')
+      await rejects(bridge.call('playback.load', { src: 'https://elsewhere.invalid/a.mp3', seq: 0 }), /./, 'the shell loading a source the network does not allow')
+      await rejects(bridge.call('playback.load', { src: 'file:///etc/hosts', seq: 0 }), /./, 'the shell loading a file: address')
+      // A host the network allows that cannot exist: an error, the network's.
+      heard.length = 0
+      audio.src = 'https://allowed.invalid/contract.mp3'
+      await saw('error', 'a host that cannot exist', 4000)
+      same(audio.error?.code, 2, "an unreachable host's error code")
+      audio.src = ''
+      await pause(50)
+      same((await bridge.call('playback.state', {})).state, null, 'what the shell has loaded once src is emptied')
     },
   },
   {

@@ -113,7 +113,9 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "tasks.schedule" | "tasks.cancel" | "tasks.info" | "tasks.due" | "tasks.done" => {
             Some("tasks")
         }
-        "media.update" | "media.stop" => Some("backgroundAudio"),
+        "media.update" | "media.stop" | "playback.load" | "playback.play" | "playback.pause"
+        | "playback.seek" | "playback.rate" | "playback.volume" | "playback.unload"
+        | "playback.state" => Some("backgroundAudio"),
         "location.current" | "location.watch" | "location.stop" | "location.fixes" => {
             Some("location")
         }
@@ -484,6 +486,10 @@ fn bridge(
             Ok(json!({ "status": "unavailable" }))
         }
         "media.stop" => Ok(json!({})),
+        // No player of its own: the page plays, and media.audio() is an audio element here.
+        "playback.load" | "playback.play" | "playback.pause" | "playback.seek" | "playback.rate"
+        | "playback.volume" | "playback.unload" => Ok(json!({ "status": "unavailable" })),
+        "playback.state" => Ok(json!({ "state": null })),
         // No location service yet (GeoClue on Linux, Windows.Devices.Geolocation): a declared
         // location is unavailable here, and nothing is ever kept for the page.
         "location.current" => Ok(json!({ "fix": null })),

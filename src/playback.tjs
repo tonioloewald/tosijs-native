@@ -1,0 +1,338 @@
+/*#
+# Playback
+
+`native.media.audio()` is the app's one audio player: an object shaped like an `<audio>`
+element (the part of `HTMLMediaElement` a player uses), played by the shell where the shell
+has a player of its own, and an `Audio` element everywhere else. A player written for an
+`<audio>` element works on it unchanged.
+
+```typescript
+const audio = native.media.audio()
+audio.src = episode.url // an address the config's network allows, or a download's src
+audio.currentTime = 754
+audio.playbackRate = 1.5
+await audio.play()
+audio.addEventListener('timeupdate', () => draw(audio.currentTime, audio.duration))
+audio.addEventListener('ended', next)
+```
+
+**Why the shell plays it.** On iOS, audio a page plays is played by WebKit in a process of
+its own, which holds the audio session, not the app. Once a page's audio is paused and the
+page suspended, iOS no longer takes the app for the one to resume: a headset's play button
+resumed another app that had played before (board #4976). Played by the shell, the app
+holds the audio session and stays the system's Now Playing app through a pause, and the
+system's play and pause act at once, with the page asleep or not.
+
+What it has: `src` (and `currentSrc`), `currentTime` (setting it seeks), `duration` (`NaN`
+until known), `paused`, `ended`, `seeking`, `readyState` (0 to 4), `playbackRate`,
+`defaultPlaybackRate`, `volume`, `error` (`{ code, message }`: 2 the network, 3 decoding, 4
+the source), `preload` (taken and ignored), `play()` (a promise that resolves when it plays,
+and is refused with `AbortError` if paused or given another source first, or the error's name
+when it cannot play), `pause()`, `load()`, and `addEventListener` / `removeEventListener` for
+`loadstart`, `emptied`, `durationchange`, `loadedmetadata`, `loadeddata`, `canplay`,
+`canplaythrough`, `play`, `playing`, `waiting`, `pause`, `seeking`, `seeked`, `timeupdate`
+(four times a second while playing), `ratechange`, `volumechange`, `ended` and `error`.
+`audio.native` says which it is.
+
+A source is an address the config's `network` allows (plain `http://` too with
+`cleartextMedia`), or the `src` of a download the shell kept (`native.downloads`), which the
+shell plays from the file. A `blob:` address is the page's own storage, which a shell's
+player cannot reach: keep audio for offline with `downloads`.
+
+With the shell's player, the system's play and pause (a headset, the lock screen) act on it
+at once, and still reach `native.media.onCommand`, so the page keeps its own account. Seeking,
+skipping, next and previous are the page's to decide, as before: they reach `onCommand` only.
+What plays is still described with `native.media.update` (the title, artwork, skip buttons);
+the shell tells the system the position and speed itself.
+*/
+
+const EVENTS = [
+  'loadstart',
+  'emptied',
+  'durationchange',
+  'loadedmetadata',
+  'loadeddata',
+  'canplay',
+  'canplaythrough',
+  'play',
+  'playing',
+  'waiting',
+  'pause',
+  'seeking',
+  'seeked',
+  'timeupdate',
+  'ratechange',
+  'volumechange',
+  'ended',
+  'error',
+  'stalled',
+]
+
+// The name a refused play() carries for an error's code, as a browser names it.
+export function playErrorName(code = 0): 'NotSupportedError' {
+  if (code == 2) return 'NetworkError'
+  if (code == 3) return 'EncodingError'
+  return 'NotSupportedError'
+}
+
+test 'a refused play is named as a browser names it' {
+  expect(playErrorName(4)).toBe('NotSupportedError')
+  expect(playErrorName(2)).toBe('NetworkError')
+  expect(playErrorName(3)).toBe('EncodingError')
+}
+
+/*
+  Where the audio is now, between the shell's reports: the last position, moved on by the time
+  since at the speed playing, but never more than a second past the report (a page that slept
+  gets its reports late, and must not run ahead of the audio).
+*/
+export function positionNow(state = { position: 0.0, paused: true, seeking: false, readyState: 0, rate: 1.0 }, since = 0.0, duration = 0.0):! 0.0 {
+  if (state.paused || state.seeking || state.readyState < 3) return state.position
+  const moved = state.position + Math.min(since, 1000) / 1000 * state.rate
+  return duration > 0 ? Math.min(moved, duration) : moved
+}
+
+test 'the position moves on between reports while playing, at most a second' {
+  const playing = { position: 10, paused: false, seeking: false, readyState: 4, rate: 2 }
+  expect(positionNow(playing, 250, 0)).toBe(10.5)
+  expect(positionNow(playing, 5000, 0)).toBe(12)
+  expect(positionNow(playing, 5000, 11)).toBe(11)
+  expect(positionNow({ ...playing, paused: true }, 500, 0)).toBe(10)
+  expect(positionNow({ ...playing, readyState: 2 }, 500, 0)).toBe(10)
+  expect(positionNow({ ...playing, seeking: true }, 500, 0)).toBe(10)
+}
+
+/*
+  An address as the page would read it: relative to the page (`base`), as an audio element's src
+  is. Written out, not with URL: nothing here may need a browser.
+*/
+export function resolveAddress(base = '', src = ''):! '' {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(src) || base == '') return src
+  const page = base.replace(/[?#].*$/, '')
+  const origin = page.match(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i)?.[0] ?? ''
+  if (src.startsWith('//')) return page.replace(/:.*$/, ':') + src
+  if (src.startsWith('/')) return origin + src
+  return page.replace(/[^/]*$/, '') + src
+}
+
+test 'a relative address is read against the page, as an audio element reads it' {
+  expect(resolveAddress('tosijs://app/index.html?x=1', '_types/a.wav')).toBe('tosijs://app/_types/a.wav')
+  expect(resolveAddress('tosijs://app/sub/page.html', '/a.wav')).toBe('tosijs://app/a.wav')
+  expect(resolveAddress('https://site.example/a/b', '//cdn.example/x.mp3')).toBe('https://cdn.example/x.mp3')
+  expect(resolveAddress('tosijs://app/', 'https://cdn.example/x.mp3')).toBe('https://cdn.example/x.mp3')
+  expect(resolveAddress('', 'a.wav')).toBe('a.wav')
+}
+
+/*
+  The shell's player, as an audio element. `check(src)` answers why a source is refused, or
+  null. `clock.now()` is ms. Every call carries a sequence number the shell echoes in its
+  reports, so a report made before the page's latest call cannot undo it (a timeupdate from
+  before a pause, still saying it plays).
+*/
+export function shellAudio(bridge = null, check = null, clock = null, base = ''):! {} {
+  const listeners = new Map()
+  let src = ''
+  let preload = 'auto'
+  let defaultRate = 1
+  let volume = 1
+  let sent = 0
+  let state = { position: 0, duration: null, live: false, paused: true, ended: false, seeking: false, readyState: 0, rate: 1, error: null }
+  let reportedAt = clock.now()
+  let plays = []
+
+  const audio = {}
+  const fire = (type = '') => {
+    for (const listener of [...(listeners.get(type) ?? [])]) {
+      try {
+        listener.call(audio, { type, target: audio, currentTarget: audio })
+      } catch (e) {
+        globalThis.console?.error?.(e)
+      }
+    }
+  }
+  const call = (method = '', args = {}) => {
+    sent += 1
+    bridge.call(method, { ...args, seq: sent }).catch((e) => {
+      globalThis.console?.error?.(e)
+    })
+  }
+  const settlePlays = (error = null) => {
+    const waiting = plays
+    plays = []
+    for (const { resolve, reject } of waiting) {
+      if (error == null) resolve()
+      else reject(error)
+    }
+  }
+  const refusal = (name = '', message = '') => {
+    const error = Error(message)
+    error.name = name
+    return error
+  }
+  const failWith = (code = 0, message = '') => {
+    state = { ...state, error: { code, message }, readyState: 0, paused: true }
+    settlePlays(refusal(playErrorName(code), message))
+    fire('error')
+  }
+
+  const setSource = (value = '') => {
+    const was = src
+    src = value
+    if (plays.length > 0) settlePlays(refusal('AbortError', 'The play() request was interrupted by a new load request.'))
+    const wasPlaying = !state.paused
+    state = { position: 0, duration: null, live: false, paused: true, ended: false, seeking: false, readyState: 0, rate: state.rate, error: null }
+    reportedAt = clock.now()
+    if (wasPlaying) fire('pause')
+    if (was != '') fire('emptied')
+    if (value == '') {
+      call('playback.unload', {})
+      return
+    }
+    const problem = check(value)
+    fire('loadstart')
+    if (problem != null) {
+      // As a browser does: the source fails after the call, not in it.
+      Promise.resolve().then(() => {
+        if (src == value) failWith(4, problem)
+      })
+      return
+    }
+    call('playback.load', { src: value })
+  }
+
+  Object.defineProperties(audio, {
+    native: { value: true, enumerable: true },
+    src: { get: () => src, set: (value) => setSource(value == null || value == '' ? '' : resolveAddress(base, String(value))), enumerable: true },
+    currentSrc: { get: () => src, enumerable: true },
+    preload: { get: () => preload, set: (value) => (preload = String(value)), enumerable: true },
+    currentTime: {
+      get: () => positionNow(state, clock.now() - reportedAt, state.duration ?? 0),
+      set: (value) => {
+        const at = Math.max(0, Number(value) || 0)
+        state = { ...state, position: at, seeking: true, ended: false }
+        reportedAt = clock.now()
+        if (src == '') return
+        call('playback.seek', { position: at })
+        fire('seeking')
+      },
+      enumerable: true,
+    },
+    duration: { get: () => (state.live ? Infinity : state.duration ?? NaN), enumerable: true },
+    paused: { get: () => state.paused, enumerable: true },
+    ended: { get: () => state.ended, enumerable: true },
+    seeking: { get: () => state.seeking, enumerable: true },
+    readyState: { get: () => state.readyState, enumerable: true },
+    error: { get: () => state.error, enumerable: true },
+    playbackRate: {
+      get: () => state.rate,
+      set: (value) => {
+        const rate = Number(value)
+        if (!(rate > 0 && rate <= 4) || rate == state.rate) return
+        state = { ...state, position: positionNow(state, clock.now() - reportedAt, state.duration ?? 0), rate }
+        reportedAt = clock.now()
+        call('playback.rate', { rate })
+        fire('ratechange')
+      },
+      enumerable: true,
+    },
+    defaultPlaybackRate: {
+      get: () => defaultRate,
+      set: (value) => {
+        defaultRate = Number(value) > 0 ? Number(value) : 1
+        fire('ratechange')
+      },
+      enumerable: true,
+    },
+    volume: {
+      get: () => volume,
+      set: (value) => {
+        const next = Math.min(1, Math.max(0, Number(value)))
+        if (!(next >= 0) || next == volume) return
+        volume = next
+        call('playback.volume', { volume })
+        fire('volumechange')
+      },
+      enumerable: true,
+    },
+  })
+
+  audio.play = () => {
+    if (src == '') return Promise.reject(refusal('NotSupportedError', 'There is no source to play.'))
+    if (state.error != null) return Promise.reject(refusal(playErrorName(state.error.code), state.error.message))
+    const promise = new Promise((resolve, reject) => plays.push({ resolve, reject }))
+    if (state.paused) {
+      state = { ...state, paused: false, ended: false, position: state.ended ? 0 : state.position }
+      reportedAt = clock.now()
+      call('playback.play', {})
+      fire('play')
+      if (state.readyState < 3) fire('waiting')
+    } else if (state.readyState >= 3) settlePlays()
+    return promise
+  }
+  audio.pause = () => {
+    if (state.paused) return
+    state = { ...state, position: positionNow(state, clock.now() - reportedAt, state.duration ?? 0), paused: true }
+    reportedAt = clock.now()
+    call('playback.pause', {})
+    settlePlays(refusal('AbortError', 'The play() request was interrupted by a call to pause().'))
+    fire('pause')
+  }
+  audio.load = () => setSource(src)
+  audio.addEventListener = (type = '', listener = null) => {
+    if (typeof listener != 'function') return
+    if (!listeners.has(type)) listeners.set(type, new Set())
+    listeners.get(type).add(listener)
+  }
+  audio.removeEventListener = (type = '', listener = null) => {
+    listeners.get(type)?.delete(listener)
+  }
+  audio.canPlayType = (type = '') => (/^audio\//.test(type) ? 'maybe' : '')
+
+  /*
+    A report from the shell: what happened (`events`) and the player's state after it. One that
+    predates the page's latest call keeps what the page has said since (playing or not, where,
+    the source) and takes only what the shell alone knows (the length, how ready it is).
+  */
+  bridge.on('playback', (payload = {}) => {
+    const report = payload.state ?? {}
+    const events = (payload.events ?? []).filter((name) => EVENTS.includes(name))
+    if (report.src != null && report.src != src) return
+    const current = (report.seq ?? 0) >= sent
+    const known = {
+      duration: typeof report.duration == 'number' && report.duration >= 0 ? report.duration : state.duration,
+      live: report.live == true,
+      readyState: typeof report.readyState == 'number' ? report.readyState : state.readyState,
+      error: report.error ?? null,
+    }
+    state = current
+      ? { ...state, ...known, position: Number(report.position) || 0, paused: report.paused != false, ended: report.ended == true, seeking: report.seeking == true, rate: Number(report.rate) || state.rate }
+      : { ...state, ...known }
+    reportedAt = clock.now()
+    for (const name of events) {
+      if (name == 'error') {
+        const { code, message } = state.error ?? { code: 4, message: 'The audio could not be played.' }
+        state = { ...state, paused: true }
+        settlePlays(refusal(playErrorName(code), message))
+      }
+      if (name == 'playing') settlePlays()
+      if (name == 'pause' && plays.length > 0) settlePlays(refusal('AbortError', 'The play() request was interrupted by a pause.'))
+      fire(name)
+    }
+  })
+
+  // A page loaded again while the shell plays on: the player as the shell has it.
+  bridge
+    .call('playback.state', {})
+    .then((result) => {
+      const report = result?.state
+      if (report == null || src != '' || typeof report.src != 'string' || report.src == '') return
+      src = report.src
+      sent = report.seq ?? 0
+      state = { ...state, position: Number(report.position) || 0, duration: typeof report.duration == 'number' ? report.duration : null, live: report.live == true, paused: report.paused != false, ended: report.ended == true, seeking: false, readyState: report.readyState ?? 0, rate: Number(report.rate) || 1, error: report.error ?? null }
+      reportedAt = clock.now()
+      volume = typeof report.volume == 'number' ? report.volume : 1
+    })
+    .catch(() => {})
+
+  return audio
+}

@@ -177,6 +177,22 @@ iOS the lock screen's buttons did not reach the page's handlers. So the page wil
 what is playing and hear the system's buttons through the bridge. A game's music is not
 background audio: it stops on `pause`, as it should.
 
+**The shell plays the audio itself where it can** (`native.media.audio()`, board #4976). On
+iOS a page's audio is played by WebKit in a process of its own, which holds the audio session,
+not the app. Paused, with the page suspended, iOS stopped taking the app for the one to
+resume: a headset's play resumed another app that had played earlier (the owner, 2026-12-08).
+So `native.media.audio()` gives an object shaped like an audio element (the part a player
+uses: `src`, `currentTime`, `duration`, `paused`, `playbackRate`, `volume`, `play()`,
+`pause()`, its events), played by the shell's AVPlayer on Apple platforms: the app holds the
+session and stays the Now Playing app through a pause, the system's play and pause act on it
+at once (page asleep or not) and still reach `onCommand`, the lock screen's clock comes from
+the player, and the volume can be faded (an iPhone ignores a page's). Elsewhere it is an
+`Audio` element, so one player's code runs everywhere. A source is an address `network`
+allows (each redirect checked first where it allows less than all of https), the app's own
+files, or a download's `src`, played from the file; never `blob:`. With background audio
+declared, an iOS page is throttled rather than suspended in the background, so it hears the
+player's reports (its end, to start the next track) while the app plays on.
+
 ### 12. Location goes through the shell, and background means a route the player started
 
 The system web views cannot gate geolocation per request before OS 27 (iOS prompts twice,
@@ -375,7 +391,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `openExternal` | contract | contract; seen opening Safari | contract; seen opening Chrome | contract | contract |
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
-| `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike) | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; whether a locked phone starts the next track is not seen | contract; a mediaPlayback service and a media notification; end to end on the emulator: 90 s after leaving the app the page still ran, never frozen, and the system's pause reached it; the media card seen (`bin/media-android.ts`), and on a Galaxy A17 it pauses and skips the page (the owner) | unavailable | contract (`navigator.mediaSession`) |
+| `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell's player (AVPlayer) passes the contract | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell's player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device | contract; a mediaPlayback service and a media notification; end to end on the emulator: 90 s after leaving the app the page still ran, never frozen, and the system's pause reached it; the media card seen (`bin/media-android.ts`), and on a Galaxy A17 it pauses and skips the page (the owner) | unavailable | contract (`navigator.mediaSession`) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
 | Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)` | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136 | not applicable | the browser's back; `env()` |

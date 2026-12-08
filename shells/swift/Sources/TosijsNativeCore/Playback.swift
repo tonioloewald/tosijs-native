@@ -1,0 +1,392 @@
+// Native audio playback (`playback.*` in src/bridge.tjs, under backgroundAudio): the shell
+// plays, and the page drives it through an object shaped like an audio element
+// (src/playback.tjs), so a player written for <audio> works on it unchanged.
+//
+// Why (board #4976): a page's audio is played by WebKit in its GPU process, which holds the
+// audio session, not the app (spikes/background-apple.md, B.4). Paused, with the page suspended,
+// iOS no longer took the app for the one to resume: a headset's play resumed another app that had
+// played earlier. Played here, the app holds the session and stays the Now Playing app through a
+// pause, and the system's play and pause (Media.swift) act on this player at once, page asleep
+// or not.
+//
+// Reports go to the page as `playback` events, `{ events: [name], state }`, the names those an
+// audio element fires. A report carries `seq`, the last page call this player had taken, so the
+// page can tell a report made before its latest call (src/playback.tjs).
+
+import AVFoundation
+import Foundation
+#if os(iOS)
+import UIKit
+#endif
+
+@MainActor
+final class Playback {
+    static let shared = Playback()
+    var emit: (String, [String: Any]) -> Void = { _, _ in }
+
+    private let player: AVPlayer = {
+        let player = AVPlayer()
+        player.automaticallyWaitsToMinimizeStalling = true
+        return player
+    }()
+    private(set) var src = ""
+    private var item: AVPlayerItem?
+    private var rate: Float = 1
+    private var volume: Float = 1
+    /// Asked to play (by the page or the system): AVPlayer may still be waiting for data.
+    private(set) var wanted = false
+    private var ended = false
+    private var seeking = false
+    /// A place asked for before the item could take it (AVPlayerItem refuses a seek until ready).
+    private var pendingSeek: Double?
+    private var failure: [String: Any]?
+    private var duration: Double?
+    private var live = false
+    private var seq = 0
+    private var loading = 0
+    private var watchers: [NSKeyValueObservation] = []
+    private var notes: [NSObjectProtocol] = []
+    private var ticker: Any?
+    private var lastTick = Date.distantPast
+
+    private init() {
+        player.volume = volume
+        // Four times a second while playing, as an audio element's timeupdate; once a second with
+        // the app in the background, where nobody watches the page and every report wakes it.
+        ticker = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        watchers.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.statusChanged() }
+        })
+    }
+
+    var loaded: Bool { !src.isEmpty }
+
+    // MARK: what the page asks
+
+    func taken(_ args: [String: Any]) {
+        if let number = args["seq"] as? NSNumber { seq = max(seq, number.intValue) }
+    }
+
+    /// A source: `url` is what AVPlayer opens (a file for a download, a checked address
+    /// otherwise); `landing` resolves an address's redirects first, each held to the network.
+    func load(src: String, url: URL, type: String?, landing: (@Sendable () async -> Result<URL, PlaybackFailure>)?) {
+        clearItem()
+        self.src = src
+        wanted = false
+        ended = false
+        seeking = false
+        pendingSeek = nil
+        failure = nil
+        duration = nil
+        live = false
+        player.pause()
+        loading += 1
+        let mine = loading
+        guard let landing else {
+            attach(url, type: type)
+            return
+        }
+        Task { @MainActor [weak self] in
+            let result = await landing()
+            guard let self, self.loading == mine else { return }
+            switch result {
+            case .success(let landed): self.attach(landed, type: type)
+            case .failure(let failed): self.fail(failed.code, failed.message)
+            }
+        }
+    }
+
+    func play() {
+        guard loaded, failure == nil else { return }
+        if ended {
+            ended = false
+            seek(0)
+        }
+        wanted = true
+        activate()
+        player.rate = rate
+        nowPlaying()
+    }
+
+    func pause() {
+        wanted = false
+        player.pause()
+        nowPlaying()
+    }
+
+    func seek(_ position: Double) {
+        ended = false
+        seeking = true
+        guard let item, item.status == .readyToPlay else {
+            pendingSeek = position
+            return
+        }
+        pendingSeek = nil
+        let time = CMTime(seconds: max(0, position), preferredTimescale: 600)
+        let near = CMTime(seconds: 0.25, preferredTimescale: 600)
+        player.seek(to: time, toleranceBefore: near, toleranceAfter: near) { [weak self] finished in
+            Task { @MainActor in
+                guard let self, self.item === item, finished else { return }
+                self.seeking = false
+                self.report(["timeupdate", "seeked"])
+                self.nowPlaying()
+            }
+        }
+    }
+
+    func setRate(_ value: Double) {
+        rate = Float(value)
+        player.defaultRate = rate
+        if wanted { player.rate = rate }
+        nowPlaying()
+    }
+
+    func setVolume(_ value: Double) {
+        volume = Float(min(1, max(0, value)))
+        player.volume = volume
+    }
+
+    func unload() {
+        loading += 1
+        clearItem()
+        src = ""
+        wanted = false
+        ended = false
+        seeking = false
+        pendingSeek = nil
+        failure = nil
+        duration = nil
+        player.pause()
+    }
+
+    // MARK: what the system asks (Media.swift): acted on at once, and told to the page
+
+    func playFromSystem() {
+        guard loaded, failure == nil, !wanted else { return }
+        play()
+        report(["play"])
+    }
+
+    func pauseFromSystem() {
+        guard loaded, wanted else { return }
+        pause()
+        report(["pause"])
+    }
+
+    // MARK: state
+
+    func state() -> [String: Any] {
+        [
+            "src": src,
+            "position": position(),
+            "duration": duration.map { $0 as Any } ?? NSNull(),
+            "live": live,
+            "paused": !wanted,
+            "ended": ended,
+            "seeking": seeking,
+            "readyState": readyState(),
+            "rate": Double(rate),
+            "volume": Double(volume),
+            "error": failure.map { $0 as Any } ?? NSNull(),
+            "seq": seq,
+        ]
+    }
+
+    func position() -> Double {
+        if let pendingSeek { return pendingSeek }
+        let seconds = player.currentTime().seconds
+        return seconds.isFinite ? max(0, seconds) : 0
+    }
+
+    private func readyState() -> Int {
+        guard let item, item.status == .readyToPlay else { return 0 }
+        if player.timeControlStatus == .waitingToPlayAtSpecifiedRate { return 2 }
+        return item.isPlaybackLikelyToKeepUp ? 4 : 3
+    }
+
+    // MARK: inside
+
+    private func attach(_ url: URL, type: String?) {
+        var options: [String: Any] = [:]
+        // A download's type, from its sidecar: its name may have no extension to go by.
+        if let type, type.hasPrefix("audio/") || type.hasPrefix("video/") {
+            options[AVURLAssetOverrideMIMETypeKey] = type
+        }
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+        // Speech at other speeds without the chipmunk (an audio element's preservesPitch).
+        item.audioTimePitchAlgorithm = .timeDomain
+        self.item = item
+        watchers.append(item.observe(\.status, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.itemStatusChanged(item) }
+        })
+        watchers.append(item.observe(\.duration, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.durationChanged(item) }
+        })
+        let center = NotificationCenter.default
+        notes.append(center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reachedEnd(item) }
+        })
+        notes.append(center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] note in
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            MainActor.assumeIsolated {
+                guard let self, self.item === item else { return }
+                self.fail(Playback.code(error), error?.localizedDescription ?? "The audio stopped coming.")
+            }
+        })
+        player.replaceCurrentItem(with: item)
+        player.defaultRate = rate
+        if wanted { player.rate = rate }
+    }
+
+    private func clearItem() {
+        // The player's own watcher (timeControlStatus) stays; the item's go with it.
+        watchers = Array(watchers.prefix(1))
+        for note in notes { NotificationCenter.default.removeObserver(note) }
+        notes = []
+        item = nil
+        player.replaceCurrentItem(with: nil)
+    }
+
+    private func itemStatusChanged(_ item: AVPlayerItem) {
+        guard self.item === item else { return }
+        switch item.status {
+        case .readyToPlay:
+            durationChanged(item, quietly: true)
+            if let pendingSeek { seek(pendingSeek) }
+            report(["durationchange", "loadedmetadata", "loadeddata", "canplay"] + (item.isPlaybackLikelyToKeepUp ? ["canplaythrough"] : []))
+            nowPlaying()
+        case .failed:
+            fail(Playback.code(item.error), item.error?.localizedDescription ?? "The audio could not be played.")
+        default:
+            break
+        }
+    }
+
+    private func durationChanged(_ item: AVPlayerItem, quietly: Bool = false) {
+        guard self.item === item, item.status == .readyToPlay else { return }
+        let time = item.duration
+        let isLive = time.isIndefinite
+        let seconds: Double? = isLive || !time.seconds.isFinite ? nil : time.seconds
+        let changed = isLive != live || (seconds ?? -1) != (duration ?? -1)
+        live = isLive
+        duration = seconds
+        if changed && !quietly {
+            report(["durationchange"])
+            nowPlaying()
+        }
+    }
+
+    private func statusChanged() {
+        guard loaded else { return }
+        switch player.timeControlStatus {
+        case .playing:
+            ended = false
+            report(["playing"])
+        case .waitingToPlayAtSpecifiedRate:
+            if wanted { report(["waiting"]) }
+        case .paused:
+            // Paused by nobody here: the system took the audio (a call, another app), or it ended
+            // (reachedEnd says so itself).
+            if wanted && !ended {
+                wanted = false
+                report(["pause"])
+                nowPlaying()
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    private func reachedEnd(_ item: AVPlayerItem) {
+        guard self.item === item else { return }
+        ended = true
+        wanted = false
+        report(["timeupdate", "pause", "ended"])
+        nowPlaying()
+    }
+
+    private func fail(_ code: Int, _ message: String) {
+        failure = ["code": code, "message": message]
+        wanted = false
+        player.pause()
+        report(["error"])
+        nowPlaying()
+    }
+
+    private func tick() {
+        guard loaded, wanted, !seeking, player.timeControlStatus == .playing else { return }
+        #if os(iOS)
+        if UIApplication.shared.applicationState == .background, Date().timeIntervalSince(lastTick) < 1 { return }
+        #endif
+        lastTick = Date()
+        report(["timeupdate"])
+    }
+
+    private func report(_ events: [String]) {
+        emit("playback", ["events": events, "state": state()])
+    }
+
+    #if os(iOS)
+    private var active = false
+    #endif
+    // The app's audio session, for playback: ours, not WebKit's, which is the point. Activated on
+    // the first play and kept through pauses, as Apple asks of an app that wants to stay the one
+    // the system resumes.
+    private func activate() {
+        #if os(iOS)
+        guard !active else { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        active = (try? session.setActive(true)) != nil
+        #endif
+    }
+
+    private func nowPlaying() {
+        NowPlaying.shared.times(position: position(), duration: duration, rate: Double(rate), playing: wanted)
+    }
+
+    // An error as an audio element's code: 2 the network, 3 decoding, 4 the source.
+    nonisolated static func code(_ error: Error?) -> Int {
+        guard let error = error as NSError? else { return 4 }
+        let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        if error.domain == NSURLErrorDomain || underlying?.domain == NSURLErrorDomain { return 2 }
+        if error.domain == AVFoundationErrorDomain, error.code == AVError.decodeFailed.rawValue { return 3 }
+        return 4
+    }
+
+    /*
+      Where an address lands, each redirect held to the network as a download's are (Hops, in
+      Core.swift), before AVPlayer is given it: AVPlayer follows redirects by itself, unasked.
+      Only the answer's headers are waited for (a range of two bytes asked; a host that ignores
+      it is cut off at its headers). Needed only where the network allows less than all of https.
+    */
+    nonisolated static func landing(_ url: URL, entries: [String], cleartext: Bool) async -> Result<URL, PlaybackFailure> {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        let hops = Hops(entries: entries, cleartext: cleartext)
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(for: request, delegate: hops)
+            bytes.task.cancel()
+            if let refused = hops.refused {
+                return .failure(PlaybackFailure(code: 4, message: "It redirected to \(refused), which the config's network does not allow."))
+            }
+            let landed = response.url ?? url
+            guard Hops.allowed(landed, entries: entries, cleartext: cleartext) else {
+                return .failure(PlaybackFailure(code: 4, message: "It redirected to \(landed.absoluteString), which the config's network does not allow."))
+            }
+            return .success(landed)
+        } catch {
+            if let refused = hops.refused {
+                return .failure(PlaybackFailure(code: 4, message: "It redirected to \(refused), which the config's network does not allow."))
+            }
+            return .failure(PlaybackFailure(code: 2, message: error.localizedDescription))
+        }
+    }
+}
+
+struct PlaybackFailure: Error, Sendable {
+    let code: Int
+    let message: String
+}

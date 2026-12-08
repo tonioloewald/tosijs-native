@@ -37,6 +37,8 @@ export async function buildHello() {
     )
   // Half a second of silence, for the page to load as a sound and to ask for in pieces.
   await writeFile(join(HELLO, 'dist/_types/silence.wav'), silence(0.5))
+  // Three seconds, for the shell's own player to play, seek in, speed up and play to its end.
+  await writeFile(join(HELLO, 'dist/_types/silence3.wav'), silence(3))
 }
 
 // A WAV of silence: 8 kHz, mono, 8 bits.

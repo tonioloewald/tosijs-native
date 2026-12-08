@@ -155,6 +155,8 @@ const NOT_ON_THE_WEB = [
   'net.text refuses a redirect to a host the network does not allow, before reading it',
   // Nor has a page an audio session another app can interrupt (a browser pauses it itself).
   'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume',
+  // Nor has a page a player of its own: native.media.audio() is its own audio element there.
+  "the shell's audio player plays, seeks, changes speed, pauses and ends as an audio element does, the system's play and pause act on it, and a source the network does not allow is refused",
   // Nor does a page keep files on disk: it keeps them in its own storage.
   'downloads keep a file on disk and serve it to the page a byte range at a time, whole or in part',
   // Nor does a page hear a tap on the status bar: Safari scrolls the document itself.

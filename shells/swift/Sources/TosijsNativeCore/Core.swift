@@ -84,6 +84,14 @@ let methodCapability = [
     "tasks.done": "tasks",
     "media.update": "backgroundAudio",
     "media.stop": "backgroundAudio",
+    "playback.load": "backgroundAudio",
+    "playback.play": "backgroundAudio",
+    "playback.pause": "backgroundAudio",
+    "playback.seek": "backgroundAudio",
+    "playback.rate": "backgroundAudio",
+    "playback.volume": "backgroundAudio",
+    "playback.unload": "backgroundAudio",
+    "playback.state": "backgroundAudio",
     "location.current": "location",
     "location.watch": "location",
     "location.stop": "location",
@@ -738,10 +746,13 @@ final class Shell {
             #else
             let target = "ios"
             #endif
-            return [
+            var said: [String: Any] = [
                 "target": target, "shell": "swift", "durability": durability, "capabilities": has,
                 "headless": headless,
             ]
+            // The shell plays audio itself (Playback.swift): for a page with a window only.
+            if !headless { said["playback"] = "native" }
+            return said
         case "appLinks.initial":
             // Asked once: the page has it now.
             let link = launchLink
@@ -881,6 +892,55 @@ final class Shell {
         case "media.stop":
             NowPlaying.shared.stop()
             return [:]
+        case "playback.load", "playback.play", "playback.pause", "playback.seek", "playback.rate",
+             "playback.volume", "playback.unload":
+            // A page with no window (a background task) has no player: the windowed page's is
+            // the app's one.
+            if headless { return ["status": "unavailable"] }
+            let player = Playback.shared
+            switch method {
+            case "playback.load":
+                let src = try arg("src")
+                let entries = capabilities["network"] as? [String] ?? []
+                let cleartext = capabilities["cleartextMedia"] as? Bool ?? false
+                guard let (url, type, landing) = playbackSource(src, entries: entries, cleartext: cleartext, root: webRoot()) else {
+                    throw BridgeError(message: "playback.load: \"\(src)\" is not an address the config's network (or cleartextMedia) allows, nor one of the app's own")
+                }
+                player.taken(args)
+                player.load(src: src, url: url, type: type, landing: landing)
+                return ["status": "loading"]
+            case "playback.seek":
+                guard let position = (args["position"] as? NSNumber)?.doubleValue, position.isFinite, position >= 0 else {
+                    throw BridgeError(message: "playback.seek: position is a number of seconds, 0 or more")
+                }
+                player.taken(args)
+                player.seek(position)
+            case "playback.rate":
+                guard let rate = (args["rate"] as? NSNumber)?.doubleValue, rate > 0, rate <= 4 else {
+                    throw BridgeError(message: "playback.rate: rate is the speed, more than 0 and at most 4")
+                }
+                player.taken(args)
+                player.setRate(rate)
+            case "playback.volume":
+                guard let volume = (args["volume"] as? NSNumber)?.doubleValue, volume >= 0, volume <= 1 else {
+                    throw BridgeError(message: "playback.volume: volume is from 0 to 1")
+                }
+                player.taken(args)
+                player.setVolume(volume)
+            case "playback.play":
+                player.taken(args)
+                player.play()
+            case "playback.pause":
+                player.taken(args)
+                player.pause()
+            default:
+                player.taken(args)
+                player.unload()
+            }
+            return ["status": "ok"]
+        case "playback.state":
+            if headless || !Playback.shared.loaded { return ["state": NSNull()] }
+            return ["state": Playback.shared.state()]
         case "location.current":
             return ["fix": await Location.shared.current() ?? NSNull()]
         case "location.watch":
@@ -1045,6 +1105,7 @@ final class Shell {
             settingsShowPending = false
             launchLink = nil
             NowPlaying.shared.stop()
+            Playback.shared.unload()
             Location.shared.reset()
             due = nil
             whenDone = nil
@@ -1158,10 +1219,9 @@ final class Shell {
         case "debug.holding":
             return ["holding": holding()]
         case "debug.media":
-            // The player presses one of the system's media buttons.
-            var payload: [String: Any] = ["command": try arg("command")]
-            if let position = args["position"] as? Double { payload["position"] = position }
-            emit("media", payload)
+            // The player presses one of the system's media buttons: what the system's own would
+            // do (NowPlaying.press), play and pause acting on the shell's player too.
+            NowPlaying.shared.press(try arg("command"), args["position"] as? Double)
             return [:]
         case "debug.location":
             // The device reports positions, as the system's location service would.
@@ -1376,6 +1436,7 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         if !headless {
             NowPlaying.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
             NowPlaying.shared.emitHeld = { [weak self] event, payload in self?.emitHeld(event, payload) }
+            Playback.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
             Location.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
         }
         shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
@@ -1547,6 +1608,41 @@ let downloadPiece = 4 * 1024 * 1024
 
 // Serves the web build from `root` at tosijs://app/, and nothing outside it, and downloads
 // (Downloads.swift) at tosijs://downloads/<name>, an origin of their own.
+/*
+  What the shell's player opens for a source (Playback.swift), or nil if it may not: a download
+  by its src (the file, and its type from the sidecar), one of the app's own files, or an address
+  the network allows (allowedMediaLink, as downloads.start). Where the network allows less than
+  all of https, the address's redirects are followed and checked first (Playback.landing), since
+  AVPlayer would follow them unasked.
+*/
+@MainActor
+func playbackSource(_ src: String, entries: [String], cleartext: Bool, root: URL) -> (URL, String?, (@Sendable () async -> Result<URL, PlaybackFailure>)?)? {
+    let downloads = "\(downloadsOrigin.scheme)://\(downloadsOrigin.host)/"
+    let app = "\(appOrigin.scheme)://\(appOrigin.host)/"
+    func pathOf(_ rest: Substring) -> String? {
+        let end = rest.firstIndex(where: { $0 == "?" || $0 == "#" }) ?? rest.endIndex
+        return String(rest[..<end]).removingPercentEncoding
+    }
+    if src.hasPrefix(downloads) {
+        guard let name = pathOf(src.dropFirst(downloads.count)), let file = Downloads.file(name),
+              FileManager.default.fileExists(atPath: file.path)
+        else { return nil }
+        return (file, Downloads.type(of: name), nil)
+    }
+    if src.hasPrefix(app) {
+        let base = root.standardizedFileURL
+        guard let path = pathOf(src.dropFirst(app.count)), !path.isEmpty else { return nil }
+        let file = base.appendingPathComponent(path).standardizedFileURL
+        guard file.path.hasPrefix(base.path + "/"), FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return (file, nil, nil)
+    }
+    guard src.hasPrefix("https://") || (cleartext && src.hasPrefix("http://")),
+          let url = allowedMediaLink(src, entries: entries, cleartext: cleartext)
+    else { return nil }
+    if entries.contains("https://") { return (url, nil, nil) }
+    return (url, nil, { await Playback.landing(url, entries: entries, cleartext: cleartext) })
+}
+
 final class Files: NSObject, WKURLSchemeHandler {
     let root: URL
     // The policy served with every page: the bundled config's, or closed.
@@ -1773,7 +1869,9 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
     // (WebKit refuses the shell's call), so the page is throttled instead of suspended in the
     // background (spikes/background-apple.md). Seen to work in the Simulator's RunningBoard
     // log; not yet on a device.
-    if bridge.shell.bundled["tasks"] != nil {
+    // So too for background audio: the shell's player plays on with the app in the background,
+    // and the page must hear its reports there (its end, to start what follows).
+    if bridge.shell.bundled["tasks"] != nil || bridge.shell.bundled["backgroundAudio"] != nil {
         config.preferences.inactiveSchedulingPolicy = .throttle
     }
     let webView = WKWebView(frame: .zero, configuration: config)

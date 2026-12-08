@@ -90,6 +90,14 @@ val methodCapability = mapOf(
     "tasks.done" to "tasks",
     "media.update" to "backgroundAudio",
     "media.stop" to "backgroundAudio",
+    "playback.load" to "backgroundAudio",
+    "playback.play" to "backgroundAudio",
+    "playback.pause" to "backgroundAudio",
+    "playback.seek" to "backgroundAudio",
+    "playback.rate" to "backgroundAudio",
+    "playback.volume" to "backgroundAudio",
+    "playback.unload" to "backgroundAudio",
+    "playback.state" to "backgroundAudio",
     "location.current" to "location",
     "location.watch" to "location",
     "location.stop" to "location",
@@ -667,6 +675,11 @@ class Shell(
                 Media.stop(context)
                 answer(JSONObject())
             }
+            // No player of its own yet (board #4976): the page plays, and media.audio() is an
+            // audio element here.
+            "playback.load", "playback.play", "playback.pause", "playback.seek", "playback.rate",
+            "playback.volume", "playback.unload" -> answer(JSONObject().put("status", "unavailable"))
+            "playback.state" -> answer(JSONObject().put("state", JSONObject.NULL))
             "location.current" -> {
                 if ("location" !in has()) return answer(JSONObject().put("fix", JSONObject.NULL))
                 Location.current(context) { fix -> answer(JSONObject().put("fix", fix ?: JSONObject.NULL)) }

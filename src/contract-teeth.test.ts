@@ -1307,3 +1307,197 @@ test('the private case passes on the web fallback, which is private', async () =
     )
   ).toEqual([])
 })
+
+/*
+  The shell's audio player: a stand-in player that does what a shell's does (it passes), and the
+  ways a shell could get it wrong, each of which must fail the case.
+*/
+const PLAYER =
+  "the shell's audio player plays, seeks, changes speed, pauses and ends as an audio element does, the system's play and pause act on it, and a source the network does not allow is refused"
+
+function fakePlayer(breakage: string) {
+  let listener: ((payload: any) => void) | null = null
+  let src = ''
+  let position = 0
+  let paused = true
+  let ended = false
+  let rate = 1
+  let seq = 0
+  let duration: number | null = null
+  let ready = 0
+  let error: any = null
+  let timer: ReturnType<typeof setInterval> | null = null
+  const state = () => ({
+    src,
+    position,
+    duration,
+    live: false,
+    paused,
+    ended,
+    seeking: false,
+    readyState: ready,
+    rate,
+    volume: 1,
+    error,
+    seq,
+  })
+  const report = (events: string[]) => listener?.({ events, state: state() })
+  const stop = () => {
+    if (timer) clearInterval(timer)
+    timer = null
+  }
+  const run = () => {
+    stop()
+    timer = setInterval(() => {
+      if (breakage !== 'frozen')
+        position = Math.min(duration ?? 0, position + 0.05 * rate)
+      if (position >= (duration ?? 0)) {
+        stop()
+        paused = true
+        ended = true
+        report(['timeupdate', 'pause', 'ended'])
+      } else report(['timeupdate'])
+    }, 50)
+  }
+  const own = (s: string) => !s.includes('://')
+  const allowed = (s: string) =>
+    s.startsWith('https://allowed.invalid/') ||
+    s.startsWith('https://www.iana.org/')
+  return {
+    on: (heard: (payload: any) => void) => {
+      listener = heard
+      return () => (listener = null)
+    },
+    call: async (method: string, args: any) => {
+      if (typeof args?.seq === 'number') seq = Math.max(seq, args.seq)
+      switch (method) {
+        case 'playback.load': {
+          const s = String(args?.src)
+          if (!own(s) && !allowed(s) && breakage !== 'any-source')
+            throw Error(`playback.load: "${s}" is not allowed`)
+          stop()
+          src = s
+          position = 0
+          paused = true
+          ended = false
+          error = null
+          duration = null
+          ready = 0
+          setTimeout(() => {
+            if (src !== s) return
+            if (own(s)) {
+              duration = 3
+              ready = 4
+              report(['durationchange', 'loadedmetadata', 'canplay'])
+            } else {
+              error = { code: 2, message: 'no such host' }
+              report(['error'])
+            }
+          }, 20)
+          return { status: 'loading' }
+        }
+        case 'playback.play':
+          if (src === '' || error) return { status: 'ok' }
+          paused = false
+          ended = false
+          run()
+          setTimeout(() => report(['playing']), 10)
+          return { status: 'ok' }
+        case 'playback.pause':
+          if (breakage !== 'pause-ignored') {
+            paused = true
+            stop()
+          }
+          return { status: 'ok' }
+        case 'playback.seek':
+          position = args.position
+          ended = false
+          setTimeout(
+            () =>
+              report(
+                breakage === 'never-seeked'
+                  ? ['timeupdate']
+                  : ['timeupdate', 'seeked']
+              ),
+            10
+          )
+          return { status: 'ok' }
+        case 'playback.rate':
+          rate = args.rate
+          return { status: 'ok' }
+        case 'playback.unload':
+          stop()
+          src = ''
+          return { status: 'ok' }
+        case 'playback.state':
+          return { state: src === '' ? null : state() }
+        default:
+          return { status: 'ok' }
+      }
+    },
+    // A headset's play or pause, as the shell acts on it.
+    press: (command: string) => {
+      if (breakage === 'system-ignored' || src === '') return
+      if (command === 'play' && paused) {
+        paused = false
+        run()
+        report(['play', 'playing'])
+      }
+      if (command === 'pause' && !paused) {
+        paused = true
+        stop()
+        report(['pause'])
+      }
+    },
+  }
+}
+
+function withPlayer(breakage = '') {
+  let player = fakePlayer(breakage)
+  const harness: any = broken(
+    (method, args, real) => {
+      if (method === 'info')
+        return real
+          .call(method, args)
+          .then((info: any) => ({ ...info, playback: 'native' }))
+      if (method.startsWith('playback.')) return player.call(method, args)
+      return undefined
+    },
+    (real) => (event: string, listener: any) =>
+      event === 'playback' ? player.on(listener) : real.on(event, listener)
+  )
+  const make = harness.make
+  harness.make = async (capabilities?: unknown) => {
+    player = fakePlayer(breakage)
+    return make(capabilities)
+  }
+  const media = harness.simulate.media
+  harness.simulate.media = async (
+    bridge: unknown,
+    command: string,
+    position?: number
+  ) => {
+    player.press(command)
+    return media(bridge, command, position)
+  }
+  return harness
+}
+
+test("the shell's audio player: a working one passes, and one that ignores pause, never seeks, stands still, ignores the headset or plays any source fails", async () => {
+  const working = withPlayer()
+  const ran = contractCases.find((c) => c.name === PLAYER)!
+  expect(await ran.run(working)).not.toBe(
+    Symbol.for('tosijs-native.contract.skip')
+  )
+  for (const breakage of [
+    'pause-ignored',
+    'never-seeked',
+    'frozen',
+    'system-ignored',
+    'any-source',
+  ])
+    expect([
+      breakage,
+      ...(await failures(withPlayer(breakage), PLAYER)),
+    ]).toEqual([breakage, PLAYER])
+}, 60_000)

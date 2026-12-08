@@ -137,6 +137,7 @@
     "securityEntries": [
       "src/bridge.tjs",
       "src/native.tjs",
+      "src/playback.tjs",
       "src/config.tjs",
       "src/web.tjs",
       "src/shells.tjs",
@@ -146,6 +147,7 @@
       "shells/swift/Sources/TosijsNativeCore/Downloads.swift",
       "shells/swift/Sources/TosijsNativeCore/Location.swift",
       "shells/swift/Sources/TosijsNativeCore/Media.swift",
+      "shells/swift/Sources/TosijsNativeCore/Playback.swift",
       "shells/swift/Sources/TosijsNativeCore/Notices.swift",
       "shells/swift/Sources/TosijsNativeCore/TopTap.swift",
       "shells/swift/ios/main.swift",

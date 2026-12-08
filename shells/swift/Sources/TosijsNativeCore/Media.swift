@@ -1,6 +1,8 @@
-// Background audio (`media.*` in src/bridge.tjs) on Apple platforms. The page plays the
-// audio; this tells the system what is playing (the lock screen, Control Center, the Mac's
-// Now Playing) and carries the system's buttons back to the page as `media` events.
+// Background audio (`media.*` in src/bridge.tjs) on Apple platforms: this tells the system
+// what is playing (the lock screen, Control Center, the Mac's Now Playing) and carries the
+// system's buttons back to the page as `media` events. The shell's own player (Playback.swift,
+// native.media.audio()) is told its play and pause at once, and gives the position and speed:
+// the page's account of them would be late with the page asleep.
 //
 // The page's own navigator.mediaSession reaches the system with no native code, but its
 // buttons did not come back to the page in the spike; MPRemoteCommandCenter's do
@@ -33,7 +35,8 @@ final class NowPlaying {
 
     func update(_ args: [String: Any]) {
         hook()
-        playing = args["playing"] as? Bool ?? false
+        let native = Playback.shared.loaded
+        playing = native ? Playback.shared.wanted : args["playing"] as? Bool ?? false
         let rate = (args["rate"] as? Double) ?? 1.0
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: args["title"] as? String ?? "",
@@ -44,6 +47,8 @@ final class NowPlaying {
         if let album = args["album"] as? String { info[MPMediaItemPropertyAlbumTitle] = album }
         if let duration = args["duration"] as? Double { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let position = args["position"] as? Double { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position }
+        // The shell's player knows where it is better than the page's last word.
+        if native { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Playback.shared.position() }
         let wanted = args["artwork"] as? String
         if wanted == artworkURL, let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
@@ -89,6 +94,21 @@ final class NowPlaying {
         }
     }
 
+    // The shell's player moved (played, paused, sought, changed speed, learned its length): the
+    // lock screen's clock follows, whatever the page last said.
+    func times(position: Double, duration: Double?, rate: Double, playing: Bool) {
+        self.playing = playing
+        guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position
+        info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? rate : 0.0
+        info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate
+        if let duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
+        #endif
+    }
+
     func stop() {
         playing = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -97,23 +117,41 @@ final class NowPlaying {
         #endif
     }
 
-    // The system's buttons, hooked up once, on the first update.
+    /*
+      One of the system's buttons (a headset, the lock screen, Control Center): play and pause
+      act on the shell's player at once, since the page may be asleep (it hears when it wakes),
+      and every button reaches the page as a `media` event, so the page keeps its own account.
+      Seeking, skipping, next and previous are the page's to decide.
+    */
+    func press(_ command: String, _ position: Double? = nil) {
+        switch command {
+        case "play": Playback.shared.playFromSystem()
+        case "pause", "stop": Playback.shared.pauseFromSystem()
+        case "toggle":
+            let playing = Playback.shared.loaded ? Playback.shared.wanted : self.playing
+            return press(playing ? "pause" : "play")
+        default: break
+        }
+        var payload: [String: Any] = ["command": command]
+        if let position { payload["position"] = position }
+        emit("media", payload)
+    }
+
+    // The system's buttons, hooked up once, on the first update. Not known to be called on the
+    // main thread: each asks the main actor.
     private func hook() {
         guard !hooked else { return }
         hooked = true
         let center = MPRemoteCommandCenter.shared()
         let send: @Sendable (String, Double?) -> Void = { command, position in
-            Task { @MainActor in
-                var payload: [String: Any] = ["command": command]
-                if let position { payload["position"] = position }
-                NowPlaying.shared.emit("media", payload)
-            }
+            Task { @MainActor in NowPlaying.shared.press(command, position) }
         }
         #if os(iOS)
-        // Another app, or a call, takes the audio: WebKit suspends the page's element without a
+        // Another app, or a call, takes the audio. WebKit suspends a page's element without a
         // pause event (it still says it is playing: the owner's Play button stayed at Pause), so
-        // the page is told, as the system's pause button would tell it; and told to play again
-        // when the interruption ends and the system says to resume (after a call).
+        // the page is told, as the system's pause button would tell it (the shell's player is
+        // paused by the system itself, and says so); and told to play again when the
+        // interruption ends and the system says to resume (after a call).
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { note in
@@ -140,7 +178,7 @@ final class NowPlaying {
             return .success
         }
         center.togglePlayPauseCommand.addTarget { _ in
-            Task { @MainActor in send(NowPlaying.shared.playing ? "pause" : "play", nil) }
+            send("toggle", nil)
             return .success
         }
         center.nextTrackCommand.addTarget { _ in

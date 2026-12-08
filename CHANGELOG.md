@@ -8,6 +8,21 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **The shell's own audio player** (`native.media.audio()`, with `backgroundAudio`): an object
+  shaped like an audio element (`src`, `currentTime`, `duration`, `paused`, `ended`, `seeking`,
+  `readyState`, `playbackRate`, `volume`, `error`, `play()`, `pause()`, `load()` and the events a
+  player listens for), played by AVPlayer in the Swift shell (iPhone, iPad, Mac) and an `Audio`
+  element elsewhere, so a player written for `<audio>` runs on either. Played by the shell, the
+  app holds the audio session and stays the system's Now Playing app through a pause (a
+  headset's play went to another app while WebKit played it); the system's play and pause act on
+  it at once and still reach `onCommand`; the lock screen's position and speed come from the
+  player; the volume can be faded. Sources: an address `network` allows (redirects checked
+  where it allows less than all of https), the app's own files, a download's `src` (played from
+  the file). An iOS page with `backgroundAudio` is throttled, not suspended, in the background,
+  so it hears the player there. New bridge methods `playback.*` and event `playback`; `info`
+  says `playback: 'native'`; the Kotlin and Tauri shells answer `unavailable` (the page plays).
+  A contract case, with teeth.
+
 - **Private files** (`files: 'private'`): the app's own data, never shown to the player, beside
   `files: true`, a folder they can find. On iOS no Files-app keys (the app's Documents, not
   shown); with `cloudFiles`, the files are in the iCloud container's Data folder, outside

@@ -143,6 +143,23 @@ export async function boot(): Promise<boolean> {
   native.media.onCommand((command, seconds) => {
     if (command === 'skipForward' || command === 'skipBackward') void seconds
   })
+  // The app's player, the shell's or an audio element: the same code drives either.
+  const audio = native.media.audio()
+  if (audio != null) {
+    audio.src = 'https://feeds.example.com/12.mp3'
+    audio.currentTime = 120
+    audio.playbackRate = 1.5
+    audio.addEventListener('timeupdate', () => {
+      const at: number = audio.currentTime
+      const length: number = audio.duration
+      void [at, length]
+    })
+    await audio.play()
+    audio.pause()
+    const byShell: boolean = 'native' in audio && audio.native
+    const code: number | undefined = audio.error?.code
+    void [byShell, code]
+  }
   const stopHearing = native.downloads.onEnd((event) => {
     if (event.status === 'done') {
       const src: string = event.src

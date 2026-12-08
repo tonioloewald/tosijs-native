@@ -633,6 +633,15 @@ export function webBridge(
       }
       return {}
     },
+    // No player of its own: native.media.audio() is an audio element here.
+    'playback.load': () => ({ status: 'unavailable' }),
+    'playback.play': () => ({ status: 'unavailable' }),
+    'playback.pause': () => ({ status: 'unavailable' }),
+    'playback.seek': () => ({ status: 'unavailable' }),
+    'playback.rate': () => ({ status: 'unavailable' }),
+    'playback.volume': () => ({ status: 'unavailable' }),
+    'playback.unload': () => ({ status: 'unavailable' }),
+    'playback.state': () => ({ state: null }),
     'location.current': async () => {
       if (!supported.location()) return { fix: null }
       const state = await geolocationState()

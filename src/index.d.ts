@@ -294,6 +294,14 @@ export type BridgeMethod =
   | 'tasks.done'
   | 'media.update'
   | 'media.stop'
+  | 'playback.load'
+  | 'playback.play'
+  | 'playback.pause'
+  | 'playback.seek'
+  | 'playback.rate'
+  | 'playback.volume'
+  | 'playback.unload'
+  | 'playback.state'
   | 'location.current'
   | 'location.watch'
   | 'location.stop'
@@ -332,6 +340,7 @@ export type BridgeEvent =
   | 'downloads'
   | 'scroll.top'
   | 'appLink'
+  | 'playback'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
@@ -388,6 +397,42 @@ export declare const TASK_MIN_INTERVAL: number
 /** Where audio the player started can play: on in the background, or only in front. */
 export type MediaStatus = 'background' | 'foreground' | 'unavailable'
 export declare const MEDIA_STATUSES: MediaStatus[]
+/** The part of an audio element `native.media.audio()` gives where the shell plays. */
+export interface NativeAudio {
+  /** true: the shell plays it */
+  readonly native: true
+  /** an address the config's network allows, or a download's src; '' unloads */
+  src: string
+  readonly currentSrc: string
+  preload: string
+  /** seconds; setting it seeks */
+  currentTime: number
+  /** seconds, NaN until known, Infinity for a live stream */
+  readonly duration: number
+  readonly paused: boolean
+  readonly ended: boolean
+  readonly seeking: boolean
+  /** 0 nothing, 1 metadata, 2 current data, 3 future data, 4 enough */
+  readonly readyState: number
+  playbackRate: number
+  defaultPlaybackRate: number
+  volume: number
+  /** 2 the network, 3 decoding, 4 the source */
+  readonly error: { code: number; message: string } | null
+  /** resolves when it plays */
+  play(): Promise<void>
+  pause(): void
+  load(): void
+  canPlayType(type: string): string
+  addEventListener(
+    type: string,
+    listener: (event: { type: string; target: NativeAudio }) => void
+  ): void
+  removeEventListener(
+    type: string,
+    listener: (event: { type: string; target: NativeAudio }) => void
+  ): void
+}
 /** The system's media buttons, as the page hears them. */
 export type MediaCommand =
   | 'play'
@@ -582,6 +627,13 @@ export interface Native {
     onCommand(
       listener: (command: MediaCommand, position?: number) => void
     ): () => void
+    /**
+     * The app's audio player, shaped like an `<audio>` element: the shell's own where it has
+     * one (`audio.native`), so the app holds the audio and the system resumes it after a pause;
+     * an `Audio` element elsewhere; null where there is neither (no page). The same object on
+     * every call.
+     */
+    audio(): NativeAudio | HTMLAudioElement | null
   }
   /** Where the device is: only `permissions.request('location')` ever asks the player. */
   location: {

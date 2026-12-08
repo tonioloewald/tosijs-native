@@ -20,7 +20,7 @@ is the only place the protocol is written down.
 
 | method | args | result |
 | --- | --- | --- |
-| `info` | `{}` | `{ target, shell, durability, capabilities: [name] }` |
+| `info` | `{}` | `{ target, shell, durability, capabilities: [name], playback? }`: `playback` is `'native'` where the shell plays audio itself (`playback.*`) |
 | `products.owned` | `{}` | `{ owned: [productId] }` |
 | `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
@@ -45,6 +45,14 @@ is the only place the protocol is written down.
 | `tasks.done` | `{ ok }` | `{}`: the run is over; the shell records it and tells the system |
 | `media.update` | `{ title, artist?, album?, duration?, position?, playing, artwork?, rate?, skip?: { back, forward } }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
 | `media.stop` | `{}` | `{}`: nothing is playing; the system's controls go away |
+| `playback.load` | `{ src, seq }` | `{ status }`: `loading`, or `unavailable` where the shell has no player; what follows comes as `playback` events |
+| `playback.play` | `{ seq }` | `{ status }`: `ok`, or `unavailable` (so for each of these) |
+| `playback.pause` | `{ seq }` | `{ status }` |
+| `playback.seek` | `{ position, seq }`, seconds | `{ status }` |
+| `playback.rate` | `{ rate, seq }`, more than 0, at most 4 | `{ status }` |
+| `playback.volume` | `{ volume, seq }`, 0 to 1 | `{ status }` |
+| `playback.unload` | `{ seq }` | `{ status }` |
+| `playback.state` | `{}` | `{ state }`: the player as a `playback` event's state, or `null` where nothing is loaded or there is no player |
 | `location.current` | `{}` | `{ fix }`: where the device is now, or `null` (not allowed, location off, or no fix within 15 s) |
 | `location.watch` | `{ distance }`, metres between fixes (0 for every one) | `{ status }`: `background`, `foreground`, `denied`, `off` or `unavailable` |
 | `location.stop` | `{}` | `{}` |
@@ -118,6 +126,19 @@ notification; `rate`, the playback speed, so the system's progress runs at it; a
 `skip: { back, forward }`, seconds, which puts skip buttons in place of next and previous (a
 podcast's controls, not a playlist's). The system's skip buttons then reach the page as
 `skipForward` and `skipBackward`, with their seconds.
+
+`playback.*` is the shell's own audio player, which `native.media.audio()` drives as an audio
+element (src/playback.tjs). `src` is an `https:` address the config's `network` allows (plain
+`http:` too with `cleartextMedia`), checked again where each redirect lands, or one of the
+shell's own addresses: the app's files, and a download's `src`, played from the file. `seq`
+numbers the page's calls; the shell echoes the last it took in each report. A `playback`
+event is `{ events: [name], state }`: the audio element's events that happened (`playing`,
+`waiting`, `timeupdate` four times a second while playing, `seeked`, `durationchange`,
+`loadedmetadata`, `canplay`, `ended`, `error`, and `play` or `pause` when the system did it),
+and `state` `{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume,
+error, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
+network, 3 decoding, 4 the source). With a source loaded, the system's play and pause act on
+the player at once, and still come as `media` events.
 
 `downloads.start` fetches a file (a podcast episode, a video) straight to disk in the app's
 caches folder, where the system may clear it when space runs short (the app fetches it again),
@@ -208,6 +229,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `settings.changed` | `{ keys: [key] }` (settings changed outside this page: in the iOS Settings app, by another window; read them again) |
 | `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
 | `appLink` | `{ url }` (a link the config's `appLinks` claim was opened while the app runs) |
+| `playback` | `{ events: [name], state }` (the shell's player: what happened, and where it is now) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -253,6 +275,14 @@ export const BRIDGE_METHODS = [
   'tasks.done',
   'media.update',
   'media.stop',
+  'playback.load',
+  'playback.play',
+  'playback.pause',
+  'playback.seek',
+  'playback.rate',
+  'playback.volume',
+  'playback.unload',
+  'playback.state',
   'location.current',
   'location.watch',
   'location.stop',
@@ -291,6 +321,14 @@ export const METHOD_CAPABILITY = {
   'tasks.done': 'tasks',
   'media.update': 'backgroundAudio',
   'media.stop': 'backgroundAudio',
+  'playback.load': 'backgroundAudio',
+  'playback.play': 'backgroundAudio',
+  'playback.pause': 'backgroundAudio',
+  'playback.seek': 'backgroundAudio',
+  'playback.rate': 'backgroundAudio',
+  'playback.volume': 'backgroundAudio',
+  'playback.unload': 'backgroundAudio',
+  'playback.state': 'backgroundAudio',
   'location.current': 'location',
   'location.watch': 'location',
   'location.stop': 'location',
@@ -331,6 +369,7 @@ export const BRIDGE_EVENTS = [
   'downloads',
   'scroll.top',
   'appLink',
+  'playback',
 ]
 
 export const PERMISSION_STATES = ['granted', 'denied', 'prompt', 'unavailable']

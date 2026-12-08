@@ -338,6 +338,7 @@ import {
   declaredCapabilities,
   allowedLink,
   allowedAppLink,
+  allowedMediaLink,
   withPath,
   CAPABILITIES,
   PERMISSIONS,
@@ -366,6 +367,7 @@ import {
 } from './bridge.tjs'
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
 import { settingAllows, settingFields, settingsFrom, settingValue } from './settings.tjs'
+import { shellAudio } from './playback.tjs'
 
 // The clock and a repeating timer, replaceable in tests (`options.clock`). The wall clock, on
 // purpose: it keeps counting while the process is frozen, which is the time `resume` reports.
@@ -936,11 +938,31 @@ export async function createNative(
     playing is told to the page's media session too, and its buttons answer through onCommand.
     (On the web the web bridge does this itself; with no media session nothing happens.)
   */
+  /*
+    Why the shell's player may not play a source, or null: an address the network allows (plain
+    http too with cleartextMedia), never the page's own storage (blob:, data:), which the shell
+    cannot reach. Anything else (the app's own files, a download's src) the shell decides.
+  */
+  const audioProblem = (src = '') => {
+    if (/^https?:/i.test(src)) {
+      const entries = declared.network ?? []
+      return allowedMediaLink(entries, src, declared.cleartextMedia === true) == null
+        ? `tosijs-native: media.audio(): ${src} is not an address the config's network (or cleartextMedia) allows`
+        : null
+    }
+    const scheme = src.match(/^(blob|data|javascript|file|about):/i)?.[1]
+    if (scheme != null) return `tosijs-native: media.audio(): a ${scheme.toLowerCase()}: address is the page's own, which the shell's player cannot reach (keep audio for offline with downloads)`
+    return null
+  }
   let mirroredSkip = null
   let mirrorHandlers = false
+  // The shell's player, once the page has it: WebKit plays nothing then, so shows nothing, and
+  // the shell alone tells the system what plays.
+  let audioElement = null
+  let shellPlays = false
   const mirrorMedia = (args = {}) => {
     const session = globalThis.navigator?.mediaSession
-    if (session == null || info.shell == 'web') return
+    if (session == null || info.shell == 'web' || shellPlays) return
     try {
       const described = {
         title: args.title,
@@ -1134,6 +1156,17 @@ export async function createNative(
         return () => {
           mediaListeners.delete(listener)
         }
+      },
+      audio: () => {
+        need('backgroundAudio')
+        if (audioElement != null) return audioElement
+        if (has('backgroundAudio') && info.playback == 'native') {
+          audioElement = shellAudio(bridge, audioProblem, clock, String(globalThis.location?.href ?? ''))
+          shellPlays = true
+        } else if (typeof globalThis.Audio == 'function') {
+          audioElement = new globalThis.Audio()
+        }
+        return audioElement
       },
     },
 
