@@ -16,6 +16,7 @@ import {
   type LocationStatus,
   type Native,
   type PurchaseStatus,
+  type PricePeriod,
 } from 'tosijs-native'
 import { runContract } from 'tosijs-native/contract'
 
@@ -65,6 +66,11 @@ export async function boot(): Promise<boolean> {
     config,
     webBridge({ storage: memoryStorage(), purchases: 'approve' })
   )
+  // What the store asks, to show before selling: none on the web, the store's words in an app.
+  const prices: Record<string, { price: string; period: PricePeriod | null }> =
+    await native.prices()
+  const shown: string = prices.full_game?.price ?? ''
+  void shown
   const { status }: { status: PurchaseStatus } = await native.purchase(
     'full_game'
   )

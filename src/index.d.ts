@@ -289,6 +289,7 @@ export type BridgeMethod =
   | 'products.purchase'
   | 'products.restore'
   | 'products.proofs'
+  | 'products.prices'
   | 'achievements.unlocked'
   | 'achievements.unlock'
   | 'store.get'
@@ -501,6 +502,9 @@ export declare const NOTIFICATION_STATUSES: NotificationStatus[]
 export declare const FILE_KINDS: FileKind[]
 export declare const BRIDGE_EVENTS: BridgeEvent[]
 export declare const PURCHASE_STATUSES: PurchaseStatus[]
+/** How often a priced subscription renews. */
+export type PricePeriod = 'day' | 'week' | 'month' | 'year'
+export declare const PRICE_PERIODS: PricePeriod[]
 export declare const DURABILITIES: Durability[]
 
 /** What every shell implements. See the bridge page for each method's args and result. */
@@ -538,6 +542,16 @@ export interface Native {
   restore(): Promise<{ entitlements: string[] }>
   /** The store's signed record of each product owned now (none where there is no store). */
   proofs(): Promise<Array<{ productId: string; proof: string }>>
+  /**
+   * What the store asks for each of the config's products, to show before a purchase (App
+   * Review asks a subscription's price and period in the app first): `price` in the store's
+   * own words (localized, with its currency), `period` how often a subscription renews, `null`
+   * for a one-time product. Asked afresh each time; `{}` where there is no store, and a product
+   * the store does not know is left out.
+   */
+  prices(): Promise<
+    Record<string, { price: string; period: PricePeriod | null }>
+  >
   achievements: {
     unlock(achievementId: string): Promise<void>
     unlocked(): Promise<string[]>

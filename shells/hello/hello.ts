@@ -182,6 +182,8 @@ const report = release
   ? await secondLaunch()
   : await runContract({
       purchases: !inShell || testStore ? 'approve' : 'manual',
+      // The local test store prices the config's products; no other harness has a store.
+      store: testStore,
       expects: EXPECTS[`${where.shell}/${where.target}`] ?? [],
       // Unattended, a shell checks a link or a share and answers without showing anything.
       // With a person watching, or in a browser, the real thing would open: skip those.

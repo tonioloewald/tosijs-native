@@ -544,6 +544,8 @@ fn bridge(
         }
         // No store in this shell: no proofs.
         "products.proofs" => Ok(json!({ "proofs": [] })),
+        // No store: nothing to price.
+        "products.prices" => Ok(json!({ "prices": {} })),
         "achievements.unlocked" => Ok(json!({ "unlocked": shell.data.achievements })),
         "achievements.unlock" => {
             let id = arg(&args, "achievementId")?.to_string();

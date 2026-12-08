@@ -11,6 +11,8 @@ export interface ContractHarness {
   /** a fresh bridge for CONTRACT_CONFIG, or as if the config declared exactly `capabilities` */
   make(capabilities?: Capabilities): Promise<Bridge>
   purchases: 'approve' | 'manual'
+  /** a store serving CONTRACT_CONFIG's products answers this shell (prices are asked of it) */
+  store?: boolean
   /** capabilities this shell must report for CONTRACT_CONFIG */
   expects?: Capability[]
   /** interactions that finish with no person present */

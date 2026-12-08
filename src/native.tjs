@@ -348,6 +348,7 @@ import {
 import {
   Bridge,
   PURCHASE_STATUSES,
+  PRICE_PERIODS,
   ACCOUNT_TOKEN,
   SHARE_STATUSES,
   REVIEW_STATUSES,
@@ -1308,6 +1309,28 @@ export async function createNative(
       return (Array.isArray(result?.proofs) ? result.proofs : [])
         .filter((each) => productIds.includes(each?.productId) && typeof each.proof == 'string' && each.proof != '')
         .map(({ productId, proof }) => ({ productId, proof }))
+    },
+
+    /*
+      What the store asks for each product, in its own words, for the app to show before a
+      purchase (App Review asks a subscription's price and period in the app before it is
+      bought). Asked afresh each time: prices change. Only the config's products, each with a
+      price that says something and a period that is one (or null, a one-time product); where
+      there is no store, or the store does not know a product, none.
+    */
+    prices: async () => {
+      const result = await bridge.call('products.prices', {})
+      const answered = result?.prices
+      const prices = {}
+      if (answered == null || LegacyTypeOf(answered) != 'object') return prices
+      for (const id of productIds) {
+        const entry = answered[id]
+        if (entry == null || LegacyTypeOf(entry) != 'object') continue
+        if (typeof entry.price != 'string' || entry.price.trim() == '') continue
+        if (entry.period !== null && !PRICE_PERIODS.includes(entry.period)) continue
+        prices[id] = { price: entry.price, period: entry.period }
+      }
+      return prices
     },
 
     restore: async () => {

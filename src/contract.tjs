@@ -382,6 +382,29 @@ export const contractCases = [
     },
   },
   {
+    name: "prices are the store's, one for each configured product it serves, with the period the config gives a subscription, and none where there is no store",
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const periods = Object.fromEntries(CONTRACT_CONFIG.products.map((product) => [product.id, product.subscription?.period ?? null]))
+      // The shell's own answer, as the API's would hide a bad one: only configured products,
+      // each priced in words and renewing at the config's period (a one-time product at none).
+      const raw = await bridge.call('products.prices', {})
+      check(raw?.prices != null && LegacyTypeOf(raw.prices) == 'object' && !Array.isArray(raw.prices), `products.prices returned ${JSON.stringify(raw)}`)
+      for (const [id, entry] of Object.entries(raw.prices)) {
+        check(id in periods, `a price for "${id}", which the config does not sell`)
+        check(typeof entry?.price == 'string' && entry.price.trim() != '', `${id}'s price is ${JSON.stringify(entry?.price)}`)
+        same(entry.period, periods[id], `${id}'s period`)
+      }
+      // A store that serves the config's products (the local test store) prices each of them;
+      // with none (a browser, a shell with no store yet), nothing is priced.
+      const priced = Object.keys(raw.prices).sort()
+      if (harness.store === true) same(priced, Object.keys(periods).sort(), 'the products the store priced')
+      else same(priced, [], 'the products priced with no store')
+      same(await n.prices(), raw.prices, 'native.prices()')
+    },
+  },
+  {
     name: 'a purchase for an account takes a UUID, and the shell checks it too',
     run: async (harness) => {
       const bridge = await harness.make()

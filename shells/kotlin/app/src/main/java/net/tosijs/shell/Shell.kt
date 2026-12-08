@@ -678,6 +678,8 @@ class Shell(
             }
             // No store yet (Play Billing comes with Android's first app that sells): no proofs.
             "products.proofs" -> answer(JSONObject().put("proofs", JSONArray()))
+            // No store yet (Play Billing, #4980): nothing to price.
+            "products.prices" -> answer(JSONObject().put("prices", JSONObject()))
             "achievements.unlocked" -> answer(JSONObject().put("unlocked", achievements))
             "achievements.unlock" -> {
                 val id = arg("achievementId")

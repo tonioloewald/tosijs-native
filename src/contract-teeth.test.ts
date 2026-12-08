@@ -1503,3 +1503,66 @@ test("the shell's audio player: a working one passes, and one that ignores pause
       ...(await failures(withPlayer(breakage), PLAYER)),
     ]).toEqual([breakage, PLAYER])
 }, 60_000)
+
+test('prices: a shell that prices an unsold product, says nothing, gets a period wrong, or prices nothing at a store fails; one that prices right passes', async () => {
+  const PRICES =
+    "prices are the store's, one for each configured product it serves, with the period the config gives a subscription, and none where there is no store"
+  const right = {
+    contract_unlock: { price: '$0.99', period: null },
+    contract_sale: { price: '$1.99', period: null },
+    contract_monthly: { price: '$0.99', period: 'month' },
+  }
+  // A shell with a store: the harness says so, and its prices are what `answer` says.
+  const atStore = (answer: Record<string, unknown>) => {
+    const harness: any = broken((method) =>
+      method === 'products.prices'
+        ? Promise.resolve({ prices: answer })
+        : undefined
+    )
+    harness.store = true
+    return harness
+  }
+  expect(await failures(atStore(right), PRICES)).toEqual([])
+  expect(
+    await failures(
+      atStore({ ...right, contract_gold: { price: '$9.99', period: null } }),
+      PRICES
+    )
+  ).toContain(PRICES)
+  expect(
+    await failures(
+      atStore({ ...right, contract_sale: { price: ' ', period: null } }),
+      PRICES
+    )
+  ).toContain(PRICES)
+  expect(
+    await failures(
+      atStore({
+        ...right,
+        contract_monthly: { price: '$0.99', period: 'year' },
+      }),
+      PRICES
+    )
+  ).toContain(PRICES)
+  expect(
+    await failures(
+      atStore({
+        ...right,
+        contract_unlock: { price: '$0.99', period: 'month' },
+      }),
+      PRICES
+    )
+  ).toContain(PRICES)
+  // A store that prices nothing, and a shell with no store that prices something.
+  expect(await failures(atStore({}), PRICES)).toContain(PRICES)
+  expect(
+    await failures(
+      broken((method) =>
+        method === 'products.prices'
+          ? Promise.resolve({ prices: right })
+          : undefined
+      ),
+      PRICES
+    )
+  ).toContain(PRICES)
+})

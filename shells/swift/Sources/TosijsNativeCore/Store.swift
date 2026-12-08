@@ -189,6 +189,43 @@ final class Store {
         return !products.isEmpty
     }
 
+    /*
+      What the store asks for each configured product it serves (`products.prices`), for the
+      page to show before a purchase: the store's own words (`displayPrice`, localized, with its
+      currency), and how often a subscription renews. Asked afresh, never kept: prices change.
+      A product the store does not know is left out, as is a subscription renewing at a period
+      the protocol has no word for (three or six months: a config's subscription renews every
+      week, month or year, so its own never does).
+    */
+    func prices() async -> [String: [String: Any]] {
+        guard enabled, let found = try? await Product.products(for: productIds) else { return [:] }
+        var prices: [String: [String: Any]] = [:]
+        for product in found where productIds.contains(product.id) {
+            products[product.id] = product
+            let period: String?
+            if let renewing = product.subscription?.subscriptionPeriod {
+                guard let named = Store.periodName(unit: renewing.unit, value: renewing.value) else { continue }
+                period = named
+            } else {
+                period = nil
+            }
+            prices[product.id] = ["price": product.displayPrice, "period": period.map { $0 as Any } ?? NSNull()]
+        }
+        return prices
+    }
+
+    // A subscription's period by its word: one unit, or seven days (a week) or twelve months
+    // (a year), as a store may write them; anything else has none.
+    nonisolated static func periodName(unit: Product.SubscriptionPeriod.Unit, value: Int) -> String? {
+        switch (unit, value) {
+        case (.day, 1): return "day"
+        case (.day, 7), (.week, 1): return "week"
+        case (.month, 1): return "month"
+        case (.month, 12), (.year, 1): return "year"
+        default: return nil
+        }
+    }
+
     private var sheetsAllowed: Bool { enabled && (!quiet || answersItself) }
 
     private func product(_ id: String) async -> Product? {

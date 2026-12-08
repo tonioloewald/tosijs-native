@@ -25,6 +25,7 @@ is the only place the protocol is written down.
 | `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
 | `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
+| `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
 | `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
 | `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
 | `store.get` | `{ key }` | `{ value }`, where `value` is a string or `null` |
@@ -255,6 +256,7 @@ export const BRIDGE_METHODS = [
   'products.purchase',
   'products.restore',
   'products.proofs',
+  'products.prices',
   'achievements.unlocked',
   'achievements.unlock',
   'store.get',
@@ -379,6 +381,9 @@ export const NOTIFICATION_STATUSES = ['scheduled', 'denied', 'unavailable']
 export const FILE_KINDS = ['icloud', 'folder', 'private']
 
 export const PURCHASE_STATUSES = ['purchased', 'cancelled', 'pending', 'failed']
+
+// How often a priced subscription renews (`products.prices`); a one-time product's is null.
+export const PRICE_PERIODS = ['day', 'week', 'month', 'year']
 
 // An account a purchase is made for: a UUID, the one form both stores take (StoreKit's
 // appAccountToken must be one). Every shell checks it by this same rule.

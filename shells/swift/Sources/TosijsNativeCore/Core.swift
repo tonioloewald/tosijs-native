@@ -780,6 +780,8 @@ final class Shell {
             return answer
         case "products.proofs":
             return ["proofs": appStore.enabled ? await appStore.proofs() : []]
+        case "products.prices":
+            return ["prices": appStore.enabled ? await appStore.prices() : [:]]
         case "achievements.unlocked":
             return ["unlocked": data.achievements]
         case "achievements.unlock":

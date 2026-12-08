@@ -425,6 +425,8 @@ export function webBridge(
     },
     'products.restore': () => ({ owned: readList('owned') }),
     'products.proofs': () => ({ proofs: readList('owned').map((productId) => ({ productId, proof: `web-test:${productId}` })) }),
+    // No store to ask what anything costs: a page shows no price, and sells through the app.
+    'products.prices': () => ({ prices: {} }),
     'achievements.unlocked': () => ({ unlocked: readList('achievements') }),
     'achievements.unlock': ({ achievementId }) => ({
       unlocked: addToList('achievements', achievementId),

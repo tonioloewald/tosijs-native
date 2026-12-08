@@ -8,6 +8,16 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **`native.prices()`**: each of the config's products the store serves, its price in the
+  store's own words (StoreKit 2's `displayPrice`, localized, with its currency) and how often a
+  subscription renews (`day`, `week`, `month`, `year`; `null` for a one-time product), asked
+  afresh each time, for the app to show before it sells (App Review asks a subscription's price
+  and period in the app before it is bought). `{}` where there is no store (the web, Tauri,
+  Android until Play Billing); a product the store doesn't know is left out, as is a subscription
+  renewing at a period with no word (three or six months). Bridge method `products.prices`;
+  `PRICE_PERIODS`. A contract case (a harness's `store`: the local test store prices the
+  config's products) with teeth.
+
 - **Android App Links**: with `appLinks`, the Kotlin shell's build gives its main activity a
   verified intent filter (`autoVerify`, https, each declared domain, each path and what is below
   it), the activity hands the shell the link that launched the app and each one opened while it
