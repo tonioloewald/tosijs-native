@@ -42,8 +42,8 @@ export type AndroidOptions = {
   keystore?: { file: string; alias: string }
 }
 
-// Builds the app and returns what was built: the APK, and for a release build the bundle a
-// store takes (.aab) beside it.
+// Builds the app and returns what was built: the APK, and for a release build signed with a
+// keystore the bundle a store takes (.aab) beside it.
 export async function buildKotlinApk(
   app: App,
   { debug = false, keystore }: AndroidOptions = {}
@@ -91,7 +91,10 @@ export async function buildKotlinApk(
   const name = `${fileName(app.name)}-${app.version}${debug ? '-debug' : ''}`
   await mkdir(out, { recursive: true })
   await cp(built, join(out, `${name}.apk`))
-  if (!debug)
+  // The bundle only when it is signed for a store: one signed with the debug key is refused
+  // there, and written under the same name it took the place of the one that would not be (an
+  // install on a test device replaced the bundle for Google Play, 2026-12-08).
+  if (!debug && keystore)
     await cp(
       join(work, 'app/outputs/bundle/release/app-release.aab'),
       join(out, `${name}.aab`)
