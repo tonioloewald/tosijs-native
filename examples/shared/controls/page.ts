@@ -366,15 +366,17 @@ export class TosiPage extends withAttributes({
         _tosiSideTitle:
           'calc(max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)) + 48px)',
       },
-      ':host([bare]) [part="bar"], :host([bare]) [part="largeTitle"]': {
-        display: 'none',
-      },
-      ':host([bare]) [part="scroller"]': {
-        left: 'var(--tosi-side-title)',
-        paddingTop:
-          'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px)',
-        _tosiInsetLeft: '0px',
-      },
+      // As specific as iOS's large-title rules, and after them, so the strip wins there too: the
+      // large title stayed on an iPhone beside the sideways one (the owner, 2026-12-08).
+      ':host([bare]) [part="bar"], :host([bare]) [part="largeTitle"], :host([bare][nav-style][large]) [part="bar"], :host([bare][nav-style][large]) [part="largeTitle"]':
+        { display: 'none' },
+      ':host([bare]) [part="scroller"], :host([bare][nav-style][large]) [part="scroller"]':
+        {
+          left: 'var(--tosi-side-title)',
+          paddingTop:
+            'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px)',
+          _tosiInsetLeft: '0px',
+        },
       ':host([bare]) [part="sideTitle"]': {
         display: 'block',
         position: 'absolute',
@@ -388,9 +390,11 @@ export class TosiPage extends withAttributes({
         // The safe area's side is the right before the half turn, the left after it.
         padding:
           '12px max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)) 12px 0',
+        // Written top to bottom and turned half round: it reads bottom to top, centred on the
+        // strip (the owner: centred).
         writingMode: 'vertical-rl',
         transform: 'rotate(180deg)',
-        textAlign: 'end',
+        textAlign: 'center',
         fontSize: '28px',
         lineHeight: '48px',
         fontWeight: '700',
