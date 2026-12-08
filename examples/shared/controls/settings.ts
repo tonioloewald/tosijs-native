@@ -9,6 +9,12 @@
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
   its own rows, with its description under them. The rows follow native.settings: a change
   made elsewhere (the iOS Settings app, another window) shows here.
+
+  Each group is a block in `page.blocks`, where an app adds its own (its cards, a group of its
+  own), drawn as the groups are: flat on the backdrop, the same corners and margins (the owner,
+  2026-12-08: cards that were outlined and shadowed beside flat groups). One column of them,
+  centred; two, side by side, where the page is 900px wide or more (an iPad held sideways),
+  where one column of settings across the whole width looked absurd.
 */
 import { elements } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
@@ -56,7 +62,7 @@ export function settingsPage({
    * a listener should find at a glance.
    */
   icons?: Record<string, () => Node>
-}): HTMLElement {
+}): HTMLElement & { blocks: HTMLElement } {
   const { div, p, span, input } = elements
   const fields = settingFields(schema)
   const valueOf = (key: string): Value =>
@@ -194,28 +200,35 @@ export function settingsPage({
     return row({ icon, title, value: text, localized })
   }
 
-  // The settings outside any group in one list, then each group under its heading.
-  const sections: HTMLElement[] = []
+  // The settings outside any group in one list, then each group under its heading: a block
+  // each.
+  const blocks = div({ class: 'tosi-settings-blocks' })
   let at = 0
   while (at < fields.length) {
     const group = fields[at].group
     const members: SettingField[] = []
     while (at < fields.length && fields[at].group?.key === group?.key)
       members.push(fields[at++])
-    if (group)
-      sections.push(
-        p({ class: 'tosi-list-heading' }, labelOf(localized, group.title))
-      )
-    sections.push(
-      tosiList(
-        { inset: true, style: group ? {} : { marginTop: '8px' } },
-        ...members.map(rowFor)
+    blocks.append(
+      div(
+        { class: 'tosi-settings-group' },
+        ...(group
+          ? [p({ class: 'tosi-list-heading' }, labelOf(localized, group.title))]
+          : []),
+        tosiList(
+          { inset: true, style: group ? {} : { marginTop: '8px' } },
+          ...members.map(rowFor)
+        ),
+        ...(group?.description
+          ? [
+              p(
+                { class: 'tosi-list-footer' },
+                labelOf(localized, group.description)
+              ),
+            ]
+          : [])
       )
     )
-    if (group?.description)
-      sections.push(
-        p({ class: 'tosi-list-footer' }, labelOf(localized, group.description))
-      )
   }
 
   refresh()
@@ -227,9 +240,9 @@ export function settingsPage({
       connectedCallback() {},
       disconnectedCallback() {},
     })
-  return tosiPage(
+  const page = tosiPage(
     { heading, large, localized },
-    ...sections,
-    div({ class: 'page-body' })
+    div({ class: 'tosi-settings' }, blocks)
   )
+  return Object.assign(page, { blocks })
 }

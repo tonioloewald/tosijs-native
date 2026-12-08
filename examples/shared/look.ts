@@ -428,6 +428,35 @@ const RULES = {
     boxShadow: 'var(--app-card-shadow)',
   },
   '.card h2': { margin: 0, fontSize: '1.0625rem', fontWeight: 600 },
+  /*
+    A settings page's blocks (./controls/settings.ts): its groups and an app's own cards, drawn
+    alike (the owner, 2026-12-08: outlined, shadowed cards beside flat groups): flat on the
+    backdrop, a group's corners, a group's margins. One centred column; two from 900px wide
+    (an iPad held sideways), where one across the whole width looked absurd.
+  */
+  '.tosi-settings': { containerType: 'inline-size' },
+  '.tosi-settings-blocks': { maxWidth: '40rem', marginInline: 'auto' },
+  '.tosi-settings-blocks > *': { breakInside: 'avoid' },
+  '.tosi-settings-blocks > .card': {
+    margin:
+      '0 max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) 24px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
+    boxShadow: 'none',
+    // A grouped list's corners, which follow the page's navigation style (./controls/list.ts).
+    borderRadius: '12px',
+  },
+  'tosi-page[nav-style="ios"] .tosi-settings-blocks > .card': {
+    borderRadius: '22px',
+  },
+  'tosi-page[nav-style="material"] .tosi-settings-blocks > .card': {
+    borderRadius: '20px',
+  },
+  '@container (min-width: 900px)': {
+    '.tosi-settings-blocks': {
+      maxWidth: '76rem',
+      columns: '2',
+      columnGap: '0',
+    },
+  },
   p: { margin: 0 },
   '.muted': { color: 'var(--app-muted)', fontSize: '0.875rem' },
   '.row': {
