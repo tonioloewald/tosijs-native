@@ -109,6 +109,20 @@ Each verified on 0.14.4 with its original repro and a control that should still 
     the person."): reasonable code refused, and the return goes unstated and unchecked. Worked
     round by dropping the annotation.
 
+39. **A refused call's error value passes silently as data.** [#5068] Found 2026-12-09 on 0.14.5 in
+    the podcast app's preload planner: `preloadPlan(queue = [{ …, duration: 0 }], …, seconds =
+    3600)`. The `0` and `3600` examples are integers, as TJS-SYNTAX.md says, but a length the
+    player measured is `1834.5` and hours at 1.1x are `31680.000000000004`, so the call was
+    refused. The refusal is an error value, not a throw, and its caller (an arrow in a UI handler)
+    read `plan.length == 0` as false (`undefined`), went on to `plan.reduce`, and threw in an async
+    listener after the dialog had closed. The listener saw nothing at all, twice, on a real iPhone,
+    before it was found. The same codebase writes `0.0` for real quantities everywhere else; one
+    slip was enough, because the error value behaves like data until it doesn't. To the developer
+    it's a crash (the owner's rule: dev-experience ouchies are high). Suggested upstream: make the
+    error value throw or `console.error` when used as data, log refusals in development, or lint
+    integer examples on parameters named like real quantities. Fixed in the app with `0.0`
+    examples and a test of fractional values that fails on the old ones.
+
 ## Fixed in 0.14.3 (2026-12-04)
 
 32. ~~**`tjs check` passes a name that is never declared.**~~ [#4735] `no-undef`: the repro's
