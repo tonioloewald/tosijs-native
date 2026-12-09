@@ -231,7 +231,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         attached = true
         Tasks.cutOff?()
         Tasks.live = bridge
-        let webView = makeWebView(bridge: bridge)
+        // The window's safe area, known once it is visible, for the page's first frame.
+        let insets = window?.safeAreaInsets ?? .zero
+        let webView = makeWebView(bridge: bridge, safeArea: [insets.top, insets.right, insets.bottom, insets.left].map(Double.init))
         webView.frame = controller.view.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         controller.view.addSubview(webView)

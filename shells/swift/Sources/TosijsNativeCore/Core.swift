@@ -1790,6 +1790,37 @@ func webRoot() -> URL {
 // viewport is held at its scale (the web view honours user-scalable=no; Safari doesn't, which is
 // why it stays the page's own choice on the web) and taps are never double-tap zooms (touch-action:
 // manipulation, which descendants inherit by intersection). The system's own Zoom still works.
+// The window's safe area, for the page from its first frame (iOS). WebKit gives a page
+// env(safe-area-inset-*) only once its web process has the web view's insets, some 0.3 s after
+// the page begins (measured in the iPhone 17 Pro Simulator: 0 → 62 px at the top, 0 → 34 at the
+// bottom, 0.4 s in), so everything kept clear of the status bar and the home indicator jumped
+// down after the launch screen had gone (the podcast app's Settings, seen by the owner on an
+// iPhone). Pages pad by max(env(...), var(--tosi-safe-...)), the variables Android's shell sets;
+// here they hold the window's insets until WebKit's own arrive, and are dropped then, so env()
+// follows rotation from there on. A window with no insets at all gives up after three seconds.
+func safeAreaScript(_ insets: [Double]) -> String {
+    let px = insets.map { "\($0)px" }
+    return """
+        (() => {
+          const root = document.documentElement
+          const sides = { top: '\(px[0])', right: '\(px[1])', bottom: '\(px[2])', left: '\(px[3])' }
+          for (const side in sides) root.style.setProperty('--tosi-safe-' + side, sides[side])
+          const probe = document.createElement('div')
+          probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+          root.append(probe)
+          const started = Date.now()
+          const settle = () => {
+            const style = getComputedStyle(probe)
+            const arrived = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some((side) => parseFloat(side) > 0)
+            if (!arrived && Date.now() - started < 3000) return requestAnimationFrame(settle)
+            for (const side in sides) root.style.removeProperty('--tosi-safe-' + side)
+            probe.remove()
+          }
+          requestAnimationFrame(settle)
+        })()
+        """
+}
+
 let noPageZoom = """
     (() => {
       const head = document.head || document.documentElement
@@ -1849,7 +1880,9 @@ let noCameraChooser = """
 // The configured web view both apps put in their window: the bridge handler, the scheme,
 // the guard, and the page.
 @MainActor
-public func makeWebView(bridge: Bridge) -> WKWebView {
+/// `safeArea`: the window's insets (top, right, bottom, left, in points), for the page before
+/// WebKit has them (`safeAreaScript`); nil where there are none to give (the Mac, a headless page).
+public func makeWebView(bridge: Bridge, safeArea: [Double]? = nil) -> WKWebView {
     let config = WKWebViewConfiguration()
     config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "tosijsNative")
     config.setURLSchemeHandler(Files(root: webRoot()), forURLScheme: appOrigin.scheme)
@@ -1888,6 +1921,10 @@ public func makeWebView(bridge: Bridge) -> WKWebView {
             WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     }
     #if os(iOS)
+    if let safeArea, safeArea.count == 4 {
+        config.userContentController.addUserScript(
+            WKUserScript(source: safeAreaScript(safeArea), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
     config.userContentController.addUserScript(
         WKUserScript(source: noPageZoom, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     if bridge.shell.bundled["camera"] == nil {

@@ -8,6 +8,38 @@ import { runContract, CONTRACT_CONFIG } from '../../src/contract.tjs'
 
 const $ = (id: string) => document.getElementById(id)!
 
+// The safe area as a page pads by it (top right bottom left, px): WebKit's env(), or the
+// shell's --tosi-safe-* where env() lags or falls short (Android's bars; iOS before WebKit has
+// the insets). Read first thing, before anything awaits, and again once settled, for the shell
+// check below: a page that pads by it must not jump once drawn.
+const safeAreaNow = () => {
+  const probe = document.createElement('div')
+  const side = (name: string) =>
+    `max(env(safe-area-inset-${name}), var(--tosi-safe-${name}, 0px))`
+  probe.style.cssText = `position:fixed;visibility:hidden;padding:${[
+    'top',
+    'right',
+    'bottom',
+    'left',
+  ]
+    .map(side)
+    .join(' ')}`
+  document.documentElement.append(probe)
+  const style = getComputedStyle(probe)
+  const said = [
+    style.paddingTop,
+    style.paddingRight,
+    style.paddingBottom,
+    style.paddingLeft,
+  ]
+    .map((value) => Math.round(parseFloat(value)))
+    .join(' ')
+  probe.remove()
+  return said
+}
+const firstSafeArea = safeAreaNow()
+const firstSafeAreaAt = Math.round(performance.now())
+
 const bridge = nativeBridge({ capabilities: CONTRACT_CONFIG.capabilities })
 // The page's own API is made after the contract has run: an app has one API per bridge,
 // and this one must not be answering the shell's events while the cases run.
@@ -539,6 +571,17 @@ if (inShell && phase !== 'second') {
         if (seen(backup) !== 'accept ".json,application/json"')
           throw new Error(
             `one for JSON, which offers no camera, was changed: ${seen(backup)}`
+          )
+      },
+    ],
+    [
+      'shell: the page has its safe area from its first script, not some frames later',
+      async () => {
+        await wait(1500)
+        const settled = safeAreaNow()
+        if (settled !== firstSafeArea)
+          throw new Error(
+            `${firstSafeArea} (top right bottom left) ${firstSafeAreaAt} ms after the page began, ${settled} once settled: everything padded by it jumps`
           )
       },
     ],

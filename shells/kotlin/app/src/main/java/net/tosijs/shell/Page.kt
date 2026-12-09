@@ -13,6 +13,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
@@ -313,13 +314,22 @@ class Page(
     // The system bars' insets in device pixels (top, right, bottom, left), set by the activity.
     var safeArea = intArrayOf(0, 0, 0, 0)
 
-    // Puts them on the page as CSS custom properties (MainActivity says why).
+    // Puts them on the page as CSS custom properties (MainActivity says why): on the page there
+    // now, and on the next from its first script, so a page is never drawn without them. Told
+    // only once it had loaded, a page drew with none and jumped when they came (0 → 52 px at the
+    // top, 258 ms after it began, on the emulator: the hello page's safe-area check).
+    private var safeAreaScript: ScriptHandler? = null
     fun tellSafeArea() {
         val density = view.resources.displayMetrics.density
         val set = listOf("top", "right", "bottom", "left").mapIndexed { index, side ->
             "s.setProperty('--tosi-safe-$side','${safeArea[index] / density}px')"
         }.joinToString(";")
-        view.evaluateJavascript("(()=>{const s=document.documentElement.style;$set})()", null)
+        val script = "(()=>{const s=document.documentElement.style;$set})()"
+        if (ready) {
+            safeAreaScript?.remove()
+            safeAreaScript = WebViewCompat.addDocumentStartJavaScript(view, script, setOf(ORIGIN))
+        }
+        view.evaluateJavascript(script, null)
     }
 
     // An event for the page: a CustomEvent on window named tosijs-native:<event>, which
