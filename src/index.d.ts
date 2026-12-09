@@ -211,10 +211,13 @@ export declare function settingsProblems(schema: SettingsSchema): string[]
 export declare function settingFields(
   schema: SettingsSchema | null | undefined
 ): SettingField[]
-/** A choice setting's options, in order, with their titles. */
+/**
+ * A choice setting's options, in order, with their titles. `lang`: the title is in that
+ * language (shown as written, never translated).
+ */
 export declare function settingChoices(
   setting: Record<string, any>
-): { value: string | number; title: string }[]
+): { value: string | number; title: string; lang?: string }[]
 /** The schema a settings schema must fit (a tosijs-schema builder). */
 export declare const SETTINGS_SCHEMA: { schema: Record<string, any> }
 export declare function configProblems(config: NativeConfig): string[]

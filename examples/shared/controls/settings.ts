@@ -76,11 +76,14 @@ export function settingsPage({
   const picked = (field: SettingField) =>
     field.kind === 'choice' ||
     (field.kind === 'number' && settingChoices(field.schema).length > 0)
-  const shown = (field: SettingField, value: Value) =>
+  // The choice a value is, when it is one: its title, and the language that title is in, if it
+  // names one (a language picker's names, each in its own language, are never translated).
+  const choiceOf = (field: SettingField, value: Value) =>
     picked(field)
       ? settingChoices(field.schema).find((choice) => choice.value === value)
-          ?.title ?? String(value)
-      : String(value)
+      : undefined
+  const shown = (field: SettingField, value: Value) =>
+    choiceOf(field, value)?.title ?? String(value)
 
   // Each row's way of showing the current value, run now and on every change.
   const updates: (() => void)[] = []
@@ -104,8 +107,10 @@ export function settingsPage({
         { inset: true, style: { marginTop: '16px' } },
         ...settingChoices(field.schema).map((choice) =>
           row({
-            localized,
-            title: choice.title,
+            localized: localized && !choice.lang,
+            title: choice.lang
+              ? span({ lang: choice.lang }, choice.title)
+              : choice.title,
             value: choice.value === valueOf(field.key) ? icons.check() : span(),
             onClick: async () => {
               await set(field, choice.value)
@@ -123,7 +128,14 @@ export function settingsPage({
     if (setting.readOnly || picked(field)) {
       const value = span()
       updates.push(() => {
-        value.textContent = textOf(localized, shown(field, valueOf(field.key)))
+        const lang = choiceOf(field, valueOf(field.key))?.lang
+        // No lang at all otherwise: lang="" would say "unknown", over the page's own.
+        if (lang) value.lang = lang
+        else value.removeAttribute('lang')
+        value.textContent = textOf(
+          localized && !lang,
+          shown(field, valueOf(field.key))
+        )
       })
       return setting.readOnly
         ? row({ icon, title, value, localized })
