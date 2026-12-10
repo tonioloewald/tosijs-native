@@ -264,6 +264,13 @@ const report = release
                     top: () => bridge.call('debug.top', {}),
                   }
                 : {}),
+              // The player changes the system's text size (Dynamic Type, Android's font scale).
+              ...(where.shell === 'swift' || where.shell === 'kotlin'
+                ? {
+                    textScale: (_bridge: unknown, scale: number | null) =>
+                      bridge.call('debug.textScale', { scale }),
+                  }
+                : {}),
               // The system hands the shell a link to the app's site (a Universal Link, an App
               // Link), as the iOS scene, the Mac's app delegate and Android's activity do: the
               // one that launched it, or one later.

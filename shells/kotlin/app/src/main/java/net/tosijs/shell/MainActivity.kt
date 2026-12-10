@@ -415,6 +415,8 @@ class MainActivity : Activity(), Platform {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (pageShown) barsFollowAppearance()
+        // The player changed the font size (fontScale is in configChanges: no restart).
+        if (::page.isInitialized) page.tellTextScale()
     }
 
     private fun systemBars(show: Boolean) {

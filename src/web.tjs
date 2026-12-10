@@ -168,6 +168,26 @@ export function webBridge(
   const durability = persistent ? 'device' : 'session'
   const doc = options.document ?? globalThis.document
 
+  /*
+    The text size the player chose: the browser's default font size (font-size: medium is it,
+    whatever the page sets on its root) over 16, as a shell gives the system's (bridge.tjs,
+    textScale), and on the page as --tosi-text-scale, so a page sized by it follows the browser's
+    setting as an app follows the system's. 1 with no document (headless).
+  */
+  const textScale = (() => {
+    const root = doc?.documentElement
+    const style = win?.getComputedStyle ?? globalThis.getComputedStyle
+    if (root == null || typeof root.append != 'function' || typeof style != 'function') return 1
+    const probe = doc.createElement('span')
+    probe.style.cssText = 'font-size:medium;position:absolute;visibility:hidden'
+    root.append(probe)
+    const px = parseFloat(style(probe).fontSize)
+    probe.remove()
+    const scale = Number.isFinite(px) && px > 0 ? Math.round((px / 16) * 100) / 100 : 1
+    root.style?.setProperty?.('--tosi-text-scale', String(scale))
+    return scale
+  })()
+
   const saveKey = (key) => `${namespace}:${key}`
   const recordKey = (name) => `${namespace}/${name}`
 
@@ -409,7 +429,7 @@ export function webBridge(
   })
 
   const methods = {
-    info: () => ({ target: 'web', shell: 'web', durability, capabilities: capabilities() }),
+    info: () => ({ target: 'web', shell: 'web', durability, capabilities: capabilities(), textScale }),
     'products.owned': () => ({ owned: readList('owned') }),
     'products.purchase': ({ productId, account }) => {
       if (account != null && !(typeof account == 'string' && ACCOUNT_TOKEN.test(account))) {

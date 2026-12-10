@@ -104,6 +104,13 @@ object Debug {
                 shell.storeSetting(arg("key"), args.opt("value"))
                 answer(JSONObject())
             }
+            "debug.textScale" -> {
+                // The player sets the system's text size to this factor (null: back to theirs).
+                val scale = (args.opt("scale") as? Number)?.toDouble()
+                if (scale != null && (scale < 0.5 || scale > 4)) throw BridgeError("debug.textScale: scale, from 0.5 to 4, or null")
+                shell.setTextScale(scale)
+                answer(JSONObject())
+            }
             "debug.showSettings" -> {
                 // The system asks the app to show its settings (the gear on App info).
                 shell.emit("settings.show", JSONObject())

@@ -296,7 +296,12 @@ class Shell(
     internal val emit: (String, JSONObject) -> Unit,
     // Started only to run the app's task, with no window (TaskJob).
     internal val headless: Boolean = false,
+    // The system's text size, as the page has it (Page.textScale).
+    internal val textScale: () -> Double = { 1.0 },
 ) {
+    // Sets the text size to this factor (null: the system's again) and tells the page: the
+    // contract suite's (debug.textScale), set by Page.
+    internal var setTextScale: (Double?) -> Unit = {}
     // The same file, at the same path and in the same shape, as the Tauri shell's: a player
     // who gets the other shell in an update keeps their saves. It is also the one file the
     // backup rules include (res/xml/saves_*.xml: domain "root" is this directory).
@@ -667,6 +672,7 @@ class Shell(
                     .put("durability", if (backedUp) "backup" else "device")
                     .put("headless", headless)
                     .put("capabilities", JSONArray(has()))
+                    .put("textScale", textScale())
                 // The shell plays audio itself (Playback.kt): for a page with a window only.
                 if (!headless) said.put("playback", "native")
                 answer(said)

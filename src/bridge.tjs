@@ -20,7 +20,7 @@ is the only place the protocol is written down.
 
 | method | args | result |
 | --- | --- | --- |
-| `info` | `{}` | `{ target, shell, durability, capabilities: [name], playback? }`: `playback` is `'native'` where the shell plays audio itself (`playback.*`) |
+| `info` | `{}` | `{ target, shell, durability, capabilities: [name], playback?, textScale? }`: `playback` is `'native'` where the shell plays audio itself (`playback.*`); `textScale`, the system's text size as a factor of its default (below) |
 | `products.owned` | `{}` | `{ owned: [productId] }` |
 | `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
@@ -209,6 +209,16 @@ asks once, and one opened while it runs. A shell hands over only a link the conf
 gave it; the API checks again. A link that arrives before the page has loaded is the launch
 link, whichever way the system delivered it.
 
+`info.textScale` is the size the player has chosen for text in the system's settings, as a
+factor of its default: 1 at the default, more for larger text (iOS's Dynamic Type: 17 points
+for body text at the default Large, so 23 / 17 at its largest before the accessibility sizes,
+53 / 17 at the very largest; Android's font scale, 0.85 to 2). Absent means 1. A shell also
+puts it on the page as the CSS custom property `--tosi-text-scale`, on the root element from
+the page's first script (so nothing is drawn at the wrong size), and sends `text.scale` when it
+changes. The web view itself doesn't scale text (Android's WebView would, by the same font
+scale, so the shell turns that off): a page sizes its text by the variable, as
+`calc(17px * var(--tosi-text-scale, 1))`, and the boxes that hold it grow with it.
+
 `lifecycle.settled` tells the shell the page has finished its pause work (its `pause`
 listeners and its save queue). A shell that holds the app awake while it is being
 backgrounded stops holding when it hears it; every other shell answers `{}`.
@@ -223,6 +233,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `store.changed` | `{ keys: [key], durability? }` (saves changed from outside this run: another device through the cloud, another tab; or what survives changed) |
 | `notification` | `{ id }` (the player opened the app through this notification) |
 | `scroll.top` | `{}` (the system asks the open page to scroll back to its top: a tap on an iPhone's status bar) |
+| `text.scale` | `{ scale }` (the player changed the system's text size; `--tosi-text-scale` already says the new one) |
 | `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
 | `task` | `{ deadline }` (the system woke the app for its background task) |
 | `media` | `{ command, position? }` (one of the system's media buttons) |
@@ -370,6 +381,7 @@ export const BRIDGE_EVENTS = [
   'settings.show',
   'downloads',
   'scroll.top',
+  'text.scale',
   'appLink',
   'playback',
 ]

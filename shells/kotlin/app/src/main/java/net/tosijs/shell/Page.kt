@@ -130,7 +130,7 @@ class Page(
 ) {
     val view = WebView(context)
     private val appContext = context.applicationContext
-    val shell = Shell(context, platform, ::emit, headless)
+    val shell = Shell(context, platform, ::emit, headless, ::textScale)
     // Told when the page has finished loading.
     var onLoaded: (() -> Unit)? = null
     // The page's history changed (a push, a back): the activity's Back follows it.
@@ -157,6 +157,11 @@ class Page(
                 setSupportZoom(false)
                 builtInZoomControls = false
                 displayZoomControls = false
+                // The page sizes its text by the system's font scale itself (--tosi-text-scale,
+                // tellTextScale), as on iOS: the WebView would scale every font by it too (17px
+                // drawn at 22.1 at 1.3 on the emulator, the boxes holding them not), and twice
+                // with the page's own.
+                textZoom = 100
                 // cleartextMedia: plain-HTTP audio on the app's https page (passive mixed content).
                 // What the page may load stays its content policy's: http: for media alone.
                 if (shell.bundled.optBoolean("cleartextMedia", false)) {
@@ -211,6 +216,8 @@ class Page(
     }
 
     fun load() {
+        // The text size from the page's first script.
+        if (ready) tellTextScale()
         if (ready) view.loadUrl("$ORIGIN/index.html")
     }
 
@@ -330,6 +337,38 @@ class Page(
             safeAreaScript = WebViewCompat.addDocumentStartJavaScript(view, script, setOf(ORIGIN))
         }
         view.evaluateJavascript(script, null)
+    }
+
+    // The system's text size (src/bridge.tjs: info.textScale), to three places: the font scale,
+    // or the contract suite's (debug.textScale).
+    var textScaleOverride: Double? = null
+    fun textScale(): Double {
+        val scale = textScaleOverride ?: view.context.resources.configuration.fontScale.toDouble()
+        return Math.round(scale * 1000) / 1000.0
+    }
+
+    // Puts it on the page as --tosi-text-scale, as tellSafeArea does the insets: on the page
+    // there now, and on the next from its first script. Then, if it changed since the page was
+    // last told, the text.scale event.
+    private var textScaleScript: ScriptHandler? = null
+    private var toldTextScale: Double? = null
+    init {
+        shell.setTextScale = { scale ->
+            textScaleOverride = scale
+            tellTextScale()
+        }
+    }
+    fun tellTextScale() {
+        val scale = textScale()
+        val script = "document.documentElement.style.setProperty('--tosi-text-scale','$scale')"
+        if (ready) {
+            textScaleScript?.remove()
+            textScaleScript = WebViewCompat.addDocumentStartJavaScript(view, script, setOf(ORIGIN))
+        }
+        view.evaluateJavascript(script, null)
+        val before = toldTextScale
+        toldTextScale = scale
+        if (before != null && before != scale) emit("text.scale", JSONObject().put("scale", scale))
     }
 
     // An event for the page: a CustomEvent on window named tosijs-native:<event>, which

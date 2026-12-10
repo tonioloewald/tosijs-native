@@ -510,6 +510,60 @@ test('a shell that loses the status-bar tap, or sends it twice, fails', async ()
   expect(await failures(tapping(2), name)).toContain(name)
 })
 
+// A shell passing the system's text size on: `sends` says what it reports for a change (the
+// factor it was given, or null: nothing at all), and whether it goes back after.
+function scaling(sends: (scale: number | null) => number | null | 'nothing') {
+  const listeners = new Set<(payload: unknown) => void>()
+  const base = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) => {
+      if (event !== 'text.scale') return real.on(event, listener)
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  )
+  return {
+    ...base,
+    simulate: {
+      ...base.simulate,
+      textScale: async (_bridge: unknown, scale: number | null) => {
+        const said = sends(scale)
+        if (said === 'nothing') return
+        for (const listener of [...listeners]) listener({ scale: said ?? 1 })
+      },
+    },
+  }
+}
+
+test("a shell that loses the system's text size, gets it wrong, or never goes back fails", async () => {
+  const name =
+    "the system's text size reaches the page: textScale(), --tosi-text-scale, and the textScale event when it changes"
+  expect(
+    await failures(
+      scaling((scale) => scale),
+      name
+    )
+  ).not.toContain(name)
+  expect(
+    await failures(
+      scaling(() => 'nothing'),
+      name
+    )
+  ).toContain(name)
+  expect(
+    await failures(
+      scaling((scale) => (scale == null ? null : scale * 2)),
+      name
+    )
+  ).toContain(name)
+  expect(
+    await failures(
+      scaling((scale) => (scale == null ? 'nothing' : scale)),
+      name
+    )
+  ).toContain(name)
+}, 30000)
+
 // A shell taking the links the system hands it (appLinks). `checks` holds each to the config's
 // rule, as a shell must; `times` sends one opened while the app runs that many times; `once`
 // answers the one that launched the app once, then null; `keeps` keeps that one at all.

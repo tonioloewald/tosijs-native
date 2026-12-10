@@ -150,6 +150,7 @@
       "shells/swift/Sources/TosijsNativeCore/Playback.swift",
       "shells/swift/Sources/TosijsNativeCore/Notices.swift",
       "shells/swift/Sources/TosijsNativeCore/TopTap.swift",
+      "shells/swift/Sources/TosijsNativeCore/TextScale.swift",
       "shells/swift/ios/main.swift",
       "shells/swift/Sources/TosijsNativeShell/main.swift",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/Page.kt",

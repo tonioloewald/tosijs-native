@@ -1545,6 +1545,40 @@ export const contractCases = [
     },
   },
   {
+    // The page has it from its first script, as --tosi-text-scale (absent means 1), and hears it
+    // change: a shell that can (simulate.textScale) is held to the change too.
+    name: "the system's text size reaches the page: textScale(), --tosi-text-scale, and the textScale event when it changes",
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const first = n.textScale()
+      check(typeof first == 'number' && first >= 0.5 && first <= 4, `textScale() is a factor, not ${first}`)
+      const root = globalThis.document?.documentElement
+      const onPage = () => {
+        const value = globalThis.getComputedStyle(root).getPropertyValue('--tosi-text-scale').trim()
+        return value == '' ? 1 : Number(value)
+      }
+      if (root != null) same(onPage(), first, '--tosi-text-scale on the page')
+      if (!harness.simulate?.textScale) return
+      const heard = []
+      const off = n.on('textScale', (scale) => heard.push(scale))
+      try {
+        await harness.simulate.textScale(bridge, 1.5)
+        await until(() => heard.length > 0, 'the new text size never reached the page', 600)
+        same(heard, [1.5], 'textScale heard')
+        same(n.textScale(), 1.5, 'textScale() after the change')
+        if (root != null) await until(() => onPage() == 1.5, `--tosi-text-scale stayed ${onPage()}`, 600)
+      } finally {
+        off()
+        // Back to the system's own.
+        await harness.simulate.textScale(bridge, null)
+      }
+      await until(() => n.textScale() == first, `textScale() stayed ${n.textScale()}, not back to ${first}`, 600)
+      same(heard, [1.5], 'textScale heard after unsubscribing')
+      await rejects(Promise.resolve().then(() => n.on('contract_typo', () => undefined)), /textScale/, 'the events named')
+    },
+  },
+  {
     name: 'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume',
     run: async (harness) => {
       if (!harness.simulate?.interrupt) return SKIP

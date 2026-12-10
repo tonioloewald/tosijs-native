@@ -372,6 +372,8 @@ final class Shell {
     private var storeTest: StoreTest?
     #endif
     var emit: (String, [String: Any]) -> Void = { _, _ in }
+    // The system's text size, for the page (TextScale.swift).
+    let textScale = TextScale()
     // The app is being paused by the shell itself (set by Bridge): the real path, hold and all.
     var pause: () -> Void = {}
     // A task run is sent to the page, held while it runs (set by Bridge).
@@ -748,7 +750,7 @@ final class Shell {
             #endif
             var said: [String: Any] = [
                 "target": target, "shell": "swift", "durability": durability, "capabilities": has,
-                "headless": headless,
+                "headless": headless, "textScale": textScale.current,
             ]
             // The shell plays audio itself (Playback.swift): for a page with a window only.
             if !headless { said["playback"] = "native" }
@@ -1138,6 +1140,16 @@ final class Shell {
             #else
             throw BridgeError(message: "debug.store.refund: this build has no test store")
             #endif
+        case "debug.textScale":
+            // The player sets the system's text size to this factor (null: back to the real one).
+            if let scale = (args["scale"] as? NSNumber)?.doubleValue {
+                guard scale >= 0.5, scale <= 4 else { throw BridgeError(message: "debug.textScale: scale, from 0.5 to 4, or null") }
+                textScale.override = scale
+            } else {
+                textScale.override = nil
+            }
+            textScale.changed()
+            return [:]
         case "debug.store.slow":
             // StoreKit slow to say what is owned, as it can be on a weak connection: the shell
             // forgets what it was told this launch, and says nothing for this long.
@@ -1435,6 +1447,7 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         shell.platform = platform
         shell.headless = headless
         shell.emit = { [weak self] event, payload in self?.emit(event, payload) }
+        shell.textScale.emit = { [weak self] event, payload in self?.emit(event, payload) }
         shell.pause = { [weak self] in self?.pause() }
         shell.deliverTask = { [weak self] deadline in self?.deliverTask(deadline) }
         shell.hideSplash = { [weak self] in self?.splash.hide() }
@@ -1928,6 +1941,8 @@ public func makeWebView(bridge: Bridge, safeArea: [Double]? = nil) -> WKWebView 
         config.userContentController.addUserScript(
             WKUserScript(source: guardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     }
+    // The system's text size, as --tosi-text-scale from the page's first script (TextScale.swift).
+    bridge.shell.textScale.install(config.userContentController)
     #if os(iOS)
     if let safeArea, safeArea.count == 4 {
         config.userContentController.addUserScript(
@@ -1958,6 +1973,7 @@ public func makeWebView(bridge: Bridge, safeArea: [Double]? = nil) -> WKWebView 
     // A long press on a link would otherwise load it in a preview.
     webView.allowsLinkPreview = false
     bridge.webView = webView
+    bridge.shell.textScale.webView = webView
     // The launch screen covers the page until it is ready; a headless page has no screen.
     if !bridge.shell.headless { bridge.splash.show(over: webView, bridge.shell.launch) }
     webView.load(URLRequest(url: startURL))

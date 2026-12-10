@@ -80,6 +80,18 @@ its top: on an iPhone, a tap on the status bar (where the clock is). The web vie
 scroll its document, and an app's pages scroll themselves, so the shell takes the tap and
 passes it on; scroll the page in front to its top. Nothing else sends it.
 
+## Text size
+
+`native.textScale()` is the size the player has chosen for text in the system's settings, as a
+factor of its default (1; iOS's Dynamic Type, Android's font scale), and
+`native.on('textScale', (scale) => …)` hears it change. The shell has already put it on the page
+as the CSS custom property `--tosi-text-scale` (on the root element, before the page draws), so
+CSS needs no script: size text as `calc(17px * var(--tosi-text-scale, 1))`, and let what holds
+it grow (`min-height`, not `height`). The web view doesn't scale text itself. An app with a text
+size setting of its own multiplies: set `--tosi-text-scale` lower down (on `body`) to
+`native.textScale()` times its own factor, again when either changes. On the web it is the
+browser's default font size over 16.
+
 ## Pause and resume are true
 
 `native.on('pause', listener)` and `native.on('resume', listener)` strictly alternate,
@@ -414,6 +426,9 @@ export async function createNative(
 
   const info = await bridge.call('info', {})
   const available = new Set(info.capabilities ?? [])
+  // The system's text size, as a factor (bridge.tjs: info.textScale, the text.scale event).
+  const scaleOf = (value) => (typeof value == 'number' && Number.isFinite(value) && value >= 0.5 && value <= 4 ? value : 1)
+  let textScale = scaleOf(info.textScale)
   const has = (name) => name in declared && available.has(name)
   // The declared value of a capability, or a refusal naming it.
   const need = (name) => {
@@ -784,7 +799,7 @@ export async function createNative(
 
   // Lifecycle: one paused flag here, so listeners see pause and resume strictly alternate
   // however many times, and from wherever, the bridge reports them.
-  const listeners = { pause: new Set(), resume: new Set(), scrollToTop: new Set() }
+  const listeners = { pause: new Set(), resume: new Set(), scrollToTop: new Set(), textScale: new Set() }
   let paused = false
   let pausedAt = 0
   // The pause work in flight: the game's listeners, then the save queue, then the notice.
@@ -830,6 +845,18 @@ export async function createNative(
   bridge.on('resume', resumeNow)
   bridge.on('scroll.top', () => {
     for (const listener of listeners.scrollToTop) listener()
+  })
+  bridge.on('text.scale', (payload) => {
+    const next = scaleOf(payload?.scale)
+    if (next == textScale) return
+    textScale = next
+    for (const listener of [...listeners.textScale]) {
+      try {
+        listener(next)
+      } catch (e) {
+        logError(e)
+      }
+    }
   })
   // The heartbeat: if the wall clock jumped while the page thought it was running, the
   // process was frozen (a sleep, a suspension) and nobody said so. Say so now.
@@ -1376,13 +1403,15 @@ export async function createNative(
 
     on: (event, listener) => {
       if (!(event in listeners)) {
-        throw Error(`tosijs-native: on("${event}"): events are "pause", "resume" and "scrollToTop"`)
+        throw Error(`tosijs-native: on("${event}"): events are "pause", "resume", "scrollToTop" and "textScale"`)
       }
       listeners[event].add(listener)
       return () => {
         listeners[event].delete(listener)
       }
     },
+
+    textScale: () => textScale,
 
     can: (name) => {
       if (!CAPABILITIES.includes(name)) {

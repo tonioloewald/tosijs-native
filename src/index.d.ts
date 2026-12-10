@@ -366,6 +366,7 @@ export type BridgeEvent =
   | 'settings.show'
   | 'downloads'
   | 'scroll.top'
+  | 'text.scale'
   | 'appLink'
   | 'playback'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
@@ -591,6 +592,14 @@ export interface Native {
   on(event: 'resume', listener: (info: { away: number }) => void): () => void
   /** The system asks the open page to scroll to its top (a tap on an iPhone's status bar). */
   on(event: 'scrollToTop', listener: () => void): () => void
+  /** The player changed the system's text size; `scale` is `textScale()`'s new value. */
+  on(event: 'textScale', listener: (scale: number) => void): () => void
+  /**
+   * The system's text size as a factor of its default (1): iOS's Dynamic Type, Android's font
+   * scale, the browser's default font size over 16. The shell also sets it on the page as
+   * `--tosi-text-scale`; the web view does not scale text itself.
+   */
+  textScale(): number
   /** The first frame is up: hide the splash. */
   ready(): Promise<void>
   /** Declared in the config, and this install has it. Throws for a name that is no capability. */
