@@ -24,6 +24,13 @@ test('every relative link in a packed doc is in the package', () => {
   const broken: string[] = []
   for (const doc of packed.filter((path) => path.endsWith('.md')))
     for (const link of relativeLinks(readFileSync(doc, 'utf8'))) {
+      // From the site's root ("/tosi-platform-to-native.json", what README's <tosi-lottie>
+      // plays on the doc site, where static/ is served at the root): in static/, since npm and
+      // GitHub drop the tag and show what it wraps.
+      if (link.startsWith('/')) {
+        if (!existsSync(join('static', link))) broken.push(`${doc} → ${link}`)
+        continue
+      }
       const target = normalize(join(dirname(doc), link)).replace(/\/$/, '')
       if (
         !packed.some((path) => path === target || path.startsWith(`${target}/`))
