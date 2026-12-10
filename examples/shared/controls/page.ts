@@ -338,6 +338,15 @@ export class TosiPage extends withAttributes({
       _tosiIconStroke: 'currentColor',
     },
     ':host([nav-style="ios"]) [part="back"]:active': { opacity: '0.4' },
+    /*
+      The chevron centred by eye, not by its box: the triangle from its point to its open ends
+      (what the eye weighs) is centred a 24th of the icon toward the open side, so it is moved
+      that much toward its point (the owner, 2026-12-10: "not quite visually centered").
+      tosijs-ui #5147 asks for this in the icons themselves.
+    */
+    ':host([nav-style="ios"]) [part="chevron"]': {
+      translate: 'calc(var(--tosi-icon-size, 24px) / -24) 0',
+    },
     // A finger's room beyond the circle (48 points at least), so it is easy to tap.
     ':host([nav-style="ios"]) [part="back"]::before': {
       content: '""',
