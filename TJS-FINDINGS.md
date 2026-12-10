@@ -225,6 +225,17 @@ run in WKWebView, Android's WebView and Chrome. It used tjs-lang 0.14.1.
   play, and draws Apple's lock screen from the page's own media session; both are written up in
   tosijs-native's media docs.
 
+- **A failed argument check that surfaced far from its cause (2026-12-10, tjs-lang #5142).**
+  A module function with `density = 2` was called with `devicePixelRatio` (2.625 on an Android
+  emulator): `2` is an integer example, so the call answered a MonadicError, which the caller kept
+  and later used as an object. The only error seen was `x.url is not a function` (minified),
+  thrown inside a tosijs observer. `density = 2.0` fixed it. The same module's
+  `url(remote = '', …)` given a tosijs binding proxy answered a MonadicError whose text became an
+  image's `src` (`monadicerror: Expected string for '…url.remote', got object`, refused by the
+  CSP): a good message, seen only because it reached the DOM. A value from the platform
+  (devicePixelRatio, `performance.now()`) wants a float example; a parameter that may get
+  anything wants `= null`.
+
 ## AJS in production: stored procedures on service-compris (2026-12-06)
 
 tosijs-platform's service-compris runs stored procedures as AJS on tjs-lang's VM. The same app's
