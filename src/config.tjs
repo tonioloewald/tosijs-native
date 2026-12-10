@@ -177,6 +177,8 @@ the page calls `native.ready()`.
 launch: {
   background: '#101820',   // the colour (default: the icon's background, then white)
   darkBackground: '#000000', // the colour in dark mode (default: background)
+  android: { background: '#fef7ff', darkBackground: '#141218' },
+                           // Android's own, where its look differs (default: the above)
   image: 'splash.svg',     // an SVG or PNG, optional
   fit: 'center',           // 'center': `width` points wide, in the middle (default)
                            // 'contain': scaled to fit the screen, the colour around it
@@ -187,7 +189,9 @@ launch: {
 
 With `darkBackground`, the screen follows the device into dark mode, as a page with a dark
 theme does: without it, a page drawn dark opened from a light launch screen, a flash between
-the two. An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
+the two. `android` gives Android its own colours, for an app whose page looks different there
+(Material's backdrop beside Glass's gradient): the launch screen should be the colour the page
+appears on. An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
 enough for the largest tablet (2732 pixels on its long side). Call `native.ready()` once
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system's own splash, which can only show a colour and an icon,
@@ -493,17 +497,32 @@ function locationProblems(value) {
 function launchProblems(launch) {
   if (launch == null) return []
   if (typeof launch != 'object' || Array.isArray(launch)) {
-    return ['launch is { background, darkBackground, image, fit, width }']
+    return ['launch is { background, darkBackground, android, image, fit, width }']
   }
   const problems = []
   for (const key of Object.keys(launch)) {
-    if (!['background', 'darkBackground', 'image', 'fit', 'width'].includes(key)) {
-      problems.push(`launch.${key} is not one of: background, darkBackground, image, fit, width`)
+    if (!['background', 'darkBackground', 'android', 'image', 'fit', 'width'].includes(key)) {
+      problems.push(`launch.${key} is not one of: background, darkBackground, android, image, fit, width`)
     }
   }
-  for (const key of ['background', 'darkBackground']) {
-    if (launch[key] != null && !/^#[0-9a-f]{6}$/i.test(launch[key])) {
-      problems.push(`launch.${key} ${JSON.stringify(launch[key])} must be a colour written "#rrggbb"`)
+  const colours = (block, at) => {
+    for (const key of ['background', 'darkBackground']) {
+      if (block[key] != null && !/^#[0-9a-f]{6}$/i.test(block[key])) {
+        problems.push(`${at}.${key} ${JSON.stringify(block[key])} must be a colour written "#rrggbb"`)
+      }
+    }
+  }
+  colours(launch, 'launch')
+  if (launch.android != null) {
+    if (typeof launch.android != 'object' || Array.isArray(launch.android)) {
+      problems.push('launch.android is { background, darkBackground }')
+    } else {
+      for (const key of Object.keys(launch.android)) {
+        if (!['background', 'darkBackground'].includes(key)) {
+          problems.push(`launch.android.${key} is not one of: background, darkBackground`)
+        }
+      }
+      colours(launch.android, 'launch.android')
     }
   }
   if (launch.image != null && (typeof launch.image != 'string' || !/\.(svg|png)$/i.test(launch.image))) {
@@ -611,8 +630,8 @@ export function locationOptions(value):! {} {
 
 `launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
 the config has none: `background` falls back to the icon's background, then white;
-`darkBackground` to `background`; `fit` to `'center'` and `width` to 200 points when there is an
-image.
+`darkBackground` to `background`; `android`'s colours to those, each the same way; `fit` to
+`'center'` and `width` to 200 points when there is an image.
 */
 export function launchScreen(config: NativeConfig):! {} | null {
   const launch = config.launch
@@ -620,9 +639,14 @@ export function launchScreen(config: NativeConfig):! {} | null {
   const iconBackground = typeof config.icon == 'object' ? config.icon?.background : null
   const background = (launch.background ?? iconBackground ?? '#ffffff').toLowerCase()
   const darkBackground = (launch.darkBackground ?? background).toLowerCase()
-  if (launch.image == null) return { background, darkBackground, image: null, fit: null, width: null }
+  const androidBackground = (launch.android?.background ?? background).toLowerCase()
+  const android = {
+    background: androidBackground,
+    darkBackground: (launch.android?.darkBackground ?? (launch.android?.background != null ? androidBackground : darkBackground)).toLowerCase(),
+  }
+  if (launch.image == null) return { background, darkBackground, android, image: null, fit: null, width: null }
   const fit = launch.fit ?? 'center'
-  return { background, darkBackground, image: launch.image, fit, width: fit == 'center' ? launch.width ?? 200 : null }
+  return { background, darkBackground, android, image: launch.image, fit, width: fit == 'center' ? launch.width ?? 200 : null }
 }
 
 /*#

@@ -24,7 +24,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -251,11 +250,8 @@ class MainActivity : Activity(), Platform {
         } catch (e: Exception) {
             null
         } ?: return null
-        val colour = try {
-            Color.parseColor(launch.optString("background", "#ffffff"))
-        } catch (e: IllegalArgumentException) {
-            Color.WHITE
-        }
+        // The theme's colour (bin/launch.ts): Android's own, and the dark one at night.
+        val colour = getColor(R.color.launch_background)
         val view = FrameLayout(this).apply {
             setBackgroundColor(colour)
             // The page underneath is not the player's to touch until it is ready.

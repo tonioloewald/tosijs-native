@@ -76,9 +76,11 @@ export async function androidLaunch(app: App): Promise<string> {
   const dir = join(app.work, 'android-launch')
   await rm(dir, { recursive: true, force: true })
   const launch = app.launch
-  // values-night takes the dark one (darkBackground), as the page does in dark mode.
+  // Android's own colours (launch.android, where its look differs); values-night takes the dark
+  // one, as the page does in dark mode.
   const colourOf = (night: boolean) =>
-    (night ? launch?.darkBackground : launch?.background) ?? '#ffffff'
+    (night ? launch?.android.darkBackground : launch?.android.background) ??
+    '#ffffff'
   // Light by day, dark by night: the WebView tells the page prefers-color-scheme from the app's
   // theme (isLightTheme), not from the system, so a theme that is always light kept every page
   // light with the phone in dark mode (the owner's A17, 2026-12-04). values-night is the dark one.

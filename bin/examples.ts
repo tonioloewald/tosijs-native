@@ -477,12 +477,12 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         made.orientation === held,
         `it is held ${app.orientation} (screenOrientation ${made.orientation})`
       )
-      const colour = (app.launch?.background ?? '#ffffff').slice(1)
+      const colour = (app.launch?.android.background ?? '#ffffff').slice(1)
       check(
         made.launchColour === colour,
         `it opens on #${colour} (#${made.launchColour})`
       )
-      const night = (app.launch?.darkBackground ?? '#ffffff').slice(1)
+      const night = (app.launch?.android.darkBackground ?? '#ffffff').slice(1)
       check(
         made.launchColourNight === night,
         `in dark mode it opens on #${night} (#${made.launchColourNight})`

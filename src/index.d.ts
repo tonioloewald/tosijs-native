@@ -155,6 +155,8 @@ export interface LaunchScreen {
   background?: string
   /** `#rrggbb`, in dark mode (default: `background`) */
   darkBackground?: string
+  /** Android's own colours, where its look differs (default: the two above) */
+  android?: { background?: string; darkBackground?: string }
   /** an SVG or a PNG */
   image?: string
   /** `center` (default): `width` points wide; `contain`: fits the screen; `cover`: fills it, cropped */
@@ -195,6 +197,7 @@ export declare const LAUNCH_FITS: LaunchFit[]
 export declare function launchScreen(config: NativeConfig): {
   background: string
   darkBackground: string
+  android: { background: string; darkBackground: string }
   image: string | null
   fit: LaunchFit | null
   width: number | null
@@ -279,6 +282,7 @@ export declare function shellConfig(config: NativeConfig): {
   launch: {
     background: string
     darkBackground: string
+    android: { background: string; darkBackground: string }
     image: boolean
     fit: LaunchFit | null
     width: number | null

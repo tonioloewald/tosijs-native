@@ -678,14 +678,17 @@ test('orientation and the launch screen are checked, and the launch screen gets 
     launch({
       background: 'navy',
       darkBackground: 'black',
+      android: { background: 'white', tint: '#000000' },
       image: 'splash.gif',
       fit: 'stretch',
       size: 3,
     })
   ).toEqual([
-    'launch.size is not one of: background, darkBackground, image, fit, width',
+    'launch.size is not one of: background, darkBackground, android, image, fit, width',
     'launch.background "navy" must be a colour written "#rrggbb"',
     'launch.darkBackground "black" must be a colour written "#rrggbb"',
+    'launch.android.tint is not one of: background, darkBackground',
+    'launch.android.background "white" must be a colour written "#rrggbb"',
     'launch.image is the path of an SVG or PNG',
     'launch.fit "stretch" is one of: center, contain, cover',
   ])
@@ -708,6 +711,7 @@ test('orientation and the launch screen are checked, and the launch screen gets 
   ).toEqual({
     background: '#264653',
     darkBackground: '#264653',
+    android: { background: '#264653', darkBackground: '#264653' },
     image: 'logo.svg',
     fit: 'center',
     width: 200,
@@ -717,6 +721,7 @@ test('orientation and the launch screen are checked, and the launch screen gets 
   ).toEqual({
     background: '#ffffff',
     darkBackground: '#ffffff',
+    android: { background: '#ffffff', darkBackground: '#ffffff' },
     image: 'a.png',
     fit: 'cover',
     width: null,
@@ -729,6 +734,7 @@ test('orientation and the launch screen are checked, and the launch screen gets 
   ).toEqual({
     background: '#000000',
     darkBackground: '#000000',
+    android: { background: '#000000', darkBackground: '#000000' },
     image: true,
     fit: 'center',
     width: 200,
@@ -742,10 +748,31 @@ test('orientation and the launch screen are checked, and the launch screen gets 
   ).toEqual({
     background: '#f3f0fa',
     darkBackground: '#16131f',
+    android: { background: '#f3f0fa', darkBackground: '#16131f' },
     image: null,
     fit: null,
     width: null,
   })
+  // Android's own, where its look differs; its dark one defaults to its own light one.
+  expect(
+    launchScreen({
+      ...base,
+      launch: {
+        background: '#ccc8da',
+        darkBackground: '#231c4f',
+        android: { background: '#FEF7FF' },
+      },
+    } as any).android
+  ).toEqual({ background: '#fef7ff', darkBackground: '#fef7ff' })
+  expect(
+    launchScreen({
+      ...base,
+      launch: {
+        background: '#ccc8da',
+        android: { background: '#fef7ff', darkBackground: '#141218' },
+      },
+    } as any).android
+  ).toEqual({ background: '#fef7ff', darkBackground: '#141218' })
 })
 
 test('cleartextMedia opens plain HTTP to media alone, and only when declared', () => {

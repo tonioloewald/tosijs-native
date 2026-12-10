@@ -64,6 +64,7 @@ export type App = {
   launch: {
     background: string
     darkBackground: string
+    android: { background: string; darkBackground: string }
     image: string | null
     fit: 'center' | 'contain' | 'cover' | null
     width: number | null
