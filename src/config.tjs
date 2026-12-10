@@ -176,6 +176,7 @@ the page calls `native.ready()`.
 ```typescript
 launch: {
   background: '#101820',   // the colour (default: the icon's background, then white)
+  darkBackground: '#000000', // the colour in dark mode (default: background)
   image: 'splash.svg',     // an SVG or PNG, optional
   fit: 'center',           // 'center': `width` points wide, in the middle (default)
                            // 'contain': scaled to fit the screen, the colour around it
@@ -184,7 +185,9 @@ launch: {
 }
 ```
 
-An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
+With `darkBackground`, the screen follows the device into dark mode, as a page with a dark
+theme does: without it, a page drawn dark opened from a light launch screen, a flash between
+the two. An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
 enough for the largest tablet (2732 pixels on its long side). Call `native.ready()` once
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system's own splash, which can only show a colour and an icon,
@@ -490,16 +493,18 @@ function locationProblems(value) {
 function launchProblems(launch) {
   if (launch == null) return []
   if (typeof launch != 'object' || Array.isArray(launch)) {
-    return ['launch is { background, image, fit, width }']
+    return ['launch is { background, darkBackground, image, fit, width }']
   }
   const problems = []
   for (const key of Object.keys(launch)) {
-    if (!['background', 'image', 'fit', 'width'].includes(key)) {
-      problems.push(`launch.${key} is not one of: background, image, fit, width`)
+    if (!['background', 'darkBackground', 'image', 'fit', 'width'].includes(key)) {
+      problems.push(`launch.${key} is not one of: background, darkBackground, image, fit, width`)
     }
   }
-  if (launch.background != null && !/^#[0-9a-f]{6}$/i.test(launch.background)) {
-    problems.push(`launch.background ${JSON.stringify(launch.background)} must be a colour written "#rrggbb"`)
+  for (const key of ['background', 'darkBackground']) {
+    if (launch[key] != null && !/^#[0-9a-f]{6}$/i.test(launch[key])) {
+      problems.push(`launch.${key} ${JSON.stringify(launch[key])} must be a colour written "#rrggbb"`)
+    }
   }
   if (launch.image != null && (typeof launch.image != 'string' || !/\.(svg|png)$/i.test(launch.image))) {
     problems.push('launch.image is the path of an SVG or PNG')
@@ -605,17 +610,19 @@ export function locationOptions(value):! {} {
 ## The launch screen
 
 `launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
-the config has none: `background` falls back to the icon's background, then white; `fit` to
-`'center'` and `width` to 200 points when there is an image.
+the config has none: `background` falls back to the icon's background, then white;
+`darkBackground` to `background`; `fit` to `'center'` and `width` to 200 points when there is an
+image.
 */
 export function launchScreen(config: NativeConfig):! {} | null {
   const launch = config.launch
   if (launch == null) return null
   const iconBackground = typeof config.icon == 'object' ? config.icon?.background : null
   const background = (launch.background ?? iconBackground ?? '#ffffff').toLowerCase()
-  if (launch.image == null) return { background, image: null, fit: null, width: null }
+  const darkBackground = (launch.darkBackground ?? background).toLowerCase()
+  if (launch.image == null) return { background, darkBackground, image: null, fit: null, width: null }
   const fit = launch.fit ?? 'center'
-  return { background, image: launch.image, fit, width: fit == 'center' ? launch.width ?? 200 : null }
+  return { background, darkBackground, image: launch.image, fit, width: fit == 'center' ? launch.width ?? 200 : null }
 }
 
 /*#

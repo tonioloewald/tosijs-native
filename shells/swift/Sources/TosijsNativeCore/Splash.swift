@@ -23,17 +23,23 @@ final class Splash {
     private var cover: NSView?
     #endif
 
-    // `launch` is the bundled config's: { background, image, fit, width }, or nil for none.
+    // `launch` is the bundled config's: { background, darkBackground, image, fit, width }, or
+    // nil for none. The colour follows the system into dark mode (darkBackground), as the
+    // launch storyboard's named colour does.
     func show(over webView: WKWebView, _ launch: [String: Any]?) {
         guard let launch, cover == nil else { return }
-        let rgb = colour(launch["background"] as? String ?? "#ffffff")
+        let light = colour(launch["background"] as? String ?? "#ffffff")
+        let dark = colour(launch["darkBackground"] as? String ?? launch["background"] as? String ?? "#ffffff")
         let fit = launch["fit"] as? String ?? "center"
         let width = launch["width"] as? Double ?? 200
         let withImage = launch["image"] as? Bool ?? false
         #if os(iOS)
         let view = UIView(frame: webView.bounds)
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.backgroundColor = UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        view.backgroundColor = UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+        }
         if withImage, let image = UIImage(named: "LaunchImage") {
             let imageView = UIImageView(image: image)
             imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -63,6 +69,10 @@ final class Splash {
         let view = NSView(frame: webView.bounds)
         view.autoresizingMask = [.width, .height]
         view.wantsLayer = true
+        // A layer's colour is fixed when set: the appearance the app opens in decides it, and
+        // the cover is gone long before anyone could switch.
+        let darkMode = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let rgb = darkMode ? dark : light
         view.layer?.backgroundColor = CGColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
         if withImage, let image = NSImage(named: "LaunchImage"),
            let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {

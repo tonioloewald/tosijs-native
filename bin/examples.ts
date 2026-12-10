@@ -102,6 +102,7 @@ function inspect(app: App, target: string): Record<string, any> {
       'AndroidManifest.xml',
       apk,
     ])
+    const resources = run([aapt, 'dump', 'resources', apk])
     return {
       id: /package: name='([^']+)'/.exec(badging)?.[1],
       version: /versionName='([^']+)'/.exec(badging)?.[1],
@@ -123,7 +124,12 @@ function inspect(app: App, target: string): Record<string, any> {
       ),
       launchColour:
         /color\/launch_background[^\n]*\n[^\n]*#ff([0-9a-f]{6})/i.exec(
-          run([aapt, 'dump', 'resources', apk])
+          resources
+        )?.[1],
+      // The night theme's (values-night): darkBackground.
+      launchColourNight:
+        /color\/launch_background[^\n]*\n(?:[^\n]*\n){0,3}?[^\n]*\(night[^)]*\)[^\n]*#ff([0-9a-f]{6})/i.exec(
+          resources
         )?.[1],
       // Play's review library brings its own activity with it.
       playLibrary: tree.includes('com.google.android.play'),
@@ -186,6 +192,32 @@ function inspect(app: App, target: string): Record<string, any> {
     ),
     reducedAccuracy: plist.NSLocationDefaultAccuracyReduced === true,
     launchStoryboard: plist.UILaunchStoryboardName ?? null,
+    // The launch storyboard's named colour, and its colour in dark mode (darkBackground), as
+    // Assets.car holds them: #rrggbb each, light then dark.
+    launchColours:
+      target === 'mac' || !existsSync(join(bundle, 'Assets.car'))
+        ? []
+        : (
+            JSON.parse(
+              run(['xcrun', 'assetutil', '--info', join(bundle, 'Assets.car')])
+            ) as Record<string, any>[]
+          )
+            .filter((asset) => asset.Name === 'LaunchBackground')
+            .sort((a, b) =>
+              String(a.Appearance ?? '').localeCompare(
+                String(b.Appearance ?? '')
+              )
+            )
+            .map((asset) =>
+              (asset['Color components'] as number[])
+                .slice(0, 3)
+                .map((part) =>
+                  Math.round(part * 255)
+                    .toString(16)
+                    .padStart(2, '0')
+                )
+                .join('')
+            ),
     launchImage: existsSync(
       join(bundle, target === 'mac' ? 'Resources' : '', 'LaunchImage@2x.png')
     ),
@@ -450,11 +482,31 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         made.launchColour === colour,
         `it opens on #${colour} (#${made.launchColour})`
       )
+      const night = (app.launch?.darkBackground ?? '#ffffff').slice(1)
+      check(
+        made.launchColourNight === night,
+        `in dark mode it opens on #${night} (#${made.launchColourNight})`
+      )
     } else {
       check(
         made.launchImage === Boolean(app.launch?.image),
         `the launch image is ${app.launch?.image ? 'in' : 'not in'} it`
       )
+      if (target === 'ios') {
+        // Light, then dark (darkBackground): the storyboard's colour follows dark mode.
+        const colours = app.launch
+          ? [app.launch.background, app.launch.darkBackground].map((c) =>
+              c.slice(1)
+            )
+          : []
+        check(
+          made.launchColours.join() === colours.join(),
+          `its launch screen is ${
+            colours.map((c) => `#${c}`).join(', then in dark mode ') ||
+            "the system's plain one"
+          } (${made.launchColours.join(', ') || 'none'})`
+        )
+      }
       check(made.configId === app.id, "the config inside it is this app's")
       check(
         made.capabilities.join() === declared.join(),

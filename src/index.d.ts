@@ -153,6 +153,8 @@ export type LaunchFit = 'center' | 'contain' | 'cover'
 export interface LaunchScreen {
   /** `#rrggbb` (default: the icon's background, then white) */
   background?: string
+  /** `#rrggbb`, in dark mode (default: `background`) */
+  darkBackground?: string
   /** an SVG or a PNG */
   image?: string
   /** `center` (default): `width` points wide; `contain`: fits the screen; `cover`: fills it, cropped */
@@ -192,6 +194,7 @@ export declare const LAUNCH_FITS: LaunchFit[]
 /** The config's `launch` with its defaults filled in, or null when it has none. */
 export declare function launchScreen(config: NativeConfig): {
   background: string
+  darkBackground: string
   image: string | null
   fit: LaunchFit | null
   width: number | null
@@ -275,6 +278,7 @@ export declare function shellConfig(config: NativeConfig): {
   /** what the shell draws over the web view until `ready()`; the image is in the bundle */
   launch: {
     background: string
+    darkBackground: string
     image: boolean
     fit: LaunchFit | null
     width: number | null

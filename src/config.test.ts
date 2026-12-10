@@ -675,10 +675,17 @@ test('orientation and the launch screen are checked, and the launch screen gets 
     launch({ background: '#101820', image: 'splash.svg', fit: 'cover' })
   ).toEqual([])
   expect(
-    launch({ background: 'navy', image: 'splash.gif', fit: 'stretch', size: 3 })
+    launch({
+      background: 'navy',
+      darkBackground: 'black',
+      image: 'splash.gif',
+      fit: 'stretch',
+      size: 3,
+    })
   ).toEqual([
-    'launch.size is not one of: background, image, fit, width',
+    'launch.size is not one of: background, darkBackground, image, fit, width',
     'launch.background "navy" must be a colour written "#rrggbb"',
+    'launch.darkBackground "black" must be a colour written "#rrggbb"',
     'launch.image is the path of an SVG or PNG',
     'launch.fit "stretch" is one of: center, contain, cover',
   ])
@@ -700,6 +707,7 @@ test('orientation and the launch screen are checked, and the launch screen gets 
     } as any)
   ).toEqual({
     background: '#264653',
+    darkBackground: '#264653',
     image: 'logo.svg',
     fit: 'center',
     width: 200,
@@ -708,6 +716,7 @@ test('orientation and the launch screen are checked, and the launch screen gets 
     launchScreen({ ...base, launch: { image: 'a.png', fit: 'cover' } } as any)
   ).toEqual({
     background: '#ffffff',
+    darkBackground: '#ffffff',
     image: 'a.png',
     fit: 'cover',
     width: null,
@@ -717,7 +726,26 @@ test('orientation and the launch screen are checked, and the launch screen gets 
       ...base,
       launch: { background: '#000000', image: 'a.svg' },
     } as any).launch
-  ).toEqual({ background: '#000000', image: true, fit: 'center', width: 200 })
+  ).toEqual({
+    background: '#000000',
+    darkBackground: '#000000',
+    image: true,
+    fit: 'center',
+    width: 200,
+  })
+  // In dark mode, its own colour.
+  expect(
+    launchScreen({
+      ...base,
+      launch: { background: '#F3F0FA', darkBackground: '#16131F' },
+    } as any)
+  ).toEqual({
+    background: '#f3f0fa',
+    darkBackground: '#16131f',
+    image: null,
+    fit: null,
+    width: null,
+  })
 })
 
 test('cleartextMedia opens plain HTTP to media alone, and only when declared', () => {

@@ -17,6 +17,8 @@ export default defineConfig({
   orientation: 'portrait',
   launch: {
     background: '#1b4332',
+    // Darker in dark mode: the page's own backdrop there.
+    darkBackground: '#0b1f17',
     image: 'mark.svg',
     fit: 'center',
     width: 120,

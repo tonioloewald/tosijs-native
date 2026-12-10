@@ -41,7 +41,7 @@ import {
   type App,
 } from './app'
 import { appIcons } from './icons'
-import { iosLaunch } from './launch'
+import { iosLaunch, launchColours } from './launch'
 import { iosSettingsBundle } from './settings-bundle'
 
 const DIR = join(PKG, 'shells/swift')
@@ -584,10 +584,13 @@ export async function buildIosApp(
       })
     )
   }
+  // And the launch screen's colour, light and dark, which its storyboard names.
+  const colours = await launchColours(app, tmp)
   run([
     'xcrun',
     'actool',
     catalog,
+    ...(colours ? [colours] : []),
     '--compile',
     bundle,
     '--output-partial-info-plist',

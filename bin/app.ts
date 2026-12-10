@@ -63,6 +63,7 @@ export type App = {
   /** the launch screen, its image absolute; null for the system's plain one */
   launch: {
     background: string
+    darkBackground: string
     image: string | null
     fit: 'center' | 'contain' | 'cover' | null
     width: number | null

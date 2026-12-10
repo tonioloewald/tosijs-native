@@ -76,7 +76,9 @@ export async function androidLaunch(app: App): Promise<string> {
   const dir = join(app.work, 'android-launch')
   await rm(dir, { recursive: true, force: true })
   const launch = app.launch
-  const background = launch?.background ?? '#ffffff'
+  // values-night takes the dark one (darkBackground), as the page does in dark mode.
+  const colourOf = (night: boolean) =>
+    (night ? launch?.darkBackground : launch?.background) ?? '#ffffff'
   // Light by day, dark by night: the WebView tells the page prefers-color-scheme from the app's
   // theme (isLightTheme), not from the system, so a theme that is always light kept every page
   // light with the phone in dark mode (the owner's A17, 2026-12-04). values-night is the dark one.
@@ -85,16 +87,18 @@ export async function androidLaunch(app: App): Promise<string> {
     night = false
   ) => `<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <color name="launch_background">${background}</color>
+    <color name="launch_background">${colourOf(night)}</color>
     <style name="Shell" parent="${
       night
         ? 'android:Theme.Material.NoActionBar'
         : 'android:Theme.Material.Light.NoActionBar'
     }">
         <item name="android:windowBackground">@color/launch_background</item>
-        <item name="android:windowLightStatusBar">${light(background)}</item>
+        <item name="android:windowLightStatusBar">${light(
+          colourOf(night)
+        )}</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">${light(
-          background
+          colourOf(night)
         )}</item>${splash}
     </style>
 </resources>
@@ -138,6 +142,46 @@ export async function androidLaunch(app: App): Promise<string> {
 // `UILaunchScreen` dictionary can only centre an image at its own size: no contain or
 // cover; spikes/location-apple.md, Q4) with the colour and `LaunchImage`, which the shell's
 // overlay draws the same way (Splash.swift). False when the config has no launch screen.
+// The launch colour as an asset catalog's named colour, light and dark, for iOS's launch
+// storyboard: a storyboard's own colours can't follow dark mode. actool compiles it into the
+// app's Assets.car beside the icon (bin/ios.ts). Null for an app with no launch screen.
+export async function launchColours(
+  app: App,
+  dir: string
+): Promise<string | null> {
+  const launch = app.launch
+  if (!launch) return null
+  const catalog = join(dir, 'Launch.xcassets')
+  const set = join(catalog, 'LaunchBackground.colorset')
+  await mkdir(set, { recursive: true })
+  const colour = (hex: string) => {
+    const [red, green, blue] = rgb(hex).map((part) => part.toFixed(3))
+    return {
+      'color-space': 'srgb',
+      components: { red, green, blue, alpha: '1.000' },
+    }
+  }
+  await writeFile(
+    join(catalog, 'Contents.json'),
+    JSON.stringify({ info: { author: 'xcode', version: 1 } })
+  )
+  await writeFile(
+    join(set, 'Contents.json'),
+    JSON.stringify({
+      colors: [
+        { idiom: 'universal', color: colour(launch.background) },
+        {
+          idiom: 'universal',
+          appearances: [{ appearance: 'luminosity', value: 'dark' }],
+          color: colour(launch.darkBackground),
+        },
+      ],
+      info: { author: 'xcode', version: 1 },
+    })
+  )
+  return catalog
+}
+
 export async function iosLaunch(app: App, bundle: string): Promise<boolean> {
   const launch = app.launch
   if (!launch) return false
@@ -201,6 +245,7 @@ export async function iosLaunch(app: App, bundle: string): Promise<boolean> {
     <device id="retina6_12" orientation="portrait" appearance="light"/>
     <dependencies>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23721"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
         <capability name="Safe area layout guides" minToolsVersion="9.0"/>
         <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
     </dependencies>
@@ -213,23 +258,26 @@ export async function iosLaunch(app: App, bundle: string): Promise<boolean> {
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         ${imageView}
                         <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
-                        <color key="backgroundColor" red="${r}" green="${g}" blue="${b}" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" name="LaunchBackground"/>
                         <constraints>${launch.image ? pins : ''}</constraints>
                     </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
         </scene>
-    </scenes>${
+    </scenes>
+    <resources>${
       launch.image
         ? `
-    <resources>
         <image name="LaunchImage" width="${width}" height="${Math.round(
             width * aspect
-          )}"/>
-    </resources>`
+          )}"/>`
         : ''
     }
+        <namedColor name="LaunchBackground">
+            <color red="${r}" green="${g}" blue="${b}" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
 </document>
 `
   )
