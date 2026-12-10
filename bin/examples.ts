@@ -47,6 +47,15 @@ const ANDROID_NEEDS = {
   notifications: ['POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED'],
   tasks: ['ACCESS_NETWORK_STATE', 'RECEIVE_BOOT_COMPLETED'],
 }
+// The Android components that serve a capability, with whether an app's capabilities call for
+// each.
+const COMPONENTS: [string, (capabilities: Record<string, any>) => boolean][] = [
+  ['AppSettings', (c) => c.settings != null],
+  ['MediaService', (c) => c.backgroundAudio != null],
+  ['LocationService', (c) => c.location?.background === true],
+  ['TaskJob', (c) => c.tasks != null],
+  ['NoticeReceiver', (c) => c.notifications != null],
+]
 const APPLE_NEEDS = {
   camera: ['NSCameraUsageDescription'],
   microphone: ['NSMicrophoneUsageDescription'],
@@ -119,21 +128,12 @@ function inspect(app: App, target: string): Record<string, any> {
       // Play's review library brings its own activity with it.
       playLibrary: tree.includes('com.google.android.play'),
       debuggable: /debuggable\([^)]*\)=true/.test(tree),
-      // The App info gear: the activity alias for APPLICATION_PREFERENCES, and whether the
-      // build switched it on (its own enabled attribute, not a later element's).
-      settingsGear: (() => {
-        const start = tree.indexOf('E: activity-alias')
-        if (start < 0) return false
-        const rest = tree.slice(start)
-        const end = rest
-          .slice(1)
-          .search(/\n\s*E: (activity|provider|receiver|service)\b/)
-        const alias = end < 0 ? rest : rest.slice(0, end + 1)
-        return (
-          alias.includes('AppSettings') &&
-          /enabled\([^)]*\)=(true|\(type 0x12\)0xffffffff)/.test(alias)
-        )
-      })(),
+      // The components the manifest names that serve a capability, each there only when
+      // its capability is declared (#4743): the App info gear, the media and location
+      // services, the task's job and the notifications' receiver.
+      components: COMPONENTS.map(([component]) => component).filter(
+        (component) => new RegExp(`\\.${component}"`).test(tree)
+      ),
       // Gradle made the bundle a store takes (beside the APK only when a keystore signs it).
       bundle: existsSync(
         join(app.work, 'android', 'app/outputs/bundle/release/app-release.aab')
@@ -427,11 +427,18 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         } it`
       )
       check(made.bundle, 'a bundle for the store (.aab) is built')
+      // Each component only for its capability: Play's review asks about every foreground
+      // service type a manifest names, disabled or not (#4743).
+      const components = COMPONENTS.filter(([, wanted]) =>
+        wanted(app.shell.capabilities)
+      ).map(([component]) => component)
       check(
-        made.settingsGear === declared.includes('settings'),
-        `App info ${
-          declared.includes('settings') ? 'has a' : 'has no'
-        } gear for its settings`
+        made.components.join() === components.join(),
+        `its manifest names ${
+          components.join(', ') || 'no component'
+        } of those a capability brings (it names ${
+          made.components.join(', ') || 'none'
+        })`
       )
       const held = { any: -1, portrait: 12, landscape: 11 }[app.orientation]
       check(

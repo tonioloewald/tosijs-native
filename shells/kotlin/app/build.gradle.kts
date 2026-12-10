@@ -145,16 +145,6 @@ android {
         // and then only the save file does (res/xml/saves_*.xml).
         manifestPlaceholders["allowBackup"] = cloudSaves.toString()
         manifestPlaceholders["extractionRules"] = if (cloudSaves) "@xml/saves_extraction" else "@xml/nothing_extraction"
-        // The receiver behind notifications exists only where they are declared.
-        manifestPlaceholders["notifications"] = (declared["notifications"] != null).toString()
-        // The job that runs the app's task, likewise.
-        manifestPlaceholders["tasks"] = declaresTasks.toString()
-        // The App info gear that opens the app's settings: only with settings declared.
-        manifestPlaceholders["settings"] = (declared["settings"] != null).toString()
-        // And the service that keeps audio the player started playing on.
-        manifestPlaceholders["backgroundAudio"] = declaresAudio.toString()
-        // And the one that keeps a route the player started recording.
-        manifestPlaceholders["locationBackground"] = locationBackground.toString()
         // Plain-HTTP audio and video (cleartextMedia): cleartext only then. The page stays held by
         // its content policy (http: for media alone), the shell by allowedMediaLink.
         manifestPlaceholders["cleartextMedia"] = (declared["cleartextMedia"] == true).toString()
@@ -198,7 +188,24 @@ android {
     }
 }
 
-// The manifest, written from the template with the permissions this app's config calls for.
+// The components each exist only in an app whose config declares what they serve: left out
+// otherwise, not listed disabled, since Play's review asks about every foreground service type
+// a manifest names (#4743). The template marks each between WHEN and END.
+val components = mapOf(
+    // The App info gear that opens the app's settings.
+    "settings" to (declared["settings"] != null),
+    // The service that keeps audio the player started playing on.
+    "backgroundAudio" to declaresAudio,
+    // The one that keeps a route the player started recording.
+    "locationBackground" to locationBackground,
+    // The job that runs the app's task.
+    "tasks" to declaresTasks,
+    // The receiver behind notifications.
+    "notifications" to (declared["notifications"] != null),
+)
+
+// The manifest, written from the template with the permissions and components this app's
+// config calls for.
 val manifestTemplate = file("src/main/AndroidManifest.xml")
 val manifestFile = layout.buildDirectory.file("shell-manifest/AndroidManifest.xml")
 val shellManifest = tasks.register("shellManifest") {
@@ -206,16 +213,23 @@ val shellManifest = tasks.register("shellManifest") {
     val output = manifestFile
     val lines = manifestLines
     val links = appLinkFilter
+    val wanted = components
     inputs.file(template)
     inputs.property("lines", lines)
     inputs.property("appLinks", links)
+    inputs.property("components", wanted)
     outputs.file(output)
     doLast {
-        output.get().asFile.writeText(
-            template.readText()
-                .replace("    <!-- PERMISSIONS -->", lines)
-                .replace("            <!-- APP LINKS -->", links)
-        )
+        var text = template.readText()
+            .replace("    <!-- PERMISSIONS -->", lines)
+            .replace("            <!-- APP LINKS -->", links)
+        for ((name, kept) in wanted) {
+            val block = Regex("\\n *<!-- WHEN $name -->\\n(.*?)\\n *<!-- END $name -->", RegexOption.DOT_MATCHES_ALL)
+            check(block.containsMatchIn(text)) { "the manifest template has no WHEN $name block" }
+            text = block.replace(text) { if (kept) "\n" + it.groupValues[1] else "" }
+        }
+        check(!text.contains("<!-- WHEN ")) { "the manifest template has a WHEN block the build does not know" }
+        output.get().asFile.writeText(text)
     }
 }
 android.sourceSets["main"].manifest.srcFile(manifestFile.get().asFile)

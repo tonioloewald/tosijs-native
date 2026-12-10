@@ -6,7 +6,10 @@
      (that comes with the `network` capability).
      No backup unless the config declares cloudSaves, and then only the save file
      (res/xml/saves_*.xml). Links to the app's site open it (App Links) only when the config
-     declares appLinks: the build writes their filter where APP LINKS is. -->
+     declares appLinks: the build writes their filter where APP LINKS is.
+     What lies between WHEN x and END x is in the manifest only when the app's config declares
+     x; otherwise it is left out, not listed disabled: Play's review asks about every
+     foreground service type a manifest names (#4743). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -37,12 +40,11 @@
             <!-- APP LINKS -->
         </activity>
 
+        <!-- WHEN settings -->
         <!-- The gear on the app's App info screen, "Additional settings in the app": opens the
-             app, which asks the page to show its settings. Only in an app whose config
-             declares settings. -->
+             app, which asks the page to show its settings. -->
         <activity-alias
             android:name=".AppSettings"
-            android:enabled="${settings}"
             android:exported="true"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -50,6 +52,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+        <!-- END settings -->
 
         <!-- Shares a file the page supplied: only cache/share/, only to the app the player picks. -->
         <provider
@@ -67,39 +70,40 @@
             android:name=".ShareChoice"
             android:exported="false" />
 
-        <!-- Keeps audio the player started playing on in the background (Media.kt). Only in an
-             app whose config declares backgroundAudio. -->
+        <!-- WHEN backgroundAudio -->
+        <!-- Keeps audio the player started playing on in the background (Media.kt). -->
         <service
             android:name=".MediaService"
-            android:enabled="${backgroundAudio}"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- END backgroundAudio -->
 
-        <!-- Keeps a route the player started recording when they leave the app (Location.kt).
-             Only in an app whose config declares location with background. -->
+        <!-- WHEN locationBackground -->
+        <!-- Keeps a route the player started recording when they leave the app (Location.kt). -->
         <service
             android:name=".LocationService"
-            android:enabled="${locationBackground}"
             android:exported="false"
             android:foregroundServiceType="location" />
+        <!-- END locationBackground -->
 
-        <!-- Runs the app's task in the background (TaskJob). Only in an app whose config
-             declares tasks; only the system can bind it. -->
+        <!-- WHEN tasks -->
+        <!-- Runs the app's task in the background (TaskJob). Only the system can bind it. -->
         <service
             android:name=".TaskJob"
-            android:enabled="${tasks}"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- END tasks -->
 
-        <!-- Shows a scheduled notification, and arms the alarms again after a reboot. Only in
-             an app whose config declares notifications; never reachable by another app. -->
+        <!-- WHEN notifications -->
+        <!-- Shows a scheduled notification, and arms the alarms again after a reboot.
+             Never reachable by another app. -->
         <receiver
             android:name=".NoticeReceiver"
-            android:enabled="${notifications}"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <!-- END notifications -->
     </application>
 </manifest>
