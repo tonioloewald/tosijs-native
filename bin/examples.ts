@@ -126,9 +126,14 @@ function inspect(app: App, target: string): Record<string, any> {
         /color\/launch_background[^\n]*\n[^\n]*#ff([0-9a-f]{6})/i.exec(
           resources
         )?.[1],
-      // The night theme's (values-night): darkBackground.
+      // The night theme's (values-night): darkBackground. None when it is the day's: aapt2
+      // keeps one value for the two (an app with no launch screen is white by day and by night),
+      // and Android then takes the day's, so that is what it opens on.
       launchColourNight:
         /color\/launch_background[^\n]*\n(?:[^\n]*\n){0,3}?[^\n]*\(night[^)]*\)[^\n]*#ff([0-9a-f]{6})/i.exec(
+          resources
+        )?.[1] ??
+        /color\/launch_background[^\n]*\n[^\n]*#ff([0-9a-f]{6})/i.exec(
           resources
         )?.[1],
       // Play's review library brings its own activity with it.
