@@ -201,6 +201,14 @@ export class TosiPage extends withAttributes({
       background:
         'var(--tosi-page-bg, var(--tosi-backdrop, var(--tosi-bg, #fff)))',
       _tosiPageBarHeight: '52px',
+      /*
+        The bar's buttons and title sit this much lower than its middle: half the gap the
+        content leaves under the bar (the look's .page-body starts 8px down), so they are
+        centred in the space seen between the top and the content, not in the bar alone (the
+        owner, 2026-12-10: the round back button "too far up"). The bar reaches as much further
+        down, over that gap; the content starts where it did.
+      */
+      _tosiPageBarDrop: '4px',
       // What the page and its content keep clear of at each side: the safe area, unless a
       // stack has put the page in a column away from that edge (./nav-stack.ts), which sets
       // these to 0 on the page.
@@ -225,9 +233,9 @@ export class TosiPage extends withAttributes({
       alignItems: 'center',
       gap: '4px',
       height:
-        'calc(var(--tosi-page-bar-height) + max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)))',
+        'calc(var(--tosi-page-bar-height) + var(--tosi-page-bar-drop) + max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)))',
       padding:
-        'max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) max(8px, var(--tosi-inset-right)) 0 max(8px, var(--tosi-inset-left))',
+        'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + var(--tosi-page-bar-drop)) max(8px, var(--tosi-inset-right)) 0 max(8px, var(--tosi-inset-left))',
       transition: 'background 0.2s, box-shadow 0.2s',
     },
     ':host(:not([nav-style="ios"])) [part="bar"]': {
