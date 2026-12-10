@@ -105,9 +105,16 @@ export async function androidLaunch(app: App): Promise<string> {
     </style>
 </resources>
 `
+  // The system's splash in the launch colour. With a launch image, no icon on it (Android would
+  // stretch and mask the image into its circle, so the shell draws it a moment later instead);
+  // without one, the app's icon, as every Android app opens.
   const splash = `
-        <item name="android:windowSplashScreenBackground">@color/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/launch_background</item>${
+          launch?.image
+            ? `
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>`
+            : ''
+        }`
   for (const night of [false, true]) {
     const values = night ? 'values-night' : 'values'
     await mkdir(join(dir, values), { recursive: true })
