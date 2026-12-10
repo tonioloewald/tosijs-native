@@ -36,7 +36,7 @@
 */
 import { ElementCreator, ElementsProxy, PartsMap, withAttributes } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
-import { navStyle } from './nav-style'
+import { navStyle, drawNow } from './nav-style'
 import { followLanguage, localize, textOf } from './localized'
 
 interface PageParts extends PartsMap {
@@ -152,7 +152,7 @@ export class TosiPage extends withAttributes({
   connectedCallback(): void {
     super.connectedCallback()
     this.language.start()
-    this.queueRender()
+    drawNow(this)
   }
 
   disconnectedCallback(): void {
@@ -272,6 +272,11 @@ export class TosiPage extends withAttributes({
       { paddingInlineStart: '4px' },
     ':host([nav-style="ios"][large]:not([collapsed])) [part="title"]': {
       opacity: '0',
+    },
+    // No transition until the page has been drawn in its look (./nav-style.ts, drawNow): the
+    // bar's title faded out from the bare style at launch.
+    ':host(:not([drawn])) [part="title"], :host(:not([drawn])) [part="bar"]': {
+      transition: 'none',
     },
 
     // Back: a chevron and the previous page's title on iOS, an arrow elsewhere.

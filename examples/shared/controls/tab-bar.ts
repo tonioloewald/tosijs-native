@@ -28,7 +28,7 @@ import {
   withAttributes,
 } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
-import { navStyle } from './nav-style'
+import { navStyle, drawNow } from './nav-style'
 import { syncHistory, TosiNavStack } from './nav-stack'
 import { labelOf } from './localized'
 
@@ -87,7 +87,7 @@ export class TosiTabBar extends withAttributes({
           attributes: true,
           attributeFilter: ['disabled'],
         })
-    this.queueRender()
+    drawNow(this)
   }
 
   disconnectedCallback(): void {

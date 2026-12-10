@@ -42,7 +42,7 @@
   back into view the row the leaving page was about, as iOS's lists do.
 */
 import { ElementCreator, getListItem, withAttributes } from 'tosijs'
-import { navStyle, reducedMotion } from './nav-style'
+import { navStyle, reducedMotion, drawNow } from './nav-style'
 
 type Page = HTMLElement & {
   heading?: string
@@ -482,7 +482,7 @@ export class TosiNavStack extends withAttributes({
     // A list beside the detail making its rows anew: the chosen one is marked again.
     this.rows ??= new MutationObserver(this.mark)
     this.rows.observe(this, { childList: true, subtree: true })
-    this.queueRender()
+    drawNow(this)
   }
 
   disconnectedCallback(): void {

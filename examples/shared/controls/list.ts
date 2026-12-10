@@ -42,7 +42,7 @@ import {
 } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import { popMenu } from 'tosijs-ui/menu'
-import { navStyle, NavStyle } from './nav-style'
+import { navStyle, NavStyle, drawNow } from './nav-style'
 import { labelOf, localize } from './localized'
 
 const HEIGHTS: Record<NavStyle, [number, number]> = {
@@ -462,7 +462,8 @@ export class TosiList extends withAttributes({
 
   connectedCallback(): void {
     super.connectedCallback()
-    this.queueRender()
+    // Its rows' height is the look's (44 points on iOS): from the first frame (./nav-style.ts).
+    drawNow(this)
   }
 
   render(): void {
