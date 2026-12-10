@@ -304,6 +304,9 @@ const report = release
                     // The subscription lapses (its period over, not renewed).
                     expired: (_: unknown, productId: string) =>
                       bridge.call('debug.store.expire', { productId }),
+                    // StoreKit slow to say what is owned, as on a weak connection.
+                    slowStore: (_: unknown, seconds: number) =>
+                      bridge.call('debug.store.slow', { seconds }),
                   }
                 : {}),
             },

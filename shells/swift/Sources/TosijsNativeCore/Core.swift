@@ -1138,6 +1138,14 @@ final class Shell {
             #else
             throw BridgeError(message: "debug.store.refund: this build has no test store")
             #endif
+        case "debug.store.slow":
+            // StoreKit slow to say what is owned, as it can be on a weak connection: the shell
+            // forgets what it was told this launch, and says nothing for this long.
+            guard let seconds = (args["seconds"] as? NSNumber)?.doubleValue, seconds >= 0, seconds <= 60 else {
+                throw BridgeError(message: "debug.store.slow: seconds, from 0 to 60")
+            }
+            appStore.slow(seconds)
+            return [:]
         case "debug.store.expire":
             // The subscription lapses: its period is over and it was not renewed.
             #if STOREKIT_TEST && canImport(StoreKitTest)

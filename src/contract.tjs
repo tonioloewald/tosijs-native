@@ -34,7 +34,9 @@ A shell under test supplies a **harness**:
   `opened(bridge, id)`, which is the player opening the app through that notification,
   `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
   outside any call the game made, `expired(bridge, productId)`, which is that subscription
-  lapsing (its period over, not renewed), `located(bridge, fixes)`, which is the device
+  lapsing (its period over, not renewed), `slowStore(bridge, seconds)`, which is the store
+  taking that long to say what is owned the next time it is asked, as on a weak connection
+  (a shell that keeps nothing of what the store said need not have it), `located(bridge, fixes)`, which is the device
   reporting those positions to the watch, in order, `top(bridge)`, which is the player
   tapping an iPhone's status bar, and `appLink(bridge, url, launch)`, which is the system
   handing the shell a link to the app's site (a Universal Link), the one that launched the
@@ -353,6 +355,28 @@ export const contractCases = [
       same(changes, [[]], 'onChange calls')
       check(!n.entitlements.has('full_game'), 'has() is still true after the refund')
       same((await n.restore()).entitlements, [], 'restored entitlements')
+    },
+  },
+  {
+    name: 'a store slow to say what is owned does not hold the app up',
+    run: async (harness) => {
+      if (harness.purchases != 'approve' || !harness.simulate || !harness.simulate.slowStore) return SKIP
+      const bridge = await harness.make()
+      await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 }).then((n) => n.purchase('contract_unlock'))
+      // StoreKit has taken minutes to say on a weak connection, and an app asks before it draws
+      // (the podcast app stayed white until the network came back, 2026-12-10): the shell
+      // answers with what the store said last, and the store's own answer follows.
+      await harness.simulate.slowStore(bridge, 3)
+      const began = Date.now()
+      const again = await createNative(CONTRACT_CONFIG, harness.reopen ? await harness.reopen(bridge) : bridge, { heartbeat: 0 })
+      const took = Date.now() - began
+      check(took < 2500, `createNative waited ${took} ms for a store that takes 3 s to answer`)
+      check(again.entitlements.has('full_game'), 'what the store said last was not kept: has() is false')
+      // The store answers in its own time, and agrees (nothing to wait for where it answered at
+      // once: a store that is never slow, like the browser's own storage).
+      if (took < 200) return
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, 3500 - took)))
+      check(again.entitlements.has('full_game'), 'the entitlement went when the store answered')
     },
   },
   {

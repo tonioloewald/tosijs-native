@@ -10,6 +10,9 @@ import { fakeDocument, fakeNavigator, fakeWindow } from './test-host'
 
 type Bridge = { call: (method: string, args?: any) => Promise<any>; on: any }
 
+// How long the store takes to answer its next products.owned (simulate.slowStore).
+let storeSlowness = 0
+
 // A working web bridge with one thing wrong: `patch` answers the calls it wants to break
 // and returns undefined for the rest. `on` can break the event half the same way.
 function broken(
@@ -181,6 +184,33 @@ test('a bridge that never says a purchase was refunded fails', async () => {
     )
   ).toContain('a refund takes the entitlement away, and the game is told')
   // The case waits five seconds for a store before it gives up.
+}, 20_000)
+
+test('a bridge that waits for a slow store before saying what is owned fails', async () => {
+  const base = broken((method, args, real) => {
+    if (method !== 'products.owned' || storeSlowness === 0) return undefined
+    const wait = storeSlowness * 1000
+    storeSlowness = 0
+    return new Promise((resolve) => setTimeout(resolve, wait)).then(() =>
+      real.call(method, args)
+    )
+  })
+  // Only here: the next products.owned waits this long.
+  const harness = {
+    ...base,
+    simulate: {
+      ...base.simulate,
+      slowStore: async (_bridge: unknown, seconds: number) => {
+        storeSlowness = seconds
+      },
+    },
+  }
+  expect(
+    await failures(
+      harness,
+      'a store slow to say what is owned does not hold the app up'
+    )
+  ).toContain('a store slow to say what is owned does not hold the app up')
 }, 20_000)
 
 test('a bridge whose restore brings back a refunded purchase fails', async () => {

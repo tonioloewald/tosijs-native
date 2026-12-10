@@ -9,7 +9,12 @@
 // to verify with Apple.
 //
 // StoreKit is the source of truth. `Transaction.currentEntitlements` is kept on the device by
-// the system and answers offline, so nothing is saved here. The store is asked only when the
+// the system and answers offline, but not always at once: on a weak connection it has waited
+// minutes (Apple's developer forums), and a page asks `products.owned` before it draws (the
+// podcast app stayed white until the network came back, 2026-12-10). So what it last said is
+// kept (`lastOwnedKey`), and the first `products.owned` of a launch answers with that when
+// StoreKit takes more than a second, the `owned` event following if its own answer differs.
+// The store is asked only when the
 // process has a bundle id and the config names products (`enabled`); the shell answers the
 // product methods itself otherwise, as it did before there was a store.
 //
@@ -50,8 +55,14 @@ final class Store {
     private var products: [String: Product] = [:]
     // What StoreKit last said is owned, and the last list the page was given: an `owned`
     // event is sent only when the second has gone stale.
-    private var ownedIds: Set<String>?
+    // The first is kept between launches, for a launch where StoreKit is slow to say (`owned`).
+    private var ownedIds: Set<String>? {
+        didSet { if let ownedIds { UserDefaults.standard.set(ownedIds.sorted(), forKey: Store.lastOwnedKey) } }
+    }
+    static let lastOwnedKey = "tosijs-native.store.owned"
     private var reported: [String]?
+    // StoreKit being asked what is owned, by the first `products.owned` of a launch.
+    private var asking: Task<Void, Never>?
     // Goes up when a test empties the store (`forget`): a transaction from before then is
     // no longer evidence of anything. Never changes in a release build.
     private var epoch = 0
@@ -60,6 +71,8 @@ final class Store {
     private(set) var touched = false
     // When it was last emptied: a transaction from before then was deleted with the rest.
     private var emptiedAt = Date.distantPast
+    // Until then every ask of StoreKit waits (`debug.store.slow`).
+    private var slowUntil = Date.distantPast
     #endif
 
     init(productIds: [String]) {
@@ -93,8 +106,27 @@ final class Store {
     }
 
     /// `products.owned`: every verified, unrevoked product of the config this account owns.
+    /// The first time in a launch StoreKit gets a second to say; after that the answer is what
+    /// it said last time, and its own answer, when it comes, is the `owned` event if it differs.
+    /// Never held for StoreKit: the page is waiting to draw.
     func owned() async -> [String] {
-        if ownedIds == nil { await refresh() }
+        if ownedIds == nil {
+            if asking == nil {
+                asking = Task {
+                    await self.refresh()
+                    self.asking = nil
+                    self.publish()
+                }
+            }
+            for _ in 0..<100 where ownedIds == nil {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            if ownedIds == nil {
+                let last = UserDefaults.standard.stringArray(forKey: Store.lastOwnedKey) ?? []
+                reported = last.filter { productIds.contains($0) }.sorted()
+                return reported!
+            }
+        }
         reported = ownedIds!.sorted()
         return reported!
     }
@@ -233,9 +265,13 @@ final class Store {
         return products[id]
     }
 
-    // Ask StoreKit. Its answer is cached on the device, so this works offline, and it
-    // never shows anything.
+    // Ask StoreKit. Its answer is cached on the device, so this works offline (though it may be
+    // slow to come: `owned`), and it never shows anything.
     private func refresh() async {
+        #if DEBUG
+        let wait = slowUntil.timeIntervalSinceNow
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+        #endif
         var ids = Set<String>()
         if enabled {
             for await result in Transaction.currentEntitlements {
@@ -278,6 +314,15 @@ final class Store {
     }
 
     #if DEBUG
+    /// StoreKit slow to say what is owned, as on a weak connection (`debug.store.slow`): this
+    /// launch's answer is forgotten, so the next `products.owned` asks again, and for the next
+    /// `seconds` every ask waits until they are up.
+    func slow(_ seconds: Double) {
+        slowUntil = Date().addingTimeInterval(seconds)
+        ownedIds = nil
+        reported = nil
+    }
+
     /// The test store was just emptied (StoreTest). `currentEntitlements` goes on listing the
     /// deleted transactions for about a second, so wait until it agrees: then nothing is
     /// owned, and the page knows.
