@@ -275,7 +275,12 @@ export class TosiPage extends withAttributes({
       transition: 'none',
     },
 
-    // Back: a chevron and the previous page's title on iOS, an arrow elsewhere.
+    /*
+      Back: on iOS 26 a round glass button with a chevron and no label, the page's own title
+      beside it, as Apple's apps now have it (the owner, 2026-12-10: the previous page's title
+      beside this one's read "< This American Life  This American Life" on an episode's page,
+      titled with its show). An arrow elsewhere.
+    */
     '[part="back"]': {
       display: 'inline-flex',
       alignItems: 'center',
@@ -291,14 +296,20 @@ export class TosiPage extends withAttributes({
     },
     '[part="back"][hidden]': { display: 'none' },
     '[part="chevron"], [part="arrow"]': { display: 'inline-flex' },
-    ':host([nav-style="ios"]) [part="arrow"], :host(:not([nav-style="ios"])) [part="chevron"], :host(:not([nav-style="ios"])) [part="backLabel"]':
+    ':host([nav-style="ios"]) [part="arrow"], :host(:not([nav-style="ios"])) [part="chevron"], [part="backLabel"]':
       { display: 'none' },
     ':host([nav-style="ios"]) [part="back"]': {
-      color: 'var(--tosi-accent, #007aff)',
-      fontSize: '17px',
-      gap: '2px',
-      paddingRight: '8px',
-      _tosiIconSize: '24px',
+      justifyContent: 'center',
+      width: '36px',
+      height: '36px',
+      minHeight: '36px',
+      borderRadius: '50%',
+      color: 'var(--tosi-text, inherit)',
+      background: 'var(--tosi-tab-bar-bg, #ffffffb3)',
+      backdropFilter: 'blur(24px) saturate(1.8)',
+      WebkitBackdropFilter: 'blur(24px) saturate(1.8)',
+      boxShadow: 'inset 0 0 0 0.5px #ffffff80, 0 2px 8px #0000001f',
+      _tosiIconSize: '22px',
       _tosiIconStroke: 'currentColor',
     },
     ':host([nav-style="ios"]) [part="back"]:active': { opacity: '0.4' },
@@ -363,6 +374,11 @@ export class TosiPage extends withAttributes({
     */
     '@media (orientation: landscape) and (max-height: 500px)': {
       ':host([nav-style="ios"])': { _tosiPageBarHeight: '32px' },
+      ':host([nav-style="ios"]) [part="back"]': {
+        width: '30px',
+        height: '30px',
+        minHeight: '30px',
+      },
       ':host([nav-style="material"]), :host([nav-style="plain"])': {
         _tosiPageBarHeight: '48px',
       },
