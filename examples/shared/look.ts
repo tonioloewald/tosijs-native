@@ -375,6 +375,12 @@ const RULES = {
     color: 'var(--app-text)',
     WebkitFontSmoothing: 'antialiased',
     WebkitTapHighlightColor: 'transparent',
+    // An app's words aren't picked up by a press that lingers or a scroll that starts as one
+    // (the owner, 2026-12-11: scrolling selected text): nothing is selectable, nor offers the
+    // long-press menu, but fields and what is marked `.selectable` (notes, a code to type).
+    WebkitUserSelect: 'none',
+    userSelect: 'none',
+    WebkitTouchCallout: 'none',
     // tosijs-ui's menu takes its surface from the theme but its items' colours are fixed
     // (#222 text, #eee hover), so in dark mode a menu was near-black on near-black (the owner,
     // on an iPhone, 2026-12-05; tosijs-ui #4813). Until it chains them, the look does: the
@@ -383,6 +389,11 @@ const RULES = {
     _menuItemHoverBg: 'color-mix(in srgb, var(--tosi-text) 10%, transparent)',
     _menuItemActiveBg: 'color-mix(in srgb, var(--tosi-text) 18%, transparent)',
     _menuItemActiveColor: 'var(--tosi-text)',
+  },
+  'input, textarea, [contenteditable], .selectable': {
+    WebkitUserSelect: 'text',
+    userSelect: 'text',
+    WebkitTouchCallout: 'default',
   },
   '.app-bar': {
     position: 'sticky',
