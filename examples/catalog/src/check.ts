@@ -378,7 +378,11 @@ export async function checkShell(
             throw new Error(`ran ${JSON.stringify(ran)}`)
           if (document.querySelectorAll('.tosi-menu').length > 0)
             throw new Error('the menu stayed open')
-          // The row's own button still does the row's own thing.
+          // The row's own button still does the row's own thing, once the moment after an
+          // action has passed: no row takes a tap for 700 ms after one (list.ts, run: on an
+          // iPhone the click lands on the row that moved under the finger). Tapped 100 ms
+          // after, it was rightly ignored (#5121).
+          await new Promise((done) => setTimeout(done, 800))
           second.querySelector<HTMLElement>('button.tosi-row-main')?.click()
           await settle()
           if (opened.join('|') !== 'Second')
