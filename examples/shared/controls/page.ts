@@ -229,7 +229,14 @@ export class TosiPage extends withAttributes({
       zIndex: '2',
       boxSizing: 'border-box',
       display: 'grid',
-      gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+      /*
+        The title centred while it fits, else cut short (an ellipsis) in the room the sides
+        leave: the sides never narrower than what they hold, so a long title can't squash the
+        back button (the owner, 2026-12-10: a show's long title pressed it into a sliver). The
+        title's column grows to its text first; the sides share what is left.
+      */
+      gridTemplateColumns:
+        'minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr)',
       alignItems: 'center',
       gap: '4px',
       height:
@@ -315,10 +322,12 @@ export class TosiPage extends withAttributes({
     ':host([nav-style="ios"]) [part="arrow"], :host(:not([nav-style="ios"])) [part="chevron"], [part="backLabel"]':
       { display: 'none' },
     ':host([nav-style="ios"]) [part="back"]': {
+      position: 'relative',
+      flexShrink: '0',
       justifyContent: 'center',
-      width: '36px',
-      height: '36px',
-      minHeight: '36px',
+      width: '40px',
+      height: '40px',
+      minHeight: '40px',
       borderRadius: '50%',
       color: 'var(--tosi-text, inherit)',
       background: 'var(--tosi-tab-bar-bg, #ffffffb3)',
@@ -329,6 +338,12 @@ export class TosiPage extends withAttributes({
       _tosiIconStroke: 'currentColor',
     },
     ':host([nav-style="ios"]) [part="back"]:active': { opacity: '0.4' },
+    // A finger's room beyond the circle (48 points at least), so it is easy to tap.
+    ':host([nav-style="ios"]) [part="back"]::before': {
+      content: '""',
+      position: 'absolute',
+      inset: '-4px',
+    },
     '[part="backLabel"]': {
       overflow: 'hidden',
       whiteSpace: 'nowrap',
@@ -395,10 +410,11 @@ export class TosiPage extends withAttributes({
     '@media (orientation: landscape) and (max-height: 500px)': {
       ':host([nav-style="ios"])': { _tosiPageBarHeight: '32px' },
       ':host([nav-style="ios"]) [part="back"]': {
-        width: '30px',
-        height: '30px',
-        minHeight: '30px',
+        width: '32px',
+        height: '32px',
+        minHeight: '32px',
       },
+      ':host([nav-style="ios"]) [part="back"]::before': { inset: '-8px' },
       ':host([nav-style="material"]), :host([nav-style="plain"])': {
         _tosiPageBarHeight: '48px',
       },
