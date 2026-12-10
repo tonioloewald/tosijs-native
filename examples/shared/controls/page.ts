@@ -12,11 +12,14 @@
     it, the bar takes the surface's tint.
   - plain: as Material, without the tint.
 
-  On a phone held sideways (landscape and short), there is no large title: the title is in a
-  compact bar (32 points on iOS, as UIKit's own in landscape; 48 elsewhere), so the little height
-  there is goes to the content (the owner, 2026-12-08: a title "wasting sparse vertical space").
-  It once ran up the left side instead, which read oddly and took more room than it saved (the
-  owner, 2026-12-10).
+  On a phone held sideways (landscape and short), the little height there is goes to the
+  content (the owner, 2026-12-08: a title "wasting sparse vertical space"). A page with nothing
+  in its bar (`bare`: a tab's own page) at the screen's left edge has no bar at all: its title
+  runs up the left side, reading bottom to top, in a strip taken from its own column. Every other
+  page (one with a back button, or `beside` another in a nav stack's columns: a show's page beside
+  the list of shows) has no large title, its title in a compact bar (32 points on iOS, as UIKit's
+  in landscape; 48 elsewhere): the owner, 2026-12-10, a show's title up the side of its column
+  "looks weird and wastes space".
 
   A tap on the bar, anywhere but its buttons, scrolls the page back to its top (as a tap on
   an iPhone's status bar does: the content scrolls in the page, which the system's tap cannot
@@ -47,6 +50,7 @@ interface PageParts extends PartsMap {
   title: HTMLElement
   scroller: HTMLElement
   largeTitle: HTMLElement
+  sideTitle: HTMLElement
 }
 
 export class TosiPage extends withAttributes({
@@ -142,6 +146,9 @@ export class TosiPage extends withAttributes({
       h1({ part: 'largeTitle', 'aria-hidden': 'true' }),
       slot()
     ),
+    // The title up the side, for a tab's own page on a phone held sideways; the page's one
+    // heading there, the bar's being gone (shown only then: the styles below).
+    h1({ part: 'sideTitle' }),
   ]
 
   private language = followLanguage(this)
@@ -161,10 +168,11 @@ export class TosiPage extends withAttributes({
     super.render()
     const style = navStyle(this)
     if (this.navStyle !== style) this.navStyle = style
-    const { title, largeTitle, back, backLabel } = this.parts
+    const { title, largeTitle, sideTitle, back, backLabel } = this.parts
     const heading = textOf(this.localized, this.heading)
     title.textContent = heading
     largeTitle.textContent = heading
+    sideTitle.textContent = heading
     back.hidden = !this.hasBack
     backLabel.textContent = textOf(this.localized, this.back)
     back.setAttribute('aria-label', localize('Back'))
@@ -367,10 +375,14 @@ export class TosiPage extends withAttributes({
       boxShadow: 'none',
       pointerEvents: 'none',
     },
+    '[part="sideTitle"]': { display: 'none' },
     /*
-      A phone held sideways: no large title, and a compact bar with the title in it from the
-      start (UIKit's in landscape is 32 points), so the little height there is goes to the
-      content. As specific as the large-title rules above, and after them.
+      A phone held sideways. Every page keeping a bar: no large title, and a compact bar with the
+      title in it from the start (UIKit's in landscape is 32 points). A tab's own page (bare) at
+      the screen's left edge (not `beside` another, which a nav stack marks): no bar, its title
+      up a strip at the left of its own column, in the safe area's width or more (the notch
+      side), written top to bottom and turned half round, so it reads bottom to top.
+      As specific as the large-title rules above, and after them.
     */
     '@media (orientation: landscape) and (max-height: 500px)': {
       ':host([nav-style="ios"])': { _tosiPageBarHeight: '32px' },
@@ -392,6 +404,45 @@ export class TosiPage extends withAttributes({
       },
       ':host([nav-style][large][bare]:not([collapsed])) [part="bar"]': {
         pointerEvents: 'auto',
+      },
+
+      ':host([bare]:not([beside]))': {
+        _tosiSideTitle:
+          'calc(max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)) + 48px)',
+      },
+      ':host([bare]:not([beside])) [part="bar"], :host([bare]:not([beside])) [part="largeTitle"], :host([bare][nav-style][large]:not([beside])) [part="bar"], :host([bare][nav-style][large]:not([beside])) [part="largeTitle"]':
+        { display: 'none' },
+      ':host([bare]:not([beside])) [part="scroller"], :host([bare][nav-style][large]:not([beside])) [part="scroller"]':
+        {
+          left: 'var(--tosi-side-title)',
+          paddingTop:
+            'calc(max(env(safe-area-inset-top), var(--tosi-safe-top, 0px)) + 8px)',
+          _tosiInsetLeft: '0px',
+        },
+      ':host([bare]:not([beside])) [part="sideTitle"]': {
+        display: 'block',
+        position: 'absolute',
+        // Below the status bar, which stays at the top on a phone on its side.
+        top: 'max(env(safe-area-inset-top), var(--tosi-safe-top, 0px))',
+        bottom: '0',
+        left: '0',
+        width: 'var(--tosi-side-title)',
+        boxSizing: 'border-box',
+        margin: '0',
+        // The safe area's side is the right before the half turn, the left after it.
+        padding:
+          '12px max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)) 12px 0',
+        // Written top to bottom and turned half round: it reads bottom to top, centred on the
+        // strip (the owner: centred).
+        writingMode: 'vertical-rl',
+        transform: 'rotate(180deg)',
+        textAlign: 'center',
+        fontSize: '28px',
+        lineHeight: '48px',
+        fontWeight: '700',
+        letterSpacing: '0.4px',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
       },
     },
   }

@@ -300,6 +300,9 @@ export class TosiNavStack extends withAttributes({
       page.toggleAttribute('covered', covered)
       page.inert = covered
       page.toggleAttribute('leading', leading)
+      // Beside another page (not at the screen's left edge): a page draws its title in its bar
+      // there, never up the side of its column (./page.ts).
+      page.toggleAttribute('beside', column > 0)
       const left = column * width
       page.style.left = fits > 1 ? `${left}px` : ''
       page.style.width =
