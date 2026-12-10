@@ -113,7 +113,11 @@ const rowsPage = () =>
           }),
         {
           idPath: 'id',
-          virtual: { height: rowHeight(true), scrollContainer: 'window' },
+          virtual: {
+            height: rowHeight(true),
+            minHeight: rowHeight(true, 1),
+            scrollContainer: 'window',
+          },
         }
       )
     )

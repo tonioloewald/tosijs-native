@@ -360,6 +360,9 @@ const themeFor = (
 
 const RULES = {
   html: {
+    // The system's text size (tosijs-native's --tosi-text-scale): what rem and unsized text are
+    // measured by. 16px times it (on the web it is the browser's own default over 16).
+    fontSize: 'calc(16px * var(--tosi-text-scale, 1))',
     background: 'var(--app-backdrop)',
     // Solid behind the gradient, which a browser can't take a colour from for its bars or for
     // what shows past the page's edge (after `background`, which would reset it).
@@ -410,7 +413,8 @@ const RULES = {
   '.app-bar h1': {
     flex: 1,
     margin: 0,
-    fontSize: 'var(--app-title-size)',
+    fontSize:
+      'calc(var(--app-title-size) * min(var(--tosi-text-scale, 1), 1.5))',
     fontWeight: 'var(--app-title-weight)',
     letterSpacing: 'var(--app-title-tracking)',
     lineHeight: 1.2,
@@ -490,7 +494,7 @@ const RULES = {
     background: 'var(--app-button-bg)',
     color: 'var(--app-button-text)',
     boxShadow: 'var(--app-button-shadow)',
-    fontSize: 'var(--app-button-size)',
+    fontSize: 'calc(var(--app-button-size) * var(--tosi-text-scale, 1))',
     fontWeight: 'var(--app-button-weight)',
     letterSpacing: 'var(--app-button-tracking)',
     cursor: 'pointer',

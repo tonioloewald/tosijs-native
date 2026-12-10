@@ -388,8 +388,10 @@ export class TosiPage extends withAttributes({
       display: 'none',
       margin: '0',
       padding: '2px max(16px, var(--tosi-inset-left)) 8px',
-      fontSize: '34px',
-      lineHeight: '41px',
+      // Larger text grows it, to one and a half (iOS caps its large titles too); the bar's
+      // title, like UIKit's, stays its size: there is no room.
+      fontSize: 'calc(34px * min(var(--tosi-text-scale, 1), 1.5))',
+      lineHeight: 'calc(41px * min(var(--tosi-text-scale, 1), 1.5))',
       fontWeight: '700',
       letterSpacing: '0.4px',
     },

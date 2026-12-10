@@ -88,8 +88,9 @@ factor of its default (1; iOS's Dynamic Type, Android's font scale), and
 as the CSS custom property `--tosi-text-scale` (on the root element, before the page draws), so
 CSS needs no script: size text as `calc(17px * var(--tosi-text-scale, 1))`, and let what holds
 it grow (`min-height`, not `height`). The web view doesn't scale text itself. An app with a text
-size setting of its own multiplies: set `--tosi-text-scale` lower down (on `body`) to
-`native.textScale()` times its own factor, again when either changes. On the web it is the
+size setting of its own multiplies: set `--tosi-text-scale` on the root element to
+`native.textScale()` times its own factor, at launch and in its `textScale` listener (which runs
+after the shell has set the system's), and when its own setting changes. On the web it is the
 browser's default font size over 16.
 
 ## Pause and resume are true

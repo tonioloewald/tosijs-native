@@ -3,8 +3,10 @@
   virtualize them (only the rows on screen exist, so 10,000 rows cost what 15 do).
 
   Rows have a fixed height, which is what lets a binding virtualize: `rowHeight()` gives it,
-  for the look and for rows with a subtitle or without. In a page (./page.ts) the list scrolls
-  with the page, so bind it with `virtual: { height, scrollContainer: 'window' }`.
+  for the look and for rows with a subtitle or without, grown with the system's text size
+  (tosijs-native's --tosi-text-scale). In a page (./page.ts) the list scrolls with the page, and
+  the text size can change while it is up, so bind it with `virtual: { height: rowHeight(),
+  minHeight: rowHeight(false, 1), scrollContainer: 'window' }` (tosijs measures the rows).
 
   - iOS: rows of 44px (60 with a subtitle), separators inset to the text, a chevron on rows
     that open a page, icons on coloured tiles. `inset` makes a rounded group on the backdrop,
@@ -51,9 +53,26 @@ const HEIGHTS: Record<NavStyle, [number, number]> = {
   plain: [48, 64],
 }
 
-// A row's height in this look, with a subtitle or without.
-export const rowHeight = (subtitle = false): number =>
-  HEIGHTS[navStyle(document.documentElement)][subtitle ? 1 : 0]
+// The text size in force (tosijs-native's --tosi-text-scale, on the root): 1 without one.
+export const textScale = (): number => {
+  const value = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      '--tosi-text-scale'
+    )
+  )
+  return Number.isFinite(value) && value > 0 ? value : 1
+}
+
+/*
+  A row's height in this look, with a subtitle or without, grown with larger text as the rows'
+  styles grow it (never smaller than the look's, a finger's height); `scale` 1 for the look's
+  own. The text size can change while a list is up, so bind one in tosijs's variable-height
+  mode, which measures the rows it builds: `virtual: { height: rowHeight(true), minHeight:
+  rowHeight(true, 1), scrollContainer: 'window' }`.
+*/
+export const rowHeight = (subtitle = false, scale = textScale()): number =>
+  HEIGHTS[navStyle(document.documentElement)][subtitle ? 1 : 0] *
+  Math.max(1, scale)
 
 type Child = ElementPart
 
@@ -477,16 +496,16 @@ export class TosiList extends withAttributes({
       display: 'block',
       margin: '0',
       padding: '0',
-      _tosiRowHeight: '48px',
-      _tosiRowHeightTwo: '64px',
+      _tosiRowHeight: 'calc(48px * max(1, var(--tosi-text-scale, 1)))',
+      _tosiRowHeightTwo: 'calc(64px * max(1, var(--tosi-text-scale, 1)))',
     },
     ':host([nav-style="ios"])': {
-      _tosiRowHeight: '44px',
-      _tosiRowHeightTwo: '60px',
+      _tosiRowHeight: 'calc(44px * max(1, var(--tosi-text-scale, 1)))',
+      _tosiRowHeightTwo: 'calc(60px * max(1, var(--tosi-text-scale, 1)))',
     },
     ':host([nav-style="material"])': {
-      _tosiRowHeight: '56px',
-      _tosiRowHeightTwo: '72px',
+      _tosiRowHeight: 'calc(56px * max(1, var(--tosi-text-scale, 1)))',
+      _tosiRowHeightTwo: 'calc(72px * max(1, var(--tosi-text-scale, 1)))',
     },
     ':host([inset])': {
       margin:
@@ -646,7 +665,7 @@ export class TosiList extends withAttributes({
       gap: '2px',
       overflow: 'hidden',
       color: '#fff',
-      fontSize: '13px',
+      fontSize: 'calc(13px * min(var(--tosi-text-scale, 1), 1.5))',
       fontWeight: '500',
       whiteSpace: 'nowrap',
       transition: 'flex-grow 0.2s',
@@ -687,14 +706,22 @@ export class TosiList extends withAttributes({
       whiteSpace: 'nowrap',
       textOverflow: 'ellipsis',
     },
-    ':host .tosi-row-title': { fontSize: '16px' },
+    ':host .tosi-row-title': {
+      fontSize: 'calc(16px * var(--tosi-text-scale, 1))',
+    },
     ':host .tosi-row-subtitle, :host .tosi-row-value': {
-      fontSize: '14px',
+      fontSize: 'calc(14px * var(--tosi-text-scale, 1))',
       color: 'var(--tosi-text-muted, #666)',
     },
-    ':host[nav-style="ios"] .tosi-row-title': { fontSize: '17px' },
-    ':host[nav-style="ios"] .tosi-row-subtitle': { fontSize: '15px' },
-    ':host[nav-style="ios"] .tosi-row-value': { fontSize: '17px' },
+    ':host[nav-style="ios"] .tosi-row-title': {
+      fontSize: 'calc(17px * var(--tosi-text-scale, 1))',
+    },
+    ':host[nav-style="ios"] .tosi-row-subtitle': {
+      fontSize: 'calc(15px * var(--tosi-text-scale, 1))',
+    },
+    ':host[nav-style="ios"] .tosi-row-value': {
+      fontSize: 'calc(17px * var(--tosi-text-scale, 1))',
+    },
     ':host .tosi-row-value': { flex: 'none', maxWidth: '40%' },
     ':host .tosi-row-chevron': { display: 'none' },
     ':host[nav-style="ios"] .tosi-row-chevron': {
@@ -808,7 +835,7 @@ export class TosiList extends withAttributes({
     '.tosi-list-footer': {
       margin:
         '-16px max(32px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))) 24px',
-      fontSize: '13px',
+      fontSize: 'calc(13px * var(--tosi-text-scale, 1))',
       color: 'var(--tosi-text-muted, #666)',
     },
     // A list's heading, above it.
@@ -816,14 +843,14 @@ export class TosiList extends withAttributes({
       margin: '0',
       padding:
         '16px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))) 8px',
-      fontSize: '14px',
+      fontSize: 'calc(14px * var(--tosi-text-scale, 1))',
       fontWeight: '500',
       color: 'var(--tosi-accent, inherit)',
     },
     ':root[data-look="glass"] .tosi-list-heading': {
       padding:
         '8px max(32px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px)))) 6px',
-      fontSize: '13px',
+      fontSize: 'calc(13px * var(--tosi-text-scale, 1))',
       fontWeight: '400',
       textTransform: 'uppercase',
       color: 'var(--tosi-text-muted, #666)',
