@@ -144,4 +144,6 @@ class Headless(private val context: Context) : Platform {
     override fun openSettings(page: String) = false
 
     override fun hideSplash() = Unit
+
+    override fun darkBarIcons(): Boolean? = null
 }

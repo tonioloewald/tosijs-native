@@ -5,7 +5,9 @@
 package net.tosijs.shell
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import java.io.File
 import org.json.JSONArray
@@ -106,6 +108,23 @@ object Debug {
                 // The system asks the app to show its settings (the gear on App info).
                 shell.emit("settings.show", JSONObject())
                 answer(JSONObject())
+            }
+            "debug.appearance" -> {
+                // The app's own light or dark mode, as the player's phone switching at sunset
+                // would set it with the app open (dark: true or false; null follows the system
+                // again), and whether the system bars' icons are dark now.
+                if (args.has("dark")) {
+                    if (Build.VERSION.SDK_INT < 31) throw BridgeError("debug.appearance: Android 12 or later")
+                    val modes = shell.context.getSystemService(UiModeManager::class.java)
+                    modes.setApplicationNightMode(
+                        when (args.opt("dark")) {
+                            true -> UiModeManager.MODE_NIGHT_YES
+                            false -> UiModeManager.MODE_NIGHT_NO
+                            else -> UiModeManager.MODE_NIGHT_AUTO
+                        },
+                    )
+                }
+                answer(JSONObject().put("darkIcons", shell.platform.darkBarIcons() ?: JSONObject.NULL))
             }
             "debug.back" -> {
                 // The player presses Back (or makes the back gesture).

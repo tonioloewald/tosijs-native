@@ -76,6 +76,12 @@ interface Platform {
      * app; this does not).
      */
     fun back(): Boolean
+
+    /**
+     * Whether the system bars' icons are dark (drawn for a light page). Null with no window.
+     * For the debug build's check that they follow the page's appearance.
+     */
+    fun darkBarIcons(): Boolean?
 }
 
 // The capability each gated method belongs to: METHOD_CAPABILITY in src/bridge.tjs.

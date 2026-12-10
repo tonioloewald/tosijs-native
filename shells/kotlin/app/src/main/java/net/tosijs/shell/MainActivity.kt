@@ -16,6 +16,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -289,6 +290,8 @@ class MainActivity : Activity(), Platform {
     // The page is ready (or gave no word in time): the launch screen fades away.
     override fun hideSplash() {
         main.post {
+            pageShown = true
+            barsFollowAppearance()
             val going = splash ?: return@post
             splash = null
             going.animate().alpha(0f).setDuration(200).withEndAction { root.removeView(going) }
@@ -377,6 +380,45 @@ class MainActivity : Activity(), Platform {
         fullscreenEnded = null
         systemBars(true)
         updateBack()
+    }
+
+    // The system bars' icons follow the system's appearance once the page is up, as iOS's do:
+    // dark by day, light by night, as the page's prefers-color-scheme does. Until then the
+    // theme's hold, chosen for the launch screen's colour (bin/launch.ts), which in dark mode left
+    // the clock dark on a dark page; and a switch to dark mode with the app open (configChanges
+    // has uiMode, so the activity stays and its theme isn't applied again) left them as they were.
+    private var pageShown = false
+
+    private fun barsFollowAppearance() {
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        if (Build.VERSION.SDK_INT >= 30) {
+            val controller = window.insetsController ?: return
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            controller.setSystemBarsAppearance(if (night) 0 else light, light)
+        } else {
+            @Suppress("DEPRECATION")
+            val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                (if (Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                (window.decorView.systemUiVisibility and light.inv()) or (if (night) 0 else light)
+        }
+    }
+
+    override fun darkBarIcons(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) {
+            ((window.insetsController?.systemBarsAppearance ?: 0) and
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS) != 0
+        } else {
+            @Suppress("DEPRECATION")
+            (window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) != 0
+        }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (pageShown) barsFollowAppearance()
     }
 
     private fun systemBars(show: Boolean) {

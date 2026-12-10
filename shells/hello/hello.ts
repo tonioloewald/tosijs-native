@@ -586,6 +586,43 @@ if (inShell && phase !== 'second') {
       },
     ],
     [
+      "shell: the status bar's icons follow the page's appearance, dark on a light page and light on a dark one, switched with the app open",
+      async () => {
+        // iOS's status bar follows the appearance by itself (its default style), and the
+        // desktops have none over the page. Android's took the launch screen's colour, in dark
+        // mode too, and kept it when the phone switched with the app open (the clock dark on a
+        // dark page, seen in the podcast app's Play screenshots).
+        if (where.shell !== 'kotlin')
+          return `skipped on ${where.target} (${where.shell}): only Android's status bar is the shell's to set`
+        const darkPage = matchMedia('(prefers-color-scheme: dark)')
+        const wrong: string[] = []
+        try {
+          for (const dark of [true, false]) {
+            await bridge.call('debug.appearance', { dark })
+            for (let i = 0; i < 30 && darkPage.matches !== dark; i++)
+              await wait(100)
+            if (darkPage.matches !== dark)
+              throw new Error(
+                `the page stayed ${dark ? 'light' : 'dark'} with the app made ${
+                  dark ? 'dark' : 'light'
+                }`
+              )
+            await wait(300)
+            const { darkIcons } = await bridge.call('debug.appearance', {})
+            if (darkIcons === dark)
+              wrong.push(
+                `${dark ? 'dark' : 'light'} page, ${
+                  darkIcons ? 'dark' : 'light'
+                } icons`
+              )
+          }
+        } finally {
+          await bridge.call('debug.appearance', { dark: null })
+        }
+        if (wrong.length) throw new Error(wrong.join('; '))
+      },
+    ],
+    [
       'shell: the window cannot be sent to another site, nor open one',
       async () => {
         const opened = window.open('https://example.com/')
