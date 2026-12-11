@@ -36,15 +36,19 @@ All notable changes to tosijs-native. The format follows
   address or any redirect, is served to the page as audio or video only and without leave to
   read it (no `Access-Control-Allow-Origin`): a media element plays it, `fetch()` can't read it,
   so a page can't use it to read the local network's or loopback's HTTP services. A contract
-  case (`simulate.downloaded`: `debug.download` in the Swift and Kotlin shells).
+  case (`simulate.downloaded`: `debug.download` in the Swift and Kotlin shells). The builds
+  make plain HTTP possible app-wide underneath: `NSAllowsArbitraryLoads` on iOS and the Mac,
+  `usesCleartextTraffic` on Android (the page's policy and the shells' rules keep it to media),
+  and App Review asks the reason for the first: say it is a podcast's or a stream's media.
 
-- **A settings choice may say what language its title is in** (`.meta({ lang })`): shown as
-  written, never translated, and marked as that language (a language picker's own names).
+- **A settings choice may say what language its title is in** (`.meta({ lang })`, for a language
+  picker's own names): the settings schema accepts it and `settingChoices()` passes it on, for
+  the app's settings page to show the title as written, never translated, in an element of that
+  language; the iOS Settings bundle shows the title as before.
 
 - **For a shell's author:** `runContract(harness, { only })` runs one case, and a harness's
   `patience` (0 to 1, default 1) scales how long a case waits for what should come: an
-  in-process bridge answers at once, so its tests need not wait out a shell's allowance (this
-  repo's suite went from 84 s to 37 s).
+  in-process bridge answers at once, so its tests need not wait out a shell's allowance.
 
 - **`native.prices()`**: each of the config's products the store serves, its price in the
   store's own words (StoreKit 2's `displayPrice`, localized, with its currency) and how often a
@@ -96,8 +100,8 @@ All notable changes to tosijs-native. The format follows
   `backgroundAudio`), the MediaSession's buttons acting on it at once and still reaching
   `onCommand` (one `Media.press` path, which the harness's `debug.media` goes through too), the
   session's position and speed from the player, and the mediaPlayback service kept while it
-  plays. `bin/media-android.ts` now plays the radio example on it: 90 s behind the activity it
-  plays a track through and starts the next, and the system's pause pauses it.
+  plays: 90 s behind the activity it plays a track through and starts the next, and the
+  system's pause pauses it.
 
 - **Downloads in the Kotlin shell** (`downloads`, `unavailable` there before): the same contract
   as the Swift shell's, files in the app's private files (never backed up), every redirect
@@ -130,6 +134,7 @@ All notable changes to tosijs-native. The format follows
   (signing cannot make it, unlike Associated Domains): `upload` says so when Xcode refuses
   for want of it. A contract case, with teeth. The Mac keeps its own folder for
   now.
+
 - **Links that open the app** (#4935): `appLinks: { domains, paths }` in the config claims links
   to the app's own site, which open the app where it is installed (Universal Links on iOS) and
   the site where it is not. `native.appLinks.initial()` answers the link that launched the app,
@@ -146,14 +151,17 @@ All notable changes to tosijs-native. The format follows
   `appLink`, a debug-only `debug.appLink` in the Swift shell, and four contract cases, each
   with a teeth test.
 
-- **`debug.cue`** (debug builds, Swift shell): the page prints one line to the app's stdout and
-  runs on, so a script outside can act at the right moment (an app's store screenshots, staged by
+- **`debug.cue`** (debug builds, Swift and Kotlin shells): the page prints one line to the
+  app's stdout (logcat on Android) and runs on, so a script outside can act at the right moment (an app's store screenshots, staged by
   the page and taken with `simctl io screenshot`).
 - **The App Store, for iOS.** `tosijs-native build --target ios --store --team <id>` makes an
   archive for App Store Connect (`native/ios-store/<Name>.xcarchive`), and `tosijs-native upload
   --target ios --team <id>` makes a new one and has Xcode sign it with the team's distribution
-  certificate and upload it, in the Apple account Xcode is signed in to. `--internal` keeps the
-  build to internal TestFlight testing: App Store Connect will not take it to App Review. Each
+  certificate and upload it, in the Apple account Xcode is signed in to, or with an App Store
+  Connect API key (`--api-key <file.p8> --api-key-id <id> --api-issuer <id>`, or
+  `APP_STORE_CONNECT_API_KEY_PATH`, `_KEY_ID` and `_ISSUER_ID`; only the key's path is passed
+  on). `--internal` keeps the build to internal TestFlight testing: App Store Connect will not
+  take it to App Review. Each
   store build's number is the moment it was built (UTC), so no upload repeats one.
 - `usesNonExemptEncryption` in the config: App Store Connect's export-compliance question,
   answered once instead of for every build.
@@ -181,13 +189,14 @@ All notable changes to tosijs-native. The format follows
 - **A native app's page doesn't zoom**: the Swift shell holds the page's viewport at scale 1
   (`maximum-scale=1, user-scalable=no`, over what the page's viewport says) and makes taps never
   double-tap zooms (`touch-action: manipulation`); the Kotlin shell turns zoom off in its
-  WebSettings. The system's own Zoom still works, and text size is `--tosi-text-scale`.
+  WebSettings. The system's own Zoom still works, and text size is `--tosi-text-scale`. There is
+  no opt-out yet (#5160).
 
 - **Android's manifest names a capability's components only when the capability is declared**
   (#4743): the media and location services, the task's job, the notifications' receiver and the
   App info gear were in every app's manifest, disabled, and Play's review asks about every
-  foreground service type a manifest names. A component an app used without declaring its
-  capability is gone: declare it.
+  foreground service type a manifest names. They were off unless declared, so nothing an app
+  used is gone.
 
 - **Android store builds**: the version code is the version's own number (what 0.5.0 sent for
   every store build) plus the minutes since 2024 began, so it only goes up and is above what
@@ -198,8 +207,11 @@ All notable changes to tosijs-native. The format follows
 - **The command refuses a flag it doesn't know**, and a switch given a value, naming the verb's
   flags: a misspelled `upload --internal` was taken as a flag nobody read, and the build went
   out not marked for internal testing. `upload` says "internal TestFlight only: yes" or "no"
-  before it sends. The build prints each bundle's gzip size and its change since the last
-  release.
+  before it sends.
+
+- **iOS: an app with `backgroundAudio` has its page throttled, not suspended, in the
+  background** (0.5.0 did this only for `tasks`), so the page hears the shell's player there
+  (its end, to start what follows).
 
 - Built with tjs-lang 0.14.5 (from 0.14.1): 0.14.4 fixes five of the findings this project filed
   (TJS-FINDINGS.md 32, 34 to 37): a name never declared is reported, a build-time flag folds
@@ -222,14 +234,17 @@ All notable changes to tosijs-native. The format follows
 
 - **iOS: StoreKit slow to say what is owned no longer holds the app up.** The first
   `products.owned` of a launch gives StoreKit a second, then answers with what it said last
-  (kept between launches); its own answer follows as the `owned` event if it differs.
+  (kept between launches); its own answer follows if it differs, which an app hears through
+  `entitlements.onChange`.
   `Transaction.currentEntitlements` has waited minutes on a weak connection, and `createNative`
   asks before an app can draw: an app stayed white until the network came back. A contract case
   (`simulate.slowStore`) with a teeth test.
 
 - **A page has its safe area from its first frame**: iOS's WebKit gave `env(safe-area-inset-*)`
   as 0 for the page's first 0.4 s, and Android's shell told the page its insets only once it had
-  loaded, so everything padded by them jumped after the launch screen went.
+  loaded, so everything padded by them jumped after the launch screen went. For a page that pads
+  by `max(env(safe-area-inset-*), var(--tosi-safe-*))`, as tosijs-native's look does: on iOS,
+  one padding by `env()` alone still waits for WebKit's.
 
 - **Android: the status bar's icons follow the page's appearance** once it is up, and when the
   appearance changes with the app open (a dark page had a dark clock).
@@ -239,7 +254,6 @@ All notable changes to tosijs-native. The format follows
 
 - **Mac: a file input opens the system's open panel** (it cancelled at once; #4513's Mac half).
   Not yet seen working by a person.
-
 
 - **Downloads are no longer kept in the caches**, which iOS (and macOS) empty without a word when
   space runs short: an episode kept for offline could be gone when it was needed. The Swift shell
@@ -256,7 +270,8 @@ All notable changes to tosijs-native. The format follows
   out of it is the input's `cancel`.
 - **iOS:** a file input with no `accept`, or one naming images or video, offered Take Photo,
   which crashes an app that does not declare camera (WebKit bug 236981). Without camera, such
-  an input is opened for any file, from Files, where images can still be picked.
+  an input is opened for any file, from Files, where images can still be picked; the photo
+  library and Take Photo are offered only to an app that declares `camera`.
 
 ## [0.5.0] - 2026-12-04
 
