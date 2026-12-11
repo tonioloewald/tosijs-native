@@ -123,6 +123,17 @@ Each verified on 0.14.4 with its original repro and a control that should still 
     integer examples on parameters named like real quantities. Fixed in the app with `0.0`
     examples and a test of fractional values that fails on the old ones.
 
+40. **A function's `__tjs` metadata keeps it in the bundle when nothing uses it.** [#5165] Found
+    2026-12-11 by tosijs-native 0.6.0's pre-release review, reproduced on Bun's bundler: of two
+    unused exports, `export function unusedPlain() {}` is dropped by `bun build --minify`, and
+    `export function unusedMeta() {}` followed by `unusedMeta.__tjs = { params: {} }` (what tjs
+    emits for every function) stays, body and all, since a top-level assignment is a side effect
+    a bundler must keep. So an app carries every exported function of a module it imports, used
+    or not: tosijs-native's build-time helpers (`assetLinks`, `appSiteAssociation` and the rest)
+    ride along into app pages. Suggested upstream: emit the metadata through a `/* @__PURE__ */`
+    helper, or attach it lazily. Worked round here by moving build-only helpers to their own
+    entry point (#5163, to do).
+
 ## Fixed in 0.14.3 (2026-12-04)
 
 32. ~~**`tjs check` passes a name that is never declared.**~~ [#4735] `no-undef`: the repro's
