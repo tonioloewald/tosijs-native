@@ -6,6 +6,10 @@
     tosijs-native run --target <ios|mac|android> [--dir <folder>] [--debug]
     tosijs-native upload --target ios --team <id> [--dir <folder>] [--internal]
                          [--api-key <file.p8> --api-key-id <id> --api-issuer <id>]
+    tosijs-native upload --target android --keystore <file> --key-alias <alias>
+                         --api-key <service-account.json> [--track internal|closed|open]
+                         [--notes <file>] [--dir <folder>]
+    tosijs-native status --target android --api-key <service-account.json> [--dir <folder>]
     tosijs-native doctor [--dir <folder>]
 
   The app is the folder holding `tosijs-native.config.ts` (the current one, or --dir) and
@@ -37,6 +41,17 @@
   id and issuer (or APP_STORE_CONNECT_API_KEY_PATH, APP_STORE_CONNECT_API_KEY_ID and
   APP_STORE_CONNECT_API_ISSUER_ID), has Xcode use an App
   Store Connect API key instead of its signed-in account; only the key's path is passed on.
+
+  For Android, `upload` makes a new bundle signed with the upload key (--keystore and
+  --key-alias, passwords in TOSIJS_KEYSTORE_PASSWORD and TOSIJS_KEY_PASSWORD) and sends it to
+  a Google Play testing track (--track: internal, the default; closed; open) as the release
+  "<version> (<version code>)", rolled out to that track's testers, with the notes in --notes
+  (the Play Console's pasted form, `<en-US>…</en-US>` a language, or plain text). --api-key (or
+  GOOGLE_PLAY_API_KEY_PATH) is a Google Cloud service account's JSON key, which the Play Console
+  has given "Release apps to testing tracks" for the app (bin/play.ts). Production is never
+  sent: that is the account holder's step in the Play Console. Play takes a new app's first
+  bundle only through the Play Console's website. `status` lists what each of the app's tracks
+  holds, reading only.
 */
 import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -81,9 +96,21 @@ const VERB_FLAGS: Record<string, { values: string[]; switches: string[] }> = {
   build: BUILD_FLAGS,
   run: BUILD_FLAGS,
   upload: {
-    values: ['target', 'dir', 'team', 'api-key', 'api-key-id', 'api-issuer'],
+    values: [
+      'target',
+      'dir',
+      'team',
+      'api-key',
+      'api-key-id',
+      'api-issuer',
+      'keystore',
+      'key-alias',
+      'track',
+      'notes',
+    ],
     switches: ['internal'],
   },
+  status: { values: ['target', 'dir', 'api-key'], switches: [] },
   doctor: { values: ['dir'], switches: [] },
 }
 
@@ -248,15 +275,34 @@ async function runApp(app: App, flags: Flags) {
   } else throw new Error(`run does not know how to open "${target}"`)
 }
 
-// A new store build, uploaded to App Store Connect by Xcode, in the developer's account.
+// Flags that belong to the other store: refused by name, rather than read by nobody.
+function onlyFor(flags: Flags, target: string, names: string[], why: string) {
+  const given = names.filter((name) => flags[name] !== undefined)
+  if (given.length > 0)
+    throw new Error(
+      `${given
+        .map((name) => `--${name}`)
+        .join(', ')}: not for ${target} (${why})`
+    )
+}
+
+// A new store build, uploaded in the developer's account: to App Store Connect by Xcode, or
+// to a Google Play testing track through Play's API.
 async function upload(app: App, flags: Flags) {
   const target = text(flags, 'target')
+  if (target === 'android') return uploadAndroid(app, flags)
   if (target !== 'ios')
     throw new Error(
       target
-        ? `upload sends iOS apps only so far, not ${target}`
-        : 'upload needs --target ios'
+        ? `upload sends iOS and Android apps only so far, not ${target}`
+        : 'upload needs --target ios or --target android'
     )
+  onlyFor(
+    flags,
+    'ios',
+    ['keystore', 'key-alias', 'track', 'notes'],
+    "they are Google Play's"
+  )
   const team = text(flags, 'team', 'APPLE_TEAM_ID')
   if (!team)
     throw new Error(
@@ -321,6 +367,148 @@ async function upload(app: App, flags: Flags) {
   console.log(
     `✓ uploaded ${app.name} ${app.version} (${build}). App Store Connect processes it before TestFlight offers it (minutes; an email says when).`
   )
+}
+
+// Play's track for --track, by Play's name or the Play Console's.
+const TRACK_NAMES: Record<string, string> = {
+  internal: 'internal',
+  closed: 'alpha',
+  alpha: 'alpha',
+  open: 'beta',
+  beta: 'beta',
+}
+
+function playKeyFile(flags: Flags, verb: string) {
+  const file = text(flags, 'api-key', 'GOOGLE_PLAY_API_KEY_PATH')
+  if (!file)
+    throw new Error(
+      `${verb} --target android needs Google Play's API key: --api-key <service-account.json> (or GOOGLE_PLAY_API_KEY_PATH), ` +
+        "a Google Cloud service account's JSON key that the Play Console has given the app's permissions (bin/play.ts)"
+    )
+  return resolve(file)
+}
+
+async function uploadAndroid(app: App, flags: Flags) {
+  onlyFor(
+    flags,
+    'android',
+    ['team', 'api-key-id', 'api-issuer', 'internal'],
+    "they are App Store Connect's; on Google Play --track says who gets the build"
+  )
+  const asked = text(flags, 'track') ?? 'internal'
+  const track = TRACK_NAMES[asked]
+  if (!track)
+    throw new Error(
+      asked === 'production'
+        ? 'upload sends to testing tracks only: production is released by the account holder, in the Play Console'
+        : `--track ${asked}: Play's testing tracks are internal, closed and open`
+    )
+  const keystoreFile = text(flags, 'keystore', 'TOSIJS_KEYSTORE')
+  const alias = text(flags, 'key-alias', 'TOSIJS_KEY_ALIAS')
+  if (!keystoreFile || !alias)
+    throw new Error(
+      'upload --target android needs the upload key: --keystore <file> and --key-alias <alias> ' +
+        '(passwords in TOSIJS_KEYSTORE_PASSWORD and TOSIJS_KEY_PASSWORD): Play refuses a bundle signed with the debug key'
+    )
+  const play = await import('./play')
+  const notesFile = text(flags, 'notes')
+  if (notesFile && !existsSync(resolve(notesFile)))
+    throw new Error(`no release notes at ${resolve(notesFile)}`)
+  // Read before the build, so a mistake in them costs no build.
+  const notes = notesFile
+    ? play.releaseNotes(await Bun.file(resolve(notesFile)).text())
+    : []
+  const key = play.readPlayKey(playKeyFile(flags, 'upload'))
+  // The account is checked before the build too: a key or permission that fails, fails now.
+  const edit = await play.PlayEdit.open(key, app.androidId)
+  let committed = false
+  try {
+    await edit.tracks()
+    console.log(
+      `android: ${app.name} ${app.version}, a bundle for Google Play (${play.PLAY_TRACKS[track]})…`
+    )
+    const { buildKotlinApk } = await import('./android-kotlin')
+    const apk = await buildKotlinApk(app, {
+      keystore: { file: resolve(keystoreFile), alias },
+    })
+    const aab = apk.replace(/\.apk$/, '.aab')
+    console.log(`✓ ${shown(aab)}\nsending it to Google Play…`)
+    const { versionCode } = await edit.uploadBundle(
+      new Uint8Array(await Bun.file(aab).arrayBuffer())
+    )
+    const name = `${app.version} (${versionCode})`
+    const release = {
+      name,
+      versionCodes: [String(versionCode)],
+      releaseNotes: notes.length > 0 ? notes : undefined,
+    }
+    let draft = false
+    try {
+      await edit.setTrack(track, { ...release, status: 'completed' })
+    } catch (error) {
+      // Play may take a release on an app it has not reviewed only as a draft ("Only
+      // releases with status draft may be created on draft app"). Not met yet: a draft app
+      // with an internal release rolled out in the Play Console took one rolled out
+      // (2026-12-11).
+      if (
+        !/draft app/i.test((error as Error & { reason?: string }).reason ?? '')
+      )
+        throw error
+      draft = true
+      await edit.setTrack(track, { ...release, status: 'draft' })
+    }
+    let held = false
+    try {
+      await edit.commit()
+    } catch (error) {
+      // With managed publishing, or changes waiting on review, Play wants the account
+      // holder to send them: the edit is kept for them to.
+      if (
+        !/changesNotSentForReview/.test(
+          (error as Error & { reason?: string }).reason ?? ''
+        )
+      )
+        throw error
+      held = true
+      await edit.commit(true)
+    }
+    committed = true
+    console.log(
+      `✓ ${app.name} ${name} is on ${play.PLAY_TRACKS[track]}` +
+        (draft
+          ? ', as a draft: Play takes only a draft release for this app until it is first reviewed. ' +
+            `Roll it out in the Play Console (Test and release › ${play.PLAY_TRACKS[track]} › Edit release › Next › Save and publish).`
+          : held
+          ? ': its changes wait in the Play Console for the account holder to send for review (Publishing overview).'
+          : track === 'internal'
+          ? ': internal testers get it in minutes.'
+          : ': Play reviews it before testers get it.')
+    )
+  } finally {
+    if (!committed) await edit.discard()
+  }
+}
+
+// What each of the app's Play tracks holds. Reads only: the edit it reads in is thrown away.
+async function status(app: App, flags: Flags) {
+  const target = text(flags, 'target')
+  if (target !== 'android')
+    throw new Error(
+      target
+        ? `status reads Google Play only so far, not ${target}`
+        : 'status needs --target android'
+    )
+  const play = await import('./play')
+  const edit = await play.PlayEdit.open(
+    play.readPlayKey(playKeyFile(flags, 'status')),
+    app.androidId
+  )
+  try {
+    for (const track of await edit.tracks())
+      for (const line of play.describeTrack(track)) console.log(line)
+  } finally {
+    await edit.discard()
+  }
 }
 
 // What this machine has, for the targets the app lists (all of them with no app). It
@@ -402,6 +590,10 @@ const USAGE = `tosijs-native build [--target <target>] [--dir <folder>]
 tosijs-native run --target <ios|mac|android> [--dir <folder>]
 tosijs-native upload --target ios --team <id> [--dir <folder>] [--internal]
                      [--api-key <file.p8> --api-key-id <id> --api-issuer <id>]
+tosijs-native upload --target android --keystore <file> --key-alias <alias>
+                     --api-key <service-account.json> [--track internal|closed|open]
+                     [--notes <file>] [--dir <folder>]
+tosijs-native status --target android --api-key <service-account.json> [--dir <folder>]
 tosijs-native doctor [--dir <folder>]
 
 Run in the folder holding tosijs-native.config.ts, after building the web app.
@@ -418,6 +610,8 @@ if (import.meta.main)
       await runApp(await loadApp(text(flags, 'dir') ?? '.'), flags)
     } else if (verb === 'upload') {
       await upload(await loadApp(text(flags, 'dir') ?? '.'), flags)
+    } else if (verb === 'status') {
+      await status(await loadApp(text(flags, 'dir') ?? '.'), flags)
     } else if (verb === 'doctor') {
       process.exit((await doctor(flags)) ? 0 : 1)
     } else {

@@ -82,6 +82,7 @@
     "bin/cli.ts",
     "bin/app.ts",
     "bin/ios.ts",
+    "bin/play.ts",
     "bin/mac.ts",
     "bin/android-kotlin.ts",
     "bin/android.ts",
@@ -168,6 +169,7 @@
       "shells/kotlin/app/src/main/AndroidManifest.xml",
       "shells/kotlin/app/build.gradle.kts",
       "bin/ios.ts",
+      "bin/play.ts",
       "bin/mac.ts",
       "bin/android-kotlin.ts",
       "shells/tauri/src/lib.rs"

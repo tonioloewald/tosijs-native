@@ -6,6 +6,15 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `upload --target android` sends a new bundle, signed with the upload key, to a Google Play
+  testing track (internal by default, or `--track closed|open`) through Play's Developer API,
+  with release notes from `--notes` in the Play Console's pasted form; `status --target android`
+  lists what each track holds. The key is a service account's (`--api-key` or
+  `GOOGLE_PLAY_API_KEY_PATH`), used only to sign the token request; production stays the
+  account holder's (BUILDING.md, Google Play).
+
 ## [0.6.0] - 2026-12-11
 
 What shipping a real app (a podcast player, through TestFlight and App Review) called for: the

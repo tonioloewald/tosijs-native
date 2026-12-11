@@ -84,3 +84,61 @@ test('the command exits non-zero on a refused flag, before it builds or sends an
   expect(run.exitCode).toBe(1)
   expect(run.stderr.toString()).toContain('--internal')
 })
+
+test('Google Play’s upload and status take their own flags', () => {
+  expect(
+    parse([
+      'upload',
+      '--target',
+      'android',
+      '--keystore',
+      'k.p12',
+      '--key-alias',
+      'a',
+      '--api-key',
+      'sa.json',
+      '--track',
+      'closed',
+      '--notes',
+      'notes.txt',
+    ]).flags
+  ).toEqual({
+    target: 'android',
+    keystore: 'k.p12',
+    'key-alias': 'a',
+    'api-key': 'sa.json',
+    track: 'closed',
+    notes: 'notes.txt',
+  })
+  expect(
+    parse(['status', '--target', 'android', '--api-key', 'sa.json']).flags
+  ).toEqual({ target: 'android', 'api-key': 'sa.json' })
+  expect(() => parse(['status', '--track', 'internal'])).toThrow(
+    /status has no flag --track/
+  )
+})
+
+// Each refused before a key is read or anything is built.
+test('upload refuses production, and the other store’s flags, naming them', () => {
+  const upload = (...args: string[]) => {
+    const run = Bun.spawnSync(
+      ['bun', 'bin/cli.ts', 'upload', '--dir', 'examples/notes', ...args],
+      { stdout: 'pipe', stderr: 'pipe' }
+    )
+    return { code: run.exitCode, said: run.stderr.toString() }
+  }
+  const production = upload('--target', 'android', '--track', 'production')
+  expect(production.code).toBe(1)
+  expect(production.said).toContain(
+    'production is released by the account holder'
+  )
+  const internal = upload('--target', 'android', '--internal')
+  expect(internal.code).toBe(1)
+  expect(internal.said).toContain('--internal: not for android')
+  const track = upload('--target', 'ios', '--team', 'T', '--track', 'internal')
+  expect(track.code).toBe(1)
+  expect(track.said).toContain('--track: not for ios')
+  const unknown = upload('--target', 'android', '--track', 'staging')
+  expect(unknown.code).toBe(1)
+  expect(unknown.said).toContain('internal, closed and open')
+}, 30_000) // four runs of the command, each loading the example app
