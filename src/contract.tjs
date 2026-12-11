@@ -209,10 +209,16 @@ const native = async (harness) =>
 
 const completes = (harness, interaction) => (harness.completes ?? []).includes(interaction)
 
+// How long `until` waits, as a share of what a real shell needs: the harness's `patience`
+// (runContract sets it). An in-process bridge answers at once, so its broken variants (the
+// teeth tests) need not wait out a shell's allowance: at 0.1 the suite took half the time.
+let patience = 1
+
 // Waits for something another promise chain is about to do: a second by default, and
 // `tries` times 5 ms for what goes through a store.
 async function until(condition, message, tries = 200) {
-  for (let i = 0; i < tries; i++) {
+  const limit = Math.max(1, Math.round(tries * patience))
+  for (let i = 0; i < limit; i++) {
     if (condition()) return
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
@@ -1560,22 +1566,110 @@ export const contractCases = [
       }
       if (root != null) same(onPage(), first, '--tosi-text-scale on the page')
       if (!harness.simulate?.textScale) return
+      // A size other than the one in force (a device may be at 1.5 already).
+      const next = first == 1.5 ? 2 : 1.5
       const heard = []
       const off = n.on('textScale', (scale) => heard.push(scale))
       try {
-        await harness.simulate.textScale(bridge, 1.5)
+        await harness.simulate.textScale(bridge, next)
         await until(() => heard.length > 0, 'the new text size never reached the page', 600)
-        same(heard, [1.5], 'textScale heard')
-        same(n.textScale(), 1.5, 'textScale() after the change')
-        if (root != null) await until(() => onPage() == 1.5, `--tosi-text-scale stayed ${onPage()}`, 600)
+        same(heard, [next], 'textScale heard')
+        same(n.textScale(), next, 'textScale() after the change')
+        if (root != null) await until(() => onPage() == next, `--tosi-text-scale stayed ${onPage()}`, 600)
       } finally {
         off()
         // Back to the system's own.
         await harness.simulate.textScale(bridge, null)
       }
       await until(() => n.textScale() == first, `textScale() stayed ${n.textScale()}, not back to ${first}`, 600)
-      same(heard, [1.5], 'textScale heard after unsubscribing')
+      same(heard, [next], 'textScale heard after unsubscribing')
       await rejects(Promise.resolve().then(() => n.on('contract_typo', () => undefined)), /textScale/, 'the events named')
+    },
+  },
+  {
+    // cleartextMedia lets a download come over plain HTTP, from any host: the page may play it
+    // in a media element, never read its bytes (a page with both could otherwise read loopback
+    // and the local network's HTTP services: the 0.6.0 review), and it is served as audio or
+    // video only. In a shell's page (it needs fetch, an audio element and a file to plant).
+    name: 'a download that came over plain HTTP is media the page can play but never read',
+    run: async (harness) => {
+      const fetching = globalThis.fetch
+      if (!harness.simulate?.downloaded || typeof fetching != 'function' || typeof globalThis.btoa != 'function' || globalThis.Audio == null) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('downloads')) return SKIP
+      const bytes = new Uint8Array(await (await fetching('_types/silence3.wav')).arrayBuffer())
+      let binary = ''
+      for (const byte of bytes) binary += String.fromCharCode(byte)
+      const base64 = globalThis.btoa(binary)
+      const reads = async (src) => {
+        try {
+          const response = await fetching(src)
+          await response.arrayBuffer()
+          return response.ok
+        } catch (e) {
+          return false
+        }
+      }
+      const plays = (src) =>
+        new Promise((resolve) => {
+          const audio = new globalThis.Audio()
+          const timer = setTimeout(() => resolve(false), 10000)
+          audio.addEventListener('loadedmetadata', () => {
+            clearTimeout(timer)
+            resolve(true)
+          })
+          audio.addEventListener('error', () => {
+            clearTimeout(timer)
+            resolve(false)
+          })
+          audio.preload = 'metadata'
+          audio.src = src
+        })
+      const names = ['contract-plain.wav', 'contract-secure.wav', 'contract-plain.png']
+      try {
+        await harness.simulate.downloaded(bridge, names[0], base64, 'audio/wav', true)
+        await harness.simulate.downloaded(bridge, names[1], base64, 'audio/wav', false)
+        await harness.simulate.downloaded(bridge, names[2], base64, 'image/png', true)
+        const listed = await n.downloads.list()
+        const src = (name) => listed.find((file) => file.name == name)?.src
+        check(names.every((name) => typeof src(name) == 'string'), `listed: ${JSON.stringify(listed.map((file) => file.name))}`)
+        same(await reads(src(names[1])), true, 'a download over https read by the page')
+        same(await reads(src(names[0])), false, 'a download over plain HTTP read by the page')
+        same(await plays(src(names[0])), true, 'a download over plain HTTP played in an audio element')
+        same(await reads(src(names[2])), false, 'a plain-HTTP download that is not media read by the page')
+      } finally {
+        for (const name of names) await n.downloads.remove(name).catch(() => undefined)
+      }
+    },
+  },
+  {
+    // An app with a text size setting of its own sets --tosi-text-scale on the root (the
+    // system's times its own factor). The shell tells the page again only when the system's
+    // changes: every configuration change (a rotation, dark mode) reaching it must not undo the
+    // app's, nor send an event for nothing.
+    name: "the same text size again leaves the page's own --tosi-text-scale alone, and sends no event",
+    run: async (harness) => {
+      const root = globalThis.document?.documentElement
+      if (!harness.simulate?.textScale || root == null) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const first = n.textScale()
+      const onPage = () => Number(globalThis.getComputedStyle(root).getPropertyValue('--tosi-text-scale').trim())
+      let heard = 0
+      const off = n.on('textScale', () => heard++)
+      const own = String(first * 1.25)
+      root.style.setProperty('--tosi-text-scale', own)
+      try {
+        await harness.simulate.textScale(bridge, first)
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        same(onPage(), Number(own), "the page's own --tosi-text-scale after the same size again")
+        same(heard, 0, 'textScale heard for the same size')
+      } finally {
+        off()
+        await harness.simulate.textScale(bridge, null)
+        root.style.setProperty('--tosi-text-scale', String(first))
+      }
     },
   },
   {
@@ -1988,18 +2082,26 @@ export const contractCases = [
 /*#
 ## runContract
 
-Runs every case and reports each as `passed`, `failed` or `skipped`. For a shell's web view,
-where a report is all there is to send back.
+Runs every case (or only the one named `only`) and reports each as `passed`, `failed` or
+`skipped`. For a shell's web view, where a report is all there is to send back. The harness's
+`patience` (0 to 1, default 1) scales how long a case waits for what should come.
 */
-export async function runContract(harness):! [{ name: '', outcome: '' }] {
+export async function runContract(harness, options = { only: null }):! [{ name: '', outcome: '' }] {
   const report = []
-  for (const c of contractCases) {
-    try {
-      const result = await c.run(harness)
-      report.push({ name: c.name, outcome: result === SKIP ? 'skipped' : 'passed' })
-    } catch (e) {
-      report.push({ name: c.name, outcome: 'failed', error: e.message })
+  const given = harness.patience
+  patience = typeof given == 'number' && given > 0 && given <= 1 ? given : 1
+  try {
+    for (const c of contractCases) {
+      if (options?.only != null && c.name != options.only) continue
+      try {
+        const result = await c.run(harness)
+        report.push({ name: c.name, outcome: result === SKIP ? 'skipped' : 'passed' })
+      } catch (e) {
+        report.push({ name: c.name, outcome: 'failed', error: e.message })
+      }
     }
+  } finally {
+    patience = 1
   }
   return report
 }

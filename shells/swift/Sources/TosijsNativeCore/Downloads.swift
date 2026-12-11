@@ -84,9 +84,20 @@ final class Downloads {
 
     /// The headers every download is served with: its type (servedType), a policy that runs
     /// nothing whatever it is, no sniffing, and leave for the page (and only the page) to read
-    /// it, a byte range at a time.
-    nonisolated static func servedHeaders(type: String) -> [String: String] {
-        [
+    /// it, a byte range at a time. A download that came over plain HTTP (cleartextMedia) is not
+    /// `readable`: no leave to read it, so the page can play it in a media element but never
+    /// read its bytes. Otherwise cleartextMedia with downloads let a page read any plain-HTTP
+    /// address, loopback and the local network included (the 0.6.0 review).
+    nonisolated static func servedHeaders(type: String, readable: Bool = true) -> [String: String] {
+        guard readable else {
+            return [
+                "Content-Type": type,
+                "Content-Security-Policy": "sandbox; default-src 'none'",
+                "X-Content-Type-Options": "nosniff",
+                "Accept-Ranges": "bytes",
+            ]
+        }
+        return [
             "Content-Type": type,
             "Content-Security-Policy": "sandbox; default-src 'none'",
             "X-Content-Type-Options": "nosniff",
@@ -146,6 +157,17 @@ final class Downloads {
         ]
     }
 
+    /// Whether a kept file came, at its address or any hop, over plain HTTP (its sidecar says).
+    nonisolated static func plain(_ name: String) -> Bool {
+        (try? Data(contentsOf: folder.appendingPathComponent(name + sidecar)))
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["plain"] as? Bool ?? false
+    }
+
+    /// Whether a type is one a plain-HTTP download may be served as: audio or video, nothing else.
+    nonisolated static func media(_ type: String) -> Bool {
+        type.hasPrefix("audio/") || type.hasPrefix("video/")
+    }
+
     nonisolated static func type(of name: String) -> String? {
         (try? Data(contentsOf: folder.appendingPathComponent(name + sidecar)))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["type"] as? String
@@ -187,12 +209,13 @@ final class Downloads {
                 return failed("it redirected to \(landed), which the network does not allow")
             }
             let ranged = http.statusCode == 206
+            let plain = link.hasPrefix("http://") || hops.plain || landed.hasPrefix("http://")
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: temp, to: dest)
             let size = (try? FileManager.default.attributesOfItem(atPath: dest.path))?[.size] as? Int ?? 0
             let total = ranged ? (Downloads.total(http.value(forHTTPHeaderField: "Content-Range")) ?? size) : size
             let type = http.mimeType ?? ""
-            let meta: [String: Any] = ["type": type, "total": total, "ranged": ranged, "url": link]
+            let meta: [String: Any] = ["type": type, "total": total, "ranged": ranged, "url": link, "plain": plain]
             if let data = try? JSONSerialization.data(withJSONObject: meta) {
                 try? data.write(to: folder.appendingPathComponent(name + sidecar))
             }

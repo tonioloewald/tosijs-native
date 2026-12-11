@@ -283,19 +283,30 @@ class Page(
     */
     private fun serveDownload(url: Uri, method: String, range: String?): WebResourceResponse {
         val name = Downloads.nameOf(url)
-        val type = name?.let { Downloads.servedType(Downloads.meta(appContext, it).optString("type"), it) } ?: "application/octet-stream"
+        val meta = name?.let { Downloads.meta(appContext, it) }
+        val type = name?.let { Downloads.servedType(meta?.optString("type"), it) } ?: "application/octet-stream"
+        // One that came over plain HTTP (cleartextMedia) is media the page can play but never
+        // read: no leave to read it, and audio or video only. Otherwise cleartextMedia with
+        // downloads let a page read any plain-HTTP address, loopback and the local network
+        // included (the 0.6.0 review). As the Swift shell's (Downloads.servedHeaders).
+        val plain = meta?.optBoolean("plain", false) ?: false
         val headers = mutableMapOf(
             "Content-Security-Policy" to "sandbox; default-src 'none'",
             "X-Content-Type-Options" to "nosniff",
             "Accept-Ranges" to "bytes",
-            "Access-Control-Allow-Origin" to ORIGIN,
-            "Access-Control-Allow-Headers" to "Range",
-            "Access-Control-Expose-Headers" to "Content-Range, Content-Length, Content-Security-Policy, X-Content-Type-Options",
         )
+        if (!plain) {
+            headers["Access-Control-Allow-Origin"] = ORIGIN
+            headers["Access-Control-Allow-Headers"] = "Range"
+            headers["Access-Control-Expose-Headers"] = "Content-Range, Content-Length, Content-Security-Policy, X-Content-Type-Options"
+        }
         fun response(status: Int, reason: String, body: java.io.InputStream) =
             WebResourceResponse(type, null, status, reason, headers, body)
         // The page asking (CORS) before it reads a range with fetch.
         if (method == "OPTIONS") return response(204, "No Content", ByteArrayInputStream(ByteArray(0)))
+        if (plain && !(type.startsWith("audio/") || type.startsWith("video/"))) {
+            return response(404, "Not Found", ByteArrayInputStream(ByteArray(0)))
+        }
         val file = Downloads.file(appContext, name)?.takeIf { it.isFile }
             ?: return response(404, "Not Found", ByteArrayInputStream(ByteArray(0)))
         val size = file.length()
@@ -347,9 +358,11 @@ class Page(
         return Math.round(scale * 1000) / 1000.0
     }
 
-    // Puts it on the page as --tosi-text-scale, as tellSafeArea does the insets: on the page
-    // there now, and on the next from its first script. Then, if it changed since the page was
-    // last told, the text.scale event.
+    // Puts it on the page as --tosi-text-scale, as tellSafeArea does the insets: on the next page
+    // from its first script, and, if it differs from what the page there now was told, on that
+    // page and as the text.scale event. The same size again (a rotation, a dark-mode switch:
+    // every configuration change comes here) leaves the page alone, so a page that has set its
+    // own (the system's times its own factor) keeps it.
     private var textScaleScript: ScriptHandler? = null
     private var toldTextScale: Double? = null
     init {
@@ -365,10 +378,11 @@ class Page(
             textScaleScript?.remove()
             textScaleScript = WebViewCompat.addDocumentStartJavaScript(view, script, setOf(ORIGIN))
         }
-        view.evaluateJavascript(script, null)
         val before = toldTextScale
+        if (before == scale) return
         toldTextScale = scale
-        if (before != null && before != scale) emit("text.scale", JSONObject().put("scale", scale))
+        view.evaluateJavascript(script, null)
+        if (before != null) emit("text.scale", JSONObject().put("scale", scale))
     }
 
     // An event for the page: a CustomEvent on window named tosijs-native:<event>, which

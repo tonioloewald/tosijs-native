@@ -86,6 +86,10 @@ export async function boot(): Promise<boolean> {
   })
   off()
   native.on('resume', ({ away }) => void away.toFixed())
+  // The system's text size: a number, and the event hands the new one.
+  const scale: number = native.textScale()
+  void scale.toFixed()
+  native.on('textScale', (next) => void next.toFixed())
   const stop: () => void = native.saves.onChange((keys) => void keys.join())
   stop()
   // A creator app's documents: bytes and text in the app's folder.

@@ -31,7 +31,7 @@ internal const val DOWNLOADS_HOST = "downloads.tosijs.invalid"
 internal const val DOWNLOADS_ORIGIN = "https://$DOWNLOADS_HOST"
 
 object Downloads {
-    private const val SIDECAR = ".download.json"
+    internal const val SIDECAR = ".download.json"
     private val main = Handler(Looper.getMainLooper())
 
     // Each download running, by name: removed while running, it is cancelled.
@@ -149,8 +149,12 @@ object Downloads {
         return try {
             // Every redirect checked before it is followed: nothing from a host the network
             // forbids is fetched, let alone written to disk.
-            val (connection, code) = openChecked(link, entries, cleartext, bytes?.let { "bytes=${it[0]}-${it[1]}" })
-                ?: return failed("it redirected to a host the network does not allow")
+            // Whether it came, at its address or any hop, over plain HTTP (cleartextMedia): served to
+            // the page as media only, never readable (Page.serveDownload).
+            var plain = false
+            val (connection, code) = openChecked(link, entries, cleartext, bytes?.let { "bytes=${it[0]}-${it[1]}" }) {
+                if (it.startsWith("http://")) plain = true
+            } ?: return failed("it redirected to a host the network does not allow")
             try {
                 if (code !in 200..299) return failed("its host answered $code")
                 val ranged = code == 206
@@ -172,7 +176,8 @@ object Downloads {
                 val total = if (ranged) total(connection.getHeaderField("Content-Range")) ?: size else size
                 val type = connection.contentType?.substringBefore(';')?.trim() ?: ""
                 File(folder(context), name + SIDECAR).writeText(
-                    JSONObject().put("type", type).put("total", total).put("ranged", ranged).put("url", link).toString(),
+                    JSONObject().put("type", type).put("total", total).put("ranged", ranged).put("url", link)
+                        .put("plain", plain).toString(),
                 )
                 describe(context, name, size).put("status", "done")
             } finally {
@@ -192,10 +197,18 @@ object Downloads {
   connection and its status, or null if a hop went somewhere the network does not allow.
   Blocking. `range` is a Range header to send. Shared by downloads and the shell's player.
 */
-internal fun openChecked(link: String, entries: List<String>, cleartext: Boolean, range: String?): Pair<java.net.HttpURLConnection, Int>? {
+internal fun openChecked(
+    link: String,
+    entries: List<String>,
+    cleartext: Boolean,
+    range: String?,
+    // Told each address it asks, the first and every redirect's (a download notes a plain one).
+    onHop: (String) -> Unit = {},
+): Pair<java.net.HttpURLConnection, Int>? {
     var current = link
     var hops = 0
     while (true) {
+        onHop(current)
         val connection = java.net.URL(current).openConnection() as java.net.HttpURLConnection
         connection.connectTimeout = 30_000
         connection.readTimeout = 60_000

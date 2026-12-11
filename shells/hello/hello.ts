@@ -269,6 +269,20 @@ const report = release
                 ? {
                     textScale: (_bridge: unknown, scale: number | null) =>
                       bridge.call('debug.textScale', { scale }),
+                    // A download kept as if fetched, over plain HTTP or not.
+                    downloaded: (
+                      _bridge: unknown,
+                      name: string,
+                      base64: string,
+                      type: string,
+                      plain: boolean
+                    ) =>
+                      bridge.call('debug.download', {
+                        name,
+                        base64,
+                        type,
+                        plain,
+                      }),
                   }
                 : {}),
               // The system hands the shell a link to the app's site (a Universal Link, an App
@@ -490,14 +504,16 @@ if (inShell && phase !== 'second') {
           wait(3000).then(() => 'play() had not settled after 3 s'),
         ])
         if (started !== 'playing') throw new Error(started as string)
-        // Half a second long, so in 2.5 s it should come round about four times. Timed by the
+        // Half a second long, so it comes round twice in a second or so; up to 6 s is allowed, and
+        // it stops as soon as it has (under load, three shells' runs at once, the Mac's player
+        // took longer over the seek back to the start: once in 2.5 s, seen twice). Timed by the
         // shell, not by the page's timers: on the Mac, WebKit suspends a hidden page (this run's
         // window may be behind others, or the display asleep) once it stops talking to the
         // shell, and silent audio does not keep it awake; a call to the shell does.
         let rounds = 0
         let last = 0
-        const until = Date.now() + 2500
-        while (Date.now() < until) {
+        const until = Date.now() + 6000
+        while (Date.now() < until && rounds < 2) {
           await bridge.call('info', {})
           if (sound.currentTime < last) rounds++
           last = sound.currentTime
@@ -505,7 +521,7 @@ if (inShell && phase !== 'second') {
         sound.pause()
         if (rounds < 2)
           throw new Error(
-            `it came round ${rounds} times in 2.5 s (currentTime ${
+            `it came round ${rounds} times in 6 s (currentTime ${
               sound.currentTime
             }, paused ${sound.paused}, seekable ${
               sound.seekable.length ? sound.seekable.end(0) : 'none'

@@ -144,17 +144,16 @@ function broken(
 // The names of the cases this harness fails. Given `only`, just that case is run: a broken
 // bridge is expected to fail one named case, and running the other fifty to find that out
 // made this file take half a minute.
+// The cases a harness fails (only the one named, when given). In-process bridges answer at once,
+// so a broken one's cases wait a tenth of a shell's allowance before failing (patience).
 async function failures(harness: any, only?: string) {
-  const failed: string[] = []
-  for (const c of contractCases) {
-    if (only !== undefined && c.name !== only) continue
-    try {
-      await c.run(harness)
-    } catch (e) {
-      failed.push(c.name)
-    }
-  }
-  return failed
+  const report = await runContract(
+    { ...harness, patience: harness.patience ?? 0.1 },
+    { only: only ?? null }
+  )
+  return report
+    .filter((each) => each.outcome === 'failed')
+    .map((each) => each.name)
 }
 
 test('a purchase that does not report ownership fails the contract', async () => {
@@ -563,6 +562,72 @@ test("a shell that loses the system's text size, gets it wrong, or never goes ba
     )
   ).toContain(name)
 }, 30000)
+
+// A page for the cases that read one: a root whose inline custom properties getComputedStyle
+// reports, as a web view's does. Put back afterwards.
+function withPage() {
+  const props = new Map<string, string>()
+  const root = {
+    style: {
+      setProperty: (name: string, value: string) =>
+        props.set(name, String(value)),
+      removeProperty: (name: string) => props.delete(name),
+    },
+  }
+  const g = globalThis as any
+  const before = { document: g.document, getComputedStyle: g.getComputedStyle }
+  g.document = { documentElement: root }
+  g.getComputedStyle = () => ({
+    getPropertyValue: (name: string) => props.get(name) ?? '',
+  })
+  return () => {
+    g.document = before.document
+    g.getComputedStyle = before.getComputedStyle
+  }
+}
+
+// A shell telling the page the system's text size: only when it changes, or (broken) on every
+// configuration change, which undoes a page's own.
+function rewriting(always: boolean) {
+  const listeners = new Set<(payload: unknown) => void>()
+  let told = 1
+  const base = broken(
+    () => undefined,
+    (real) => (event: string, listener: (payload: unknown) => void) => {
+      if (event !== 'text.scale') return real.on(event, listener)
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  )
+  return {
+    ...base,
+    simulate: {
+      ...base.simulate,
+      textScale: async (_bridge: unknown, scale: number | null) => {
+        const next = scale ?? 1
+        if (!always && next === told) return
+        told = next
+        ;(globalThis as any).document.documentElement.style.setProperty(
+          '--tosi-text-scale',
+          String(next)
+        )
+        for (const listener of [...listeners]) listener({ scale: next })
+      },
+    },
+  }
+}
+
+test("a shell that tells the page the same text size again, undoing the page's own, fails", async () => {
+  const name =
+    "the same text size again leaves the page's own --tosi-text-scale alone, and sends no event"
+  const done = withPage()
+  try {
+    expect(await failures(rewriting(false), name)).not.toContain(name)
+    expect(await failures(rewriting(true), name)).toContain(name)
+  } finally {
+    done()
+  }
+})
 
 // A shell taking the links the system hands it (appLinks). `checks` holds each to the config's
 // rule, as a shell must; `times` sends one opened while the app runs that many times; `once`

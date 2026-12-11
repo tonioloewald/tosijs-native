@@ -41,9 +41,16 @@ export interface ContractHarness {
     top?(bridge: Bridge): Promise<void>
     /** the player sets the system's text size to that factor (null: back to the real setting) */
     textScale?(bridge: Bridge, scale: number | null): Promise<void>
+    /** a download is kept as if fetched (`plain`: over plain HTTP, with cleartextMedia) */
+    downloaded?(bridge: Bridge, name: string, base64: string, type: string, plain: boolean): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>
+  /**
+   * how long a case waits for what should come, as a share of what a real shell needs (0 to 1,
+   * default 1): an in-process bridge answers at once, so its tests may wait less
+   */
+  patience?: number
 }
 
 export interface ContractCase {
@@ -61,5 +68,7 @@ export declare const SKIP: unique symbol
 export declare const CONTRACT_CONFIG: NativeConfig
 export declare const contractCases: ContractCase[]
 export declare function runContract(
-  harness: ContractHarness
+  harness: ContractHarness,
+  /** `only`: run just the case of that name */
+  options?: { only?: string | null }
 ): Promise<ContractResult[]>

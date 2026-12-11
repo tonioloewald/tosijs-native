@@ -162,6 +162,9 @@ final class Hops: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     // A download's hops with cleartextMedia declared: plain http:// passes too (allowedMediaLink).
     let cleartext: Bool
     private(set) var refused: String?
+    // A hop that was plain http:// (cleartextMedia): what came is served to the page as media
+    // only, never readable (Downloads.servedHeaders).
+    private(set) var plain = false
 
     init(entries: [String], cleartext: Bool = false) {
         self.entries = entries
@@ -178,7 +181,10 @@ final class Hops: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
-        if Hops.allowed(request.url, entries: entries, cleartext: cleartext) { return request }
+        if Hops.allowed(request.url, entries: entries, cleartext: cleartext) {
+            if request.url?.scheme?.lowercased() == "http" { plain = true }
+            return request
+        }
         refused = request.url?.absoluteString ?? "nowhere"
         return nil
     }
@@ -1234,6 +1240,20 @@ final class Shell {
             }
             try await files(method).writeFromOutside(name, data)
             return [:]
+        case "debug.download":
+            // A download kept as if fetched (plain: over plain HTTP, with cleartextMedia), for the
+            // suite to see how it is served without going out to the internet.
+            let name = try arg("name")
+            guard let data = Data(base64Encoded: try arg("base64")), let file = Downloads.file(name) else {
+                throw BridgeError(message: "debug.download: a plain name and base64")
+            }
+            try data.write(to: file)
+            let meta: [String: Any] = [
+                "type": args["type"] as? String ?? "", "total": data.count, "ranged": false,
+                "url": "debug", "plain": args["plain"] as? Bool ?? false,
+            ]
+            try JSONSerialization.data(withJSONObject: meta).write(to: Downloads.folder.appendingPathComponent(name + Downloads.sidecar))
+            return [:]
         case "debug.emit":
             // Sends an event to the page the way the shell's own lifecycle does.
             let event = try arg("event")
@@ -1684,9 +1704,10 @@ final class Files: NSObject, WKURLSchemeHandler {
         // at its own origin; the app's origin serves the web build and nothing else.
         let downloadName = host == downloadsOrigin.host ? String(path.dropFirst()) : nil
         let download = downloadName.flatMap { Downloads.file($0) }
-        if downloadName != nil, task.request.httpMethod == "OPTIONS" {
-            // The page asking (CORS) before it reads a range of one with fetch.
-            let headers = Downloads.servedHeaders(type: "application/octet-stream")
+        if let downloadName, task.request.httpMethod == "OPTIONS" {
+            // The page asking (CORS) before it reads a range of one with fetch: never granted for
+            // one that came over plain HTTP.
+            let headers = Downloads.servedHeaders(type: "application/octet-stream", readable: !Downloads.plain(downloadName))
             task.didReceive(HTTPURLResponse(url: task.request.url!, statusCode: 204, httpVersion: nil, headerFields: headers)!)
             task.didFinish()
             return
@@ -1703,8 +1724,14 @@ final class Files: NSObject, WKURLSchemeHandler {
         let kind = file.pathExtension.lowercased()
         var headers: [String: String]
         if let downloadName {
-            headers = Downloads.servedHeaders(
-                type: Downloads.servedType(Downloads.type(of: downloadName), name: downloadName))
+            let type = Downloads.servedType(Downloads.type(of: downloadName), name: downloadName)
+            let plain = Downloads.plain(downloadName)
+            // One that came over plain HTTP is served as audio or video only, and unreadable.
+            if plain && !Downloads.media(type) {
+                task.didFailWithError(URLError(.fileDoesNotExist))
+                return
+            }
+            headers = Downloads.servedHeaders(type: type, readable: !plain)
         } else {
             headers = ["Content-Type": mediaTypes[kind] ?? "application/octet-stream", "Accept-Ranges": "bytes"]
             if kind == "html" { headers["Content-Security-Policy"] = policy }

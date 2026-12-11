@@ -168,6 +168,11 @@ const NOT_ON_THE_WEB = [
   'a link the config claims, opened while the app runs, reaches onAppLink once, and not after unsubscribing',
   "a link to a domain or path the config does not claim never reaches the page, nor even the shell's event",
   'the link that launched the app is answered once by appLinks.initial, and only one the config claims',
+  // Nor does a browser say when its text size changes (a page reads it again on a reload), and a
+  // unit test has no page for the variable to be on.
+  "the same text size again leaves the page's own --tosi-text-scale alone, and sends no event",
+  // Nor does a page keep downloads (the case above), let alone ones over plain HTTP.
+  'a download that came over plain HTTP is media the page can play but never read',
 ]
 
 describe('contract: web fallback', () => {

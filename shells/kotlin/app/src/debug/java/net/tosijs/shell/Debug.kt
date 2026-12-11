@@ -104,6 +104,19 @@ object Debug {
                 shell.storeSetting(arg("key"), args.opt("value"))
                 answer(JSONObject())
             }
+            "debug.download" -> {
+                // A download kept as if fetched (plain: over plain HTTP, with cleartextMedia), for
+                // the suite to see how it is served without going out to the internet.
+                val name = arg("name")
+                val bytes = base64(args.opt("base64")) ?: throw BridgeError("debug.download: not base64")
+                val file = Downloads.file(shell.context, name) ?: throw BridgeError("debug.download: not a plain name")
+                file.writeBytes(bytes)
+                File(Downloads.folder(shell.context), name + Downloads.SIDECAR).writeText(
+                    JSONObject().put("type", args.optString("type", "")).put("total", bytes.size).put("ranged", false)
+                        .put("url", "debug").put("plain", args.optBoolean("plain", false)).toString(),
+                )
+                answer(JSONObject())
+            }
             "debug.textScale" -> {
                 // The player sets the system's text size to this factor (null: back to theirs).
                 val scale = (args.opt("scale") as? Number)?.toDouble()

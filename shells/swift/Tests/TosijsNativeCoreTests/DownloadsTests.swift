@@ -27,6 +27,21 @@ final class DownloadsTests: XCTestCase {
         XCTAssertEqual(headers["Accept-Ranges"], "bytes")
     }
 
+    // One that came over plain HTTP (cleartextMedia): playable as media, never readable by the
+    // page (no Access-Control-Allow-Origin), and only audio or video.
+    func testAPlainHTTPDownloadIsMediaThePageCannotRead() {
+        let headers = Downloads.servedHeaders(type: "audio/mpeg", readable: false)
+        XCTAssertNil(headers["Access-Control-Allow-Origin"])
+        XCTAssertNil(headers["Access-Control-Allow-Headers"])
+        XCTAssertEqual(headers["Content-Type"], "audio/mpeg")
+        XCTAssertEqual(headers["Content-Security-Policy"], "sandbox; default-src 'none'")
+        XCTAssertEqual(headers["X-Content-Type-Options"], "nosniff")
+        XCTAssertTrue(Downloads.media("audio/mpeg"))
+        XCTAssertTrue(Downloads.media("video/mp4"))
+        XCTAssertFalse(Downloads.media("image/png"))
+        XCTAssertFalse(Downloads.media("application/octet-stream"))
+    }
+
     func testAnOriginOfTheirOwnAndAFolderOfTheAppsOwn() {
         XCTAssertEqual(Downloads.src("ep 1.mp3"), "tosijs://downloads/ep%201.mp3")
         XCTAssertNotEqual(downloadsOrigin.host, appOrigin.host)
