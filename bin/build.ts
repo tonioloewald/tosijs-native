@@ -5,14 +5,15 @@
   the first, so it never carries the suite.
 
   The plugin is tjs-lang's own (`tjs-lang/bun-build-plugin`), with the shared prelude: each
-  module imports one copy of the TJS runtime instead of inlining its own, which takes what
-  an app ships from 120 KB to 98 KB minified (TJS-FINDINGS.md, 7). Every bundle of `.tjs`
+  module imports one copy of the TJS runtime instead of inlining its own, which made what an
+  app ships about a fifth smaller when it was measured (TJS-FINDINGS.md, 7). Every bundle of `.tjs`
   here (the library, the hello page, the headless test) uses `tjsBundler`, so they are built
   the same way.
 */
 import { copyFile, readdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { tjsPlugin } from 'tjs-lang/bun-build-plugin'
+import { measureDist, sizeLines } from './sizes'
 
 export const tjsBundler = tjsPlugin({ sharedPrelude: true })
 
@@ -38,6 +39,8 @@ export async function buildLibrary(dist: string) {
     if (name.endsWith('.js') && !written.has(name)) await rm(join(dist, name))
   // Hand-written until tjs emits them (see the header of src/index.d.ts).
   await copyFile('src/index.d.ts', join(dist, 'index.d.ts'))
+  // What it weighs, against the last release's (bin/sizes.ts): every build says.
+  for (const line of sizeLines(measureDist(dist))) console.log(line)
   await copyFile('src/contract.d.ts', join(dist, 'contract.d.ts'))
 }
 

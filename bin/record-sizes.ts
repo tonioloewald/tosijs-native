@@ -5,17 +5,12 @@
   after the build, as part of cutting the tag. The shared chunk's name is a hash, so it is
   recorded as shared.js. Measured with zlib's default level, as tosijs-ui's build measures.
 */
-import { gzipSync } from 'node:zlib'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { measureDist } from './sizes'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-const gzip: Record<string, number> = {}
-for (const name of readdirSync('dist')
-  .filter((file) => file.endsWith('.js'))
-  .sort()) {
-  const key = name.startsWith('shared-') ? 'shared.js' : name
-  gzip[key] = gzipSync(readFileSync(`dist/${name}`)).length
-}
+// The same measurement the build prints (bin/sizes.ts).
+const gzip = measureDist('dist')
 writeFileSync(
   'dist-sizes.json',
   JSON.stringify({ version, gzip }, null, 2) + '\n'

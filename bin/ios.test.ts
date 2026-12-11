@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import {
   associatedDomains,
   cloudFilesEntitlements,
+  exportOptions,
   filesPlist,
   prefixProblem,
   ubiquitousContainers,
@@ -60,4 +61,16 @@ test("the player's files show in the Files app and iCloud Drive; private files i
   expect(filesPlist(app({ files: 'private' }))).toBe('')
   expect(filesPlist(app({ files: 'private', cloudFiles: true }))).toBe('')
   expect(filesPlist(app({}))).toBe('')
+})
+
+test('an upload for internal testing only says so to App Store Connect; one that is not, does not', () => {
+  expect(exportOptions('TEAM000000', true)).toContain(
+    '<key>testFlightInternalTestingOnly</key><true/>'
+  )
+  expect(exportOptions('TEAM000000', false)).toContain(
+    '<key>testFlightInternalTestingOnly</key><false/>'
+  )
+  expect(exportOptions('TEAM000000', true)).toContain(
+    '<key>teamID</key><string>TEAM000000</string>'
+  )
 })

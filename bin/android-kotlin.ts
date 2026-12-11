@@ -67,7 +67,9 @@ export async function buildKotlinApk(
       `-Ptosijs.shortName=${app.shortName}`,
       `-Ptosijs.version=${app.version}`,
       // Signed for a store: a code that only goes up (Play refuses one it has had).
-      `-Ptosijs.versionCode=${keystore ? storeVersionCode() : app.build}`,
+      `-Ptosijs.versionCode=${
+        keystore ? storeVersionCode(new Date(), app.build) : app.build
+      }`,
       `-Ptosijs.web=${staged}`,
       `-Ptosijs.icons=${icons.android}`,
       `-Ptosijs.launch=${launch}`,

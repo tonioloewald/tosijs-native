@@ -90,3 +90,20 @@ test("an Android store build's version code is the minutes since 2024 began, and
     2_100_000_000
   )
 })
+
+test("an Android store build's version code is above what 0.5.0 sent for the same version, and each version's above the last's", () => {
+  const at = new Date('2026-12-11T09:00:00Z')
+  // 0.5.0 sent the version's own number: an app at 2.0.0 sent 2000000, more than the minutes.
+  expect(storeVersionCode(at, 2_000_000)).toBeGreaterThan(2_000_000)
+  expect(storeVersionCode(at, 2_000_000)).toBe(2_000_000 + storeVersionCode(at))
+  expect(
+    storeVersionCode(new Date('2026-12-11T09:01:00Z'), 2_000_000)
+  ).toBeGreaterThan(storeVersionCode(at, 2_000_000))
+  // A new version, built a minute later, is above the old version's last build.
+  expect(
+    storeVersionCode(new Date('2026-12-11T09:01:00Z'), 2_001_000)
+  ).toBeGreaterThan(storeVersionCode(at, 2_000_000))
+  expect(
+    storeVersionCode(new Date('5000-01-01T00:00:00Z'), 99_999_999)
+  ).toBeLessThan(2_100_000_000)
+})

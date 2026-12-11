@@ -227,14 +227,17 @@ export function storeBuildNumber(at = new Date()): string {
 }
 
 /*
-  A store build's version code on Android: the minutes since 2024 began, in UTC. Google Play
-  refuses a bundle whose versionCode it has had before, and the version's own number (1.0.0 is
-  1000000) is the same for every build of a version. Minutes only go up, and stay under Play's
-  2,100,000,000 for four thousand years. Two store builds in one minute would share one: Play
-  refuses the second.
+  A store build's version code on Android: the version's own number (1.0.0 is 1000000, what
+  0.5.0 used for every store build) plus the minutes since 2024 began, in UTC. Google Play
+  refuses a bundle whose versionCode it has had before, or one lower than it has had: the
+  version's number alone is the same for every build of a version, and the minutes alone
+  (about 1.5 million now) are lower than an app at 2.0.0 or later already sent with 0.5.0
+  (the 0.6.0 review). The sum only goes up, build to build and version to version, and stays
+  under Play's 2,100,000,000 for some thousands of years. Two store builds in one minute would
+  share one: Play refuses the second.
 */
-export function storeVersionCode(at = new Date()): number {
-  return Math.floor((at.getTime() - Date.UTC(2024, 0, 1)) / 60_000)
+export function storeVersionCode(at = new Date(), version = 0): number {
+  return version + Math.floor((at.getTime() - Date.UTC(2024, 0, 1)) / 60_000)
 }
 
 // A copy of a folder. On a Mac it is a clone (no bytes are copied until one side changes),

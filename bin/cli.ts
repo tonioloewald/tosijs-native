@@ -58,19 +58,71 @@ const NOT_YET: Record<string, string> = {
 
 type Flags = Record<string, string | true>
 
-function parse(argv: string[]): { verb: string; flags: Flags } {
+/*
+  Each verb's flags: those that take a value, and switches, which take none. Anything else is
+  refused, naming them: a misspelled switch was taken as a flag nobody read, so `upload
+  --interal` sent a build that was meant for internal testing only on its way to the store
+  (the 0.6.0 review). A switch given a value (`--internal=true`, `--internal yes`) is refused
+  too, rather than read as off.
+*/
+const BUILD_FLAGS = {
+  values: [
+    'target',
+    'dir',
+    'identity',
+    'profile',
+    'team',
+    'keystore',
+    'key-alias',
+  ],
+  switches: ['debug', 'store', 'device', 'legacy-prefix'],
+}
+const VERB_FLAGS: Record<string, { values: string[]; switches: string[] }> = {
+  build: BUILD_FLAGS,
+  run: BUILD_FLAGS,
+  upload: {
+    values: ['target', 'dir', 'team', 'api-key', 'api-key-id', 'api-issuer'],
+    switches: ['internal'],
+  },
+  doctor: { values: ['dir'], switches: [] },
+}
+
+export function parse(argv: string[]): { verb: string; flags: Flags } {
   const [verb = 'help', ...rest] = argv
   const flags: Flags = {}
+  const known = VERB_FLAGS[verb]
+  if (known == null) return { verb, flags }
+  const valid = () =>
+    [
+      ...known.values.map((name) => `--${name} <value>`),
+      ...known.switches.map((name) => `--${name}`),
+    ].join(', ') || 'none'
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]
     if (!arg.startsWith('--')) throw new Error(`unexpected "${arg}"`)
     const [name, inline] = arg.slice(2).split('=', 2)
-    const next = rest[i + 1]
-    if (inline !== undefined) flags[name] = inline
-    else if (next !== undefined && !next.startsWith('--')) {
-      flags[name] = next
-      i++
-    } else flags[name] = true
+    if (known.switches.includes(name)) {
+      const next = rest[i + 1]
+      if (
+        inline !== undefined ||
+        (next !== undefined && !next.startsWith('--'))
+      )
+        throw new Error(
+          `--${name} takes no value (${verb}'s flags: ${valid()})`
+        )
+      flags[name] = true
+    } else if (known.values.includes(name)) {
+      const value = inline ?? rest[i + 1]
+      if (
+        value === undefined ||
+        value === '' ||
+        (inline === undefined && value.startsWith('--'))
+      )
+        throw new Error(`--${name} needs a value`)
+      flags[name] = value
+      if (inline === undefined) i++
+    } else
+      throw new Error(`${verb} has no flag --${name} (its flags: ${valid()})`)
   }
   return { verb, flags }
 }
@@ -246,11 +298,9 @@ async function upload(app: App, flags: Flags) {
     .stdout.toString()
     .trim()
   console.log(
-    `✓ ${shown(
-      archive
-    )} (build ${build})\nXcode signs it for the App Store and uploads it${
-      internal ? ', for internal TestFlight testing only' : ''
-    }…`
+    `✓ ${shown(archive)} (build ${build})\ninternal TestFlight only: ${
+      internal ? 'yes' : 'no'
+    }\nXcode signs it for the App Store and uploads it…`
   )
   const status = uploadIosArchive(archive, team, { internal, key })
   if (status !== 0)
@@ -357,22 +407,24 @@ tosijs-native doctor [--dir <folder>]
 Run in the folder holding tosijs-native.config.ts, after building the web app.
 Builds go to native/ beside the config.`
 
-try {
-  const { verb, flags } = parse(process.argv.slice(2))
-  if (verb === 'build') {
-    const ok = await buildAll(await loadApp(text(flags, 'dir') ?? '.'), flags)
-    process.exit(ok ? 0 : 1)
-  } else if (verb === 'run') {
-    await runApp(await loadApp(text(flags, 'dir') ?? '.'), flags)
-  } else if (verb === 'upload') {
-    await upload(await loadApp(text(flags, 'dir') ?? '.'), flags)
-  } else if (verb === 'doctor') {
-    process.exit((await doctor(flags)) ? 0 : 1)
-  } else {
-    console.log(USAGE)
-    process.exit(verb === 'help' || verb === '--help' ? 0 : 2)
+// Run as the command (not imported, as bin/cli.test.ts imports parse).
+if (import.meta.main)
+  try {
+    const { verb, flags } = parse(process.argv.slice(2))
+    if (verb === 'build') {
+      const ok = await buildAll(await loadApp(text(flags, 'dir') ?? '.'), flags)
+      process.exit(ok ? 0 : 1)
+    } else if (verb === 'run') {
+      await runApp(await loadApp(text(flags, 'dir') ?? '.'), flags)
+    } else if (verb === 'upload') {
+      await upload(await loadApp(text(flags, 'dir') ?? '.'), flags)
+    } else if (verb === 'doctor') {
+      process.exit((await doctor(flags)) ? 0 : 1)
+    } else {
+      console.log(USAGE)
+      process.exit(verb === 'help' || verb === '--help' ? 0 : 2)
+    }
+  } catch (error) {
+    console.error(`tosijs-native: ${(error as Error).message}`)
+    process.exit(1)
   }
-} catch (error) {
-  console.error(`tosijs-native: ${(error as Error).message}`)
-  process.exit(1)
-}

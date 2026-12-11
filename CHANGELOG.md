@@ -8,6 +8,44 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **The system's text size reaches the page** (#5146): `native.textScale()` is the size the
+  player chose for text in the system's settings, as a factor of the default (iOS's Dynamic
+  Type: body text's size over 17 points, up to 53 / 17 at the largest accessibility size;
+  Android's font scale; on the web, the browser's default font size over 16; 1 on the Mac and
+  in Tauri), and `native.on('textScale', (scale) => …)` hears it change. The shells also put it
+  on the page as the CSS custom property `--tosi-text-scale`, on the root element from the
+  page's first script and again when it changes (only then: an app's own factor, set on the
+  root as the API docs say, survives a rotation), so CSS needs no script:
+  `calc(17px * var(--tosi-text-scale, 1))`. Bridge: `info.textScale` and the `text.scale`
+  event. Two contract cases (`simulate.textScale`: `debug.textScale` in the Swift and Kotlin
+  shells), each with a teeth test. See Changed: Android's WebView no longer scales text itself.
+
+- **The launch screen follows dark mode**: `launch.darkBackground` (default: `background`). iOS:
+  the launch storyboard names an asset-catalog colour with a dark appearance, and the shell's
+  cover is a dynamic colour; the Mac's cover takes the appearance the app opens in; Android's
+  `values-night` theme takes it, with its bar icons.
+
+- **Android's own launch colours**: `launch.android: { background, darkBackground }`, for an app
+  whose first screen looks different there (Material's backdrop is not Glass's); each defaults
+  to the launch screen's own.
+
+- **`cleartextMedia: true`**: plain-HTTP audio and video, for an app that declares it (media
+  only, off by default): `http:` in the page's `media-src` and nowhere else, and a download's
+  address and its redirects may be plain `http://`, held to the same rules as `allowedLink`
+  (`allowedMediaLink`, the same in each shell). A download that came over plain HTTP, at its
+  address or any redirect, is served to the page as audio or video only and without leave to
+  read it (no `Access-Control-Allow-Origin`): a media element plays it, `fetch()` can't read it,
+  so a page can't use it to read the local network's or loopback's HTTP services. A contract
+  case (`simulate.downloaded`: `debug.download` in the Swift and Kotlin shells).
+
+- **A settings choice may say what language its title is in** (`.meta({ lang })`): shown as
+  written, never translated, and marked as that language (a language picker's own names).
+
+- **For a shell's author:** `runContract(harness, { only })` runs one case, and a harness's
+  `patience` (0 to 1, default 1) scales how long a case waits for what should come: an
+  in-process bridge answers at once, so its tests need not wait out a shell's allowance (this
+  repo's suite went from 84 s to 37 s).
+
 - **`native.prices()`**: each of the config's products the store serves, its price in the
   store's own words (StoreKit 2's `displayPrice`, localized, with its currency) and how often a
   subscription renews (`day`, `week`, `month`, `year`; `null` for a one-time product), asked
@@ -37,8 +75,9 @@ All notable changes to tosijs-native. The format follows
 - **The shell's own audio player** (`native.media.audio()`, with `backgroundAudio`): an object
   shaped like an audio element (`src`, `currentTime`, `duration`, `paused`, `ended`, `seeking`,
   `readyState`, `playbackRate`, `volume`, `error`, `play()`, `pause()`, `load()` and the events a
-  player listens for), played by AVPlayer in the Swift shell (iPhone, iPad, Mac) and an `Audio`
-  element elsewhere, so a player written for `<audio>` runs on either. Played by the shell, the
+  player listens for), played by AVPlayer in the Swift shell (iPhone, iPad, Mac), by MediaPlayer
+  in the Kotlin shell (below), and by an `Audio` element on the web and in Tauri, so a player
+  written for `<audio>` runs on any of them. Played by the shell, the
   app holds the audio session and stays the system's Now Playing app through a pause (a
   headset's play went to another app while WebKit played it); the system's play and pause act on
   it at once and still reach `onCommand`; the lock screen's position and speed come from the
@@ -101,8 +140,8 @@ All notable changes to tosijs-native. The format follows
   a signing profile that does not grant it; `appSiteAssociation(config, team)` makes the
   apple-app-site-association file for the site's build to serve. The Swift shell takes a link
   from the iOS scene and the Mac's app delegate (a Mac reports `appLinks` only when signed with
-  the entitlement, which bin/mac.ts does not write); Kotlin and Tauri answer
-  `appLinks.initial` with `{ url: null }` until Android's App Links are built; on the web the
+  the entitlement, which bin/mac.ts does not write); Kotlin takes them too (Android App Links,
+  above); Tauri answers `appLinks.initial` with `{ url: null }`; on the web the
   page's own address is the launch link. New protocol method `appLinks.initial` and event
   `appLink`, a debug-only `debug.appLink` in the Swift shell, and four contract cases, each
   with a teeth test.
@@ -132,9 +171,40 @@ All notable changes to tosijs-native. The format follows
 
 ### Changed
 
-- Built with tjs-lang 0.14.4 (from 0.14.1), which fixes five of the findings this project filed
+- **Android's WebView no longer scales a page's text by the system's font scale.** It did by
+  default, enlarging every font but none of the boxes holding them; the Kotlin shell sets
+  `textZoom` to 100, and the page sizes its text by `--tosi-text-scale`, as on iOS (Added). An
+  app sized in px or rem that relied on the WebView's scaling no longer follows the font size on
+  Android until its CSS does: `font-size: calc(16px * var(--tosi-text-scale, 1))` on the root
+  covers everything sized in rem or not at all.
+
+- **A native app's page doesn't zoom**: the Swift shell holds the page's viewport at scale 1
+  (`maximum-scale=1, user-scalable=no`, over what the page's viewport says) and makes taps never
+  double-tap zooms (`touch-action: manipulation`); the Kotlin shell turns zoom off in its
+  WebSettings. The system's own Zoom still works, and text size is `--tosi-text-scale`.
+
+- **Android's manifest names a capability's components only when the capability is declared**
+  (#4743): the media and location services, the task's job, the notifications' receiver and the
+  App info gear were in every app's manifest, disabled, and Play's review asks about every
+  foreground service type a manifest names. A component an app used without declaring its
+  capability is gone: declare it.
+
+- **Android store builds**: the version code is the version's own number (what 0.5.0 sent for
+  every store build) plus the minutes since 2024 began, so it only goes up and is above what
+  0.5.0 sent for the same version (Play refuses a code it has had, or a lower one); the `.aab` is
+  made only for a build signed with a keystore (one signed with the debug key replaced the
+  store-signed bundle).
+
+- **The command refuses a flag it doesn't know**, and a switch given a value, naming the verb's
+  flags: a misspelled `upload --internal` was taken as a flag nobody read, and the build went
+  out not marked for internal testing. `upload` says "internal TestFlight only: yes" or "no"
+  before it sends. The build prints each bundle's gzip size and its change since the last
+  release.
+
+- Built with tjs-lang 0.14.5 (from 0.14.1): 0.14.4 fixes five of the findings this project filed
   (TJS-FINDINGS.md 32, 34 to 37): a name never declared is reported, a build-time flag folds
-  away, and `tjs check --preload` runs examples whose imports need a DOM.
+  away, and `tjs check --preload` runs examples whose imports need a DOM; 0.14.5 is a security
+  release whose fixes are in tjs-lang's agent VM, which this does not use.
 - Every iOS build carries what App Store Connect checks of an upload: the toolchain's keys
   (DTPlatformName and the rest, as Xcode writes them), a privacy manifest for the APIs the
   shell uses that Apple asks a reason for (UserDefaults, file dates), and
@@ -149,6 +219,27 @@ All notable changes to tosijs-native. The format follows
   that will never come from a store.
 
 ### Fixed
+
+- **iOS: StoreKit slow to say what is owned no longer holds the app up.** The first
+  `products.owned` of a launch gives StoreKit a second, then answers with what it said last
+  (kept between launches); its own answer follows as the `owned` event if it differs.
+  `Transaction.currentEntitlements` has waited minutes on a weak connection, and `createNative`
+  asks before an app can draw: an app stayed white until the network came back. A contract case
+  (`simulate.slowStore`) with a teeth test.
+
+- **A page has its safe area from its first frame**: iOS's WebKit gave `env(safe-area-inset-*)`
+  as 0 for the page's first 0.4 s, and Android's shell told the page its insets only once it had
+  loaded, so everything padded by them jumped after the launch screen went.
+
+- **Android: the status bar's icons follow the page's appearance** once it is up, and when the
+  appearance changes with the app open (a dark page had a dark clock).
+
+- **Android 12's splash keeps the app's icon** when the launch screen has no image (it was blanked
+  for every app with a launch screen).
+
+- **Mac: a file input opens the system's open panel** (it cancelled at once; #4513's Mac half).
+  Not yet seen working by a person.
+
 
 - **Downloads are no longer kept in the caches**, which iOS (and macOS) empty without a word when
   space runs short: an episode kept for offline could be gone when it was needed. The Swift shell
@@ -237,9 +328,10 @@ Decided, with where each is tracked (numbers are this project's task board):
 
 - Android: every app's manifest declares the location service, even an app that does not
   declare location (#4743). Deferred to 0.5.x: harmless at run time, but Google Play may ask
-  about it; fix before a Play submission of an app without location.
+  about it; fix before a Play submission of an app without location. (Fixed in 0.6.0.)
 - `<input type=file>` does nothing in the Kotlin shell and cancels at once in the Mac shell
-  (#4513). Deferred: use the `files` capability or `share` meanwhile.
+  (#4513). Deferred: use the `files` capability or `share` meanwhile. (Fixed in 0.6.0 on
+  Android and the Mac.)
 - The Kotlin shell logs a script error at page load (#4730); nothing fails because of it.
 - Tauri: `net.text` answers `unavailable` (#4727); the Tauri shell is not one the command builds.
 - A looping sound's contract case is flaky on the Mac and Tauri, and skipped on Android

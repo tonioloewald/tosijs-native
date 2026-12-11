@@ -823,16 +823,10 @@ export async function buildIosApp(
 */
 export type ApiKey = { file: string; id: string; issuer: string }
 
-export function uploadIosArchive(
-  archive: string,
-  team: string,
-  { internal = false, key }: { internal?: boolean; key?: ApiKey } = {}
-): number {
-  const work = mkdtempSync(join(tmpdir(), 'tosijs-upload-'))
-  const options = join(work, 'ExportOptions.plist')
-  writeFileSync(
-    options,
-    `<?xml version="1.0" encoding="UTF-8"?>
+// What Xcode is told to do with the archive: sign it for App Store Connect and send it, for
+// internal TestFlight testing only when `internal` (bin/ios.test.ts holds it to that).
+export function exportOptions(team: string, internal: boolean): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -842,11 +836,20 @@ export function uploadIosArchive(
   <key>signingStyle</key><string>automatic</string>
   <key>manageAppVersionAndBuildNumber</key><false/>
   <key>uploadSymbols</key><false/>
-  <key>testFlightInternalTestingOnly</key><${internal}/>
+  <key>testFlightInternalTestingOnly</key><${internal === true}/>
 </dict>
 </plist>
 `
-  )
+}
+
+export function uploadIosArchive(
+  archive: string,
+  team: string,
+  { internal = false, key }: { internal?: boolean; key?: ApiKey } = {}
+): number {
+  const work = mkdtempSync(join(tmpdir(), 'tosijs-upload-'))
+  const options = join(work, 'ExportOptions.plist')
+  writeFileSync(options, exportOptions(team, internal))
   return Bun.spawnSync(
     [
       'xcodebuild',
