@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>The contract suite — tosijs-native</title>
   <meta name="description" content="Every bridge passes this suite: the web fallback, and each native shell. It is the evidence behind &quot;swapping a shell is a config change&quot;." />
@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=d1edbd313174" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="contract.tjs">
 <h1 id="the-contract-suite">The contract suite</h1>
 <p>Every bridge passes this suite: the web fallback, and each native shell. It is the evidence
@@ -75,9 +75,14 @@ arrive as if another device had written it (<code>value</code> is <code>null</co
 <code>filed(bridge, name, base64)</code>, which puts a file in the app&#39;s folder from outside,
 <code>opened(bridge, id)</code>, which is the player opening the app through that notification,
 <code>refunded(bridge, productId)</code>, which is the store taking that purchase back (a refund),
-outside any call the game made, <code>located(bridge, fixes)</code>, which is the device
-reporting those positions to the watch, in order, and <code>top(bridge)</code>, which is the player
-tapping an iPhone&#39;s status bar.</p>
+outside any call the game made, <code>expired(bridge, productId)</code>, which is that subscription
+lapsing (its period over, not renewed), <code>slowStore(bridge, seconds)</code>, which is the store
+taking that long to say what is owned the next time it is asked, as on a weak connection
+(a shell that keeps nothing of what the store said need not have it), <code>located(bridge, fixes)</code>, which is the device
+reporting those positions to the watch, in order, <code>top(bridge)</code>, which is the player
+tapping an iPhone&#39;s status bar, and <code>appLink(bridge, url, launch)</code>, which is the system
+handing the shell a link to the app&#39;s site (a Universal Link), the one that launched the
+app when <code>launch</code> is true, else one opened while it runs.</p>
 </li>
 <li><p><code>holding()</code>, optionally, answers whether the shell is holding the app awake right now,
 for the shells that hold it while the page pauses.</p>
@@ -88,8 +93,9 @@ those, so running it never touches a file the player made.</p>
 <p>A case that needs something the harness lacks is <strong>skipped and reported as skipped</strong>, never
 passed.</p>
 <h2 id="runcontract">runContract</h2>
-<p>Runs every case and reports each as <code>passed</code>, <code>failed</code> or <code>skipped</code>. For a shell&#39;s web view,
-where a report is all there is to send back.</p>
+<p>Runs every case (or only the one named <code>only</code>) and reports each as <code>passed</code>, <code>failed</code> or
+<code>skipped</code>. For a shell&#39;s web view, where a report is all there is to send back. The harness&#39;s
+<code>patience</code> (0 to 1, default 1) scales how long a case waits for what should come.</p>
 
   </article>
   <nav class="doc-nav" aria-label="Documentation">
@@ -112,12 +118,13 @@ where a report is all there is to send back.</p>
       <li><a class="doc-link current" href="../contract/" aria-current="page">The contract suite</a></li>
       <li><a class="doc-link" href="../settings/">Settings</a></li>
     </ul></li>
+    <li><a class="doc-link" href="../playback/">Playback</a></li>
     <li><a class="doc-link" href="../PLAN/">Plan</a></li>
     <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
   </ul>
   </nav>
 
   </tosi-doc-system>
-  <script src="../iife.js?v=047274cce7db"></script>
+  <script src="../iife.js?v=b8daff260540"></script>
 </body>
 </html>

@@ -16,7 +16,10 @@ const native = await createNative(config, webBridge())
 - **Achievements** are recorded in the same storage.
 - **Purchases** are refused by default (`failed`), because the web build has no store.
   `purchases: 'approve'` makes every purchase succeed (for development and for the contract
-  suite), and `purchases: 'cancel'` makes every one cancel.
+  suite), and `purchases: 'cancel'` makes every one cancel. A purchase approved this way has
+  the proof `web-test:<productId>`, and `products.proofs` lists one for each product owned:
+  marked as tests, for no server to accept. A purchase's `account` is checked as a native
+  shell checks it (a UUID).
 - **Lifecycle** follows `document.visibilityState`.
 - **Saves written in another tab** arrive as `store.changed` (the browser's `storage`
   event), which is the web's version of a save from another device. `cloudSaves` itself is
@@ -34,6 +37,9 @@ const native = await createNative(config, webBridge())
 - **Capabilities** use the browser's own APIs where it has them, and are reported absent
   where it does not: `keepAwake` is the Screen Wake Lock API, `share` is `navigator.share`,
   and `openExternal` opens a new tab.
+- **App links**: the link that opened the app is the page's own address, when the config's
+  `appLinks` claim it (`appLinks.initial`, once, as a shell answers). No `appLink` event comes:
+  in a browser a link opened later is a navigation.
 
 `capabilities` is the config's `capabilities`. Pass it and the bridge refuses what the config
 does not declare, exactly as a native shell does; leave it out and nothing is refused, which

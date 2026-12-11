@@ -2,7 +2,7 @@
 
 # Capabilities: design and status
 
-**Status (2026-12-04, 0.5.0):** in the contract and passing in every shell, except where the
+**Status (2026-12-11, 0.6.0):** in the contract and passing in every shell, except where the
 table under "Where each stands" says otherwise. On real devices: the contract passes in the
 Kotlin shell on a Samsung Galaxy A17, and the owner has checked the capabilities listed under
 "What needs the owner" on two iPhones, the A17 and a Mac. Not run yet: the contract itself on an
@@ -15,21 +15,24 @@ citizen of its platform:
 
 | capability | what the app gets |
 |---|---|
+| `cleartextMedia` | audio and video from plain-HTTP addresses, which many podcast feeds still use (the BBC's ends on HTTP behind a redirect): `http:` for media in the page's policy and nothing else, and downloads that start at or are redirected to an `http://` address (`allowedMediaLink`); `net.text`, artwork and links stay https. On Apple, App Transport Security's `NSAllowsArbitraryLoads` (the one key that covers the web view and the shell's own downloads; App Review asks why); on Android, cleartext and mixed-content media. Off unless declared |
 | `cloudSaves` | saves that survive a reinstall and follow the player to their other devices |
-| `files` | a folder of the player's own documents |
+| `files` | `true`: a folder of the player's own documents, which they can find (the Files app, Finder). `'private'`: the app's own data, never shown to the player (an app that wants them to have a copy offers export and import itself) |
+| `cloudFiles` | with `files`: that folder in the app's iCloud container, so the player's iPhone and iPad (one iCloud account) share it, with nothing to sign in to; under iCloud Drive for `files: true`, shown nowhere for `'private'`; the device's own folder where iCloud isn't available. `files.info()` says which (`kind: 'icloud'`, `synced`, `visible`) |
 | `settings` | the app's settings, declared as a schema, shown where the platform shows them |
 | `share` | the system share sheet |
 | `reviews` | the store's own rating prompt, and its write-a-review page |
 | `tasks` | one background task (a mail check, a feed refresh), run at most once per interval: certainly when the app is next open, and in the background where the platform allows |
 | `backgroundAudio` | audio the player started plays on in the background, with the system's media controls (lock screen, notification, headset) |
 | `openExternal` | opening a link in the system browser or mail app |
+| `appLinks` | links to the app's own site (`{ domains, paths }`) open the app where it is installed, and the site where it is not: Universal Links on iOS. The page hears of the link that launched the app once (`appLinks.initial()`) and of each one opened while it runs (`onAppLink`), only a link the config claims, checked by the API and again in the shell (`allowedAppLink`). The iOS build gives the app its domains (Associated Domains, `applinks:<domain>`); the site serves the file `appSiteAssociation(config, team)` makes. The Android build gives its main activity a verified intent filter (`autoVerify`, https, each domain, each path and what is below it); the site serves `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the SHA-256 fingerprint of the key the app is signed with (Play's app signing key for an app from Google Play, the debug key for one installed from a computer). On the web, the page's own address |
 | `keepAwake` | the screen stays on while the player plays without touching it |
 | `notifications` | a local notification at a time the app chooses |
 | `location` | where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
-| `downloads` | files the shell fetches straight to disk (the caches folder) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
+| `downloads` | files the shell fetches straight to disk (Application Support on Apple, the app's private files on Android, excluded from backup: never emptied by the system when space runs short, as the caches are) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
 | `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header |
-| purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell |
+| purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell. Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`), the store's signed proof of each purchase for the app's server, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought) |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
 | orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
@@ -174,6 +177,34 @@ iOS the lock screen's buttons did not reach the page's handlers. So the page wil
 what is playing and hear the system's buttons through the bridge. A game's music is not
 background audio: it stops on `pause`, as it should.
 
+**The shell plays the audio itself where it can** (`native.media.audio()`, board #4976). On
+iOS a page's audio is played by WebKit in a process of its own, which holds the audio session,
+not the app. Paused, with the page suspended, iOS stopped taking the app for the one to
+resume: a headset's play resumed another app that had played earlier (the owner, 2026-12-08).
+So `native.media.audio()` gives an object shaped like an audio element (the part a player
+uses: `src`, `currentTime`, `duration`, `paused`, `playbackRate`, `volume`, `play()`,
+`pause()`, its events), played by the shell's AVPlayer on Apple platforms and the platform's
+MediaPlayer on Android (no library: media3 would add 446 KB): the app holds the audio (its
+session on Apple; its audio focus and MediaSession on Android) and stays the one the system
+resumes through a pause, the system's play and pause act on it at once (page asleep or not) and
+still reach `onCommand`, the lock screen's (or the media card's) clock comes from the player, and
+the volume can be faded (an iPhone ignores a page's). Another app taking the audio pauses it and
+tells the page as the system's pause would; given back after a call, it plays on. Elsewhere (the
+web, Tauri) it is an `Audio` element, so one player's code runs everywhere. A source is an
+address `network` allows (each redirect checked first where it allows less than all of https),
+the app's own files, or a download's `src`, played from the file; never `blob:`. With background
+audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
+player's reports (its end, to start the next track) while the app plays on.
+
+**`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
+spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on
+quieter (iOS's spoken-audio session mode; on Android speech content, paused where it would be
+ducked). The owner's episode was only dipped by Siri until it said so (2026-12-08). **A hidden page that
+plays nothing itself has its timers held back** (Android's WebView ran a one-second interval in a
+burst every half minute or so behind the activity, `bin/media-android.ts`), while what the
+shell's player reports reaches it at once: a player keeps its account on the player's events
+(`timeupdate`, `ended`), not on timers of its own.
+
 ### 12. Location goes through the shell, and background means a route the player started
 
 The system web views cannot gate geolocation per request before OS 27 (iOS prompts twice,
@@ -271,6 +302,7 @@ are the additions.
 | `permissions.settings` | `{ opened }`: the system's page where the player can change it (Android: the device's Location page while location is off, else the app's; iOS: the app's page in Settings; Mac: the Privacy & Security pane); `false` on the web and Linux |
 | `notifications.schedule`, `.cancel`, `.pending`, `.opened` | `{ status }`: `scheduled`, `denied`, `unavailable`; the ids pending; the ids the player opened |
 | `files.info`, `.list`, `.read`, `.write`, `.remove` | one flat folder; bytes as base64 |
+| `appLinks.initial` | `{ url }`: the link that launched the app, once; `null` after that, after a normal launch, and where the install has none |
 
 | event | means |
 |---|---|
@@ -281,6 +313,7 @@ are the additions.
 | `task` | the system woke the app for a run of its task (`deadline`); a pending call holds the page on Apple platforms |
 | `media` | one of the system's media buttons (`command`: play, pause, next, previous, seek with `position`, stop) |
 | `location` | the shell has fixes for the page (a nudge: the page takes them) |
+| `appLink` | a link the config's `appLinks` claim was opened while the app runs (`url`) |
 
 ## What was learned the hard way
 
@@ -299,6 +332,13 @@ shell check or a test.
 - **Declaring only one of camera and microphone makes the other a crash** on Apple
   platforms: the system terminates an app that asks without a usage string, whatever the
   shell answers. The page is stopped before it asks.
+- **A file input could crash an iOS app, and did nothing at all on Android.** On iOS, an input
+  that accepts images (or has no `accept`) offers Take Photo, which kills an app with no
+  camera usage string (WebKit bug 236981): every app that does not declare camera. Without
+  camera, the Swift shell now opens such an input for any file, from Files (the hello page
+  checks it). Android's WebView opens no chooser unless the app answers `onShowFileChooser`,
+  which the Kotlin shell did not: Restore from a file in the first app built on this would have
+  done nothing. It now opens the system's document picker (`bin/files-android.ts`).
 - **The capabilities work made the JS half need a browser**, the same day decision 5 was
   written. A bare JavaScriptCore run caught it; the headless test now guards it.
 - **iCloud's key-value store drops an over-quota write silently**, keeps counting removed
@@ -363,20 +403,23 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `openExternal` | contract | contract; seen opening Safari | contract; seen opening Chrome | contract | contract |
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
-| `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike) | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; whether a locked phone starts the next track is not seen | contract; a mediaPlayback service and a media notification; end to end on the emulator: 90 s after leaving the app the page still ran, never frozen, and the system's pause reached it; the media card seen (`bin/media-android.ts`), and on a Galaxy A17 it pauses and skips the page (the owner) | unavailable | contract (`navigator.mediaSession`) |
+| `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell's player (AVPlayer) passes the contract | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell's player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device | contract; a mediaPlayback service and a media notification; the shell's player (MediaPlayer, audio focus, a wake lock) passes the contract on the emulator; end to end on the emulator with it (`bin/media-android.ts`): 90 s after leaving the app the page still heard it, never frozen, a track played through and the next started, and the system's pause paused it and reached the page; the media card seen, and on a Galaxy A17 it pauses and skips the page (the owner, with page audio; the shell's player not yet seen on a phone) | unavailable | contract (`navigator.mediaSession`) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
-| Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)` | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136 | not applicable | the browser's back; `env()` |
+| Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)`, and the window's insets as `--tosi-safe-*` from the page's first script until WebKit's arrive (about 0.4 s in, the page drew with none and jumped) | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136, from each page's first script (a document-start script) | not applicable | the browser's back; `env()` |
 | launch screen, orientation | the overlay (no system launch screen) | a storyboard and the overlay, seen with no white frame, also on an iPhone (the owner); orientation keys read back | the theme's colour and the overlay, seen with no white frame, also on a Galaxy A17 (the owner); `screenOrientation` read back | the window's own (not yet from the config) | the app's own page |
 | `settings` | contract; `UserDefaults`; Settings… (⌘,) in a menu bar the app now has, which asks the page to show them | contract; `UserDefaults`, and the app's own page in the Settings app (a Settings bundle the build makes from the schema); on an iPhone (the owner, 2026-12-04) the page shows and a change there reaches the app | contract; `SharedPreferences`; the entry on App info opens the app at its settings, on the emulator ("Additional settings in the app") and on a Galaxy A17 (the owner; Samsung words it "Configure in …") | contract; its save file; no system page | contract; the page's storage |
-| `files` | contract; an app's folder is `~/Documents/<name>/`, made on first use, when macOS's prompt is answered (a private folder if refused, and for the contract's unbundled binary) | contract, the app's Documents, shown in Files | contract, a private folder | contract, a private folder | contract, the browser's private file system |
+| `files` | contract; an app's folder is `~/Documents/<name>/`, made on first use, when macOS's prompt is answered (a private folder if refused, and for the contract's unbundled binary); `'private'`: the private folder from the start, with no prompt | contract, the app's Documents, shown in Files; `'private'`: the same folder, not shown (no Files-app keys) | contract, a private folder | contract, a private folder | contract, the browser's private file system |
+| `cloudFiles` | not yet: the Mac keeps its own folder (asking for a container there makes one even unentitled) | the app's iCloud container's Documents where the device is signed in to iCloud (with `files: 'private'`, its Data folder, outside Documents, which iCloud Drive never lists, and no `NSUbiquitousContainers`; the contract checks the folder says it isn't shown, but the Simulator isn't signed in to iCloud, so private files in iCloud are not yet seen): the device's files moved in on first use, placeholders fetched (a read waits for one rather than answering it missing), reads and writes coordinated, two devices' versions settled to the current one (the app merges); the entitlements and `NSUbiquitousContainers` in device, store and debug Simulator builds, checked by `bun run examples`. Between two real devices: not yet seen | the device's folder | the device's folder | the device's folder |
+| `cleartextMedia` | the policy and `allowedMediaLink` (NetTests); `NSAllowsArbitraryLoads` in the build, checked by `bun run examples` | the same | cleartext and mixed-content media in the build, checked by `bun run examples`; downloads and the shell's player held to `allowedMediaLink`, each hop | the policy; downloads `unavailable` | the policy |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
-| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store) | contract: buy, restore, refund, against a local test store | needs a Play Console app | no store | approve, cancel or fail |
+| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase's account; no proofs; no prices | contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit's JWS), prices (`displayPrice`, the subscription's period), against a local test store | needs a Play Console app (Play Billing, #4980); checks a purchase's account; no proofs; no prices | no store; checks a purchase's account; no proofs; no prices | approve, cancel or fail; test proofs (`web-test:`); no prices |
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | `net.text` | contract; reads a page with no CORS header | contract; reads a page with no CORS header | contract; reads a page with no CORS header (off the main thread) | `unavailable`: no HTTP client yet | `fetch`, so only what CORS allows |
-| `downloads` | contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass) | contract; the same | `unavailable` (the page keeps audio itself, which Android's WebView plays) | `unavailable` | `unavailable` (the page keeps files itself) |
+| `downloads` | contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass) | contract; the same | contract on the emulator: whole and in part, in the app's private files (never backed up), served at an origin of their own (`https://downloads.tosijs.invalid`, answered by the shell) with byte ranges; the shell's player plays one from its file | `unavailable` | `unavailable` (the page keeps files itself) |
+| `appLinks` | contract (a link handed to the shell as the app delegate would, `debug.appLink`); reported only when the app is signed with Associated Domains, which needs a profile, so the ad hoc and Developer ID builds do not have it and the build does not write it | contract, a link handed to the shell as the scene would (the launch link and one while running, each held to the config); the entitlement in device, store and debug Simulator builds; a real link from a real site not yet seen | contract (a link handed to the shell as an App Link intent would reach the activity, `debug.appLink`: the launch link and one while running, each held to the config); the verified filter in the manifest of any build that declares appLinks; reported where the build has the filter. Android's verification against a real site's assetlinks.json not yet seen | `{ url: null }` | the page's own address, when claimed |
 | closed in (frames, network, navigation) | checked | checked | checked | checked (also on Linux) | not applicable |
 
 The numbers, on the final tree: Swift on iOS 69 passed and none skipped; Swift on macOS 60

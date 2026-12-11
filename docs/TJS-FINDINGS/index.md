@@ -2,9 +2,9 @@
 
 # TJS findings
 
-tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.1
-since 2026-12-03, 0.14.0 and rc.9 before; tosijs-ui 1.20.1, Bun 1.4.2), and an app built on it (closed source),
-the second (below: [A second project](#a-second-project-an-app-2026-12-04)).
+tosijs-native is the first project written natively in `.tjs` from scratch (tjs-lang 0.14.5
+since 2026-12-08, 0.14.4, 0.14.1, 0.14.0 and rc.9 before; tosijs-ui 1.20.3, Bun 1.4.2), and an app
+built on it (closed source), the second (below: [A second project](#a-second-project-an-app-2026-12-04)).
 The owner's question
 was whether that is viable, or whether to switch to Bun + TypeScript and file the issues. This
 file is the evidence. Each finding was reproduced in isolation and is filed on the virta board
@@ -15,15 +15,16 @@ its workaround here and strike the finding.
 ## Verdict
 
 **Viable**, now for an app as well as a library. Authoring, running, testing, linting and
-documenting `.tjs` all work, with no workarounds left in this project's code. Of the 33
-findings (30 on tjs-lang, 3 on tosijs-ui), 30 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 38
+findings (35 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
 sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
-brought out, and main (unreleased after 0.14.2) the `mock` block (31), three hours after it was
-filed. `bun run check` is plain `tjs check src --max-warnings 0` again.
+brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.14.4
+(2026-12-07) the four the app found on 2026-12-06 (34 to 37). `bun run check` is plain
+`tjs check src --max-warnings 0`.
 
-Open: the published types (28), and a name that is never declared passing `tjs check` (32),
-which cost the second project a crash at start that check had passed; and on tosijs-ui, an
-icon's style fill dropped silently (33).
+Open: the published types (28); a module only a folded branch imports staying in the bundle
+(the rest of 37, tjs-lang #4936); a return annotation on an object-literal method (38, found by
+the app on 0.14.4, still on 0.14.5); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -53,15 +54,6 @@ states in TJS, not perfect inference.
 
 ## Open
 
-32. **`tjs check` passes a name that is never declared.** [#4735] Reproduced on 0.14.1 and on
-    main (2026-12-04): a misspelt local (`return summ` beside `let sum`) and a build-time
-    define a build forgot (`TESTR`) both get ✓, and each throws `ReferenceError` the first time
-    it runs. A signature example catches one only on the paths it walks, and a `:!` return runs
-    none. The app's dev server, started before its `TESTER` define existed, served an
-    app that died at start after `tjs check src --max-warnings 0` had passed. Suggested: a
-    no-undef rule against the file's declarations, its imports and the target's globals, and a
-    way to declare build-time globals with an example value, so they are typed too.
-
 28. **Generated `.d.ts` is too coarse to replace a hand-written file.** [#4569] Re-measured on
     0.14.1 (2026-12-03): `tjs emit src --dts` writes 166 lines against 664 hand-written, and
     `types/consumer.ts` gets 16 errors against them (17 on 0.14.0). The predicate-only `Type`
@@ -76,14 +68,84 @@ states in TJS, not perfect inference.
     event name (`on('pause', …)`) wait on a language decision [#4593]. When `types/consumer.ts`
     compiles against the generated file, `src/index.d.ts` goes.
 
-## Fixed on main (after 0.14.2, unreleased)
+37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
+    tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata
+    on its functions), so a bundler keeps a module imported statically even when the only
+    branch that calls it folds away, unless the app's `package.json` declares
+    `"sideEffects": false`. The app keeps its dynamic import inside the folded branch until then.
+
+## Fixed in 0.14.4 (2026-12-07)
+
+Each verified on 0.14.4 with its original repro and a control that should still fail.
+
+34. ~~**`tjs check` can't run the examples of a module whose imports need a DOM.**~~ [#4920]
+    `tjs check --preload <module>` (and `tjs test --preload`). With a preload that installs
+    happy-dom's window as globals, the repro's example runs, and a control with a wrong return
+    example (`: 0`) fails with `signature-example-failed`. Without the preload the warning is as
+    before, now naming the module that could not load. The app's translator can stay where it is.
+
+35. ~~**`dict-default-excess-key` flags every key of an empty `{}` default.**~~ [#4919] No
+    warning on an empty default; a default with members still flags a misspelt key (`titel`
+    against `{ title: '' }`), and the message says the key is passed through unchecked and a
+    misspelt member keeps its default.
+
+36. ~~**AJS's member-assignment error stops short of its fix.**~~ [#4918] `r.b = 1` now says AJS
+    does not change a member in place, and shows `r = { ...r, b: 1 }`.
+
+37. ~~**A build-time flag isn't folded away.**~~ [#4924] For a name the file never declares,
+    TJS emits `typeof SHOTS === 'boolean' ? SHOTS : __tjs.toBool(SHOTS)`, which folds: with
+    `define: { SHOTS: 'false' }` and minify, the branch and its marker are gone and no `toBool`
+    call is left; with `'true'` the branch stays. The app is back to `if (SHOTS)` (its store
+    bundle checked: no tour, no `SHOTS`). The module half is open above (#4936).
+
+38. **A return annotation on an object-literal method is a syntax error.** [#5015] Found
+    2026-12-08 on 0.14.4 in the podcast app's account module, still on 0.14.5: `async
+    deleteAccount(waits = [1000, 2000]):! '' { … }` in the object a factory returns fails `tjs
+    check` with `Unexpected token` at the `:`; a sync `plain(n = 1):! 0 { … }` fails the same way.
+    A function declaration takes `:` and `:!`, and TJS-SYNTAX.md doesn't say a method can't, so
+    a module whose API is closures in a returned object (`openAccount()` returning `{ signedIn,
+    deleteAccount, … }`) states none of its methods' returns. Nothing runs wrong at runtime, but
+    to the developer it is a crash (the owner: "Ouchies are the hill I die on. It's crashing on
+    the person."): reasonable code refused, and the return goes unstated and unchecked. Worked
+    round by dropping the annotation.
+
+39. **A refused call's error value passes silently as data.** [#5068] Found 2026-12-09 on 0.14.5 in
+    the podcast app's preload planner: `preloadPlan(queue = [{ …, duration: 0 }], …, seconds =
+    3600)`. The `0` and `3600` examples are integers, as TJS-SYNTAX.md says, but a length the
+    player measured is `1834.5` and hours at 1.1x are `31680.000000000004`, so the call was
+    refused. The refusal is an error value, not a throw, and its caller (an arrow in a UI handler)
+    read `plan.length == 0` as false (`undefined`), went on to `plan.reduce`, and threw in an async
+    listener after the dialog had closed. The listener saw nothing at all, twice, on a real iPhone,
+    before it was found. The same codebase writes `0.0` for real quantities everywhere else; one
+    slip was enough, because the error value behaves like data until it doesn't. To the developer
+    it's a crash (the owner's rule: dev-experience ouchies are high). Suggested upstream: make the
+    error value throw or `console.error` when used as data, log refusals in development, or lint
+    integer examples on parameters named like real quantities. Fixed in the app with `0.0`
+    examples and a test of fractional values that fails on the old ones.
+
+40. **A function's `__tjs` metadata keeps it in the bundle when nothing uses it.** [#5165] Found
+    2026-12-11 by tosijs-native 0.6.0's pre-release review, reproduced on Bun's bundler: of two
+    unused exports, `export function unusedPlain() {}` is dropped by `bun build --minify`, and
+    `export function unusedMeta() {}` followed by `unusedMeta.__tjs = { params: {} }` (what tjs
+    emits for every function) stays, body and all, since a top-level assignment is a side effect
+    a bundler must keep. So an app carries every exported function of a module it imports, used
+    or not: tosijs-native's build-time helpers (`assetLinks`, `appSiteAssociation` and the rest)
+    ride along into app pages. Suggested upstream: emit the metadata through a `/* @__PURE__ */`
+    helper, or attach it lazily. Worked round here by moving build-only helpers to their own
+    entry point (#5163, to do).
+
+## Fixed in 0.14.3 (2026-12-04)
+
+32. ~~**`tjs check` passes a name that is never declared.**~~ [#4735] `no-undef`: the repro's
+    `return summ` gets "'summ' is not defined (did you mean 'sum'?)", the undefined `TESTR` is
+    reported, and the declared `sum` beside it is not. A global the build supplies is declared
+    in the file with `/* global NAME */`; the app's four build defines are, and its check passes.
 
 31. ~~**A documented `mock { }` block is a parse error in `tjs check`.**~~ [#4719] Filed from
     the app at 09:37 on 2026-12-04, fixed upstream at 12:27 (one recognizer for test
     blocks in `parse()` and `tjs()`; on the way, `class Latest { }` and `class Unmock { }` had
     been losing their bodies in plain `.js` too). Verified on main with the repro and a control
-    (a mock test that should fail still fails). Until the release, the second project's shared
-    feed fixtures live in a `bun test` file.
+    (a mock test that should fail still fails), and released in 0.14.3.
 
 ## Fixed in 0.14.1 (2026-12-03)
 
@@ -151,8 +213,8 @@ What would make the toolchain one round wheel, from this project's experience:
 
 ## A second project: an app (2026-12-04)
 
-The owner's podcast player (closed source, so described here, not quoted or named)
-was written in `.tjs` from an empty repo to an app on two iPhones, an Android phone and a Mac
+The owner's podcast player (closed source, so described here, not quoted or named) was
+written in `.tjs` from an empty repo to an app on two iPhones, an Android phone and a Mac
 in about three and a half hours: 15 modules, about 3,900 lines, a pure core (feed parsing, the
 listening rules, the cache planner, promotion detection, the library file and its merge) under
 a tosijs and tosijs-ui interface, bundled by `Bun.build` with `tjs-lang/bun-build-plugin` and
@@ -167,12 +229,39 @@ run in WKWebView, Android's WebView and Chrome. It used tjs-lang 0.14.1.
   point of a colon value being a worked example. A test block beside the function it tests
   (measuring what a kept part of an MP3 holds; parsing a Content-Range) kept each rule next to
   its code.
-- **What got in the way:** the `mock` block (31, now fixed on main) and an undeclared name
-  passing check (32). Nothing else: no type gymnastics, no build plugin of its own, no
+- **What got in the way:** the `mock` block (31) and an undeclared name passing check (32),
+  both fixed in 0.14.3. Nothing else: no type gymnastics, no build plugin of its own, no
   `.d.ts` (an app publishes none, so 28 does not touch it).
 - **Lessons that were not TJS's:** WebKit hangs a seek made before an audio element's first
   play, and draws Apple's lock screen from the page's own media session; both are written up in
   tosijs-native's media docs.
+
+- **A failed argument check that surfaced far from its cause (2026-12-10, tjs-lang #5142).**
+  A module function with `density = 2` was called with `devicePixelRatio` (2.625 on an Android
+  emulator): `2` is an integer example, so the call answered a MonadicError, which the caller kept
+  and later used as an object. The only error seen was `x.url is not a function` (minified),
+  thrown inside a tosijs observer. `density = 2.0` fixed it. The same module's
+  `url(remote = '', …)` given a tosijs binding proxy answered a MonadicError whose text became an
+  image's `src` (`monadicerror: Expected string for '…url.remote', got object`, refused by the
+  CSP): a good message, seen only because it reached the DOM. A value from the platform
+  (devicePixelRatio, `performance.now()`) wants a float example; a parameter that may get
+  anything wants `= null`.
+
+## AJS in production: stored procedures on service-compris (2026-12-06)
+
+tosijs-platform's service-compris runs stored procedures as AJS on tjs-lang's VM. The same app's
+App Store handling is two of them: a notification handler and a purchase handler, about 20
+lines each. They verify a signed transaction, claim a purchase made before sign-in, then grant
+or revoke an entitlement. The owner, reading the purchase handler on the approval page: it
+looks almost exactly like JavaScript, and it is a few lines of readable code doing real work.
+
+- **The security isn't in the procedure.** The atoms verify Apple's signatures and pin the app,
+  the declared capabilities bound what it may touch, and the platform supplies the caller. So the
+  source says only the business rule, and approving it approves everything it can do.
+- **Tests in the manifest have teeth.** The platform's mocks insist on the real atoms' shapes
+  and refusals: 16 tests, and with the claim removed from the source, the four claim tests fail.
+- **The one friction** was not knowing the subset (36). The docs had it; the error didn't
+  (it does since 0.14.4).
 
 ## Not tjs-lang (tosijs-ui)
 

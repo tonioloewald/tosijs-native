@@ -12,7 +12,9 @@ examples install and open on a Samsung Galaxy A17 (with the debug key), and the 
 builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
 On those phones the owner saw Notes' own icon and name on the iPhone, and the Material look
 on the A17 and Glass on the iPhones, in light and dark.
-None has been signed for a store. The package is on npm (`bun add tosijs-native`). While
+For the App Store, `upload` sends an iOS store build to App Store Connect (below): the first,
+a closed-source app's, passed App Store Connect's checks on upload on 2026-12-05 (with an API
+key). The package is on npm (`bun add tosijs-native`). While
 working on tosijs-native itself, link it into an app (`bun link` in this repo, then
 `bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`
 dependency is a copy, and the command refuses to build from a stale one.
@@ -59,8 +61,9 @@ or `?look=material` previews another platform's look in a browser.
 `examples/shared/controls` holds native controls written as tosijs-ui components, offered to
 it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
-Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists.
-Each follows the platform its look is drawn for, read from `--tosi-nav-style`. A stack can
+Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists,
+with swipe actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions
+button. Each follows the platform its look is drawn for, read from `--tosi-nav-style`. A stack can
 show several pages side by side (`columns`), as iPadOS's split view, the Mac's sidebar and
 Material's list-detail layout do: as many as the width fits, so the same stack pushes on a
 phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
@@ -74,8 +77,9 @@ Builds go to `native/` beside the config. The folder ignores itself in git.
 |---|---|---|---|
 | `ios` | the Swift shell | `native/ios-simulator/<Name>.app` | ad hoc, for the Simulator |
 | `ios --device` | the Swift shell | `native/ios/<Name>.app` | the identity and profile you name, or nothing |
+| `ios --store` | the Swift shell | `native/ios-store/<Name>.xcarchive`, for App Store Connect | ad hoc; Xcode signs it for the store as `upload` sends it |
 | `mac`, `mac-direct` | the Swift shell | `native/mac/<Name>.app` | ad hoc: it runs on this Mac |
-| `android` | the Kotlin shell | `native/android/<Name>-<version>.apk` and `.aab` | the keystore you name, or the debug key |
+| `android` | the Kotlin shell | `native/android/<Name>-<version>.apk`, and the `.aab` beside it when a keystore signs it (a store refuses one signed with the debug key) | the keystore you name, or the debug key |
 | `web` | nothing | the web build is the app | |
 | `windows`, `linux`, `steam` | not yet | `build` skips them and says so | |
 
@@ -94,10 +98,25 @@ the app with only what the config declares:
 
 - **Apple:** a usage string for each declared device permission and no others (location's
   "while using" reason, and the `location` background mode only for `background: true`),
-  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files` (on
-  the Mac, the reason macOS shows when the app first opens its folder in Documents), and
+  the iCloud entitlement only with `cloudSaves`, the Files-app keys only with `files: true`
+  (on the Mac, the reason macOS shows when the app first opens its folder in Documents; none
+  for `files: 'private'`, the app's own data, which nothing shows), and
   only with `settings` a Settings bundle (the app's page in the iOS Settings app, made from
-  the settings schema, one specifier per setting) and the Mac's Settings… menu item.
+  the settings schema, one specifier per setting) and the Mac's Settings… menu item. On
+  iOS the location code is compiled only with `location`, and the camera and microphone's
+  only with one of them: App Store Connect reads the binary, and asks a reason of an app
+  that can request them, even one that never does. Without `camera`, a file input that
+  would offer Take Photo (one with no `accept`, or naming images or video) is opened to
+  take any file instead, from Files, where images can still be picked: Take Photo kills an
+  app with no camera usage string (WebKit bug 236981). With `appLinks`, the Associated
+  Domains entitlement (`applinks:<domain>` for each declared domain) in iOS device, store and
+  debug Simulator builds; the site serves `appSiteAssociation(config, team)` at
+  `/.well-known/apple-app-site-association`. Not on the Mac, where the entitlement needs a
+  provisioning profile this build does not have. On Android, a verified intent filter
+  (`android:autoVerify`) on the main activity for the domains and paths; the site serves
+  `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the fingerprint of
+  the key that signs the app (Play's app signing key, from Play Console's App signing page, for
+  an app from Google Play).
 - **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service
@@ -110,7 +129,8 @@ the app with only what the config declares:
 `bun run examples` checks this from both sides for each example: inside a debug shell the
 example's page asks for what it did not declare and must be refused, and the release build
 is read back (its id, name, version, permissions, background modes, orientation and launch
-screen). `bun run examples trail ios` runs one example on one target.
+screen, and on iOS which permission requests are in its binary and its store build).
+`bun run examples trail ios` runs one example on one target.
 
 ## How it looks before the page
 
@@ -136,7 +156,14 @@ The command uses only what it is told, and never looks in a keychain.
   three the app is built unsigned and will not install. The app's `application-identifier`
   takes its prefix from the profile, which is not always the team's id: Xcode's team wildcard
   profile (`iOS Team Provisioning Profile: *`, which covers every registered device and any
-  bundle id) can carry an older one. With two certificates of the same name in the keychain,
+  bundle id) can carry an older one. The build refuses such a profile, because a store build
+  is always under the team's prefix and a phone will not install over an app whose
+  application-identifier differs: the TestFlight build downloads, fails to install, and leaves
+  the old one until the app and its data are deleted. Sign with the app's own profile under the
+  team's prefix (Xcode makes `iOS Team Provisioning Profile: <bundle id>` once the App ID is
+  registered), or add `--legacy-prefix` for an app that will never come from a store. An app
+  that declares `appLinks` needs a profile that grants Associated Domains (turned on for the
+  App ID); the build refuses one that does not, which a phone would refuse to install. With two certificates of the same name in the keychain,
   give the identity as its SHA-1 (`security find-identity -v -p codesigning`). Install with
   `xcrun devicectl device install app --device <id> <Name>.app`; `run` opens the Simulator
   only.
@@ -148,13 +175,69 @@ The command uses only what it is told, and never looks in a keychain.
   (`<Name>.entitlements`: a hardened runtime needs one for each declared device
   permission). A signing step in this command is still to come.
 
+An app that declares `cloudFiles` needs iCloud in its profile too: the container
+`iCloud.<app id>`. Unlike Associated Domains, signing cannot make it: the account holder makes
+the container once (developer.apple.com, Certificates, Identifiers & Profiles: Identifiers,
+iCloud Containers) and turns on iCloud for the App ID with it; after that a store build's
+automatic signing takes it into the profile. Before that, the upload is refused ("doesn't
+support the iCloud.<app id> iCloud Container", found 2026-12-07) and `upload` says what to do.
+A profile named for a device build must already grant it, or the build refuses (a phone would
+refuse the install). With `files: true` the build also writes `NSUbiquitousContainers`, which
+shows the folder in iCloud Drive under the app's name; with `files: 'private'` it writes none,
+and the files sync in the container without being listed anywhere.
+
+## The App Store (iOS)
+
+```sh
+bunx tosijs-native upload --target ios --team <id>              # for TestFlight and App Review
+bunx tosijs-native upload --target ios --team <id> --internal   # internal TestFlight only
+```
+
+`upload` makes a new store build (never one left from before, which could hold an older web
+build) and has Xcode export it: Xcode signs it with the team's Apple Distribution certificate
+and an App Store profile and sends it to App Store Connect. It is the one command that acts in
+an account: Xcode uses the Apple account it is signed in to (Xcode, Settings, Accounts), and
+makes the certificate and the profile if the team has none, which needs an account role
+allowed to (the Account Holder or an Admin). It never runs on its own, and nothing here reads a
+key or a password. Before the first upload, App Store Connect needs the app's record (Apps,
+New App) with the config's `appId` as its bundle id.
+
+Instead of Xcode's signed-in account, Xcode can use an App Store Connect API key (Users and
+Access, Integrations, App Store Connect API; an Admin key, so Xcode may make the certificate):
+`--api-key <AuthKey_….p8> --api-key-id <key id> --api-issuer <issuer id>`, or
+`APP_STORE_CONNECT_API_KEY_PATH`, `APP_STORE_CONNECT_API_KEY_ID` and
+`APP_STORE_CONNECT_API_ISSUER_ID` (a missing one is named). The command passes the key's path to
+Xcode and never reads it. Keep the key where only you can read it: it can do in App Store
+Connect whatever its role allows.
+
+`--internal` marks the build for internal TestFlight testing only: App Store Connect will not
+offer it to external testers or App Review, whatever is chosen there later. Use it for any
+build that must never reach the store, such as one with everything unlocked for testing.
+
+What App Store Connect checks of an upload, the build has: the SDK and toolchain it was built
+with (the `DT*` keys Xcode writes; without them Xcode's export takes the archive for a Mac
+app), a privacy manifest (`PrivacyInfo.xcprivacy`: why the shell uses UserDefaults and files'
+dates, the APIs on Apple's list it calls), no permission request the config does not declare,
+an opaque 1024-pixel icon, and a build number it has not had: a store build's is the moment it
+was built in UTC (`261205.95300` is 09:53:00 on 5 December 2026), so it only goes up, whatever
+the version. `usesNonExemptEncryption` in the config answers the export-compliance question;
+without it App Store Connect asks for each build before it can be tested.
+
+Without a usable account Xcode stops with "Failed to Use Accounts" (its log: no account with
+App Store Connect access for the team): sign in again in Xcode, or give an API key.
+
+`build --target ios --store --team <id>` makes the archive alone, to look at or to upload some
+other way (Xcode's Organizer opens it). Xcode's export of it as a development build (method
+`debugging`, which needs no account) was tried on a real app's archive, and passes.
+
 ## Not built yet
 
 - A Mac App Store build (sandboxed, with a category): the `mac` target makes the same app
   as `mac-direct` today. PLAN.md, spike 4.
 - Windows, Linux and Steam through this command. Linux builds only for the hello app
   (`bun run linux deb`).
-- An iOS archive for App Store Connect, and a universal (Intel and Apple silicon) Mac app.
+- Uploading anything but the iOS app (the Mac App Store and Google Play), and a universal
+  (Intel and Apple silicon) Mac app.
 - `--debug` for anything but this package's own checks, and a way to load the page from a
   dev server while it is being written.
 - A launch screen for dark mode, and an app `category` (Android 16 honours a game's

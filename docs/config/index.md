@@ -26,6 +26,21 @@ regular SKU can both grant `full_game`, and the game still asks one question.
 Native shells only ever report **product ids**. The mapping to entitlements happens here, in
 JS, once, so no shell re-implements it.
 
+A product is a one-time purchase unless it says it is a **subscription**: an auto-renewing
+one, owned while it is paid for, with the store's subscription group and its period.
+
+```typescript
+products: [
+  { id: 'unlimited_shows', grants: ['unlimited'] },
+  { id: 'cloud_yearly', grants: ['cloud'], subscription: { group: 'Cloud', period: 'year' } },
+],
+```
+
+The shells need nothing more: StoreKit and Play Billing know which of their products renew,
+and report one as owned only while it is active. The group and the period are for the local
+test store a debug build carries (bin/ios.ts), so a subscription can be bought, renewed and let
+lapse with no App Store Connect.
+
 ## Capabilities are declared, or they do not exist
 
 `capabilities` lists what the app uses beyond the basics. It is optional, and an app that
@@ -46,7 +61,8 @@ capabilities: {
 | `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
-| `files` | `true` | `native.files`: a folder of the player's own documents |
+| `files` | `true`, or `'private'` | `native.files`: a folder of files. `true`: the player's own documents, a folder they can find (the Files app, Finder). `'private'`: the app's own data, never shown to the player (an app that wants them to have a copy offers export and import itself) |
+| `cloudFiles` | `true` | with `files`: that folder in the player's iCloud, so their iPhone and iPad (signed in to the same iCloud account) share it; with `files: true` the Files app shows it under iCloud Drive, with `'private'` nothing shows it; the device's own folder where iCloud isn't available (`native.files.info()` says which) |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
 | `share` | `true` | `native.share(content)` |
 | `notifications` | `true` | `native.notifications`: a local notification at a time the app chooses |
@@ -54,8 +70,9 @@ capabilities: {
 | `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
 | `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
-| `backgroundAudio` | `true` | `native.media`: audio the player started keeps playing in the background, with the system's media controls |
+| `backgroundAudio` | `true`, or `'speech'` | `native.media`: audio the player started keeps playing in the background, with the system's media controls. `'speech'` (a podcast, an audiobook): the system pauses it for a short spoken prompt (Siri, a navigation app's directions) instead of playing it on quieter, as it does music (iOS's spoken-audio mode; Android's speech content, paused where it would be ducked) |
 | `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
+| `appLinks` | `{ domains, paths }` | links to the app's own site open the app where it is installed (Universal Links on iOS, App Links on Android): `native.appLinks.initial()` and `native.onAppLink(listener)`; see Links that open the app |
 
 A device permission is declared by giving its reason, because the platform shows the player
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
@@ -142,6 +159,7 @@ export default defineConfig({
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
 | `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held | `'any'` |
 | `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
+| `usesNonExemptEncryption` | App Store Connect's export-compliance question: `false` when the app's only encryption is exempt | none: App Store Connect asks for every build |
 
 In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
 `background` is the colour behind the square in Android's adaptive icon (`#rrggbb`, white
@@ -157,6 +175,9 @@ the page calls `native.ready()`.
 ```typescript
 launch: {
   background: '#101820',   // the colour (default: the icon's background, then white)
+  darkBackground: '#000000', // the colour in dark mode (default: background)
+  android: { background: '#fef7ff', darkBackground: '#141218' },
+                           // Android's own, where its look differs (default: the above)
   image: 'splash.svg',     // an SVG or PNG, optional
   fit: 'center',           // 'center': `width` points wide, in the middle (default)
                            // 'contain': scaled to fit the screen, the colour around it
@@ -165,11 +186,22 @@ launch: {
 }
 ```
 
-An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
+With `darkBackground`, the screen follows the device into dark mode, as a page with a dark
+theme does: without it, a page drawn dark opened from a light launch screen, a flash between
+the two. `android` gives Android its own colours, for an app whose page looks different there
+(Material's backdrop beside Glass's gradient): the launch screen should be the colour the page
+appears on. An SVG is drawn at every size a screen needs; a PNG for `contain` or `cover` should be big
 enough for the largest tablet (2732 pixels on its long side). Call `native.ready()` once
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system's own splash, which can only show a colour and an icon,
 so there the image appears a moment after the colour.
+
+`usesNonExemptEncryption` answers the question App Store Connect otherwise asks of every
+build before it can be tested or reviewed: whether the app uses encryption that is not exempt
+from export rules. An app whose only encryption is the system's (HTTPS, and the web view's own
+`crypto`) can usually answer `false`; Apple's documentation on export compliance says what
+counts, and the answer is yours to give. Left out, the build does not answer, and App Store
+Connect asks.
 
 `orientation` holds a phone or tablet the way the app is designed for. iPadOS and Android
 16 on a large screen may still put the app in a window of any shape, so a layout should not
@@ -214,7 +246,8 @@ shells' generated config all share.
 ## The launch screen
 
 `launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
-the config has none: `background` falls back to the icon's background, then white; `fit` to
+the config has none: `background` falls back to the icon's background, then white;
+`darkBackground` to `background`; `android`'s colours to those, each the same way; `fit` to
 `'center'` and `width` to 200 points when there is an image.
 
 ## Links the app may open
@@ -231,14 +264,91 @@ The rule is plain string work on purpose. Every shell applies it again natively,
 page is on the other side of a trust boundary, and the same few lines in JS, Swift, Rust and
 Kotlin cannot disagree the way four URL parsers can.
 
+## Links that open the app
+
+`appLinks` claims links to the app's own site: where the app is installed, a link to one of
+its `domains` whose path is one of its `paths` opens the app instead of the browser
+(Universal Links on iOS, App Links on Android). Where it is not installed, the same link opens the site, so a link
+the app shares works for everyone.
+
+```typescript
+capabilities: {
+  appLinks: { domains: ['example.com'], paths: ['/play', '/code'] },
+}
+```
+
+A domain is a host name as the browser writes it (`example.com`, `www.example.com`: each
+host is its own). A path claims itself and everything below it (`/play` claims `/play` and
+`/play/7`, not `/player`); `/` claims the whole site. No wildcards: each is written out.
+
+The page hears of a link in two ways, and only of a link the config claims, checked by the
+API and again by the shell, whatever the system hands over:
+
+```typescript
+const link = await native.appLinks.initial()   // the link that launched the app, or null
+if (link) open(link)
+native.onAppLink((url) => open(url))           // a link opened while the app runs
+```
+
+`initial()` answers once: `null` after that, after a normal launch, and where the install has
+no app links. On the web it is the page's own address, when the config claims it, so an app
+routes from it the same way everywhere.
+
+Apple checks the claim against the site: each domain serves a file naming the app, and the
+build gives the app the domains (the Associated Domains entitlement, `applinks:<domain>`).
+`appSiteAssociation(config, team)` is that file's text, for the site's build to serve at
+`/.well-known/apple-app-site-association`, over https, as `application/json`, with no
+redirect. `team` is the Apple Developer team id.
+
+```typescript
+import { appSiteAssociation } from 'tosijs-native'
+await Bun.write('dist/.well-known/apple-app-site-association', appSiteAssociation(config, 'ABCDE12345'))
+```
+
+Android checks the claim the same way (App Links): the build gives the app a verified intent
+filter for the domains and paths, and each domain serves `/.well-known/assetlinks.json` naming
+the app's package and the SHA-256 fingerprint of the certificate it is signed with.
+`assetLinks(config, fingerprints)` is that file's text. For an app from Google Play the
+fingerprint is Play's app signing key (Play Console, App signing), not the upload key; for one
+installed from a computer, the key that signed it (a debug build's, `keytool -list -v -keystore
+~/.android/debug.keystore`). List both to have links open either. Until the file is there,
+Android shows the link in a browser, or asks.
+
+```typescript
+import { assetLinks } from 'tosijs-native'
+await Bun.write('dist/.well-known/assetlinks.json', assetLinks(config, ['14:6D:E9:…:5D']))
+```
+
+`allowedAppLink(appLinks, url)` is the rule: it returns the link when it is https, its host
+is one of the domains exactly, and its path is one of the paths or goes on below one, and
+`null` otherwise. The query and the fragment are the app's own and the rule ignores them. A
+link with no path at all has the path `/`, as HTTP sends it. Like `allowedLink`, it refuses
+rather than tidies anything a browser would read as a different address (a backslash, a `.`
+or `..` step, encoded or not, a space or control character), and it is the same few lines of
+string work in every shell.
+
+`appSiteAssociation(config, team)` is the text of the apple-app-site-association file for the
+config's `appLinks`: the app (`<team>.<appId>`) and, for each path, the path itself and what
+is below it. Every domain serves the same file.
+
+`assetLinks(config, fingerprints)` is the text of the Digital Asset Links file
+(`/.well-known/assetlinks.json`) for the config's `appLinks` on Android: the app's package (its
+`appId`, a `-` written `_`, as Android requires and the build writes it) may handle every link
+to the domain, when signed with one of `fingerprints`, each a SHA-256 certificate fingerprint as
+`keytool` and Play Console print it: 32 pairs of capital hex digits joined by colons.
+
 ## What the page may load
 
 `contentSecurityPolicy(config)` is the policy a shell serves with every page: the app's own
 files, and the config's `network` entries for data. It is made here, once, and each shell
 serves the string it is given, so three shells cannot hold three policies. `shell.connect`
 adds what a shell's own bridge needs (Tauri's talks to the page over a local address). With
-`downloads` declared, the origin downloads are served from (`tosijs://downloads`, never the
-page's own) is listed for media, images and fetch, and nothing else: not script, not frames.
+`downloads` declared, the origins downloads are served from (`tosijs://downloads`, and on
+Android `https://downloads.tosijs.invalid`, never the page's own) are listed for media, images and
+fetch, and nothing else: not script, not frames.
+With `cleartextMedia` declared, `http:` is listed for media, and only media: audio and video from
+plain-HTTP addresses, which many podcast feeds still use (the BBC's, behind a redirect that ends
+on HTTP). Images, fetch and everything else stay as `network` says.
 
 ## The shell's copy of the config
 

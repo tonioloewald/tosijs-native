@@ -4,7 +4,7 @@
 
 <!-- The doc site plays the animation (tosijs-ui's <tosi-lottie>, which hides what it wraps);
 GitHub and npm drop the unknown tag and show the static icon inside it. -->
-<p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view returns to the browser" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
+<p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
 aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.6.0

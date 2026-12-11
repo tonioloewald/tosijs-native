@@ -32,9 +32,14 @@ A shell under test supplies a **harness**:
   `filed(bridge, name, base64)`, which puts a file in the app's folder from outside,
   `opened(bridge, id)`, which is the player opening the app through that notification,
   `refunded(bridge, productId)`, which is the store taking that purchase back (a refund),
-  outside any call the game made, `located(bridge, fixes)`, which is the device
-  reporting those positions to the watch, in order, and `top(bridge)`, which is the player
-  tapping an iPhone's status bar.
+  outside any call the game made, `expired(bridge, productId)`, which is that subscription
+  lapsing (its period over, not renewed), `slowStore(bridge, seconds)`, which is the store
+  taking that long to say what is owned the next time it is asked, as on a weak connection
+  (a shell that keeps nothing of what the store said need not have it), `located(bridge, fixes)`, which is the device
+  reporting those positions to the watch, in order, `top(bridge)`, which is the player
+  tapping an iPhone's status bar, and `appLink(bridge, url, launch)`, which is the system
+  handing the shell a link to the app's site (a Universal Link), the one that launched the
+  app when `launch` is true, else one opened while it runs.
 
 - `holding()`, optionally, answers whether the shell is holding the app awake right now,
   for the shells that hold it while the page pauses.
@@ -47,5 +52,6 @@ passed.
 
 ## runContract
 
-Runs every case and reports each as `passed`, `failed` or `skipped`. For a shell's web view,
-where a report is all there is to send back.
+Runs every case (or only the one named `only`) and reports each as `passed`, `failed` or
+`skipped`. For a shell's web view, where a report is all there is to send back. The harness's
+`patience` (0 to 1, default 1) scales how long a case waits for what should come.

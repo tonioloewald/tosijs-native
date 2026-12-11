@@ -25,27 +25,29 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Page not found — tosijs-native</title>
   <meta name="robots" content="noindex" />
-  <meta name="description" content="Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The aim is the App Store, Google Play, Steam and direct download…" />
+  <meta name="description" content="GitHub and npm drop the unknown tag and show the static icon inside it. --&gt;" />
   <link rel="alternate" type="text/markdown" href="index.md" title="Overview — tosijs-native (markdown)" />
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="tosijs-native" />
   <meta property="og:title" content="Overview — tosijs-native" />
-  <meta property="og:description" content="Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The aim is the App Store, Google Play, Steam and direct download…" />
+  <meta property="og:description" content="GitHub and npm drop the unknown tag and show the static icon inside it. --&gt;" />
   <meta name="twitter:card" content="summary" />
   <link rel="icon" href="favicon.svg" />
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=d1edbd313174" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="README.md">
 <p class="doc-not-found" role="status">404: there's nothing at <code id="not-found-path">this address</code>.<span id="not-found-closest"></span> Here's the home page instead.</p>
 <!--{ "title": "Overview", "pin": "top", "order": 1 }--><h1 id="tosijs-native">tosijs-native</h1>
-<p align="center"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160"></p><p>Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download (<a href="PLAN.md">PLAN.md</a>); what 0.5.0
+<!-- The doc site plays the animation (tosijs-ui's <tosi-lottie>, which hides what it wraps);
+GitHub and npm drop the unknown tag and show the static icon inside it. -->
+<p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p><p>Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
+aim is the App Store, Google Play, Steam and direct download (<a href="PLAN.md">PLAN.md</a>); what 0.6.0
 builds, and what it does not yet, is under Status below. The docs are at
 <a href="https://native.tosijs.net/">native.tosijs.net</a>.</p>
 <ul>
@@ -56,50 +58,32 @@ platform&#39;s own conventions: the status-bar tap, Back, the lock screen, the S
 <li><strong>Native features.</strong> Purchases, notifications, location, background audio and the rest,
 through one API that behaves the same in every shell and falls back to the browser on the web.</li>
 <li><strong>Lightweight.</strong> No browser engine is bundled: each app uses the platform&#39;s own web view.
-The examples are about 1.3 MB on iOS and macOS, and 0.23 MB as an Android release build.</li>
+Zipped (an <code>.ipa</code> and an <code>.apk</code> are zip files), the examples are about 0.34 MB on iOS,
+0.4 MB on macOS and 0.23 MB on Android. Beyond that, most of an app&#39;s size is its own, and
+on Apple platforms mostly its icon: Apple&#39;s icon is drawn at every size it asks for, so a
+podcast player built on this, with detailed artwork, is 4.3 MB on iOS, 2 MB of it the icon.</li>
 </ul>
 <h2 id="how-it-fits-together">How it fits together</h2>
-<pre><code class="language-text" data-highlighted>┌──────────────────────────────────────────────────────────────────┐
-│ Your web app: one codebase                                       │
-│ HTML, CSS and JavaScript in any framework. Ours: tjs-lang,       │
-│ tosijs and tosijs-ui web components (native controls in Glass    │
-│ and Material)                                                    │
-│                                                                  │
-│   const native = await createNative(config, nativeBridge())      │
-│   native.products · saves · files · location · media · settings  │
-└────────────────────────────────┬─────────────────────────────────┘
-                                 │ one bridge: call(method, args) and events,
-                                 │ the same in every shell (a contract suite
-                                 │ checks each one against it)
-┌────────────────────────────────┴─────────────────────────────────┐
-│ The platform's own web view                                      │
-│ WKWebView (iOS, iPadOS, macOS) · Android WebView · WebKitGTK     │
-│ (Linux) · on the web, the browser itself (the web fallback)      │
-└────────────────────────────────┬─────────────────────────────────┘
-┌────────────────────────────────┴─────────────────────────────────┐
-│ A thin native shell, built from your config                      │
-│ Swift (Apple) · Kotlin (Android) · Tauri / Rust (Linux)          │
-│ Closed by default: only what the config declares exists          │
-└────────────────────────────────┬─────────────────────────────────┘
-                                 │
-  purchases · cloud saves · files · sharing · notifications · location (and a route
-  in the background) · background audio and the lock screen · background tasks ·
-  downloads · settings in the system's own place · reviews · permissions
-</code></pre>
-<p>Any framework works: the API and the bridge are plain JavaScript, and the page is an ordinary
+<p align="center">
+  <img alt="How tosijs-native fits together, in three layers. Your native app, one codebase: HTML, CSS and JavaScript in any framework (ours: tjs-lang, tosijs and tosijs-ui web components, with native controls in Glass and Material), calling const native = await createNative(config, nativeBridge()) for products, saves, files, location, media and settings. One bridge, call(method, args) and events, the same in every shell, which a contract suite checks each one against. The platform's own web view: WKWebView (iOS, iPadOS, macOS), Android WebView, WebKitGTK (Linux), and on the web the browser itself (the web fallback). A thin native shell built from your config: Swift (Apple), Kotlin (Android), Tauri and Rust (Linux), closed by default, so only what the config declares exists: purchases, cloud saves, files, sharing, notifications, location (and a route in the background), background audio and the lock screen, background tasks, downloads, settings in the system's own place, reviews and permissions." src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/architecture.jpg" width="600" style="max-width: 100%; height: auto;">
+</p><p>Any framework works: the API and the bridge are plain JavaScript, and the page is an ordinary
 web app. The examples here use the toolchain we prefer, <a href="https://github.com/tonioloewald/tjs-lang">tjs-lang</a>,
 <a href="https://tosijs.net">tosijs</a> and <a href="https://ui.tosijs.net">tosijs-ui</a>&#39;s web components, with native
 controls (page and top bar, navigation stack, tab bar, list rows) in each platform&#39;s look.</p>
 <p align="center">
-  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300">
+  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300" style="max-width: 100%; height: auto;">
   &nbsp;&nbsp;
-  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300">
+  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300" style="max-width: 100%; height: auto;">
   <br>
   <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
-</p><p>Status (0.5.0): <code>tosijs-native build</code> makes iOS and iPadOS apps (the Simulator, or a phone
+</p><p>Status (0.6.0): <code>tosijs-native build</code> makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
-Android apps (debug-signed, or with your keystore). It does not yet make anything a store
-takes, nor Steam, Windows or Linux builds of your app, nor Mac builds signed for other people.
+Android apps (debug-signed, or with your keystore, which adds the <code>.aab</code> Google Play takes).
+For the App Store, <code>tosijs-native upload</code> sends an iOS store build to App Store Connect for
+TestFlight and App Review (<a href="BUILDING.md">BUILDING.md</a>); a podcast player built this way is in
+TestFlight and was sent to App Review on 2026-12-10. It does not yet make Steam, Windows or Linux builds of your
+app, nor Mac builds signed for other people. A page follows the system&#39;s text size
+(<code>--tosi-text-scale</code>).
 The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
 and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository&#39;s
 Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17
@@ -152,16 +136,17 @@ acknowledgements). What you make with it is yours.</p>
       <li><a class="doc-link" href="contract/">The contract suite</a></li>
       <li><a class="doc-link" href="settings/">Settings</a></li>
     </ul></li>
+    <li><a class="doc-link" href="playback/">Playback</a></li>
     <li><a class="doc-link" href="PLAN/">Plan</a></li>
     <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
   </ul>
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=047274cce7db"></script>
+  <script src="iife.js?v=b8daff260540"></script>
 <script>
     ;(() => {
-      const slugs = ["BUILDING","CAPABILITIES","SHELLS","DOWNLOADS","index","native","config","bridge","shells","web","web-files","swift","tauri","contract","settings","PLAN","TJS-FINDINGS"]
+      const slugs = ["BUILDING","CAPABILITIES","SHELLS","DOWNLOADS","index","native","config","bridge","shells","web","web-files","swift","tauri","contract","settings","playback","PLAN","TJS-FINDINGS"]
       const base = "/"
       const asked = decodeURIComponent(location.pathname)
       document.getElementById('not-found-path').textContent = asked

@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Building an app — tosijs-native</title>
   <meta name="description" content="tosijs-native build makes an app&#39;s iOS, macOS and Android apps from its config and web build, and never edits either." />
@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=d1edbd313174" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -50,7 +50,9 @@ examples install and open on a Samsung Galaxy A17 (with the debug key), and the 
 builds on an iPhone 14 Pro and 17 Pro Max (with a team development profile), 2026-12-03.
 On those phones the owner saw Notes&#39; own icon and name on the iPhone, and the Material look
 on the A17 and Glass on the iPhones, in light and dark.
-None has been signed for a store. The package is on npm (<code>bun add tosijs-native</code>). While
+For the App Store, <code>upload</code> sends an iOS store build to App Store Connect (below): the first,
+a closed-source app&#39;s, passed App Store Connect&#39;s checks on upload on 2026-12-05 (with an API
+key). The package is on npm (<code>bun add tosijs-native</code>). While
 working on tosijs-native itself, link it into an app (<code>bun link</code> in this repo, then
 <code>bun link tosijs-native</code> in the app) rather than installing it from a folder: a <code>file:</code>
 dependency is a copy, and the command refuses to build from a stale one.</p>
@@ -89,8 +91,9 @@ or <code>?look=material</code> previews another platform&#39;s look in a browser
 <p><code>examples/shared/controls</code> holds native controls written as tosijs-ui components, offered to
 it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS&#39;s edge swipe, Material&#39;s shared axis; every push a history entry, so
-Android&#39;s Back goes back a page), a bottom tab bar, and list rows for tosijs&#39;s virtual lists.
-Each follows the platform its look is drawn for, read from <code>--tosi-nav-style</code>. A stack can
+Android&#39;s Back goes back a page), a bottom tab bar, and list rows for tosijs&#39;s virtual lists,
+with swipe actions that VoiceOver, TalkBack and the keyboard reach through the row&#39;s Actions
+button. Each follows the platform its look is drawn for, read from <code>--tosi-nav-style</code>. A stack can
 show several pages side by side (<code>columns</code>), as iPadOS&#39;s split view, the Mac&#39;s sidebar and
 Material&#39;s list-detail layout do: as many as the width fits, so the same stack pushes on a
 phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
@@ -119,6 +122,12 @@ window. The catalog&#39;s Lists tab shows three.</p>
 <td>the identity and profile you name, or nothing</td>
 </tr>
 <tr>
+<td><code>ios --store</code></td>
+<td>the Swift shell</td>
+<td><code>native/ios-store/&lt;Name&gt;.xcarchive</code>, for App Store Connect</td>
+<td>ad hoc; Xcode signs it for the store as <code>upload</code> sends it</td>
+</tr>
+<tr>
 <td><code>mac</code>, <code>mac-direct</code></td>
 <td>the Swift shell</td>
 <td><code>native/mac/&lt;Name&gt;.app</code></td>
@@ -127,7 +136,7 @@ window. The catalog&#39;s Lists tab shows three.</p>
 <tr>
 <td><code>android</code></td>
 <td>the Kotlin shell</td>
-<td><code>native/android/&lt;Name&gt;-&lt;version&gt;.apk</code> and <code>.aab</code></td>
+<td><code>native/android/&lt;Name&gt;-&lt;version&gt;.apk</code>, and the <code>.aab</code> beside it when a keystore signs it (a store refuses one signed with the debug key)</td>
 <td>the keystore you name, or the debug key</td>
 </tr>
 <tr>
@@ -155,10 +164,25 @@ the app with only what the config declares:</p>
 <ul>
 <li><strong>Apple:</strong> a usage string for each declared device permission and no others (location&#39;s
 &quot;while using&quot; reason, and the <code>location</code> background mode only for <code>background: true</code>),
-the iCloud entitlement only with <code>cloudSaves</code>, the Files-app keys only with <code>files</code> (on
-the Mac, the reason macOS shows when the app first opens its folder in Documents), and
+the iCloud entitlement only with <code>cloudSaves</code>, the Files-app keys only with <code>files: true</code>
+(on the Mac, the reason macOS shows when the app first opens its folder in Documents; none
+for <code>files: &#39;private&#39;</code>, the app&#39;s own data, which nothing shows), and
 only with <code>settings</code> a Settings bundle (the app&#39;s page in the iOS Settings app, made from
-the settings schema, one specifier per setting) and the Mac&#39;s Settings… menu item.</li>
+the settings schema, one specifier per setting) and the Mac&#39;s Settings… menu item. On
+iOS the location code is compiled only with <code>location</code>, and the camera and microphone&#39;s
+only with one of them: App Store Connect reads the binary, and asks a reason of an app
+that can request them, even one that never does. Without <code>camera</code>, a file input that
+would offer Take Photo (one with no <code>accept</code>, or naming images or video) is opened to
+take any file instead, from Files, where images can still be picked: Take Photo kills an
+app with no camera usage string (WebKit bug 236981). With <code>appLinks</code>, the Associated
+Domains entitlement (<code>applinks:&lt;domain&gt;</code> for each declared domain) in iOS device, store and
+debug Simulator builds; the site serves <code>appSiteAssociation(config, team)</code> at
+<code>/.well-known/apple-app-site-association</code>. Not on the Mac, where the entitlement needs a
+provisioning profile this build does not have. On Android, a verified intent filter
+(<code>android:autoVerify</code>) on the main activity for the domains and paths; the site serves
+<code>assetLinks(config, fingerprints)</code> at <code>/.well-known/assetlinks.json</code>, with the fingerprint of
+the key that signs the app (Play&#39;s app signing key, from Play Console&#39;s App signing page, for
+an app from Google Play).</li>
 <li><strong>Android:</strong> Play&#39;s review library only with <code>reviews</code>; a manifest permission only for a declared capability (an app that declares
 none has no permissions at all, not even the internet, which comes with <code>network</code>;
 location&#39;s fine permission only when it is not <code>approximate</code>, and its foreground service
@@ -171,7 +195,8 @@ page can load data only from the app itself and the addresses <code>network</cod
 <p><code>bun run examples</code> checks this from both sides for each example: inside a debug shell the
 example&#39;s page asks for what it did not declare and must be refused, and the release build
 is read back (its id, name, version, permissions, background modes, orientation and launch
-screen). <code>bun run examples trail ios</code> runs one example on one target.</p>
+screen, and on iOS which permission requests are in its binary and its store build).
+<code>bun run examples trail ios</code> runs one example on one target.</p>
 <h2 id="how-it-looks-before-the-page">How it looks before the page</h2>
 <p><code>orientation</code> (<code>&#39;portrait&#39;</code>, <code>&#39;landscape&#39;</code> or <code>&#39;any&#39;</code>) becomes the Info.plist&#39;s supported
 orientations for iPhone and iPad, and Android&#39;s <code>screenOrientation</code> (<code>userPortrait</code>,
@@ -192,7 +217,14 @@ an app with a launch image needs a Mac, as the iOS and Mac builds do anyway.</p>
 three the app is built unsigned and will not install. The app&#39;s <code>application-identifier</code>
 takes its prefix from the profile, which is not always the team&#39;s id: Xcode&#39;s team wildcard
 profile (<code>iOS Team Provisioning Profile: *</code>, which covers every registered device and any
-bundle id) can carry an older one. With two certificates of the same name in the keychain,
+bundle id) can carry an older one. The build refuses such a profile, because a store build
+is always under the team&#39;s prefix and a phone will not install over an app whose
+application-identifier differs: the TestFlight build downloads, fails to install, and leaves
+the old one until the app and its data are deleted. Sign with the app&#39;s own profile under the
+team&#39;s prefix (Xcode makes <code>iOS Team Provisioning Profile: &lt;bundle id&gt;</code> once the App ID is
+registered), or add <code>--legacy-prefix</code> for an app that will never come from a store. An app
+that declares <code>appLinks</code> needs a profile that grants Associated Domains (turned on for the
+App ID); the build refuses one that does not, which a phone would refuse to install. With two certificates of the same name in the keychain,
 give the identity as its SHA-1 (<code>security find-identity -v -p codesigning</code>). Install with
 <code>xcrun devicectl device install app --device &lt;id&gt; &lt;Name&gt;.app</code>; <code>run</code> opens the Simulator
 only.</li>
@@ -204,13 +236,59 @@ signed with the debug key: it installs on a test device, and a store refuses it.
 (<code>&lt;Name&gt;.entitlements</code>: a hardened runtime needs one for each declared device
 permission). A signing step in this command is still to come.</li>
 </ul>
+<p>An app that declares <code>cloudFiles</code> needs iCloud in its profile too: the container
+<code>iCloud.&lt;app id&gt;</code>. Unlike Associated Domains, signing cannot make it: the account holder makes
+the container once (developer.apple.com, Certificates, Identifiers &amp; Profiles: Identifiers,
+iCloud Containers) and turns on iCloud for the App ID with it; after that a store build&#39;s
+automatic signing takes it into the profile. Before that, the upload is refused (&quot;doesn&#39;t
+support the iCloud.<app id> iCloud Container&quot;, found 2026-12-07) and <code>upload</code> says what to do.
+A profile named for a device build must already grant it, or the build refuses (a phone would
+refuse the install). With <code>files: true</code> the build also writes <code>NSUbiquitousContainers</code>, which
+shows the folder in iCloud Drive under the app&#39;s name; with <code>files: &#39;private&#39;</code> it writes none,
+and the files sync in the container without being listed anywhere.</p>
+<h2 id="the-app-store-ios">The App Store (iOS)</h2>
+<pre><code class="language-sh" data-highlighted>bunx tosijs-native upload <span class="token parameter variable">--target</span> ios <span class="token parameter variable">--team</span> <span class="token operator">&lt;</span>id<span class="token operator">></span>              <span class="token comment"># for TestFlight and App Review</span>
+bunx tosijs-native upload <span class="token parameter variable">--target</span> ios <span class="token parameter variable">--team</span> <span class="token operator">&lt;</span>id<span class="token operator">></span> <span class="token parameter variable">--internal</span>   <span class="token comment"># internal TestFlight only</span>
+</code></pre>
+<p><code>upload</code> makes a new store build (never one left from before, which could hold an older web
+build) and has Xcode export it: Xcode signs it with the team&#39;s Apple Distribution certificate
+and an App Store profile and sends it to App Store Connect. It is the one command that acts in
+an account: Xcode uses the Apple account it is signed in to (Xcode, Settings, Accounts), and
+makes the certificate and the profile if the team has none, which needs an account role
+allowed to (the Account Holder or an Admin). It never runs on its own, and nothing here reads a
+key or a password. Before the first upload, App Store Connect needs the app&#39;s record (Apps,
+New App) with the config&#39;s <code>appId</code> as its bundle id.</p>
+<p>Instead of Xcode&#39;s signed-in account, Xcode can use an App Store Connect API key (Users and
+Access, Integrations, App Store Connect API; an Admin key, so Xcode may make the certificate):
+<code>--api-key &lt;AuthKey_….p8&gt; --api-key-id &lt;key id&gt; --api-issuer &lt;issuer id&gt;</code>, or
+<code>APP_STORE_CONNECT_API_KEY_PATH</code>, <code>APP_STORE_CONNECT_API_KEY_ID</code> and
+<code>APP_STORE_CONNECT_API_ISSUER_ID</code> (a missing one is named). The command passes the key&#39;s path to
+Xcode and never reads it. Keep the key where only you can read it: it can do in App Store
+Connect whatever its role allows.</p>
+<p><code>--internal</code> marks the build for internal TestFlight testing only: App Store Connect will not
+offer it to external testers or App Review, whatever is chosen there later. Use it for any
+build that must never reach the store, such as one with everything unlocked for testing.</p>
+<p>What App Store Connect checks of an upload, the build has: the SDK and toolchain it was built
+with (the <code>DT*</code> keys Xcode writes; without them Xcode&#39;s export takes the archive for a Mac
+app), a privacy manifest (<code>PrivacyInfo.xcprivacy</code>: why the shell uses UserDefaults and files&#39;
+dates, the APIs on Apple&#39;s list it calls), no permission request the config does not declare,
+an opaque 1024-pixel icon, and a build number it has not had: a store build&#39;s is the moment it
+was built in UTC (<code>261205.95300</code> is 09:53:00 on 5 December 2026), so it only goes up, whatever
+the version. <code>usesNonExemptEncryption</code> in the config answers the export-compliance question;
+without it App Store Connect asks for each build before it can be tested.</p>
+<p>Without a usable account Xcode stops with &quot;Failed to Use Accounts&quot; (its log: no account with
+App Store Connect access for the team): sign in again in Xcode, or give an API key.</p>
+<p><code>build --target ios --store --team &lt;id&gt;</code> makes the archive alone, to look at or to upload some
+other way (Xcode&#39;s Organizer opens it). Xcode&#39;s export of it as a development build (method
+<code>debugging</code>, which needs no account) was tried on a real app&#39;s archive, and passes.</p>
 <h2 id="not-built-yet">Not built yet</h2>
 <ul>
 <li>A Mac App Store build (sandboxed, with a category): the <code>mac</code> target makes the same app
 as <code>mac-direct</code> today. PLAN.md, spike 4.</li>
 <li>Windows, Linux and Steam through this command. Linux builds only for the hello app
 (<code>bun run linux deb</code>).</li>
-<li>An iOS archive for App Store Connect, and a universal (Intel and Apple silicon) Mac app.</li>
+<li>Uploading anything but the iOS app (the Mac App Store and Google Play), and a universal
+(Intel and Apple silicon) Mac app.</li>
 <li><code>--debug</code> for anything but this package&#39;s own checks, and a way to load the page from a
 dev server while it is being written.</li>
 <li>A launch screen for dark mode, and an app <code>category</code> (Android 16 honours a game&#39;s
@@ -238,12 +316,13 @@ orientation on tablets by it; the Mac App Store needs one).</li>
       <li><a class="doc-link" href="../contract/">The contract suite</a></li>
       <li><a class="doc-link" href="../settings/">Settings</a></li>
     </ul></li>
+    <li><a class="doc-link" href="../playback/">Playback</a></li>
     <li><a class="doc-link" href="../PLAN/">Plan</a></li>
     <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
   </ul>
   </nav>
 
   </tosi-doc-system>
-  <script src="../iife.js?v=047274cce7db"></script>
+  <script src="../iife.js?v=b8daff260540"></script>
 </body>
 </html>

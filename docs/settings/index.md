@@ -31,6 +31,7 @@ plain JSON Schema it makes. Each property is a setting, shown according to what 
 | --- | --- | --- |
 | `s.boolean` | a toggle | a switch |
 | a union of consts, each with a `title`, or `s.enum([...])` | a choice | a list of choices, labelled by the titles |
+| a const's `lang` (`.meta({ lang: 'fr' })`) | its title is in that language: shown as written, never translated, marked as that language (a language picker's names) | the title as written |
 | an integer (or a `multipleOf`) with a `minimum` and a `maximum`, at most 25 values | a choice of the numbers | a list of the numbers |
 | any other number with a `minimum` and a `maximum` | a slider, its value said under its title | a slider, under its title |
 | a number without both, or `s.string` | text | a text field (`email` and `uri` formats choose the keyboard) |

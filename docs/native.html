@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>The API — tosijs-native</title>
   <meta name="description" content="CreateNative(config, bridge) is the one JS API a game uses on every target. It is the same code over every bridge; only the bridge changes." />
@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=d1edbd313174" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="native.tjs">
 <h1 id="the-api">The API</h1>
 <p><code>createNative(config, bridge)</code> is the one JS API a game uses on every target. It is the same
@@ -63,6 +63,26 @@ native<span class="token punctuation">.</span><span class="token function">ready
 <p><code>entitlements.has()</code> answers immediately from a cache that <code>createNative</code> fills before it
 resolves and keeps current from purchase, restore and the bridge&#39;s <code>owned</code> event. A game
 asks this in render and content-selection code, which cannot await.</p>
+<h2 id="purchases-an-account-can-carry">Purchases an account can carry</h2>
+<p>An app with its own accounts (a sync service, say) hangs purchases on them, so what was bought
+on one platform is owned on the others:</p>
+<pre><code class="language-typescript" data-highlighted><span class="token comment">// The account is the app's server's UUID for the player.</span>
+<span class="token keyword">const</span> <span class="token punctuation">{</span> status<span class="token punctuation">,</span> proof <span class="token punctuation">}</span> <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">purchase</span><span class="token punctuation">(</span><span class="token string">'cloud_yearly'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span> account <span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token keyword">if</span> <span class="token punctuation">(</span>status <span class="token operator">==</span> <span class="token string">'purchased'</span><span class="token punctuation">)</span> <span class="token keyword">await</span> <span class="token function">postToServer</span><span class="token punctuation">(</span>proof<span class="token punctuation">)</span>       <span class="token comment">// the server checks it with the store</span>
+
+<span class="token comment">// Something bought before there was an account: its proof, once signed in.</span>
+<span class="token keyword">for</span> <span class="token punctuation">(</span><span class="token keyword">const</span> <span class="token punctuation">{</span> productId<span class="token punctuation">,</span> proof <span class="token punctuation">}</span> <span class="token keyword">of</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">proofs</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span> <span class="token keyword">await</span> <span class="token function">postToServer</span><span class="token punctuation">(</span>proof<span class="token punctuation">)</span>
+
+<span class="token comment">// What the server says the account holds (bought on another platform, say).</span>
+native<span class="token punctuation">.</span>entitlements<span class="token punctuation">.</span><span class="token function">grant</span><span class="token punctuation">(</span><span class="token keyword">await</span> <span class="token function">entitlementsFromServer</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+</code></pre>
+<p><code>account</code> reaches the store with the purchase (StoreKit&#39;s <code>appAccountToken</code>), so the store&#39;s
+own notifications to the server name the account. A <code>proof</code> is the store&#39;s signed record of a
+purchase, for the server to verify with the store; a web build&#39;s test purchases have
+<code>web-test:</code> ones that no server should accept. <code>entitlements.grant(ids)</code> replaces the set the
+account holds: <code>has()</code> is true for those and for what this device&#39;s store says is owned, and
+an entitlement no product of this build grants is ignored. Grants are not kept: an app grants
+them again when it has heard from its server.</p>
 <h2 id="saves-have-a-synchronous-face-too">Saves have a synchronous face too</h2>
 <p><code>saves.storage()</code> is a localStorage-shaped store (<code>getItem</code>, <code>setItem</code>, <code>removeItem</code>,
 <code>clear</code>, <code>key</code>, <code>length</code>) for games whose save code is synchronous: pass it where the game
@@ -83,6 +103,17 @@ save that would not fit the smallest cloud store throws a <code>QuotaExceededErr
 its top: on an iPhone, a tap on the status bar (where the clock is). The web view would only
 scroll its document, and an app&#39;s pages scroll themselves, so the shell takes the tap and
 passes it on; scroll the page in front to its top. Nothing else sends it.</p>
+<h2 id="text-size">Text size</h2>
+<p><code>native.textScale()</code> is the size the player has chosen for text in the system&#39;s settings, as a
+factor of its default (1; iOS&#39;s Dynamic Type, Android&#39;s font scale), and
+<code>native.on(&#39;textScale&#39;, (scale) =&gt; …)</code> hears it change. The shell has already put it on the page
+as the CSS custom property <code>--tosi-text-scale</code> (on the root element, before the page draws), so
+CSS needs no script: size text as <code>calc(17px * var(--tosi-text-scale, 1))</code>, and let what holds
+it grow (<code>min-height</code>, not <code>height</code>). The web view doesn&#39;t scale text itself. An app with a text
+size setting of its own multiplies: set <code>--tosi-text-scale</code> on the root element to
+<code>native.textScale()</code> times its own factor, at launch and in its <code>textScale</code> listener (which runs
+after the shell has set the system&#39;s), and when its own setting changes. On the web it is the
+browser&#39;s default font size over 16.</p>
 <h2 id="pause-and-resume-are-true">Pause and resume are true</h2>
 <p><code>native.on(&#39;pause&#39;, listener)</code> and <code>native.on(&#39;resume&#39;, listener)</code> strictly alternate,
 whoever notices first: the web view (<code>visibilitychange</code>), the shell (the app switcher, the
@@ -276,6 +307,18 @@ may be the same file. A write replaces the whole file or leaves the old one, and
 writer wins. A file is at most 64 MB.</p>
 <p>On a target with no files, <code>list()</code> is empty, <code>read()</code> is <code>null</code>, and <code>write()</code> and
 <code>remove()</code> resolve <code>false</code>.</p>
+<h2 id="links-that-open-the-app">Links that open the app</h2>
+<p>With <code>appLinks</code> declared, a link to the app&#39;s own site opens the app where it is installed
+(see Config, Links that open the app). The page hears of each one it claims:</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> link <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>appLinks<span class="token punctuation">.</span><span class="token function">initial</span><span class="token punctuation">(</span><span class="token punctuation">)</span>   <span class="token comment">// the link that launched the app, or null</span>
+<span class="token keyword">if</span> <span class="token punctuation">(</span>link<span class="token punctuation">)</span> router<span class="token punctuation">.</span><span class="token function">open</span><span class="token punctuation">(</span>link<span class="token punctuation">)</span>
+native<span class="token punctuation">.</span><span class="token function">onAppLink</span><span class="token punctuation">(</span><span class="token punctuation">(</span>url<span class="token punctuation">)</span> <span class="token operator">=></span> router<span class="token punctuation">.</span><span class="token function">open</span><span class="token punctuation">(</span>url<span class="token punctuation">)</span><span class="token punctuation">)</span>    <span class="token comment">// one opened while the app runs</span>
+</code></pre>
+<p><code>initial()</code> answers once: <code>null</code> after that, after a normal launch, and where the install has
+no app links (<code>can(&#39;appLinks&#39;)</code>). On the web it is the page&#39;s own address when the config
+claims it. A link opened while nobody listens waits for the first listener. Every link is
+checked against the config here, by <code>allowedAppLink</code>, as well as in the shell: one the config
+does not claim never reaches the page.</p>
 <h2 id="ids-are-checked">Ids are checked</h2>
 <p>A product or achievement id that is not in the config is refused at the call, with a message
 naming the id: a typo should fail loudly in development, not silently never unlock on a
@@ -302,12 +345,13 @@ player&#39;s device.</p>
       <li><a class="doc-link" href="contract/">The contract suite</a></li>
       <li><a class="doc-link" href="settings/">Settings</a></li>
     </ul></li>
+    <li><a class="doc-link" href="playback/">Playback</a></li>
     <li><a class="doc-link" href="PLAN/">Plan</a></li>
     <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
   </ul>
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=047274cce7db"></script>
+  <script src="iife.js?v=b8daff260540"></script>
 </body>
 </html>

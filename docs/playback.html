@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>Playback — tosijs-native</title>
+  <meta name="description" content="Native.media.audio() is the app&#39;s one audio player: an object shaped like an &lt;audio&gt; element (the part of HTMLMediaElement a player uses), played by the…" />
+  <link rel="alternate" type="text/markdown" href="index.md" title="Playback — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="Playback — tosijs-native" />
+  <meta property="og:description" content="Native.media.audio() is the app&#39;s one audio player: an object shaped like an &lt;audio&gt; element (the part of HTMLMediaElement a player uses), played by the…" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="playback.tjs">
+<h1 id="playback">Playback</h1>
+<p><code>native.media.audio()</code> is the app&#39;s one audio player: an object shaped like an <code>&lt;audio&gt;</code>
+element (the part of <code>HTMLMediaElement</code> a player uses), played by the shell where the shell
+has a player of its own (AVPlayer on Apple platforms, MediaPlayer on Android), and an <code>Audio</code>
+element everywhere else (the web, Tauri). A player written for an
+<code>&lt;audio&gt;</code> element works on it unchanged.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> audio <span class="token operator">=</span> native<span class="token punctuation">.</span>media<span class="token punctuation">.</span><span class="token function">audio</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+audio<span class="token punctuation">.</span>src <span class="token operator">=</span> episode<span class="token punctuation">.</span>url <span class="token comment">// an address the config's network allows, or a download's src</span>
+audio<span class="token punctuation">.</span>currentTime <span class="token operator">=</span> <span class="token number">754</span>
+audio<span class="token punctuation">.</span>playbackRate <span class="token operator">=</span> <span class="token number">1.5</span>
+<span class="token keyword">await</span> audio<span class="token punctuation">.</span><span class="token function">play</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+audio<span class="token punctuation">.</span><span class="token function">addEventListener</span><span class="token punctuation">(</span><span class="token string">'timeupdate'</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">draw</span><span class="token punctuation">(</span>audio<span class="token punctuation">.</span>currentTime<span class="token punctuation">,</span> audio<span class="token punctuation">.</span>duration<span class="token punctuation">)</span><span class="token punctuation">)</span>
+audio<span class="token punctuation">.</span><span class="token function">addEventListener</span><span class="token punctuation">(</span><span class="token string">'ended'</span><span class="token punctuation">,</span> next<span class="token punctuation">)</span>
+</code></pre>
+<p><strong>Why the shell plays it.</strong> On iOS, audio a page plays is played by WebKit in a process of
+its own, which holds the audio session, not the app. Once a page&#39;s audio is paused and the
+page suspended, iOS no longer takes the app for the one to resume: a headset&#39;s play button
+resumed another app that had played before (board #4976). Played by the shell, the app
+holds the audio session and stays the system&#39;s Now Playing app through a pause, and the
+system&#39;s play and pause act at once, with the page asleep or not.</p>
+<p>What it has: <code>src</code> (and <code>currentSrc</code>), <code>currentTime</code> (setting it seeks), <code>duration</code> (<code>NaN</code>
+until known), <code>paused</code>, <code>ended</code>, <code>seeking</code>, <code>readyState</code> (0 to 4), <code>playbackRate</code>,
+<code>defaultPlaybackRate</code>, <code>volume</code>, <code>error</code> (<code>{ code, message }</code>: 2 the network, 3 decoding, 4
+the source), <code>preload</code> (taken and ignored), <code>play()</code> (a promise that resolves when it plays,
+and is refused with <code>AbortError</code> if paused or given another source first, or the error&#39;s name
+when it cannot play), <code>pause()</code>, <code>load()</code>, and <code>addEventListener</code> / <code>removeEventListener</code> for
+<code>loadstart</code>, <code>emptied</code>, <code>durationchange</code>, <code>loadedmetadata</code>, <code>loadeddata</code>, <code>canplay</code>,
+<code>canplaythrough</code>, <code>play</code>, <code>playing</code>, <code>waiting</code>, <code>pause</code>, <code>seeking</code>, <code>seeked</code>, <code>timeupdate</code>
+(four times a second while playing), <code>ratechange</code>, <code>volumechange</code>, <code>ended</code> and <code>error</code>.
+<code>audio.native</code> says which it is.</p>
+<p>A source is an address the config&#39;s <code>network</code> allows (plain <code>http://</code> too with
+<code>cleartextMedia</code>), or the <code>src</code> of a download the shell kept (<code>native.downloads</code>), which the
+shell plays from the file. A <code>blob:</code> address is the page&#39;s own storage, which a shell&#39;s
+player cannot reach: keep audio for offline with <code>downloads</code>.</p>
+<p>With the shell&#39;s player, the system&#39;s play and pause (a headset, the lock screen) act on it
+at once, and still reach <code>native.media.onCommand</code>, so the page keeps its own account. Seeking,
+skipping, next and previous are the page&#39;s to decide, as before: they reach <code>onCommand</code> only.
+What plays is still described with <code>native.media.update</code> (the title, artwork, skip buttons);
+the shell tells the system the position and speed itself.</p>
+<p>A hidden page that plays nothing itself may have its timers held back (Android&#39;s WebView ran a
+one-second interval in a burst every half minute or so behind the activity), while what the
+shell&#39;s player reports reaches it at once: keep a player&#39;s account on its events (<code>timeupdate</code>,
+<code>ended</code>), not on timers of its own.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index" aria-label="Reference"></button><a class="doc-link" href="index/">Reference</a></div>
+    <ul id="tosi-nav-index">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link current" href="playback/" aria-current="page">Playback</a></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=b8daff260540"></script>
+</body>
+</html>

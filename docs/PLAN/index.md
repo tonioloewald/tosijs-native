@@ -80,6 +80,28 @@ a Swift WKWebView shell or Capacitor. The consumer never picks a shell and never
 6. Spikes 1, 2 and 4, then shells that run manta's build. A shell lands when it passes the contract
    and manta's build runs in it.
 
+7. **Everything a store product needs besides the app** (the owner, 2026-12-06). Much of shipping
+   to a store is the same for every app, and the first apps built on this package each needed it
+   again. tosijs-native scaffolds it from the app's config, as it does the shells:
+   - **The website:** a landing page; a privacy policy whose list of what leaves the device
+     follows from the capabilities the config declares (network, downloads, files, notifications,
+     purchases, a sync service); a support page; and the web build beside them, deployed to the
+     app's host.
+   - **Support channels:** the support and privacy addresses in one place, used by the stores'
+     listings, the privacy page and the app; a "report a problem" module that collects the facts
+     and leaves out what is private.
+   - **Languages:** the strings table in tosijs-ui's format with its header rows, a language
+     setting, and text that follows a change of language at once (tosijs-ui's `tosi-localized`).
+   - **The stores' paperwork:** the App Store Connect and Play Console steps in order (bundle id,
+     app record, in-app products from the config's products, the server-notification URL, the
+     In-App Purchase key, test information and beta review, external testers) as a checklist the
+     app's owner works through, with drafts of the listing and of the beta's "what to test".
+   - **Purchases an account carries:** the server half on service-compris (store notifications as
+     entitlements, claims for purchases made before there was an account), wired to the
+     contract's `purchase({ account })`, `proofs()` and `entitlements.grant()`.
+   The first app shipped on tosijs-native built each of these by hand; manta-recon is the second
+   user, and the test that they are general.
+
 **Fewest viable targets.** Each OS gets the smallest set of distribution formats that
 reaches its players, chosen deliberately rather than by what a bundler can emit. Linux is
 the sharpest case.

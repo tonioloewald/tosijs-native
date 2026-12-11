@@ -19,10 +19,12 @@ is the only place the protocol is written down.
 
 | method | args | result |
 | --- | --- | --- |
-| `info` | `{}` | `{ target, shell, durability, capabilities: [name] }` |
+| `info` | `{}` | `{ target, shell, durability, capabilities: [name], playback?, textScale? }`: `playback` is `'native'` where the shell plays audio itself (`playback.*`); `textScale`, the system's text size as a factor of its default (below) |
 | `products.owned` | `{}` | `{ owned: [productId] }` |
-| `products.purchase` | `{ productId }` | `{ status, owned: [productId] }` |
+| `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
+| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
+| `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
 | `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
 | `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
 | `store.get` | `{ key }` | `{ value }`, where `value` is a string or `null` |
@@ -43,6 +45,14 @@ is the only place the protocol is written down.
 | `tasks.done` | `{ ok }` | `{}`: the run is over; the shell records it and tells the system |
 | `media.update` | `{ title, artist?, album?, duration?, position?, playing, artwork?, rate?, skip?: { back, forward } }`, times in seconds | `{ status }`: `background`, `foreground` or `unavailable` |
 | `media.stop` | `{}` | `{}`: nothing is playing; the system's controls go away |
+| `playback.load` | `{ src, seq }` | `{ status }`: `loading`, or `unavailable` where the shell has no player; what follows comes as `playback` events |
+| `playback.play` | `{ seq }` | `{ status }`: `ok`, or `unavailable` (so for each of these) |
+| `playback.pause` | `{ seq }` | `{ status }` |
+| `playback.seek` | `{ position, seq }`, seconds | `{ status }` |
+| `playback.rate` | `{ rate, seq }`, more than 0, at most 4 | `{ status }` |
+| `playback.volume` | `{ volume, seq }`, 0 to 1 | `{ status }` |
+| `playback.unload` | `{ seq }` | `{ status }` |
+| `playback.state` | `{}` | `{ state }`: the player as a `playback` event's state, or `null` where nothing is loaded or there is no player |
 | `location.current` | `{}` | `{ fix }`: where the device is now, or `null` (not allowed, location off, or no fix within 15 s) |
 | `location.watch` | `{ distance }`, metres between fixes (0 for every one) | `{ status }`: `background`, `foreground`, `denied`, `off` or `unavailable` |
 | `location.stop` | `{}` | `{}` |
@@ -65,8 +75,15 @@ is the only place the protocol is written down.
 | `downloads.start` | `{ url, name, bytes? }` | `{ status: 'started' }` or `{ status: 'unavailable' }`; the end comes as a `downloads` event |
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
+| `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
+A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
+shell hands it to the store (StoreKit's `appAccountToken`, Play's `obfuscatedAccountId`), so
+the store's notifications to the app's server name the account; a shell refuses one that is
+not a UUID. A `proof` is the store's signed record of the purchase, a string the app's server
+verifies with the store (StoreKit 2's JWS transaction, Play's purchase token), and is there
+when the status is `purchased`.
 A share `status` is `shared`, `cancelled` or `unavailable`.
 A permission `state` is `granted`, `denied`, `prompt` (the player has not been asked, or may
 be asked again) or `unavailable` (this install has no such thing).
@@ -98,7 +115,8 @@ side of a trust boundary, so a shell never takes the page's word for what is dec
 
 A declared capability the target lacks is not an error. The method answers anyway:
 `awake.set` with `{ on: false }`, `share.open` and `reviews.request` with
-`{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`. `links.open`
+`{ status: 'unavailable' }`, `reviews.open` with `{ opened: false }`, `appLinks.initial` with
+`{ url: null }`. `links.open`
 rejects a URL the config's `openExternal` list does not allow, and anything that is not an
 `https:` or `mailto:` link.
 
@@ -108,6 +126,19 @@ notification; `rate`, the playback speed, so the system's progress runs at it; a
 `skip: { back, forward }`, seconds, which puts skip buttons in place of next and previous (a
 podcast's controls, not a playlist's). The system's skip buttons then reach the page as
 `skipForward` and `skipBackward`, with their seconds.
+
+`playback.*` is the shell's own audio player, which `native.media.audio()` drives as an audio
+element (src/playback.tjs). `src` is an `https:` address the config's `network` allows (plain
+`http:` too with `cleartextMedia`), checked again where each redirect lands, or one of the
+shell's own addresses: the app's files, and a download's `src`, played from the file. `seq`
+numbers the page's calls; the shell echoes the last it took in each report. A `playback`
+event is `{ events: [name], state }`: the audio element's events that happened (`playing`,
+`waiting`, `timeupdate` four times a second while playing, `seeked`, `durationchange`,
+`loadedmetadata`, `canplay`, `ended`, `error`, and `play` or `pause` when the system did it),
+and `state` `{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume,
+error, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
+network, 3 decoding, 4 the source). With a source loaded, the system's play and pause act on
+the player at once, and still come as `media` events.
 
 `downloads.start` fetches a file (a podcast episode, a video) straight to disk in the app's
 caches folder, where the system may clear it when space runs short (the app fetches it again),
@@ -170,6 +201,23 @@ wrong kind (a toggle's must be a boolean, a number's a number, the rest a string
 true once, when the system opened the app to show its settings (Android's App info gear): a
 `settings.show` event can come before any page exists.
 
+`appLinks.initial` and the `appLink` event carry a link to the app's own site that the system
+opened the app with (a Universal Link on iOS): the one that launched it, kept until the page
+asks once, and one opened while it runs. A shell hands over only a link the config's
+`appLinks` claim, by `allowedAppLink`'s rule against its bundled config, whatever the system
+gave it; the API checks again. A link that arrives before the page has loaded is the launch
+link, whichever way the system delivered it.
+
+`info.textScale` is the size the player has chosen for text in the system's settings, as a
+factor of its default: 1 at the default, more for larger text (iOS's Dynamic Type: 17 points
+for body text at the default Large, so 23 / 17 at its largest before the accessibility sizes,
+53 / 17 at the very largest; Android's font scale, 0.85 to 2). Absent means 1. A shell also
+puts it on the page as the CSS custom property `--tosi-text-scale`, on the root element from
+the page's first script (so nothing is drawn at the wrong size), and sends `text.scale` when it
+changes. The web view itself doesn't scale text (Android's WebView would, by the same font
+scale, so the shell turns that off): a page sizes its text by the variable, as
+`calc(17px * var(--tosi-text-scale, 1))`, and the boxes that hold it grow with it.
+
 `lifecycle.settled` tells the shell the page has finished its pause work (its `pause`
 listeners and its save queue). A shell that holds the app awake while it is being
 backgrounded stops holding when it hears it; every other shell answers `{}`.
@@ -184,12 +232,15 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `store.changed` | `{ keys: [key], durability? }` (saves changed from outside this run: another device through the cloud, another tab; or what survives changed) |
 | `notification` | `{ id }` (the player opened the app through this notification) |
 | `scroll.top` | `{}` (the system asks the open page to scroll back to its top: a tap on an iPhone's status bar) |
+| `text.scale` | `{ scale }` (the player changed the system's text size; `--tosi-text-scale` already says the new one) |
 | `files.changed` | `{}` (the app's folder changed from outside: the player's other device, or the player in Finder; list again) |
 | `task` | `{ deadline }` (the system woke the app for its background task) |
 | `media` | `{ command, position? }` (one of the system's media buttons) |
 | `location` | `{}` (the shell has fixes for the page: take them with `location.fixes`) |
 | `settings.changed` | `{ keys: [key] }` (settings changed outside this page: in the iOS Settings app, by another window; read them again) |
 | `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
+| `appLink` | `{ url }` (a link the config's `appLinks` claim was opened while the app runs) |
+| `playback` | `{ events: [name], state }` (the shell's player: what happened, and where it is now) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which

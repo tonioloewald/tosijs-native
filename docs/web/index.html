@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>The web fallback — tosijs-native</title>
   <meta name="description" content="WebBridge() is the bridge for a plain browser build, and it passes the same contract suite as every native shell." />
@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=d1edbd313174" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="web.tjs">
 <h1 id="the-web-fallback">The web fallback</h1>
 <p><code>webBridge()</code> is the bridge for a plain browser build, and it passes the same contract suite
@@ -55,7 +55,10 @@ writes (private mode, a locked-down web view). <code>info().durability</code> sa
 <li><strong>Achievements</strong> are recorded in the same storage.</li>
 <li><strong>Purchases</strong> are refused by default (<code>failed</code>), because the web build has no store.
 <code>purchases: &#39;approve&#39;</code> makes every purchase succeed (for development and for the contract
-suite), and <code>purchases: &#39;cancel&#39;</code> makes every one cancel.</li>
+suite), and <code>purchases: &#39;cancel&#39;</code> makes every one cancel. A purchase approved this way has
+the proof <code>web-test:&lt;productId&gt;</code>, and <code>products.proofs</code> lists one for each product owned:
+marked as tests, for no server to accept. A purchase&#39;s <code>account</code> is checked as a native
+shell checks it (a UUID).</li>
 <li><strong>Lifecycle</strong> follows <code>document.visibilityState</code>.</li>
 <li><strong>Saves written in another tab</strong> arrive as <code>store.changed</code> (the browser&#39;s <code>storage</code>
 event), which is the web&#39;s version of a save from another device. <code>cloudSaves</code> itself is
@@ -73,6 +76,9 @@ page is open</strong>; a browser has no way to schedule one for a closed page wi
 <li><strong>Capabilities</strong> use the browser&#39;s own APIs where it has them, and are reported absent
 where it does not: <code>keepAwake</code> is the Screen Wake Lock API, <code>share</code> is <code>navigator.share</code>,
 and <code>openExternal</code> opens a new tab.</li>
+<li><strong>App links</strong>: the link that opened the app is the page&#39;s own address, when the config&#39;s
+<code>appLinks</code> claim it (<code>appLinks.initial</code>, once, as a shell answers). No <code>appLink</code> event comes:
+in a browser a link opened later is a navigation.</li>
 </ul>
 <p><code>capabilities</code> is the config&#39;s <code>capabilities</code>. Pass it and the bridge refuses what the config
 does not declare, exactly as a native shell does; leave it out and nothing is refused, which
@@ -107,12 +113,13 @@ back to.</p>
       <li><a class="doc-link" href="../contract/">The contract suite</a></li>
       <li><a class="doc-link" href="../settings/">Settings</a></li>
     </ul></li>
+    <li><a class="doc-link" href="../playback/">Playback</a></li>
     <li><a class="doc-link" href="../PLAN/">Plan</a></li>
     <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
   </ul>
   </nav>
 
   </tosi-doc-system>
-  <script src="../iife.js?v=047274cce7db"></script>
+  <script src="../iife.js?v=b8daff260540"></script>
 </body>
 </html>

@@ -24,7 +24,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=047274cce7db" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Capabilities: design and status — tosijs-native</title>
   <meta name="description" content="What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." />
@@ -38,10 +38,10 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=d1edbd313174" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
-<p><strong>Status (2026-12-04, 0.5.0):</strong> in the contract and passing in every shell, except where the
+<p><strong>Status (2026-12-11, 0.6.0):</strong> in the contract and passing in every shell, except where the
 table under &quot;Where each stands&quot; says otherwise. On real devices: the contract passes in the
 Kotlin shell on a Samsung Galaxy A17, and the owner has checked the capabilities listed under
 &quot;What needs the owner&quot; on two iPhones, the A17 and a Mac. Not run yet: the contract itself on an
@@ -58,12 +58,20 @@ citizen of its platform:</p>
 </tr>
 </thead>
 <tbody><tr>
+<td><code>cleartextMedia</code></td>
+<td>audio and video from plain-HTTP addresses, which many podcast feeds still use (the BBC&#39;s ends on HTTP behind a redirect): <code>http:</code> for media in the page&#39;s policy and nothing else, and downloads that start at or are redirected to an <code>http://</code> address (<code>allowedMediaLink</code>); <code>net.text</code>, artwork and links stay https. On Apple, App Transport Security&#39;s <code>NSAllowsArbitraryLoads</code> (the one key that covers the web view and the shell&#39;s own downloads; App Review asks why); on Android, cleartext and mixed-content media. Off unless declared</td>
+</tr>
+<tr>
 <td><code>cloudSaves</code></td>
 <td>saves that survive a reinstall and follow the player to their other devices</td>
 </tr>
 <tr>
 <td><code>files</code></td>
-<td>a folder of the player&#39;s own documents</td>
+<td><code>true</code>: a folder of the player&#39;s own documents, which they can find (the Files app, Finder). <code>&#39;private&#39;</code>: the app&#39;s own data, never shown to the player (an app that wants them to have a copy offers export and import itself)</td>
+</tr>
+<tr>
+<td><code>cloudFiles</code></td>
+<td>with <code>files</code>: that folder in the app&#39;s iCloud container, so the player&#39;s iPhone and iPad (one iCloud account) share it, with nothing to sign in to; under iCloud Drive for <code>files: true</code>, shown nowhere for <code>&#39;private&#39;</code>; the device&#39;s own folder where iCloud isn&#39;t available. <code>files.info()</code> says which (<code>kind: &#39;icloud&#39;</code>, <code>synced</code>, <code>visible</code>)</td>
 </tr>
 <tr>
 <td><code>settings</code></td>
@@ -90,6 +98,10 @@ citizen of its platform:</p>
 <td>opening a link in the system browser or mail app</td>
 </tr>
 <tr>
+<td><code>appLinks</code></td>
+<td>links to the app&#39;s own site (<code>{ domains, paths }</code>) open the app where it is installed, and the site where it is not: Universal Links on iOS. The page hears of the link that launched the app once (<code>appLinks.initial()</code>) and of each one opened while it runs (<code>onAppLink</code>), only a link the config claims, checked by the API and again in the shell (<code>allowedAppLink</code>). The iOS build gives the app its domains (Associated Domains, <code>applinks:&lt;domain&gt;</code>); the site serves the file <code>appSiteAssociation(config, team)</code> makes. The Android build gives its main activity a verified intent filter (<code>autoVerify</code>, https, each domain, each path and what is below it); the site serves <code>assetLinks(config, fingerprints)</code> at <code>/.well-known/assetlinks.json</code>, with the SHA-256 fingerprint of the key the app is signed with (Play&#39;s app signing key for an app from Google Play, the debug key for one installed from a computer). On the web, the page&#39;s own address</td>
+</tr>
+<tr>
 <td><code>keepAwake</code></td>
 <td>the screen stays on while the player plays without touching it</td>
 </tr>
@@ -107,7 +119,7 @@ citizen of its platform:</p>
 </tr>
 <tr>
 <td><code>downloads</code></td>
-<td>files the shell fetches straight to disk (the caches folder) from what <code>network</code> allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple&#39;s web view will not play from the page&#39;s own storage (the reason it exists: a podcast player&#39;s episodes offline on an iPhone), and files too big for a page to keep</td>
+<td>files the shell fetches straight to disk (Application Support on Apple, the app&#39;s private files on Android, excluded from backup: never emptied by the system when space runs short, as the caches are) from what <code>network</code> allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple&#39;s web view will not play from the page&#39;s own storage (the reason it exists: a podcast player&#39;s episodes offline on an iPhone), and files too big for a page to keep</td>
 </tr>
 <tr>
 <td><code>network</code></td>
@@ -115,7 +127,7 @@ citizen of its platform:</p>
 </tr>
 <tr>
 <td>purchases (already in the contract)</td>
-<td>made real on Apple platforms: StoreKit 2 in the Swift shell</td>
+<td>made real on Apple platforms: StoreKit 2 in the Swift shell. Subscriptions (owned while active), a purchase for the app&#39;s own account (<code>appAccountToken</code>), the store&#39;s signed proof of each purchase for the app&#39;s server, and entitlements an account holds (<code>entitlements.grant</code>), so a purchase on one platform is owned on the others (#4724). <code>native.prices()</code>: each product&#39;s price in the store&#39;s own words and a subscription&#39;s period, for the app to show before it sells (App Review asks a subscription&#39;s price and period in the app before it is bought)</td>
 </tr>
 <tr>
 <td>lifecycle (always on)</td>
@@ -246,6 +258,32 @@ controls are native on both: the WebView on Android has no <code>navigator.media
 iOS the lock screen&#39;s buttons did not reach the page&#39;s handlers. So the page will report
 what is playing and hear the system&#39;s buttons through the bridge. A game&#39;s music is not
 background audio: it stops on <code>pause</code>, as it should.</p>
+<p><strong>The shell plays the audio itself where it can</strong> (<code>native.media.audio()</code>, board #4976). On
+iOS a page&#39;s audio is played by WebKit in a process of its own, which holds the audio session,
+not the app. Paused, with the page suspended, iOS stopped taking the app for the one to
+resume: a headset&#39;s play resumed another app that had played earlier (the owner, 2026-12-08).
+So <code>native.media.audio()</code> gives an object shaped like an audio element (the part a player
+uses: <code>src</code>, <code>currentTime</code>, <code>duration</code>, <code>paused</code>, <code>playbackRate</code>, <code>volume</code>, <code>play()</code>,
+<code>pause()</code>, its events), played by the shell&#39;s AVPlayer on Apple platforms and the platform&#39;s
+MediaPlayer on Android (no library: media3 would add 446 KB): the app holds the audio (its
+session on Apple; its audio focus and MediaSession on Android) and stays the one the system
+resumes through a pause, the system&#39;s play and pause act on it at once (page asleep or not) and
+still reach <code>onCommand</code>, the lock screen&#39;s (or the media card&#39;s) clock comes from the player, and
+the volume can be faded (an iPhone ignores a page&#39;s). Another app taking the audio pauses it and
+tells the page as the system&#39;s pause would; given back after a call, it plays on. Elsewhere (the
+web, Tauri) it is an <code>Audio</code> element, so one player&#39;s code runs everywhere. A source is an
+address <code>network</code> allows (each redirect checked first where it allows less than all of https),
+the app&#39;s own files, or a download&#39;s <code>src</code>, played from the file; never <code>blob:</code>. With background
+audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
+player&#39;s reports (its end, to start the next track) while the app plays on.</p>
+<p><strong><code>backgroundAudio: &#39;speech&#39;</code></strong> is for a podcast or an audiobook: the system pauses it for a short
+spoken prompt (Siri, a navigation app&#39;s directions) and resumes it after, where it plays music on
+quieter (iOS&#39;s spoken-audio session mode; on Android speech content, paused where it would be
+ducked). The owner&#39;s episode was only dipped by Siri until it said so (2026-12-08). <strong>A hidden page that
+plays nothing itself has its timers held back</strong> (Android&#39;s WebView ran a one-second interval in a
+burst every half minute or so behind the activity, <code>bin/media-android.ts</code>), while what the
+shell&#39;s player reports reaches it at once: a player keeps its account on the player&#39;s events
+(<code>timeupdate</code>, <code>ended</code>), not on timers of its own.</p>
 <h3 id="12-location-goes-through-the-shell-and-background-means-a-route-the-player-started">12. Location goes through the shell, and background means a route the player started</h3>
 <p>The system web views cannot gate geolocation per request before OS 27 (iOS prompts twice,
 naming the page; macOS 26 always refuses), so <code>location</code> is CoreLocation and Android&#39;s
@@ -375,6 +413,10 @@ are the additions.</p>
 <td><code>files.info</code>, <code>.list</code>, <code>.read</code>, <code>.write</code>, <code>.remove</code></td>
 <td>one flat folder; bytes as base64</td>
 </tr>
+<tr>
+<td><code>appLinks.initial</code></td>
+<td><code>{ url }</code>: the link that launched the app, once; <code>null</code> after that, after a normal launch, and where the install has none</td>
+</tr>
 </tbody></table>
 <table>
 <thead>
@@ -411,6 +453,10 @@ are the additions.</p>
 <td><code>location</code></td>
 <td>the shell has fixes for the page (a nudge: the page takes them)</td>
 </tr>
+<tr>
+<td><code>appLink</code></td>
+<td>a link the config&#39;s <code>appLinks</code> claim was opened while the app runs (<code>url</code>)</td>
+</tr>
 </tbody></table>
 <h2 id="what-was-learned-the-hard-way">What was learned the hard way</h2>
 <p>Each of these overturned something that looked finished, and is now a contract case, a
@@ -428,6 +474,13 @@ The shell now refuses every permission request.</li>
 <li><strong>Declaring only one of camera and microphone makes the other a crash</strong> on Apple
 platforms: the system terminates an app that asks without a usage string, whatever the
 shell answers. The page is stopped before it asks.</li>
+<li><strong>A file input could crash an iOS app, and did nothing at all on Android.</strong> On iOS, an input
+that accepts images (or has no <code>accept</code>) offers Take Photo, which kills an app with no
+camera usage string (WebKit bug 236981): every app that does not declare camera. Without
+camera, the Swift shell now opens such an input for any file, from Files (the hello page
+checks it). Android&#39;s WebView opens no chooser unless the app answers <code>onShowFileChooser</code>,
+which the Kotlin shell did not: Restore from a file in the first app built on this would have
+done nothing. It now opens the system&#39;s document picker (<code>bin/files-android.ts</code>).</li>
 <li><strong>The capabilities work made the JS half need a browser</strong>, the same day decision 5 was
 written. A bare JavaScriptCore run caught it; the headless test now guards it.</li>
 <li><strong>iCloud&#39;s key-value store drops an over-quota write silently</strong>, keeps counting removed
@@ -552,9 +605,9 @@ and the Mac&#39;s Settings… menu.</li>
 </tr>
 <tr>
 <td><code>backgroundAudio</code></td>
-<td>contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike)</td>
-<td>contract; the audio background mode, Now Playing and the lock screen&#39;s commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; whether a locked phone starts the next track is not seen</td>
-<td>contract; a mediaPlayback service and a media notification; end to end on the emulator: 90 s after leaving the app the page still ran, never frozen, and the system&#39;s pause reached it; the media card seen (<code>bin/media-android.ts</code>), and on a Galaxy A17 it pauses and skips the page (the owner)</td>
+<td>contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell&#39;s player (AVPlayer) passes the contract</td>
+<td>contract; the audio background mode, Now Playing and the lock screen&#39;s commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell&#39;s player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device</td>
+<td>contract; a mediaPlayback service and a media notification; the shell&#39;s player (MediaPlayer, audio focus, a wake lock) passes the contract on the emulator; end to end on the emulator with it (<code>bin/media-android.ts</code>): 90 s after leaving the app the page still heard it, never frozen, a track played through and the next started, and the system&#39;s pause paused it and reached the page; the media card seen, and on a Galaxy A17 it pauses and skips the page (the owner, with page audio; the shell&#39;s player not yet seen on a phone)</td>
 <td>unavailable</td>
 <td>contract (<code>navigator.mediaSession</code>)</td>
 </tr>
@@ -577,8 +630,8 @@ and the Mac&#39;s Settings… menu.</li>
 <tr>
 <td>Back, safe area</td>
 <td>no system Back; the window&#39;s own insets</td>
-<td>no system Back (a page&#39;s edge swipe, in the examples&#39; controls); <code>env(safe-area-inset-*)</code></td>
-<td>Back goes back in the page&#39;s history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars&#39; insets as <code>--tosi-safe-*</code>, since WebView gives <code>env()</code> only the cutout before 136</td>
+<td>no system Back (a page&#39;s edge swipe, in the examples&#39; controls); <code>env(safe-area-inset-*)</code>, and the window&#39;s insets as <code>--tosi-safe-*</code> from the page&#39;s first script until WebKit&#39;s arrive (about 0.4 s in, the page drew with none and jumped)</td>
+<td>Back goes back in the page&#39;s history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars&#39; insets as <code>--tosi-safe-*</code>, since WebView gives <code>env()</code> only the cutout before 136, from each page&#39;s first script (a document-start script)</td>
 <td>not applicable</td>
 <td>the browser&#39;s back; <code>env()</code></td>
 </tr>
@@ -600,11 +653,27 @@ and the Mac&#39;s Settings… menu.</li>
 </tr>
 <tr>
 <td><code>files</code></td>
-<td>contract; an app&#39;s folder is <code>~/Documents/&lt;name&gt;/</code>, made on first use, when macOS&#39;s prompt is answered (a private folder if refused, and for the contract&#39;s unbundled binary)</td>
-<td>contract, the app&#39;s Documents, shown in Files</td>
+<td>contract; an app&#39;s folder is <code>~/Documents/&lt;name&gt;/</code>, made on first use, when macOS&#39;s prompt is answered (a private folder if refused, and for the contract&#39;s unbundled binary); <code>&#39;private&#39;</code>: the private folder from the start, with no prompt</td>
+<td>contract, the app&#39;s Documents, shown in Files; <code>&#39;private&#39;</code>: the same folder, not shown (no Files-app keys)</td>
 <td>contract, a private folder</td>
 <td>contract, a private folder</td>
 <td>contract, the browser&#39;s private file system</td>
+</tr>
+<tr>
+<td><code>cloudFiles</code></td>
+<td>not yet: the Mac keeps its own folder (asking for a container there makes one even unentitled)</td>
+<td>the app&#39;s iCloud container&#39;s Documents where the device is signed in to iCloud (with <code>files: &#39;private&#39;</code>, its Data folder, outside Documents, which iCloud Drive never lists, and no <code>NSUbiquitousContainers</code>; the contract checks the folder says it isn&#39;t shown, but the Simulator isn&#39;t signed in to iCloud, so private files in iCloud are not yet seen): the device&#39;s files moved in on first use, placeholders fetched (a read waits for one rather than answering it missing), reads and writes coordinated, two devices&#39; versions settled to the current one (the app merges); the entitlements and <code>NSUbiquitousContainers</code> in device, store and debug Simulator builds, checked by <code>bun run examples</code>. Between two real devices: not yet seen</td>
+<td>the device&#39;s folder</td>
+<td>the device&#39;s folder</td>
+<td>the device&#39;s folder</td>
+</tr>
+<tr>
+<td><code>cleartextMedia</code></td>
+<td>the policy and <code>allowedMediaLink</code> (NetTests); <code>NSAllowsArbitraryLoads</code> in the build, checked by <code>bun run examples</code></td>
+<td>the same</td>
+<td>cleartext and mixed-content media in the build, checked by <code>bun run examples</code>; downloads and the shell&#39;s player held to <code>allowedMediaLink</code>, each hop</td>
+<td>the policy; downloads <code>unavailable</code></td>
+<td>the policy</td>
 </tr>
 <tr>
 <td><code>cloudSaves</code></td>
@@ -632,11 +701,11 @@ and the Mac&#39;s Settings… menu.</li>
 </tr>
 <tr>
 <td>purchases</td>
-<td>StoreKit 2, compiled but not run (the debug binary has no bundle, so no store)</td>
-<td>contract: buy, restore, refund, against a local test store</td>
-<td>needs a Play Console app</td>
-<td>no store</td>
-<td>approve, cancel or fail</td>
+<td>StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase&#39;s account; no proofs; no prices</td>
+<td>contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit&#39;s JWS), prices (<code>displayPrice</code>, the subscription&#39;s period), against a local test store</td>
+<td>needs a Play Console app (Play Billing, #4980); checks a purchase&#39;s account; no proofs; no prices</td>
+<td>no store; checks a purchase&#39;s account; no proofs; no prices</td>
+<td>approve, cancel or fail; test proofs (<code>web-test:</code>); no prices</td>
 </tr>
 <tr>
 <td><code>network</code></td>
@@ -658,9 +727,17 @@ and the Mac&#39;s Settings… menu.</li>
 <td><code>downloads</code></td>
 <td>contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass)</td>
 <td>contract; the same</td>
-<td><code>unavailable</code> (the page keeps audio itself, which Android&#39;s WebView plays)</td>
+<td>contract on the emulator: whole and in part, in the app&#39;s private files (never backed up), served at an origin of their own (<code>https://downloads.tosijs.invalid</code>, answered by the shell) with byte ranges; the shell&#39;s player plays one from its file</td>
 <td><code>unavailable</code></td>
 <td><code>unavailable</code> (the page keeps files itself)</td>
+</tr>
+<tr>
+<td><code>appLinks</code></td>
+<td>contract (a link handed to the shell as the app delegate would, <code>debug.appLink</code>); reported only when the app is signed with Associated Domains, which needs a profile, so the ad hoc and Developer ID builds do not have it and the build does not write it</td>
+<td>contract, a link handed to the shell as the scene would (the launch link and one while running, each held to the config); the entitlement in device, store and debug Simulator builds; a real link from a real site not yet seen</td>
+<td>contract (a link handed to the shell as an App Link intent would reach the activity, <code>debug.appLink</code>: the launch link and one while running, each held to the config); the verified filter in the manifest of any build that declares appLinks; reported where the build has the filter. Android&#39;s verification against a real site&#39;s assetlinks.json not yet seen</td>
+<td><code>{ url: null }</code></td>
+<td>the page&#39;s own address, when claimed</td>
 </tr>
 <tr>
 <td>closed in (frames, network, navigation)</td>
@@ -746,12 +823,13 @@ ad hoc build gets it is not seen. (The Mac files folder is decided: <code>~/Docu
       <li><a class="doc-link" href="contract/">The contract suite</a></li>
       <li><a class="doc-link" href="settings/">Settings</a></li>
     </ul></li>
+    <li><a class="doc-link" href="playback/">Playback</a></li>
     <li><a class="doc-link" href="PLAN/">Plan</a></li>
     <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
   </ul>
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=047274cce7db"></script>
+  <script src="iife.js?v=b8daff260540"></script>
 </body>
 </html>
