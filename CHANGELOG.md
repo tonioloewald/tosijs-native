@@ -6,6 +6,18 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-11
+
+What shipping a real app (a podcast player, through TestFlight and App Review) called for: the
+system's text size reaching the page, StoreKit's slow first answer no longer holding an app up,
+the safe area from the first frame, launch screens in dark mode and Android's own colours,
+plain-HTTP media for an app that declares it, Android store builds Play accepts, and a stricter
+command. Upgrading changes two things an app may rely on (Changed): Android's WebView no longer
+scales a page's text by itself, and a native page doesn't zoom.
+
+Sizes (gzip, from the build): contract 20.4 kb (+5.3 since 0.5.0), index 11.8 kb (+0.7), shared
+41.7 kb (+8.0); a page that imports the API carries index and shared.
+
 ### Added
 
 - **The system's text size reaches the page** (#5146): `native.textScale()` is the size the

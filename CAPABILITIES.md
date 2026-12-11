@@ -2,7 +2,7 @@
 
 # Capabilities: design and status
 
-**Status (2026-12-04, 0.5.0):** in the contract and passing in every shell, except where the
+**Status (2026-12-11, 0.6.0):** in the contract and passing in every shell, except where the
 table under "Where each stands" says otherwise. On real devices: the contract passes in the
 Kotlin shell on a Samsung Galaxy A17, and the owner has checked the capabilities listed under
 "What needs the owner" on two iPhones, the A17 and a Mac. Not run yet: the contract itself on an

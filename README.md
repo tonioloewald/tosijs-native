@@ -7,7 +7,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view returns to the browser" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.5.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.6.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -42,13 +42,14 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
 </p>
 
-Status (0.5.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.6.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
-Android apps (debug-signed, or with your keystore). It does not yet make anything a store
-takes, nor Steam, Windows or Linux builds of your app, nor Mac builds signed for other people.
-Since 0.5.0, unreleased: an iOS build for App Store Connect, which `tosijs-native upload`
-sends for TestFlight and the App Store (BUILDING.md; the first upload, 2026-12-05, passed App
-Store Connect's checks).
+Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
+For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
+TestFlight and App Review ([BUILDING.md](BUILDING.md)); a podcast player built this way is in
+TestFlight and was sent to App Review on 2026-12-10. It does not yet make Steam, Windows or Linux builds of your
+app, nor Mac builds signed for other people. A page follows the system's text size
+(`--tosi-text-scale`).
 The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
 and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository's
 Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17
