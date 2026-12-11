@@ -42,7 +42,13 @@ export interface ContractHarness {
     /** the player sets the system's text size to that factor (null: back to the real setting) */
     textScale?(bridge: Bridge, scale: number | null): Promise<void>
     /** a download is kept as if fetched (`plain`: over plain HTTP, with cleartextMedia) */
-    downloaded?(bridge: Bridge, name: string, base64: string, type: string, plain: boolean): Promise<void>
+    downloaded?(
+      bridge: Bridge,
+      name: string,
+      base64: string,
+      type: string,
+      plain: boolean
+    ): Promise<void>
   }
   /** whether the shell is holding the app awake right now (shells that hold on pause) */
   holding?(): Promise<boolean>

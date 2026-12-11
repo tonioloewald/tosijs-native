@@ -1318,7 +1318,8 @@ test('a bridge that reports every pause twice still gives the game one', async (
         : real.on(event, listener)
   )
   expect(await failures(harness)).toEqual([])
-})
+  // The whole suite: about 4 s here, past bun's default 5 s on a slower machine.
+}, 30_000)
 
 test('a harness that cannot buy or simulate is skipped, not passed', async () => {
   const report = await runContract({
@@ -1355,7 +1356,8 @@ test('a harness that cannot buy or simulate is skipped, not passed', async () =>
   expect(skipped).toContain(LINK_REACHES)
   expect(skipped).toContain(LINK_LAUNCHED)
   expect(report.filter((r: any) => r.outcome === 'failed')).toEqual([])
-})
+  // The whole suite, as above.
+}, 30_000)
 
 const KEEPS =
   'settings start at their defaults, and set() keeps them in the shell'
