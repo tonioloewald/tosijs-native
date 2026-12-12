@@ -35,11 +35,18 @@ web app. The examples here use the toolchain we prefer, [tjs-lang](https://githu
 controls (page and top bar, navigation stack, tab bar, list rows) in each platform's look.
 
 <p align="center">
-  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300" style="max-width: 100%; height: auto;">
-  &nbsp;&nbsp;
-  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300" style="max-width: 100%; height: auto;">
+  <img alt="A podcast player's Listen screen on an iPhone in Liquid Glass, light: the large title Listen, the show's artwork on a translucent card, the episode and show names, a Follow button, the progress bar, a round play button, the controls under it, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-light-portrait.jpg" width="190" style="max-width: 23%; height: auto;">
+  <img alt="The same screen on the iPhone in dark mode" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-dark-portrait.jpg" width="190" style="max-width: 23%; height: auto;">
+  <img alt="The same screen on Android in Material, light: a plain title, a flat card, Material's rounded-square play button and its navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-light-portrait.jpg" width="186" style="max-width: 23%; height: auto;">
+  <img alt="The same screen on Android in dark mode" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-dark-portrait.jpg" width="186" style="max-width: 23%; height: auto;">
   <br>
-  <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
+  <img alt="The iPhone turned sideways, dark: the title runs up beside the Dynamic Island, the artwork and episode on the left, the controls on the right, the tab bar floating below" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-dark-landscape.jpg" width="390" style="max-width: 49%; height: auto;">
+  <img alt="Android turned sideways, light: the same two columns, with the title beside them and the navigation bar along the bottom" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-light-landscape.jpg" width="398" style="max-width: 49%; height: auto;">
+  <br>
+  <img alt="On an iPad upright, light: the player card, then the queue as a list of episodes with their shows and lengths" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-light-portrait.jpg" width="281" style="max-width: 49%; height: auto;">
+  <img alt="On an iPad sideways, dark: the player card across the top, two columns, and the queue below it" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-dark-landscape.jpg" width="499" style="max-width: 49%; height: auto;">
+  <br>
+  <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the shared ones in examples/shared/controls, which examples/catalog shows one by one.</em>
 </p>
 
 Status (0.6.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
