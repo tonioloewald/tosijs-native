@@ -15,8 +15,8 @@ its workaround here and strike the finding.
 ## Verdict
 
 **Viable**, now for an app as well as a library. Authoring, running, testing, linting and
-documenting `.tjs` all work, with no workarounds left in this project's code. Of the 47
-findings (44 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 48
+findings (45 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
 sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
 brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.14.4
 (2026-12-07) the four the app found on 2026-12-06 (34 to 37). `bun run check` is plain
@@ -29,7 +29,7 @@ metadata keeping it in the bundle (40); the four the app's split into modules fo
 (41 to 44: [below](#splitting-the-apps-one-closure-2026-12-12)), of which the first matters most:
 **only module-level functions are checked**; the three a walk through the app's web build found
 the day after (45 to 47), of which the second is the worst: **in a bundle, refusals leave no
-trace**; and on tosijs-ui, an icon's style fill dropped silently (33).
+trace**; four things an app's author needs that the docs don't say (48); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -120,6 +120,15 @@ states in TJS, not perfect inference.
     with a declared `Type` that has an example and a predicate, and
     `(choices: { label: '', value: any }[])` both let `[{ label: 5 }]` through, where the example
     form `(choices = [{ label: '' }])` refuses it. The forms that read as stricter check less.
+
+48. **What an app's author needs that the docs don't say.** [#5278] Each cost a probe or a bug:
+    a parameter's shape is open (extra members pass), so a member that may hold anything is left
+    out of the example; a refused call's result composes as data (`.answer`, destructuring,
+    `Object.assign`, spread and `await` carry on past it), the commoner case than an ignored
+    result; `tjs check` runs each module, and one whose top level touches the page is skipped
+    with a warning and still shows ✓, its examples unrun; and in a bundle the flight recorder and
+    `logTypeErrors` need `installRuntime()` (46). The section on which functions are checked,
+    added since 41 was filed, already says what moving a function out of a closure does.
 
 37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
     tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata
