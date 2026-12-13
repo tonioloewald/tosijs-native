@@ -46,7 +46,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <img alt="On an iPad upright, light: the player card, then the queue as a list of episodes with their shows and lengths" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-light-portrait.jpg" width="281" style="max-width: 49%; height: auto;">
   <img alt="On an iPad sideways, dark: the player card across the top, two columns, and the queue below it" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-dark-landscape.jpg" width="499" style="max-width: 49%; height: auto;">
   <br>
-  <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the shared ones in examples/shared/controls, which examples/catalog shows one by one.</em>
+  <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
 Status (0.6.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone

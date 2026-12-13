@@ -53,21 +53,35 @@ The config's fields are documented in [`src/config.tjs`](https://github.com/toni
 on the site), and typed in the package's `index.d.ts`.
 
 The examples are built with tosijs and tosijs-ui, and look native where they run:
-Material on Android, Glass on iOS and macOS, chosen from `native.target` by
-`examples/shared/look.ts` (each passes its icon's colour as the accent). That file is the
-examples' own, not part of the package: an app chooses its look. On the web, `?look=glass`
-or `?look=material` previews another platform's look in a browser.
+Material on Android, Glass on iOS and macOS, chosen from `native.target`. Both the look and the
+native controls are part of the package, for any app built with tosijs and tosijs-ui:
 
-`examples/shared/controls` holds native controls written as tosijs-ui components, offered to
-it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
+```typescript
+import { applyLook, startApp, card } from 'tosijs-native/look'
+import { tosiTabBar, tosiNavStack, tosiPage, row, openCover } from 'tosijs-native/controls'
+```
+
+They leave tosijs, tosijs-ui and this package's API to the app (peer dependencies), so an app holds
+one copy of each whatever imports it. The examples import them the same way, through the package.
+
+`tosijs-native/look` puts each platform's look on the page (an app passes its icon's colour as the
+accent); on the web, `?look=glass` or `?look=material` previews another platform's look in a
+browser. `tosijs-native/controls` holds native controls written as tosijs-ui components, also offered
+to it (tosijs-ui #4684; this package keeps exporting them if tosijs-ui adopts them, until a later
+minor version drops them): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
-Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists,
-with swipe actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions
-button. Each follows the platform its look is drawn for, read from `--tosi-nav-style`. A stack can
-show several pages side by side (`columns`), as iPadOS's split view, the Mac's sidebar and
-Material's list-detail layout do: as many as the width fits, so the same stack pushes on a
-phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
-window. The catalog's Lists tab shows three.
+Android's Back goes back a page), a bottom tab bar, list rows for tosijs's virtual lists, with swipe
+actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions button, and covers
+(`openCover`): what shows over everything as a step in history, so Back closes it. Each follows the
+platform its look is drawn for, read from `--tosi-nav-style`. A stack can show several pages side by
+side (`columns`), as iPadOS's split view, the Mac's sidebar and Material's list-detail layout do: as
+many as the width fits, so the same stack pushes on a phone held upright and keeps its list beside
+the detail sideways, on an iPad or in a wide window. The catalog's Lists tab shows three.
+
+An app's own scripts (a check that launches it in a debug shell, say) build and run it through
+`tosijs-native/build`: `loadApp`, `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and
+`emulatorTarget()`, the Android device a script that changes things may use (the one
+`ANDROID_SERIAL` names, else an emulator, never a phone unless it is named).
 
 ## What it makes
 

@@ -5,14 +5,14 @@ import type { Bridge, Native, NativeConfig } from 'tosijs-native'
 import { getListItem, tosi } from 'tosijs'
 import { popMenu, removeLastMenu } from 'tosijs-ui/menu'
 import { applyThemePreset } from 'tosijs-ui/theme-data'
-import { appliedTheme } from '../../shared/look'
+import { appliedTheme } from 'tosijs-native/look'
 import {
   openCover,
   row,
   tosiList,
   tosiNavStack,
   tosiPage,
-} from '../../shared/controls'
+} from 'tosijs-native/controls'
 
 type Outcome = { name: string; outcome: 'passed' | 'failed'; error?: string }
 

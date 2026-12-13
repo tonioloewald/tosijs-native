@@ -6,7 +6,21 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+The first release an app can build on entirely through the package: the look, the native controls
+and the build helpers our own apps used by path are public entry points now.
+
 ### Added
+
+- `tosijs-native/controls`: the native controls, as tosijs-ui components: a page with its top bar,
+  a stack of pages pushed and popped as each platform does it (side by side where the width fits),
+  a bottom tab bar, list rows for tosijs's virtual lists with swipe actions, and covers
+  (`openCover`, `closeCover`): what shows over everything as a step in history, so Back closes it.
+  `tosijs-native/look`: each platform's look (Material on Android, Glass on Apple). Both leave
+  tosijs, tosijs-ui and this package's API to the app (optional peer dependencies) and ship with
+  types (BUILDING.md).
+- `tosijs-native/build`: what an app's own scripts use to build and run it: `loadApp`,
+  `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and `emulatorTarget()`, an Android
+  device that is never a phone unless `ANDROID_SERIAL` names it.
 
 - `upload --target android` sends a new bundle, signed with the upload key, to a Google Play
   testing track (internal by default, or `--track closed|open`) through Play's Developer API,
@@ -14,6 +28,14 @@ All notable changes to tosijs-native. The format follows
   lists what each track holds. The key is a service account's (`--api-key` or
   `GOOGLE_PLAY_API_KEY_PATH`), used only to sign the token request; production stays the
   account holder's (BUILDING.md, Google Play).
+
+### Fixed
+
+- The nav stack's history: moves happen one at a time, and a pop takes its page off at once, so
+  showing another tab before a Back lands no longer leaves the page or takes history a step too far
+  (out of the app at a root); a reload on a pushed page leaves Back working; a stack out of sight
+  pops at once, so a tab bar showing it next finds history at its depth; and a page still sliding
+  out no longer counts (Viivat's reports).
 
 ## [0.6.0] - 2026-12-11
 

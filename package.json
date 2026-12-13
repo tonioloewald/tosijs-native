@@ -74,11 +74,22 @@
     "./contract": {
       "types": "./dist/contract.d.ts",
       "default": "./dist/contract.js"
-    }
+    },
+    "./controls": {
+      "types": "./dist/ui/controls.d.ts",
+      "default": "./dist/controls.js"
+    },
+    "./look": {
+      "types": "./dist/ui/look.d.ts",
+      "default": "./dist/look.js"
+    },
+    "./build": "./bin/api.ts"
   },
   "files": [
     "dist/*.js",
     "dist/*.d.ts",
+    "dist/ui",
+    "bin/api.ts",
     "bin/cli.ts",
     "bin/app.ts",
     "bin/ios.ts",
@@ -172,11 +183,24 @@
       "bin/play.ts",
       "bin/mac.ts",
       "bin/android-kotlin.ts",
-      "shells/tauri/src/lib.rs"
+      "shells/tauri/src/lib.rs",
+      "bin/api.ts"
     ],
     "securityGuards": [
       "src/contract-teeth.test.ts",
       "src/config.test.ts"
     ]
+  },
+  "peerDependencies": {
+    "tosijs": "^1.10.12",
+    "tosijs-ui": "^1.20.7"
+  },
+  "peerDependenciesMeta": {
+    "tosijs": {
+      "optional": true
+    },
+    "tosijs-ui": {
+      "optional": true
+    }
   }
 }

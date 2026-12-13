@@ -47,6 +47,13 @@ import { popMenu } from 'tosijs-ui/menu'
 import { navStyle, NavStyle, drawNow } from './nav-style'
 import { labelOf, localize } from './localized'
 
+// An element's `bind` prop as tosijs types it: its props are the part with `onClick` (tosijs
+// exports the parts, not its inline binding by name).
+type RowBinding = Extract<
+  ElementPart<HTMLElement>,
+  { onClick?: unknown }
+>['bind']
+
 const HEIGHTS: Record<NavStyle, [number, number]> = {
   ios: [44, 60],
   material: [56, 72],
@@ -410,7 +417,7 @@ export function row({
   onClick?: (event: Event) => void
   swipe?: SwipeSource
   /** A tosijs binding on the row itself (a list item's state as a class, say). */
-  bind?: unknown
+  bind?: RowBinding
   /** a string title and subtitle are reference strings for tosijs-ui's localize */
   localized?: boolean
 }): HTMLElement {

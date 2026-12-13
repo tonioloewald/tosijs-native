@@ -17,15 +17,15 @@
   emulator, not a phone.
 */
 import { join } from 'node:path'
-import { adb } from './android'
-import { buildKotlinApk, launch, target } from './android-kotlin'
+import { adb, emulatorTarget } from './android'
+import { buildKotlinApk, launch } from './android-kotlin'
 import { PKG, loadApp, run } from './app'
 
 const dir = join(PKG, 'examples/trail')
 run(['bun', join(dir, 'build.ts')], { cwd: dir })
 const app = await loadApp(dir)
 const apk = await buildKotlinApk(app, { debug: true })
-const serial = await target()
+const serial = await emulatorTarget()
 if (!serial.startsWith('emulator-'))
   throw new Error(`${serial} is not an emulator: set ANDROID_SERIAL to one`)
 const s = ['-s', serial]

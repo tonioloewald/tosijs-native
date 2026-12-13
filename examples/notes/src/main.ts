@@ -1,12 +1,12 @@
 // A tiny notes app, written as any app that uses tosijs-native is: the config, one API
 // over whichever bridge the page finds, and no platform checks. The page is tosijs and
-// tosijs-ui, in the look of the shell it runs in (../../shared/look.ts).
+// tosijs-ui, in the look of the shell it runs in (tosijs-native/look).
 import { createNative, nativeBridge, type Bridge } from 'tosijs-native'
 import { elements, getListItem, tosi } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import { postNotification } from 'tosijs-ui/notifications'
 import config from '../tosijs-native.config'
-import { card, startApp } from '../../shared/look'
+import { card, startApp } from 'tosijs-native/look'
 import { checkShell } from './check'
 
 const bridge: Bridge = nativeBridge({ capabilities: config.capabilities })

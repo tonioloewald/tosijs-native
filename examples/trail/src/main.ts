@@ -1,12 +1,12 @@
 // A route recorder, written as an app using tosijs-native would be: it asks for location
 // when the player presses Record, keeps every fix it is given in its saves, and with
 // `background` declared goes on recording when the player leaves the app. The page is tosijs
-// and tosijs-ui, in the look of the shell it runs in (../../shared/look.ts).
+// and tosijs-ui, in the look of the shell it runs in (tosijs-native/look).
 import { createNative, nativeBridge, type Fix } from 'tosijs-native'
 import { bind, elements, tosi } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import config from '../tosijs-native.config'
-import { card, startApp } from '../../shared/look'
+import { card, startApp } from 'tosijs-native/look'
 import { checkShell } from './check'
 
 const bridge = nativeBridge({ capabilities: config.capabilities })

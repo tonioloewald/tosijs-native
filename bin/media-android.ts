@@ -13,15 +13,15 @@
   something heard; and its CPU never sleeps (spikes/background-android.md).
 */
 import { join } from 'node:path'
-import { adb } from './android'
-import { buildKotlinApk, launch, target } from './android-kotlin'
+import { adb, emulatorTarget } from './android'
+import { buildKotlinApk, launch } from './android-kotlin'
 import { PKG, loadApp, run } from './app'
 
 const dir = join(PKG, 'examples/radio')
 run(['bun', join(dir, 'build.ts')], { cwd: dir })
 const app = await loadApp(dir)
 const apk = await buildKotlinApk(app, { debug: true })
-const serial = await target()
+const serial = await emulatorTarget()
 const s = ['-s', serial]
 const id = app.androidId
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))

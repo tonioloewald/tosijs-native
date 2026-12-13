@@ -13,13 +13,13 @@
 import { join } from 'node:path'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { adb } from './android'
-import { buildKotlinApk, launch, target } from './android-kotlin'
+import { adb, emulatorTarget } from './android'
+import { buildKotlinApk, launch } from './android-kotlin'
 import { helloApp } from './hello'
 
 const app = await helloApp()
 const apk = await buildKotlinApk(app, { debug: true })
-const serial = await target()
+const serial = await emulatorTarget()
 const s = ['-s', serial]
 const id = app.androidId
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))

@@ -1,12 +1,12 @@
 // A feed checker, written as an app using tosijs-native would be: it checks a site every
 // 15 minutes and tells the player when it has changed. The same handler runs when the app
 // starts overdue, while it is open, and in the background where the platform allows. The page
-// is tosijs and tosijs-ui, in the look of the shell it runs in (../../shared/look.ts).
+// is tosijs and tosijs-ui, in the look of the shell it runs in (tosijs-native/look).
 import { createNative, nativeBridge, type TaskRun } from 'tosijs-native'
 import { elements, tosi } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import config from '../tosijs-native.config'
-import { card, startApp } from '../../shared/look'
+import { card, startApp } from 'tosijs-native/look'
 import { checkShell } from './check'
 
 const FEED = 'https://tosijs.net/'

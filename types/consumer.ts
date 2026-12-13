@@ -252,3 +252,34 @@ defineConfig({ ...config, launch: { image: 'a.png', fit: 'stretch' } })
 void createNative(config, nativeBridge({ purchases: 'cancel' }))
 const inSwift: boolean = isSwift()
 void inSwift
+
+// The controls and the look, as an app imports them (tosijs-native/controls, tosijs-native/look):
+// their types come from tsc over ui/, and must compile in an app that uses them.
+import {
+  tosiNavStack,
+  tosiPage,
+  tosiTabBar,
+  row,
+  openCover,
+  closeCover,
+  syncHistory,
+  type NavStyle,
+} from 'tosijs-native/controls'
+import { applyLook, card, lookFor, type Look } from 'tosijs-native/look'
+
+const look: Look = lookFor('ios')
+applyLook('ios', '#5b3fa0')
+const style: NavStyle = 'ios'
+const stack = tosiNavStack(
+  { name: 'home', label: 'Home', icon: 'home' },
+  tosiPage({ heading: 'Home' })
+)
+const depthNow: number = stack.standing.length
+const tabs = tosiTabBar(stack)
+const close: () => void = openCover(card('A cover', 'text'), {
+  onClose: () => {},
+})
+closeCover()
+syncHistory()
+row({ title: 'A row', onClick: () => close() })
+void [look, style, depthNow, tabs]

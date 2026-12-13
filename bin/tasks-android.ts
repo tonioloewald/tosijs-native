@@ -9,8 +9,8 @@
   What it cannot show: when the system would have run the job by itself (minutes to hours,
   or never in Doze): spikes/background-android.md.
 */
-import { adb, androidEnv } from './android'
-import { buildKotlinApk, launch, target } from './android-kotlin'
+import { adb, androidEnv, emulatorTarget } from './android'
+import { buildKotlinApk, launch } from './android-kotlin'
 import { join } from 'node:path'
 import { PKG, loadApp, run as sh } from './app'
 
@@ -18,7 +18,7 @@ const dir = join(PKG, 'examples/feed')
 sh(['bun', join(dir, 'build.ts')], { cwd: dir })
 const app = await loadApp(dir)
 const apk = await buildKotlinApk(app, { debug: true })
-const serial = await target()
+const serial = await emulatorTarget()
 const s = ['-s', serial]
 const id = app.androidId
 const adbPath = `${androidEnv().ANDROID_HOME}/platform-tools/adb`

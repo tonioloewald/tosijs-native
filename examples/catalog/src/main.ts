@@ -1,4 +1,4 @@
-// A catalog of the native controls (../../shared/controls), written as an app using
+// A catalog of the native controls (tosijs-native/controls), written as an app using
 // tosijs-native would be: a tab bar over four stacks of pages, in the look of the shell it
 // runs in. Lists push pages, and one list has 10,000 rows, virtualized by tosijs. Its
 // settings are declared in its config: the Settings tab draws them, and on iOS so does the
@@ -9,7 +9,7 @@ import { icons } from 'tosijs-ui/icons'
 import { postNotification } from 'tosijs-ui/notifications'
 import { tosiSegmented } from 'tosijs-ui/segmented'
 import config from '../tosijs-native.config'
-import { applyLook, card } from '../../shared/look'
+import { applyLook, card } from 'tosijs-native/look'
 import {
   row,
   rowHeight,
@@ -19,7 +19,7 @@ import {
   tosiNavStack,
   tosiPage,
   tosiTabBar,
-} from '../../shared/controls'
+} from 'tosijs-native/controls'
 import { checkShell } from './check'
 
 const bridge = nativeBridge({ capabilities: config.capabilities })

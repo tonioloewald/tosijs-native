@@ -174,11 +174,18 @@ only a shell's author needs: an app must not carry it).
   headless test use too. tosijs-ui's `libraryBuild` hook calls it. `bunfig.toml` preloads
   `tjs-lang/bun-plugin` for tests and the dev server.
 - **Examples** (`examples/*`): apps built with tosijs and tosijs-ui by the `tosijs-native`
-  command, each with a `check.ts` its debug shell runs. `examples/shared/look.ts` gives them
-  each platform's look (Material on Android, Glass on Apple; `?look=` on the web), and
-  `examples/shared/controls` native controls written as tosijs-ui components to offer it
-  (page and top bar, nav stack, tab bar, list rows; board #4678), shown by `examples/catalog`.
-  Nothing there is part of the package.
+  command, each with a `check.ts` its debug shell runs. They import the look and the controls
+  through the package, as an app does.
+- **The look and the controls** (`ui/`): `ui/look.ts` (`tosijs-native/look`, each platform's look:
+  Material on Android, Glass on Apple; `?look=` on the web) and `ui/controls/`
+  (`tosijs-native/controls`, native controls as tosijs-ui components: page and top bar, nav stack
+  and covers, tab bar, list rows; board #4678, also offered to tosijs-ui), shown by
+  `examples/catalog`. Plain TypeScript, outside `src/` (they need a page); `bin/build.ts` bundles
+  them with tosijs, tosijs-ui and this package's API left to the app (peer dependencies) and tsc
+  emits their types (`ui/tsconfig.json`, strict). `examples/shared/` holds only re-exports for apps
+  that imported them by path; they go in a later version. An app's scripts get the build helpers
+  from `tosijs-native/build` (`bin/api.ts`). Consumers use these public entry points, never the
+  repo's files by path: our own apps exercising the public interface is the point (the owner).
 - **Docs**: `/*# … */` blocks in `.tjs` become site pages. TJS's own `/# … #/` blocks are
   not scraped by tosijs-ui. Code fences in doc blocks are `typescript` (display-only),
   because `ts` fences run live and are checked at build.

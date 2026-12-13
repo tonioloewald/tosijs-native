@@ -104,7 +104,8 @@ export function tauriAndroidEnv() {
   return { ...env, NDK_HOME: ndk }
 }
 
-const adbPath = join(sdk, 'platform-tools/adb')
+// The adb the scripts use: the SDK's, from ANDROID_HOME or its usual place.
+export const adbPath = join(sdk, 'platform-tools/adb')
 export const adb = (...args: string[]) => {
   const r = Bun.spawnSync([adbPath, ...args], {
     stdout: 'pipe',
@@ -172,6 +173,31 @@ export function buildAndroidApk() {
 // A booted device's serial: ANDROID_SERIAL if set, else a connected one, else the AVD
 // booted in the background. With several attached and none named, an emulator: a phone
 // plugged in to charge is never installed on, granted permissions or launched by surprise.
+/*
+  The device a script that changes things on it may use: the one ANDROID_SERIAL names, else an
+  emulator (one is started when nothing is attached), never a phone unless it is named. device()
+  takes a lone phone, which suits running an app; an app's screenshot script took the owner's
+  phone that way and uninstalled its store install (board #5271).
+*/
+export async function emulatorTarget(): Promise<string> {
+  if (process.env.ANDROID_SERIAL) return process.env.ANDROID_SERIAL
+  const listed = adb('devices')
+    .split('\n')
+    .slice(1)
+    .map((l) => l.split('\t'))
+    .filter(([, state]) => state === 'device')
+    .map(([serial]) => serial)
+  const emulator = listed.find((serial) => serial.startsWith('emulator-'))
+  if (emulator) return emulator
+  if (listed.length > 0)
+    throw new Error(
+      `no emulator attached, only ${listed.join(
+        ', '
+      )}: a phone is used only when ANDROID_SERIAL names it`
+    )
+  return device()
+}
+
 export async function device(): Promise<string> {
   if (process.env.ANDROID_SERIAL) return process.env.ANDROID_SERIAL
   const listed = () =>
