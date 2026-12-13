@@ -40,6 +40,16 @@
   Going back, the page a pop returns to is sent `uncover` (its `detail` the page leaving)
   before it shows: as the pop starts, or as an edge swipe starts to show it. A list can bring
   back into view the row the leaving page was about, as iOS's lists do.
+
+  Covers. What shows over everything rather than in a stack (a code shown to a customer, a
+  sheet, a lightbox) is a step in history as a page is: `openCover(element, { onClose })` adds
+  it to the page (unless it is there already) and an entry to history; Back, Android's back or
+  `closeCover(element)` (the top cover when none is named) goes back past that entry, and the
+  cover closes as history gets there: it is taken out again and `onClose` is called. A cover
+  opened over another closes before it. Pushing a page, popping one, or showing another tab
+  closes every cover first. A reload on a cover's entry, or Forward to one already closed, goes
+  back past it. How it looks is the app's (position: fixed, inset: 0, a z-index over the tab
+  bar).
 */
 import { ElementCreator, getListItem, withAttributes } from 'tosijs'
 import { navStyle, reducedMotion, drawNow } from './nav-style'
@@ -70,10 +80,59 @@ let ignoring = 0
   again (popstate, below). Left alone, the next push wrote a second entry of the same depth and
   Back landed on the first, doing nothing (Viivat, board #5321).
 */
-const loadedAt = (history.state as { tosiNav?: unknown } | null)?.tosiNav
+const loaded = history.state as { tosiNav?: unknown; tosiAt?: unknown } | null
+// A cover's entry says how far above the root's it is (tosiAt); a page's, its depth.
+const loadedAt = loaded?.tosiAt ?? loaded?.tosiNav
 if (typeof loadedAt === 'number' && loadedAt > 0) {
   ignoring++
   history.go(-loadedAt)
+}
+
+// The covers open, the last on top, each with an entry in history above the stack's.
+type Cover = {
+  id: number
+  element: HTMLElement
+  onClose?: () => void
+  added: boolean
+}
+const covers: Cover[] = []
+let coverIds = 0
+
+// Shows `element` over everything as a step in history (Covers, above). Returns what closes it.
+export function openCover(
+  element: HTMLElement,
+  { onClose }: { onClose?: () => void } = {}
+): () => void {
+  const cover = {
+    id: ++coverIds,
+    element,
+    onClose,
+    added: !element.isConnected,
+  }
+  if (cover.added) document.body.append(element)
+  covers.push(cover)
+  history.pushState(
+    { tosiNav: depth, tosiCover: cover.id, tosiAt: depth + covers.length },
+    ''
+  )
+  return () => closeCover(element)
+}
+
+// Closes a cover (the top one unless named), and any over it, by going back past their entries.
+export function closeCover(element?: HTMLElement): void {
+  const at = element
+    ? covers.findIndex((cover) => cover.element === element)
+    : covers.length - 1
+  if (at >= 0) history.go(at - covers.length)
+}
+
+// Closes the covers whose entries are above the one history is at (`id`, or none: 0).
+function closeCoversAbove(id: number): void {
+  while (covers.length > 0 && covers[covers.length - 1].id > id) {
+    const cover = covers.pop()!
+    if (cover.added) cover.element.remove()
+    cover.onClose?.()
+  }
 }
 
 // The page a pop goes back to, told before it shows, with the page leaving.
@@ -93,11 +152,20 @@ export function syncHistory(): void {
   if (stack) historyTo(stack.pages.length - 1)
 }
 
-// Back in history, or new entries, until it is `wanted` deep.
+// Back in history, or new entries, until it is `wanted` deep, closing every cover first.
 function historyTo(wanted: number): void {
-  if (wanted < depth) {
+  const over = covers.length
+  if (wanted > depth && over > 0) {
+    // The top cover's entry becomes the first new page's (a cover under it, if any, leaves an
+    // entry that popstate goes back past).
+    closeCoversAbove(0)
+    history.replaceState({ tosiNav: depth + 1 }, '')
+    for (let entry = depth + 2; entry <= wanted; entry++)
+      history.pushState({ tosiNav: entry }, '')
+  } else if (wanted < depth || over > 0) {
+    closeCoversAbove(0)
     ignoring++
-    history.go(wanted - depth)
+    history.go(wanted - depth - over)
   } else
     for (let entry = depth + 1; entry <= wanted; entry++)
       history.pushState({ tosiNav: entry }, '')
@@ -105,6 +173,16 @@ function historyTo(wanted: number): void {
 }
 
 addEventListener('popstate', (event: PopStateEvent) => {
+  const cover = (event.state?.tosiCover as number | undefined) ?? 0
+  closeCoversAbove(cover)
+  if (cover > 0 && !covers.some((open) => open.id === cover)) {
+    // A cover's entry with the cover gone (Forward to it after it closed, one left under a
+    // page pushed over its cover): history goes on back past it.
+    if (ignoring > 0) ignoring--
+    ignoring++
+    history.back()
+    return
+  }
   if (ignoring > 0) {
     ignoring--
     return
@@ -213,7 +291,9 @@ export class TosiNavStack extends withAttributes({
   // Back: through history when this stack owns it, so history and the stack agree.
   pop(): void {
     if (this.pages.length < 2) return
-    if (shown(this) && depth === this.pages.length - 1) history.back()
+    // Back past any cover's entry too, which closes it.
+    if (shown(this) && depth === this.pages.length - 1)
+      history.go(-1 - covers.length)
     else this.popTo(this.pages.length - 2)
   }
 
@@ -221,8 +301,9 @@ export class TosiNavStack extends withAttributes({
     const over = this.pages.length - 1
     if (over < 1) return
     if (shown(this) && depth === over) {
-      // One step back in history for all of them, as Android pops a tab to its start.
-      history.go(-over)
+      // One step back in history for all of them, as Android pops a tab to its start (and
+      // past any cover's entry, which closes it).
+      history.go(-over - covers.length)
     } else this.popTo(0)
   }
 

@@ -6,7 +6,13 @@ import { getListItem, tosi } from 'tosijs'
 import { popMenu, removeLastMenu } from 'tosijs-ui/menu'
 import { applyThemePreset } from 'tosijs-ui/theme-data'
 import { appliedTheme } from '../../shared/look'
-import { row, tosiList, tosiNavStack, tosiPage } from '../../shared/controls'
+import {
+  openCover,
+  row,
+  tosiList,
+  tosiNavStack,
+  tosiPage,
+} from '../../shared/controls'
 
 type Outcome = { name: string; outcome: 'passed' | 'failed'; error?: string }
 
@@ -142,6 +148,39 @@ export async function checkShell(
           ],
         ] as [string, () => Promise<void>][])
       : []),
+    [
+      'a cover is a step in history: Back closes it, and so does its own close, going back',
+      async () => {
+        // Viivat (board #5322): a sheet or a code shown full screen, which Back should close
+        // and whose own close should leave no entry behind.
+        const before = JSON.stringify(history.state)
+        const sheet = document.createElement('div')
+        let closed = 0
+        openCover(sheet, { onClose: () => closed++ })
+        if (!sheet.isConnected) throw new Error('the cover was not shown')
+        const back = popped()
+        history.back()
+        await back
+        if (closed !== 1 || sheet.isConnected)
+          throw new Error(
+            `after Back: onClose ${closed} times, ${
+              sheet.isConnected ? 'still shown' : 'gone'
+            }`
+          )
+        const close = openCover(sheet, { onClose: () => closed++ })
+        const closing = popped()
+        close()
+        await closing
+        if (closed !== 2 || sheet.isConnected)
+          throw new Error(
+            `after its close: onClose ${closed} times, ${
+              sheet.isConnected ? 'still shown' : 'gone'
+            }`
+          )
+        if (JSON.stringify(history.state) !== before)
+          throw new Error(`history is at ${JSON.stringify(history.state)}`)
+      },
+    ],
     [
       'a stack out of sight pops at once, so a tab bar showing it next finds history at its depth',
       async () => {
