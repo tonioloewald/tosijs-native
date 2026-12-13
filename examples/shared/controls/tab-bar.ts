@@ -160,8 +160,7 @@ export class TosiTabBar extends withAttributes({
             .find((tab) => tab.getAttribute('name') === button.dataset.name)
             ?.hasAttribute('disabled') ?? false
     }
-    // History follows the shown tab's stack (only when the tab changes: a stack in the
-    // middle of a pop still counts the page that is leaving).
+    // History follows the shown tab's stack, when the tab changes.
     if (this.synced !== this.value) {
       this.synced = this.value
       syncHistory()

@@ -149,6 +149,31 @@ export async function checkShell(
         ] as [string, () => Promise<void>][])
       : []),
     [
+      'a pop takes its page off at once, and history follows when it lands',
+      async () => {
+        // Viivat (board #5336): the page went only when the Back landed, so a tab shown before
+        // then had history taken for it, the page stayed, and history went a step too far.
+        const stack = [
+          ...document.querySelectorAll<any>('tosi-tab-bar > tosi-nav-stack'),
+        ].find((each) => !each.closest('[inert]'))
+        if (!stack) throw new Error('no shown stack')
+        const before = JSON.stringify(history.state)
+        const count = stack.standing.length
+        stack.push(tosiPage({ heading: 'Pushed' }))
+        if (stack.standing.length !== count + 1)
+          throw new Error('the push added no page')
+        const back = popped()
+        stack.pop()
+        if (stack.standing.length !== count)
+          throw new Error(
+            `${stack.standing.length} pages right after pop, not ${count}`
+          )
+        await back
+        if (JSON.stringify(history.state) !== before)
+          throw new Error(`history is at ${JSON.stringify(history.state)}`)
+      },
+    ],
+    [
       'a cover is a step in history: Back closes it, and so does its own close, going back',
       async () => {
         // Viivat (board #5322): a sheet or a code shown full screen, which Back should close

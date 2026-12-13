@@ -68,10 +68,46 @@ const CHOOSABLE = '.tosi-row, button, a, [role="option"]'
 const COLUMN_WIDTH = { ios: 320, material: 360, plain: 320 }
 
 const stacks = new Set<TosiNavStack>()
-// The history entries pushed above the page's own: the shown stack's depth.
+// The shown stack's depth in history (entries above the root's) once the moves queued land.
 let depth = 0
-// Popstates that come from this module's own history.go(), to let pass.
-let ignoring = 0
+// Where history will be once the moves queued land: entries above the root's, covers included.
+let at = 0
+
+/*
+  History moves one at a time. A traversal (history.go) lands later, in a popstate: an entry pushed,
+  or another traversal started, before it has landed acts on the wrong entry, and two traversals in
+  flight were taken for each other (Viivat, board #5336: a pop's Back was still on its way when a
+  tab bar showed another tab, so the page stayed, and history went a step too far, out of the app).
+  So each move waits for the one before it. A pop takes its page off at once, and history follows:
+  the landing of the module's own traversal does nothing more than close the covers above it.
+*/
+type Move = { push: Record<string, unknown> } | { go: number }
+const moves: Move[] = []
+let travelling: { timer: ReturnType<typeof setTimeout> } | null = null
+// Pages on their way out (a pop's slide): in the stack until it ends, no longer counted in it.
+const leaving = new WeakSet<Element>()
+
+function move(next: Move, first = false): void {
+  if (first) moves.unshift(next)
+  else moves.push(next)
+  advance()
+}
+
+function advance(): void {
+  while (travelling == null && moves.length > 0) {
+    const next = moves.shift()!
+    if ('push' in next) history.pushState(next.push, '')
+    else if (next.go !== 0) {
+      // A traversal that never lands (nothing that far back) mustn't hold up the rest.
+      const timer = setTimeout(() => {
+        travelling = null
+        advance()
+      }, 1500)
+      travelling = { timer }
+      history.go(next.go)
+    }
+  }
+}
 
 /*
   Loaded on an entry this module pushed (a reload on a pushed page, or a return to the app from
@@ -83,10 +119,7 @@ let ignoring = 0
 const loaded = history.state as { tosiNav?: unknown; tosiAt?: unknown } | null
 // A cover's entry says how far above the root's it is (tosiAt); a page's, its depth.
 const loadedAt = loaded?.tosiAt ?? loaded?.tosiNav
-if (typeof loadedAt === 'number' && loadedAt > 0) {
-  ignoring++
-  history.go(-loadedAt)
-}
+if (typeof loadedAt === 'number' && loadedAt > 0) move({ go: -loadedAt })
 
 // The covers open, the last on top, each with an entry in history above the stack's.
 type Cover = {
@@ -111,19 +144,21 @@ export function openCover(
   }
   if (cover.added) document.body.append(element)
   covers.push(cover)
-  history.pushState(
-    { tosiNav: depth, tosiCover: cover.id, tosiAt: depth + covers.length },
-    ''
-  )
+  at++
+  move({ push: { tosiNav: depth, tosiCover: cover.id, tosiAt: at } })
   return () => closeCover(element)
 }
 
-// Closes a cover (the top one unless named), and any over it, by going back past their entries.
+// Closes a cover (the top one unless named), and any over it, and goes back past their entries.
 export function closeCover(element?: HTMLElement): void {
-  const at = element
+  const index = element
     ? covers.findIndex((cover) => cover.element === element)
     : covers.length - 1
-  if (at >= 0) history.go(at - covers.length)
+  if (index < 0) return
+  const over = covers.length - index
+  closeCoversAbove(index > 0 ? covers[index - 1].id : 0)
+  at -= over
+  move({ go: -over })
 }
 
 // Closes the covers whose entries are above the one history is at (`id`, or none: 0).
@@ -149,57 +184,58 @@ const shownStack = () => [...stacks].find(shown)
 // Brings history to the shown stack's depth: a tab bar calls it after showing another tab.
 export function syncHistory(): void {
   const stack = shownStack()
-  if (stack) historyTo(stack.pages.length - 1)
+  if (stack) historyTo(stack.standing.length - 1)
 }
 
-// Back in history, or new entries, until it is `wanted` deep, closing every cover first.
+// Every cover closed and back past its entry, then history `wanted` deep: back, or new entries.
 function historyTo(wanted: number): void {
-  const over = covers.length
-  if (wanted > depth && over > 0) {
-    // The top cover's entry becomes the first new page's (a cover under it, if any, leaves an
-    // entry that popstate goes back past).
+  if (covers.length > 0) {
+    move({ go: depth - at })
     closeCoversAbove(0)
-    history.replaceState({ tosiNav: depth + 1 }, '')
-    for (let entry = depth + 2; entry <= wanted; entry++)
-      history.pushState({ tosiNav: entry }, '')
-  } else if (wanted < depth || over > 0) {
-    closeCoversAbove(0)
-    ignoring++
-    history.go(wanted - depth - over)
-  } else
+    at = depth
+  }
+  if (wanted < depth) move({ go: wanted - depth })
+  else
     for (let entry = depth + 1; entry <= wanted; entry++)
-      history.pushState({ tosiNav: entry }, '')
-  depth = wanted
+      move({ push: { tosiNav: entry } })
+  depth = at = wanted
 }
 
 addEventListener('popstate', (event: PopStateEvent) => {
-  const cover = (event.state?.tosiCover as number | undefined) ?? 0
+  const arrived = travelling
+  if (arrived) {
+    clearTimeout(arrived.timer)
+    travelling = null
+  }
+  const state = event.state as {
+    tosiNav?: number
+    tosiCover?: number
+    tosiAt?: number
+  } | null
+  const cover = state?.tosiCover ?? 0
   closeCoversAbove(cover)
   if (cover > 0 && !covers.some((open) => open.id === cover)) {
-    // A cover's entry with the cover gone (Forward to it after it closed, one left under a
-    // page pushed over its cover): history goes on back past it.
-    if (ignoring > 0) ignoring--
-    ignoring++
-    history.back()
+    // A cover's entry with the cover gone (Forward to it after it closed): history goes back
+    // past it, before anything else queued.
+    at = (state?.tosiAt ?? 1) - 1
+    move({ go: -1 }, true)
     return
   }
-  if (ignoring > 0) {
-    ignoring--
-    return
-  }
-  const to = (event.state?.tosiNav as number | undefined) ?? 0
+  if (arrived) return advance()
+  // The listener's own Back or Forward (a browser's, Android's): the shown stack follows.
+  const to = state?.tosiNav ?? 0
   const stack = shownStack()
-  if (!stack) return
-  const top = stack.pages.length - 1
+  if (!stack) return advance()
+  const top = stack.standing.length - 1
   if (to > top) {
     // Forward, past what the stack has: the pages are gone, so history goes back to it.
-    ignoring++
-    history.go(top - to)
-    depth = top
+    depth = at = top
+    move({ go: top - to }, true)
     return
   }
-  depth = to
+  depth = at = to
   stack.popTo(to)
+  advance()
 })
 
 export class TosiNavStack extends withAttributes({
@@ -243,6 +279,11 @@ export class TosiNavStack extends withAttributes({
     return this.pages.at(-1)
   }
 
+  // The pages that stay: all but one on its way out (a pop's slide), which history no longer counts.
+  get standing(): Page[] {
+    return this.pages.filter((page) => !leaving.has(page))
+  }
+
   // How many columns show now.
   get shownColumns(): number {
     return this.fits
@@ -258,7 +299,7 @@ export class TosiNavStack extends withAttributes({
   }
 
   push(page: Page, { from }: { from?: Element } = {}): void {
-    let pages = this.pages
+    let pages = this.standing
     const at = from ? pages.findIndex((shown) => shown.contains(from)) : -1
     if (from && at >= 0) {
       // The row, when it is from one: a swiping row's tap is on a button inside it (list.ts).
@@ -288,28 +329,35 @@ export class TosiNavStack extends withAttributes({
       this.queue(() => this.move(page, below, true))
   }
 
-  // Back: through history when this stack owns it, so history and the stack agree.
+  // Back: the page goes at once, and when this stack owns history, history follows (past any
+  // cover's entry too, which closes it), so the two agree whatever is shown when it lands (#5336).
   pop(): void {
-    if (this.pages.length < 2) return
-    // Back past any cover's entry too, which closes it.
-    if (shown(this) && depth === this.pages.length - 1)
-      history.go(-1 - covers.length)
-    else this.popTo(this.pages.length - 2)
+    const to = this.standing.length - 2
+    if (to < 0) return
+    if (shown(this) && depth === to + 1) {
+      closeCoversAbove(0)
+      move({ go: to - at })
+      depth = at = to
+    }
+    this.popTo(to)
   }
 
   popToRoot(): void {
-    const over = this.pages.length - 1
+    const over = this.standing.length - 1
     if (over < 1) return
     if (shown(this) && depth === over) {
       // One step back in history for all of them, as Android pops a tab to its start (and
       // past any cover's entry, which closes it).
-      history.go(-over - covers.length)
-    } else this.popTo(0)
+      closeCoversAbove(0)
+      move({ go: -at })
+      depth = at = 0
+    }
+    this.popTo(0)
   }
 
   // Takes pages off until `to` is the top: the visible one moves, the rest just go.
   popTo(to: number): void {
-    const pages = this.pages
+    const pages = this.standing
     if (to >= pages.length - 1) return
     const top = pages.at(-1)!
     for (const page of pages.slice(to + 1, -1)) page.remove()
@@ -330,6 +378,7 @@ export class TosiNavStack extends withAttributes({
       this.layout()
       return
     }
+    leaving.add(top)
     this.queue(async () => {
       await this.move(below, top, false)
       top.remove()
