@@ -14,7 +14,7 @@ On those phones the owner saw Notes' own icon and name on the iPhone, and the Ma
 on the A17 and Glass on the iPhones, in light and dark.
 For the App Store, `upload` sends an iOS store build to App Store Connect (below): the first,
 a closed-source app's, passed App Store Connect's checks on upload on 2026-12-05 (with an API
-key). For Google Play, it sends an Android bundle to a testing track through Play's API. The package is on npm (`bun add tosijs-native`). While
+key). The package is on npm (`bun add tosijs-native`). While
 working on tosijs-native itself, link it into an app (`bun link` in this repo, then
 `bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`
 dependency is a copy, and the command refuses to build from a stale one.
@@ -53,35 +53,21 @@ The config's fields are documented in [`src/config.tjs`](https://github.com/toni
 on the site), and typed in the package's `index.d.ts`.
 
 The examples are built with tosijs and tosijs-ui, and look native where they run:
-Material on Android, Glass on iOS and macOS, chosen from `native.target`. Both the look and the
-native controls are part of the package, for any app built with tosijs and tosijs-ui:
+Material on Android, Glass on iOS and macOS, chosen from `native.target` by
+`examples/shared/look.ts` (each passes its icon's colour as the accent). That file is the
+examples' own, not part of the package: an app chooses its look. On the web, `?look=glass`
+or `?look=material` previews another platform's look in a browser.
 
-```typescript
-import { applyLook, startApp, card } from 'tosijs-native/look'
-import { tosiTabBar, tosiNavStack, tosiPage, row, openCover } from 'tosijs-native/controls'
-```
-
-They leave tosijs, tosijs-ui and this package's API to the app (peer dependencies), so an app holds
-one copy of each whatever imports it. The examples import them the same way, through the package.
-
-`tosijs-native/look` puts each platform's look on the page (an app passes its icon's colour as the
-accent); on the web, `?look=glass` or `?look=material` previews another platform's look in a
-browser. `tosijs-native/controls` holds native controls written as tosijs-ui components, also offered
-to it (tosijs-ui #4684; this package keeps exporting them if tosijs-ui adopts them, until a later
-minor version drops them): a page with its top bar, a stack of pages pushed and popped as each
+`examples/shared/controls` holds native controls written as tosijs-ui components, offered to
+it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
-Android's Back goes back a page), a bottom tab bar, list rows for tosijs's virtual lists, with swipe
-actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions button, and covers
-(`openCover`): what shows over everything as a step in history, so Back closes it. Each follows the
-platform its look is drawn for, read from `--tosi-nav-style`. A stack can show several pages side by
-side (`columns`), as iPadOS's split view, the Mac's sidebar and Material's list-detail layout do: as
-many as the width fits, so the same stack pushes on a phone held upright and keeps its list beside
-the detail sideways, on an iPad or in a wide window. The catalog's Lists tab shows three.
-
-An app's own scripts (a check that launches it in a debug shell, say) build and run it through
-`tosijs-native/build`: `loadApp`, `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and
-`emulatorTarget()`, the Android device a script that changes things may use (the one
-`ANDROID_SERIAL` names, else an emulator, never a phone unless it is named).
+Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists,
+with swipe actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions
+button. Each follows the platform its look is drawn for, read from `--tosi-nav-style`. A stack can
+show several pages side by side (`columns`), as iPadOS's split view, the Mac's sidebar and
+Material's list-detail layout do: as many as the width fits, so the same stack pushes on a
+phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
+window. The catalog's Lists tab shows three.
 
 ## What it makes
 
@@ -244,51 +230,14 @@ App Store Connect access for the team): sign in again in Xcode, or give an API k
 other way (Xcode's Organizer opens it). Xcode's export of it as a development build (method
 `debugging`, which needs no account) was tried on a real app's archive, and passes.
 
-## Google Play
-
-```sh
-bunx tosijs-native upload --target android --keystore <upload.p12> --key-alias <alias> \
-  --api-key <service-account.json> [--track internal|closed|open] [--notes <file>]
-bunx tosijs-native status --target android --api-key <service-account.json>
-```
-
-`upload` makes a new bundle signed with the app's upload key (passwords in
-`TOSIJS_KEYSTORE_PASSWORD` and `TOSIJS_KEY_PASSWORD`; Play re-signs it with its own app signing
-key) and sends it to a Google Play testing track as the release `<version> (<version code>)`,
-rolled out to that track's testers: internal testing by default (`--track closed` or `open`
-for the others). `--notes` is a file of release notes, as the Play Console takes them pasted
-(`<en-US>…</en-US>`, a block a language, at most 500 characters each) or plain text for the
-default language; they are checked before anything is built. Production is never sent: that
-stays the account holder's step in the Play Console. `status` lists what each track holds,
-reading only.
-
-The key (`--api-key`, or `GOOGLE_PLAY_API_KEY_PATH`) is a Google Cloud service account's JSON
-key. The account needs no Google Cloud roles, only the Google Play Android Developer API turned
-on in its project; what it may do is what the Play Console grants it (Users and permissions,
-Invite new users, its email, then App permissions for the app alone): **View app
-information** to read, **Release apps to testing tracks** to upload, and **Manage testing
-tracks and edit tester lists** if it keeps the testers too. Leave out production releases,
-store presence (it covers prices and in-app products as well as the listing), policy
-declarations (Data safety) and financial data. Unlike the App Store key, this one is read by
-the command, in its own process and only to sign its request for a token; neither the key nor a
-token is printed or passed on. A key other users of the computer can read (a browser saves the
-download that way) is made readable by you only.
-
-Play takes a new app's first bundle only through the Play Console's website: `upload` works
-from the second. The first through the API, a podcast app's tester build, went to internal
-testing and was rolled out to its testers on 2026-12-11, while the app was still a draft Play
-had not reviewed. If Play answers that an app not yet reviewed takes only a draft release ("Only
-releases with status draft may be created on draft app"), `upload` leaves it as a draft and
-says where to roll it out; if Play holds changes for the account holder to send for review, the
-release waits for them there (Publishing overview), and `upload` says so.
-
 ## Not built yet
 
 - A Mac App Store build (sandboxed, with a category): the `mac` target makes the same app
   as `mac-direct` today. PLAN.md, spike 4.
 - Windows, Linux and Steam through this command. Linux builds only for the hello app
   (`bun run linux deb`).
-- Uploading to the Mac App Store, and a universal (Intel and Apple silicon) Mac app.
+- Uploading anything but the iOS app (the Mac App Store and Google Play), and a universal
+  (Intel and Apple silicon) Mac app.
 - `--debug` for anything but this package's own checks, and a way to load the page from a
   dev server while it is being written.
 - A launch screen for dark mode, and an app `category` (Android 16 honours a game's

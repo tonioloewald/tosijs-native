@@ -39,18 +39,11 @@ web app. The examples here use the toolchain we prefer, [tjs-lang](https://githu
 controls (page and top bar, navigation stack, tab bar, list rows) in each platform's look.
 
 <p align="center">
-  <img alt="A podcast player's Listen screen on an iPhone in Liquid Glass, light: the large title Listen, the show's artwork on a translucent card, the episode and show names, a Follow button, the progress bar, a round play button, the controls under it, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-light-portrait.jpg" width="190" style="max-width: 23%; height: auto;">
-  <img alt="The same screen on the iPhone in dark mode" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-dark-portrait.jpg" width="190" style="max-width: 23%; height: auto;">
-  <img alt="The same screen on Android in Material, light: a plain title, a flat card, Material's rounded-square play button and its navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-light-portrait.jpg" width="186" style="max-width: 23%; height: auto;">
-  <img alt="The same screen on Android in dark mode" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-dark-portrait.jpg" width="186" style="max-width: 23%; height: auto;">
+  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300" style="max-width: 100%; height: auto;">
+  &nbsp;&nbsp;
+  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300" style="max-width: 100%; height: auto;">
   <br>
-  <img alt="The iPhone turned sideways, dark: the title runs up beside the Dynamic Island, the artwork and episode on the left, the controls on the right, the tab bar floating below" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-dark-landscape.jpg" width="390" style="max-width: 49%; height: auto;">
-  <img alt="Android turned sideways, light: the same two columns, with the title beside them and the navigation bar along the bottom" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-light-landscape.jpg" width="398" style="max-width: 49%; height: auto;">
-  <br>
-  <img alt="On an iPad upright, light: the player card, then the queue as a list of episodes with their shows and lengths" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-light-portrait.jpg" width="281" style="max-width: 49%; height: auto;">
-  <img alt="On an iPad sideways, dark: the player card across the top, two columns, and the queue below it" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-dark-landscape.jpg" width="499" style="max-width: 49%; height: auto;">
-  <br>
-  <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
+  <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
 </p>
 
 Status (0.6.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
@@ -119,7 +112,7 @@ On those phones the owner saw Notes' own icon and name on the iPhone, and the Ma
 on the A17 and Glass on the iPhones, in light and dark.
 For the App Store, `upload` sends an iOS store build to App Store Connect (below): the first,
 a closed-source app's, passed App Store Connect's checks on upload on 2026-12-05 (with an API
-key). For Google Play, it sends an Android bundle to a testing track through Play's API. The package is on npm (`bun add tosijs-native`). While
+key). The package is on npm (`bun add tosijs-native`). While
 working on tosijs-native itself, link it into an app (`bun link` in this repo, then
 `bun link tosijs-native` in the app) rather than installing it from a folder: a `file:`
 dependency is a copy, and the command refuses to build from a stale one.
@@ -158,35 +151,21 @@ The config's fields are documented in [`src/config.tjs`](https://github.com/toni
 on the site), and typed in the package's `index.d.ts`.
 
 The examples are built with tosijs and tosijs-ui, and look native where they run:
-Material on Android, Glass on iOS and macOS, chosen from `native.target`. Both the look and the
-native controls are part of the package, for any app built with tosijs and tosijs-ui:
+Material on Android, Glass on iOS and macOS, chosen from `native.target` by
+`examples/shared/look.ts` (each passes its icon's colour as the accent). That file is the
+examples' own, not part of the package: an app chooses its look. On the web, `?look=glass`
+or `?look=material` previews another platform's look in a browser.
 
-```typescript
-import { applyLook, startApp, card } from 'tosijs-native/look'
-import { tosiTabBar, tosiNavStack, tosiPage, row, openCover } from 'tosijs-native/controls'
-```
-
-They leave tosijs, tosijs-ui and this package's API to the app (peer dependencies), so an app holds
-one copy of each whatever imports it. The examples import them the same way, through the package.
-
-`tosijs-native/look` puts each platform's look on the page (an app passes its icon's colour as the
-accent); on the web, `?look=glass` or `?look=material` previews another platform's look in a
-browser. `tosijs-native/controls` holds native controls written as tosijs-ui components, also offered
-to it (tosijs-ui #4684; this package keeps exporting them if tosijs-ui adopts them, until a later
-minor version drops them): a page with its top bar, a stack of pages pushed and popped as each
+`examples/shared/controls` holds native controls written as tosijs-ui components, offered to
+it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
-Android's Back goes back a page), a bottom tab bar, list rows for tosijs's virtual lists, with swipe
-actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions button, and covers
-(`openCover`): what shows over everything as a step in history, so Back closes it. Each follows the
-platform its look is drawn for, read from `--tosi-nav-style`. A stack can show several pages side by
-side (`columns`), as iPadOS's split view, the Mac's sidebar and Material's list-detail layout do: as
-many as the width fits, so the same stack pushes on a phone held upright and keeps its list beside
-the detail sideways, on an iPad or in a wide window. The catalog's Lists tab shows three.
-
-An app's own scripts (a check that launches it in a debug shell, say) build and run it through
-`tosijs-native/build`: `loadApp`, `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and
-`emulatorTarget()`, the Android device a script that changes things may use (the one
-`ANDROID_SERIAL` names, else an emulator, never a phone unless it is named).
+Android's Back goes back a page), a bottom tab bar, and list rows for tosijs's virtual lists,
+with swipe actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions
+button. Each follows the platform its look is drawn for, read from `--tosi-nav-style`. A stack can
+show several pages side by side (`columns`), as iPadOS's split view, the Mac's sidebar and
+Material's list-detail layout do: as many as the width fits, so the same stack pushes on a
+phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
+window. The catalog's Lists tab shows three.
 
 ## What it makes
 
@@ -349,51 +328,14 @@ App Store Connect access for the team): sign in again in Xcode, or give an API k
 other way (Xcode's Organizer opens it). Xcode's export of it as a development build (method
 `debugging`, which needs no account) was tried on a real app's archive, and passes.
 
-## Google Play
-
-```sh
-bunx tosijs-native upload --target android --keystore <upload.p12> --key-alias <alias> \
-  --api-key <service-account.json> [--track internal|closed|open] [--notes <file>]
-bunx tosijs-native status --target android --api-key <service-account.json>
-```
-
-`upload` makes a new bundle signed with the app's upload key (passwords in
-`TOSIJS_KEYSTORE_PASSWORD` and `TOSIJS_KEY_PASSWORD`; Play re-signs it with its own app signing
-key) and sends it to a Google Play testing track as the release `<version> (<version code>)`,
-rolled out to that track's testers: internal testing by default (`--track closed` or `open`
-for the others). `--notes` is a file of release notes, as the Play Console takes them pasted
-(`<en-US>…</en-US>`, a block a language, at most 500 characters each) or plain text for the
-default language; they are checked before anything is built. Production is never sent: that
-stays the account holder's step in the Play Console. `status` lists what each track holds,
-reading only.
-
-The key (`--api-key`, or `GOOGLE_PLAY_API_KEY_PATH`) is a Google Cloud service account's JSON
-key. The account needs no Google Cloud roles, only the Google Play Android Developer API turned
-on in its project; what it may do is what the Play Console grants it (Users and permissions,
-Invite new users, its email, then App permissions for the app alone): **View app
-information** to read, **Release apps to testing tracks** to upload, and **Manage testing
-tracks and edit tester lists** if it keeps the testers too. Leave out production releases,
-store presence (it covers prices and in-app products as well as the listing), policy
-declarations (Data safety) and financial data. Unlike the App Store key, this one is read by
-the command, in its own process and only to sign its request for a token; neither the key nor a
-token is printed or passed on. A key other users of the computer can read (a browser saves the
-download that way) is made readable by you only.
-
-Play takes a new app's first bundle only through the Play Console's website: `upload` works
-from the second. The first through the API, a podcast app's tester build, went to internal
-testing and was rolled out to its testers on 2026-12-11, while the app was still a draft Play
-had not reviewed. If Play answers that an app not yet reviewed takes only a draft release ("Only
-releases with status draft may be created on draft app"), `upload` leaves it as a draft and
-says where to roll it out; if Play holds changes for the account holder to send for review, the
-release waits for them there (Publishing overview), and `upload` says so.
-
 ## Not built yet
 
 - A Mac App Store build (sandboxed, with a category): the `mac` target makes the same app
   as `mac-direct` today. PLAN.md, spike 4.
 - Windows, Linux and Steam through this command. Linux builds only for the hello app
   (`bun run linux deb`).
-- Uploading to the Mac App Store, and a universal (Intel and Apple silicon) Mac app.
+- Uploading anything but the iOS app (the Mac App Store and Google Play), and a universal
+  (Intel and Apple silicon) Mac app.
 - `--debug` for anything but this package's own checks, and a way to load the page from a
   dev server while it is being written.
 - A launch screen for dark mode, and an app `category` (Android 16 honours a game's
@@ -2566,8 +2508,8 @@ its workaround here and strike the finding.
 ## Verdict
 
 **Viable**, now for an app as well as a library. Authoring, running, testing, linting and
-documenting `.tjs` all work, with no workarounds left in this project's code. Of the 50
-findings (47 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 38
+findings (35 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
 sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
 brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.14.4
 (2026-12-07) the four the app found on 2026-12-06 (34 to 37). `bun run check` is plain
@@ -2575,12 +2517,7 @@ brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.
 
 Open: the published types (28); a module only a folded branch imports staying in the bundle
 (the rest of 37, tjs-lang #4936); a return annotation on an object-literal method (38, found by
-the app on 0.14.4, still on 0.14.5); a refused call's error passing as data (39); a function's
-metadata keeping it in the bundle (40); the four the app's split into modules found on 2026-12-12
-(41 to 44: [below](#splitting-the-apps-one-closure-2026-12-12)), of which the first matters most:
-**only module-level functions are checked**; the three a walk through the app's web build found
-the day after (45 to 47), of which the second is the worst: **in a bundle, refusals leave no
-trace**; four things an app's author needs that the docs don't say (48); a dictionary default that refuses data keyed by outside text, and checks resting on a builtin a page can break (49); no way to conform a value to an example by TJS's own rules (50, a suggestion); and on tosijs-ui, an icon's style fill dropped silently (33).
+the app on 0.14.4, still on 0.14.5); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -2623,78 +2560,6 @@ states in TJS, not perfect inference.
     others wait on #4569 (typed constants, a type derived from a list). Overloads keyed by an
     event name (`on('pause', …)`) wait on a language decision [#4593]. When `types/consumer.ts`
     compiles against the generated file, `src/index.d.ts` goes.
-
-41. **Only module-level functions are checked.** [#5183] A function nested in another, arrow or
-    declaration, gets no parameter checks, and its object-literal default is JavaScript's atomic
-    one, not a dictionary: `const inner = (opts = { size: 0, label: '' }) => opts` inside a
-    function answers `{ size: 2 }` for `inner({ size: 2 })` and lets `inner({ size: 'x' })`
-    through, where the same arrow at module level merges and refuses. `tjs check` lists only
-    top-level signatures, and neither TJS-SYNTAX.md nor a lint says so ("The internals are
-    unvalidated closures", above, was this project's observation, not a documented rule). So code
-    in a closure opts out of TJS while looking like it, and moving a function out of one changes
-    what it does.
-
-42. **A destructured parameter's shape annotation is dropped silently.** [#5184]
-    `function f({ shelf, say }: { shelf: {}, say: (message: '') => {} })` is listed as
-    `f(shelf: any, say: any)` and refuses nothing; the same shape on a named parameter, or as a
-    `Type`, is checked.
-
-43. **An escaped quote in a `Type` block's string is a syntax error.** [#5185]
-    `description: 'it\'s'` is "Unterminated string constant" (0.14.5 and tjs-lang's HEAD); the
-    same string outside a `Type` block is fine. Worked round with ’.
-
-44. **Unused imports aren't linted.** [#5186] no-unused-vars warns on a local, not an import:
-    the app's file had four unused imports before its split and 53 once the code had moved out,
-    found by a script. With it, a small one: no-undef's suggestion can name the identifier itself
-    (`'div' is not defined (did you mean 'div'?)`) when a binding of that name is in another
-    function's scope.
-
-45. **A `null` member in an example means null alone; a bare `null` default means any value.**
-    [#5204] The same spelling, opposite meanings a level apart, and only the top-level rule is
-    documented. The app's dialog helper had `choices = [{ label: '', value: null }]`, meant as
-    "any value": once the split made it module-level (41), every answer with a value was refused
-    (`Expected null for 'ask.choices[0].value', got number`), the refusal came back as
-    a value (39), and every dialog with answers did nothing for a day. Written now as
-    `choices = [{ label: '' }]`, which checks each label and lets the value be anything.
-
-46. **In a bundle, refusals are neither logged nor recorded.** [#5205] The bundled prelude reports
-    a refusal through `globalThis.__tjs` (`getConfig()`, `record()`), which nothing in a
-    plugin-built bundle installs. So `configure({ logTypeErrors: true })` from `tjs-lang/runtime`
-    runs without complaint and changes nothing, and `errors()` stays empty: a refusal whose result
-    is ignored leaves no trace at all, which is how 45 went unnoticed. The app now calls
-    `installRuntime()` and then `configure({ logTypeErrors: true })` in its entry module's body,
-    after the imports (each module keeps the inline runtime it chose at load). The first walk
-    with it on found a second refusal at once, live since 2026-12-04: a header parser with a `''`
-    example given the `null` of a response without that header.
-
-47. **A typed array parameter checks only that it is an array.** [#5206] `(choices: Choice[])`,
-    with a declared `Type` that has an example and a predicate, and
-    `(choices: { label: '', value: any }[])` both let `[{ label: 5 }]` through, where the example
-    form `(choices = [{ label: '' }])` refuses it. The forms that read as stricter check less.
-
-48. **What an app's author needs that the docs don't say.** [#5278] Each cost a probe or a bug:
-    a parameter's shape is open (extra members pass), so a member that may hold anything is left
-    out of the example; a refused call's result composes as data (`.answer`, destructuring,
-    `Object.assign`, spread and `await` carry on past it), the commoner case than an ignored
-    result; `tjs check` runs each module, and one whose top level touches the page is skipped
-    with a warning and still shows ✓, its examples unrun; and in a bundle the flight recorder and
-    `logTypeErrors` need `installRuntime()` (46). The section on which functions are checked,
-    added since 41 was filed, already says what moving a function out of a closure does.
-
-49. **A checked dictionary default refuses data keyed by outside text, and the checks rest on a
-    builtin a page can break.** [#5291] `(progress = {}, id = '')` refuses any argument holding an
-    own `constructor` key, an object with no prototype included, saying it "would change the
-    object's prototype" (true of neither). Data keyed by a publisher's ids (an episode guid of
-    `constructor`) can't cross such a parameter, nor can the prototype-free dictionaries that make
-    outside keys safe. And the prelude looks up `Object.prototype.hasOwnProperty.call` as it
-    checks, so one prototype-tampering bug in a page (the app had one) disables every check.
-
-50. **No way to conform a value to an example by TJS's own rules** (a suggestion). [#5296]
-    `checkType` judges a whole value and refuses it; an app reading documents it didn't write needs
-    each record conformed instead (a member of the example's kind kept, any other left out). The
-    app wrote its own, and had to list its integer members by hand: at runtime `{ appleId: 0 }`
-    can't tell `0` from `0.0` as the source notation does, so a fraction passed its shaping and a
-    checked function downstream refused it.
 
 37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
     tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata
@@ -2874,47 +2739,6 @@ run in WKWebView, Android's WebView and Chrome. It used tjs-lang 0.14.1.
   CSP): a good message, seen only because it reached the DOM. A value from the platform
   (devicePixelRatio, `performance.now()`) wants a float example; a parameter that may get
   anything wants `= null`.
-
-## Splitting the app's one closure (2026-12-12)
-
-The podcast app's interface had grown as one file, 4,906 lines, almost all of it a single
-`startApp` closure of about 4,500 lines with 309 declarations sharing its scope. The owner asked
-for it split up, and for what that says about TJS. It is now `app.tjs` (747 lines: the core, the
-frame, notices, the starting steps), fourteen screen modules of 84 to 633 lines, each
-`setUpX(app: Core)` returning its verbs, set up in order, and three they share (a kit, the
-core's `Type`, formatting). Code moved verbatim, statement by
-statement, a commit a step: `check` and the tests at every move, the web app at each commit, and
-the five in-app checks in the Simulator at the end.
-
-- **The closure had opted out of TJS without anyone choosing to (41).** Its ~300 inner functions
-  were written with TJS examples (`(feedUrl = '', id = '') =>`) that checked nothing, and its
-  object defaults weren't dictionaries. That is also why the split kept every function nested in
-  its screen's setup: moving one to module level would have switched checks and dictionary
-  defaults on for it, a behaviour change in a refactor meant to change none. Turning checks on is
-  a separate, deliberate step, screen by screen. **The shared helpers didn't get the same care:**
-  six moved from the closure to a kit module in the first step (the dialogs, the search field,
-  the words that follow the language), which switched checks on for them, and one example was
-  narrower than its callers (45). Every dialog with answers did nothing until a walk through the
-  web build the next day found it, and nothing had logged it (46). A check after each step that
-  fails on any refusal would have caught it at once; the in-app checks didn't open a dialog.
-- **`tjs check`'s no-undef was the safety net.** Every name a moved block lost was an error at
-  once, in about three seconds, so none reached the app. no-unused-vars caught an unused local.
-- **A `Type` describes and checks a module boundary.** The app's core (40 parts: the store, the
-  shelf, the player, the tab bar…) is one `Type Core` whose example has function members, and
-  each screen's setup is refused, naming the part, if one is missing. A refusal is an error value,
-  which `Object.assign` would have merged unseen (tjs-lang #5068), so the app throws on one.
-  Writing the same shape as a destructured parameter was dropped silently (42).
-- **Inside a function, TJS is JavaScript's syntax.** TypeScript's own parser and checker read
-  the closure's text unchanged, so a script could move code by symbol: what each block takes,
-  what it gives, what it reaches of a screen set up after it. Only the module-level signatures
-  (`function clock(seconds: 3723.0): '1:02:03'`) need `tjs emit` first.
-- **`tjs check` runs a module to test it,** so a module that touches tosijs's `elements` at its
-  top level can't be tested without a page (said clearly: "Module could not be executed for
-  testing"). Element makers are taken inside functions.
-- **What wasn't TJS's:** a closure lets a function call a hoisted declaration further down as the
-  page is built. Two screens did, which the split surfaced as a refusal naming the verb
-  (`manageStorage is not one of the app's verbs`), from the helper that reaches screens set up
-  later.
 
 ## AJS in production: stored procedures on service-compris (2026-12-06)
 
