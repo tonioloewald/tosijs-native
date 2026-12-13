@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=f6f8fc8c06cc" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=c68fc8521220" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -52,7 +52,7 @@ On those phones the owner saw Notes&#39; own icon and name on the iPhone, and th
 on the A17 and Glass on the iPhones, in light and dark.
 For the App Store, <code>upload</code> sends an iOS store build to App Store Connect (below): the first,
 a closed-source app&#39;s, passed App Store Connect&#39;s checks on upload on 2026-12-05 (with an API
-key). The package is on npm (<code>bun add tosijs-native</code>). While
+key). For Google Play, it sends an Android bundle to a testing track through Play&#39;s API. The package is on npm (<code>bun add tosijs-native</code>). While
 working on tosijs-native itself, link it into an app (<code>bun link</code> in this repo, then
 <code>bun link tosijs-native</code> in the app) rather than installing it from a folder: a <code>file:</code>
 dependency is a copy, and the command refuses to build from a stale one.</p>
@@ -84,20 +84,30 @@ the system&#39;s media controls, <code>examples/trail</code> records a route, in
 The config&#39;s fields are documented in <a href="https://github.com/tonioloewald/tosijs-native/blob/main/src/config.tjs"><code>src/config.tjs</code></a> (the Config page
 on the site), and typed in the package&#39;s <code>index.d.ts</code>.</p>
 <p>The examples are built with tosijs and tosijs-ui, and look native where they run:
-Material on Android, Glass on iOS and macOS, chosen from <code>native.target</code> by
-<code>examples/shared/look.ts</code> (each passes its icon&#39;s colour as the accent). That file is the
-examples&#39; own, not part of the package: an app chooses its look. On the web, <code>?look=glass</code>
-or <code>?look=material</code> previews another platform&#39;s look in a browser.</p>
-<p><code>examples/shared/controls</code> holds native controls written as tosijs-ui components, offered to
-it (tosijs-ui #4684): a page with its top bar, a stack of pages pushed and popped as each
+Material on Android, Glass on iOS and macOS, chosen from <code>native.target</code>. Both the look and the
+native controls are part of the package, for any app built with tosijs and tosijs-ui:</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">import</span> <span class="token punctuation">{</span> applyLook<span class="token punctuation">,</span> startApp<span class="token punctuation">,</span> card <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'tosijs-native/look'</span>
+<span class="token keyword">import</span> <span class="token punctuation">{</span> tosiTabBar<span class="token punctuation">,</span> tosiNavStack<span class="token punctuation">,</span> tosiPage<span class="token punctuation">,</span> row<span class="token punctuation">,</span> openCover <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'tosijs-native/controls'</span>
+</code></pre>
+<p>They leave tosijs, tosijs-ui and this package&#39;s API to the app (peer dependencies), so an app holds
+one copy of each whatever imports it. The examples import them the same way, through the package.</p>
+<p><code>tosijs-native/look</code> puts each platform&#39;s look on the page (an app passes its icon&#39;s colour as the
+accent); on the web, <code>?look=glass</code> or <code>?look=material</code> previews another platform&#39;s look in a
+browser. <code>tosijs-native/controls</code> holds native controls written as tosijs-ui components, also offered
+to it (tosijs-ui #4684; this package keeps exporting them if tosijs-ui adopts them, until a later
+minor version drops them): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS&#39;s edge swipe, Material&#39;s shared axis; every push a history entry, so
-Android&#39;s Back goes back a page), a bottom tab bar, and list rows for tosijs&#39;s virtual lists,
-with swipe actions that VoiceOver, TalkBack and the keyboard reach through the row&#39;s Actions
-button. Each follows the platform its look is drawn for, read from <code>--tosi-nav-style</code>. A stack can
-show several pages side by side (<code>columns</code>), as iPadOS&#39;s split view, the Mac&#39;s sidebar and
-Material&#39;s list-detail layout do: as many as the width fits, so the same stack pushes on a
-phone held upright and keeps its list beside the detail sideways, on an iPad or in a wide
-window. The catalog&#39;s Lists tab shows three.</p>
+Android&#39;s Back goes back a page), a bottom tab bar, list rows for tosijs&#39;s virtual lists, with swipe
+actions that VoiceOver, TalkBack and the keyboard reach through the row&#39;s Actions button, and covers
+(<code>openCover</code>): what shows over everything as a step in history, so Back closes it. Each follows the
+platform its look is drawn for, read from <code>--tosi-nav-style</code>. A stack can show several pages side by
+side (<code>columns</code>), as iPadOS&#39;s split view, the Mac&#39;s sidebar and Material&#39;s list-detail layout do: as
+many as the width fits, so the same stack pushes on a phone held upright and keeps its list beside
+the detail sideways, on an iPad or in a wide window. The catalog&#39;s Lists tab shows three.</p>
+<p>An app&#39;s own scripts (a check that launches it in a debug shell, say) build and run it through
+<code>tosijs-native/build</code>: <code>loadApp</code>, <code>buildIosApp</code>, <code>buildKotlinApk</code>, <code>launch</code>, <code>adb</code>, <code>adbPath</code>, and
+<code>emulatorTarget()</code>, the Android device a script that changes things may use (the one
+<code>ANDROID_SERIAL</code> names, else an emulator, never a phone unless it is named).</p>
 <h2 id="what-it-makes">What it makes</h2>
 <p>Builds go to <code>native/</code> beside the config. The folder ignores itself in git.</p>
 <table>
@@ -281,14 +291,45 @@ App Store Connect access for the team): sign in again in Xcode, or give an API k
 <p><code>build --target ios --store --team &lt;id&gt;</code> makes the archive alone, to look at or to upload some
 other way (Xcode&#39;s Organizer opens it). Xcode&#39;s export of it as a development build (method
 <code>debugging</code>, which needs no account) was tried on a real app&#39;s archive, and passes.</p>
+<h2 id="google-play">Google Play</h2>
+<pre><code class="language-sh" data-highlighted>bunx tosijs-native upload <span class="token parameter variable">--target</span> android <span class="token parameter variable">--keystore</span> <span class="token operator">&lt;</span>upload.p1<span class="token operator"><span class="token file-descriptor important">2</span>></span> --key-alias <span class="token operator">&lt;</span>alias<span class="token operator">></span> <span class="token punctuation">\</span>
+  --api-key <span class="token operator">&lt;</span>service-account.json<span class="token operator">></span> <span class="token punctuation">[</span>--track internal<span class="token operator">|</span>closed<span class="token operator">|</span>open<span class="token punctuation">]</span> <span class="token punctuation">[</span>--notes <span class="token operator">&lt;</span>file<span class="token operator">></span><span class="token punctuation">]</span>
+bunx tosijs-native status <span class="token parameter variable">--target</span> android --api-key <span class="token operator">&lt;</span>service-account.json<span class="token operator">></span>
+</code></pre>
+<p><code>upload</code> makes a new bundle signed with the app&#39;s upload key (passwords in
+<code>TOSIJS_KEYSTORE_PASSWORD</code> and <code>TOSIJS_KEY_PASSWORD</code>; Play re-signs it with its own app signing
+key) and sends it to a Google Play testing track as the release <code>&lt;version&gt; (&lt;version code&gt;)</code>,
+rolled out to that track&#39;s testers: internal testing by default (<code>--track closed</code> or <code>open</code>
+for the others). <code>--notes</code> is a file of release notes, as the Play Console takes them pasted
+(<code>&lt;en-US&gt;…&lt;/en-US&gt;</code>, a block a language, at most 500 characters each) or plain text for the
+default language; they are checked before anything is built. Production is never sent: that
+stays the account holder&#39;s step in the Play Console. <code>status</code> lists what each track holds,
+reading only.</p>
+<p>The key (<code>--api-key</code>, or <code>GOOGLE_PLAY_API_KEY_PATH</code>) is a Google Cloud service account&#39;s JSON
+key. The account needs no Google Cloud roles, only the Google Play Android Developer API turned
+on in its project; what it may do is what the Play Console grants it (Users and permissions,
+Invite new users, its email, then App permissions for the app alone): <strong>View app
+information</strong> to read, <strong>Release apps to testing tracks</strong> to upload, and <strong>Manage testing
+tracks and edit tester lists</strong> if it keeps the testers too. Leave out production releases,
+store presence (it covers prices and in-app products as well as the listing), policy
+declarations (Data safety) and financial data. Unlike the App Store key, this one is read by
+the command, in its own process and only to sign its request for a token; neither the key nor a
+token is printed or passed on. A key other users of the computer can read (a browser saves the
+download that way) is made readable by you only.</p>
+<p>Play takes a new app&#39;s first bundle only through the Play Console&#39;s website: <code>upload</code> works
+from the second. The first through the API, a podcast app&#39;s tester build, went to internal
+testing and was rolled out to its testers on 2026-12-11, while the app was still a draft Play
+had not reviewed. If Play answers that an app not yet reviewed takes only a draft release (&quot;Only
+releases with status draft may be created on draft app&quot;), <code>upload</code> leaves it as a draft and
+says where to roll it out; if Play holds changes for the account holder to send for review, the
+release waits for them there (Publishing overview), and <code>upload</code> says so.</p>
 <h2 id="not-built-yet">Not built yet</h2>
 <ul>
 <li>A Mac App Store build (sandboxed, with a category): the <code>mac</code> target makes the same app
 as <code>mac-direct</code> today. PLAN.md, spike 4.</li>
 <li>Windows, Linux and Steam through this command. Linux builds only for the hello app
 (<code>bun run linux deb</code>).</li>
-<li>Uploading anything but the iOS app (the Mac App Store and Google Play), and a universal
-(Intel and Apple silicon) Mac app.</li>
+<li>Uploading to the Mac App Store, and a universal (Intel and Apple silicon) Mac app.</li>
 <li><code>--debug</code> for anything but this package&#39;s own checks, and a way to load the page from a
 dev server while it is being written.</li>
 <li>A launch screen for dark mode, and an app <code>category</code> (Android 16 honours a game&#39;s
