@@ -15,8 +15,8 @@ its workaround here and strike the finding.
 ## Verdict
 
 **Viable**, now for an app as well as a library. Authoring, running, testing, linting and
-documenting `.tjs` all work, with no workarounds left in this project's code. Of the 44
-findings (41 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 47
+findings (44 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
 sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
 brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.14.4
 (2026-12-07) the four the app found on 2026-12-06 (34 to 37). `bun run check` is plain
@@ -27,8 +27,9 @@ Open: the published types (28); a module only a folded branch imports staying in
 the app on 0.14.4, still on 0.14.5); a refused call's error passing as data (39); a function's
 metadata keeping it in the bundle (40); the four the app's split into modules found on 2026-12-12
 (41 to 44: [below](#splitting-the-apps-one-closure-2026-12-12)), of which the first matters most:
-**only module-level functions are checked**; and on tosijs-ui, an icon's style fill dropped
-silently (33).
+**only module-level functions are checked**; the three a walk through the app's web build found
+the day after (45 to 47), of which the second is the worst: **in a bundle, refusals leave no
+trace**; and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -96,6 +97,29 @@ states in TJS, not perfect inference.
     found by a script. With it, a small one: no-undef's suggestion can name the identifier itself
     (`'div' is not defined (did you mean 'div'?)`) when a binding of that name is in another
     function's scope.
+
+45. **A `null` member in an example means null alone; a bare `null` default means any value.**
+    [#5204] The same spelling, opposite meanings a level apart, and only the top-level rule is
+    documented. The app's dialog helper had `choices = [{ label: '', value: null }]`, meant as
+    "any value": once the split made it module-level (41), every answer with a value was refused
+    (`Expected null for 'ask.choices[0].value', got number`), the refusal came back as
+    a value (39), and every dialog with answers did nothing for a day. Written now as
+    `choices = [{ label: '' }]`, which checks each label and lets the value be anything.
+
+46. **In a bundle, refusals are neither logged nor recorded.** [#5205] The bundled prelude reports
+    a refusal through `globalThis.__tjs` (`getConfig()`, `record()`), which nothing in a
+    plugin-built bundle installs. So `configure({ logTypeErrors: true })` from `tjs-lang/runtime`
+    runs without complaint and changes nothing, and `errors()` stays empty: a refusal whose result
+    is ignored leaves no trace at all, which is how 45 went unnoticed. The app now calls
+    `installRuntime()` and then `configure({ logTypeErrors: true })` in its entry module's body,
+    after the imports (each module keeps the inline runtime it chose at load). The first walk
+    with it on found a second refusal at once, live since 2026-12-04: a header parser with a `''`
+    example given the `null` of a response without that header.
+
+47. **A typed array parameter checks only that it is an array.** [#5206] `(choices: Choice[])`,
+    with a declared `Type` that has an example and a predicate, and
+    `(choices: { label: '', value: any }[])` both let `[{ label: 5 }]` through, where the example
+    form `(choices = [{ label: '' }])` refuses it. The forms that read as stricter check less.
 
 37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
     tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata
@@ -292,7 +316,12 @@ the five in-app checks in the Simulator at the end.
   object defaults weren't dictionaries. That is also why the split kept every function nested in
   its screen's setup: moving one to module level would have switched checks and dictionary
   defaults on for it, a behaviour change in a refactor meant to change none. Turning checks on is
-  a separate, deliberate step, screen by screen.
+  a separate, deliberate step, screen by screen. **The shared helpers didn't get the same care:**
+  six moved from the closure to a kit module in the first step (the dialogs, the search field,
+  the words that follow the language), which switched checks on for them, and one example was
+  narrower than its callers (45). Every dialog with answers did nothing until a walk through the
+  web build the next day found it, and nothing had logged it (46). A check after each step that
+  fails on any refusal would have caught it at once; the in-app checks didn't open a dialog.
 - **`tjs check`'s no-undef was the safety net.** Every name a moved block lost was an error at
   once, in about three seconds, so none reached the app. no-unused-vars caught an unused local.
 - **A `Type` describes and checks a module boundary.** The app's core (40 parts: the store, the
