@@ -63,6 +63,19 @@ let depth = 0
 // Popstates that come from this module's own history.go(), to let pass.
 let ignoring = 0
 
+/*
+  Loaded on an entry this module pushed (a reload on a pushed page, or a return to the app from
+  another site): the pages it counted are gone and the page has only its root, so history goes
+  back to the root's entry. The entries ahead of it are dead, and going forward to one goes back
+  again (popstate, below). Left alone, the next push wrote a second entry of the same depth and
+  Back landed on the first, doing nothing (Viivat, board #5321).
+*/
+const loadedAt = (history.state as { tosiNav?: unknown } | null)?.tosiNav
+if (typeof loadedAt === 'number' && loadedAt > 0) {
+  ignoring++
+  history.go(-loadedAt)
+}
+
 // The page a pop goes back to, told before it shows, with the page leaving.
 const uncover = (page: Page, leaving: Page) =>
   page.dispatchEvent(new CustomEvent('uncover', { detail: leaving }))
@@ -228,8 +241,10 @@ export class TosiNavStack extends withAttributes({
       this.layout()
       return
     }
-    if (this.columnOf(pages.length - 1) !== this.columnOf(to)) {
-      // The page left beside it stays where it is.
+    // The page left beside it stays where it is. And out of sight (another tab's stack) there
+    // is nothing to watch move, so the page goes at once: a tab bar showing this stack next
+    // counts its pages, and a page still leaving put history a page deep (Viivat, board #5327).
+    if (!shown(this) || this.columnOf(pages.length - 1) !== this.columnOf(to)) {
       top.remove()
       this.layout()
       return

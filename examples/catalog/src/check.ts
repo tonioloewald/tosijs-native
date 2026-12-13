@@ -143,6 +143,39 @@ export async function checkShell(
         ] as [string, () => Promise<void>][])
       : []),
     [
+      'a stack out of sight pops at once, so a tab bar showing it next finds history at its depth',
+      async () => {
+        // Viivat (board #5327): popped to its root while another tab showed, the stack kept
+        // its page through a slide nobody saw, and the tab bar, showing it meanwhile, counted
+        // that page and put history a page deep, so the next Back did nothing.
+        const holder = document.createElement('div')
+        holder.inert = true
+        Object.assign(holder.style, {
+          position: 'fixed',
+          left: '-2000px',
+          top: '0',
+          width: '400px',
+          height: '600px',
+        })
+        const stack = tosiNavStack(tosiPage({ heading: 'Root' }))
+        holder.append(stack)
+        document.body.append(holder)
+        try {
+          stack.push(tosiPage({ heading: 'Pushed' }))
+          stack.push(tosiPage({ heading: 'Pushed again' }))
+          stack.popToRoot()
+          if (stack.pages.length !== 1)
+            throw new Error(`${stack.pages.length} pages right after popToRoot`)
+          stack.push(tosiPage({ heading: 'Pushed' }))
+          stack.pop()
+          if (stack.pages.length !== 1)
+            throw new Error(`${stack.pages.length} pages right after pop`)
+        } finally {
+          holder.remove()
+        }
+      },
+    ],
+    [
       'going back, the page a pop returns to is told before it shows, with the page leaving',
       async () => {
         // Out of sight, and inert so it is not the shown stack: history stays the app's.
