@@ -35,7 +35,7 @@ test('a service account’s key is read for what signing needs, and nothing else
   expect(() => readPlayKey(join(folder, 'none.json'))).toThrow(
     /no Google Play API key file/
   )
-  expect(() => readPlayKey(keyFile('-----BEGIN PRIVATE KEY-----'))).toThrow(
+  expect(() => readPlayKey(keyFile(pem))).toThrow(
     /is not JSON/
   )
   const missing = { ...account, private_key: '' }
