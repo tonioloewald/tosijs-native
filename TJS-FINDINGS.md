@@ -15,8 +15,8 @@ its workaround here and strike the finding.
 ## Verdict
 
 **Viable**, now for an app as well as a library. Authoring, running, testing, linting and
-documenting `.tjs` all work, with no workarounds left in this project's code. Of the 48
-findings (45 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 49
+findings (46 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
 sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
 brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.14.4
 (2026-12-07) the four the app found on 2026-12-06 (34 to 37). `bun run check` is plain
@@ -29,7 +29,7 @@ metadata keeping it in the bundle (40); the four the app's split into modules fo
 (41 to 44: [below](#splitting-the-apps-one-closure-2026-12-12)), of which the first matters most:
 **only module-level functions are checked**; the three a walk through the app's web build found
 the day after (45 to 47), of which the second is the worst: **in a bundle, refusals leave no
-trace**; four things an app's author needs that the docs don't say (48); and on tosijs-ui, an icon's style fill dropped silently (33).
+trace**; four things an app's author needs that the docs don't say (48); a dictionary default that refuses data keyed by outside text, and checks resting on a builtin a page can break (49); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -129,6 +129,14 @@ states in TJS, not perfect inference.
     with a warning and still shows ✓, its examples unrun; and in a bundle the flight recorder and
     `logTypeErrors` need `installRuntime()` (46). The section on which functions are checked,
     added since 41 was filed, already says what moving a function out of a closure does.
+
+49. **A checked dictionary default refuses data keyed by outside text, and the checks rest on a
+    builtin a page can break.** [#5291] `(progress = {}, id = '')` refuses any argument holding an
+    own `constructor` key, an object with no prototype included, saying it "would change the
+    object's prototype" (true of neither). Data keyed by a publisher's ids (an episode guid of
+    `constructor`) can't cross such a parameter, nor can the prototype-free dictionaries that make
+    outside keys safe. And the prelude looks up `Object.prototype.hasOwnProperty.call` as it
+    checks, so one prototype-tampering bug in a page (the app had one) disables every check.
 
 37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
     tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata
