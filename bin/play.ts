@@ -13,7 +13,13 @@
   from the second on.
 */
 import { createSign } from 'node:crypto'
-import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  readFileSync,
+  statSync,
+} from 'node:fs'
 
 const API =
   'https://androidpublisher.googleapis.com/androidpublisher/v3/applications'
@@ -41,18 +47,38 @@ export type PlayKey = {
 // The service account's key, checked for what signing needs. Nothing from it reaches an error
 // message but the field names it lacks. A key other users on the machine can read (a browser
 // saves downloads that way) is made readable by its owner only, and that is said.
+const GOOGLE_TOKEN_URI = 'https://oauth2.googleapis.com/token'
+
 export function readPlayKey(file: string): PlayKey {
   if (!existsSync(file))
     throw new Error(`no Google Play API key file at ${file}`)
+  // Readable by others: made yours alone, but only a regular file you own (never through a link,
+  // nor one on a read-only mount), and a refusal is said, not thrown (the 0.7.0 review).
+  const link = lstatSync(file)
   if ((statSync(file).mode & 0o077) !== 0) {
-    chmodSync(file, 0o600)
-    console.log(
-      `  ${file} was readable by other users of this computer: now by you only`
-    )
+    const yours =
+      !link.isSymbolicLink() && link.isFile() && link.uid === process.getuid?.()
+    try {
+      if (!yours) throw new Error('not a file of yours')
+      chmodSync(file, 0o600)
+      console.log(
+        `  ${file} was readable by other users of this computer: now by you only`
+      )
+    } catch {
+      console.error(
+        `  ${file} is readable by other users of this computer: make it yours alone (chmod 600)`
+      )
+    }
+  }
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch (error) {
+    throw new Error(`${file} can't be read: ${(error as Error).message}`)
   }
   let json: Record<string, unknown>
   try {
-    json = JSON.parse(readFileSync(file, 'utf8'))
+    json = JSON.parse(text)
   } catch {
     throw new Error(
       `${file} is not JSON: Google Play's API key is the JSON file Google Cloud makes for a service account`
@@ -70,6 +96,13 @@ export function readPlayKey(file: string): PlayKey {
       `${file} is not a service account's key` +
         (missing.length > 0 ? ` (it has no ${missing.join(', ')})` : '') +
         ': make one in Google Cloud (IAM and admin › Service accounts › the account › Keys › Add key › JSON)'
+    )
+  // The signed request goes to Google's token endpoint, never where a file says (the 0.7.0 review).
+  if (field('token_uri') !== GOOGLE_TOKEN_URI)
+    throw new Error(
+      `${file}'s token_uri is ${field(
+        'token_uri'
+      )}, not Google's (${GOOGLE_TOKEN_URI}): is it a Google Cloud key?`
     )
   return {
     clientEmail: field('client_email'),

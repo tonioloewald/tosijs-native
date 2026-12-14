@@ -1,7 +1,13 @@
 // Google Play's API helpers that need no network: the key, the token request, release notes.
 import { expect, test, afterAll } from 'bun:test'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  mkdtempSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeTrack, playAssertion, readPlayKey, releaseNotes } from './play'
@@ -56,6 +62,21 @@ test('a key other users can read is made readable by its owner only', () => {
   const file = keyFile(account, 0o644)
   readPlayKey(file)
   expect(statSync(file).mode & 0o777).toBe(0o600)
+})
+
+test('a key reached through a link is read, and its target left as it is', () => {
+  // The 0.7.0 review: chmod followed links, onto a file the user may not own.
+  const target = keyFile(account, 0o644)
+  const link = join(folder, 'linked.json')
+  symlinkSync(target, link)
+  expect(readPlayKey(link).clientEmail).toBe(account.client_email)
+  expect(statSync(target).mode & 0o777).toBe(0o644)
+})
+
+test('a key whose token_uri is not Google’s is refused, so nothing is signed for another host', () => {
+  expect(() =>
+    readPlayKey(keyFile({ ...account, token_uri: 'https://example.com/token' }))
+  ).toThrow(/not Google's \(https:\/\/oauth2\.googleapis\.com\/token\)/)
 })
 
 test('the token request is signed with the key (RS256), for Play’s scope, for an hour', () => {
