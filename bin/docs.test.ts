@@ -70,3 +70,50 @@ test('the description promises nothing the command does not build', () => {
     expect(pkg.description.toLowerCase()).not.toContain(target)
   expect(existsSync('README.md')).toBe(true)
 })
+
+test('every entry point an app imports has a page on the site or a section in BUILDING.md', () => {
+  // The 0.7.0 review: tosijs-native/controls and /look shipped with docs nobody could reach
+  // (plain comments, and ui/ not among the site's paths).
+  const site = readFileSync('tosijs-site.config.ts', 'utf8')
+  const docPaths = [
+    ...(site.match(/docPaths:\s*\[([\s\S]*?)\]/)?.[1] ?? '').matchAll(
+      /'([^']+)'/g
+    ),
+  ].map((m) => m[1])
+  const building = readFileSync('BUILDING.md', 'utf8')
+  const pageIn = (file: string) => /^\/\*#/m.test(readFileSync(file, 'utf8'))
+  const missing: string[] = []
+  for (const subpath of Object.keys(pkg.exports)) {
+    if (
+      subpath === '.' &&
+      !(docPaths.includes('src') && pageIn('src/index.tjs'))
+    )
+      missing.push(subpath)
+    if (
+      subpath === './contract' &&
+      !(docPaths.includes('src') && pageIn('src/contract.tjs'))
+    )
+      missing.push(subpath)
+    if (
+      subpath === './controls' &&
+      !(
+        docPaths.includes('ui') &&
+        pageIn('ui/controls/index.ts') &&
+        pageIn('ui/controls/nav-stack.ts')
+      )
+    )
+      missing.push(subpath)
+    if (
+      subpath === './look' &&
+      !(docPaths.includes('ui') && pageIn('ui/look.ts'))
+    )
+      missing.push(subpath)
+    if (subpath === './build' && !building.includes('tosijs-native/build'))
+      missing.push(subpath)
+    if (
+      !['.', './contract', './controls', './look', './build'].includes(subpath)
+    )
+      missing.push(`${subpath} (no rule here yet)`)
+  }
+  expect(missing).toEqual([])
+})

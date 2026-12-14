@@ -142,3 +142,10 @@ test('upload refuses production, and the other store’s flags, naming them', ()
   expect(unknown.code).toBe(1)
   expect(unknown.said).toContain('internal, closed and open')
 }, 30_000) // four runs of the command, each loading the example app
+
+test('a verb named like an Object.prototype member is unknown, not a crash', () => {
+  // The 0.7.0 review: the command's tables were plain objects, so `constructor` was found in
+  // them and crashed parse (`known.switches` of a function); they hold no prototype now.
+  for (const verb of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
+    expect(() => parse([verb, '--target', 'ios'])).not.toThrow(TypeError)
+})

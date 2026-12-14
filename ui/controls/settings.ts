@@ -1,4 +1,6 @@
-/*
+/*#
+# settingsPage()
+
   settingsPage(): the app's settings page, drawn from the same schema the system's settings
   page is made from (the iOS Settings app's, src/settings.tjs), so the two always agree. An
   app shows it where the platform has no settings page of its own (Android's App info gear,

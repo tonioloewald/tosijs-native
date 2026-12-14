@@ -12,10 +12,10 @@
 import { adb, androidEnv, emulatorTarget } from './android'
 import { buildKotlinApk, launch } from './android-kotlin'
 import { join } from 'node:path'
-import { PKG, loadApp, run as sh } from './app'
+import { PKG, loadApp, run as sh, buildExample } from './app'
 
 const dir = join(PKG, 'examples/feed')
-sh(['bun', join(dir, 'build.ts')], { cwd: dir })
+await buildExample(dir)
 const app = await loadApp(dir)
 const apk = await buildKotlinApk(app, { debug: true })
 const serial = await emulatorTarget()

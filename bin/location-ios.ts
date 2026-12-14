@@ -13,11 +13,11 @@
   last step checks.
 */
 import { join } from 'node:path'
-import { PKG, loadApp, run } from './app'
+import { PKG, loadApp, run, buildExample } from './app'
 import { buildIosApp, simulator } from './ios'
 
 const dir = join(PKG, 'examples/trail')
-run(['bun', join(dir, 'build.ts')], { cwd: dir })
+await buildExample(dir)
 const app = await loadApp(dir)
 const bundle = await buildIosApp(app, { debug: true })
 const udid = simulator()

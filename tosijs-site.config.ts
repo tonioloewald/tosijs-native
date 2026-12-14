@@ -55,6 +55,8 @@ export default defineSiteConfig({
     'DOWNLOADS.md',
     'TJS-FINDINGS.md',
     'src',
+    // The look and the controls (tosijs-native/look, /controls): their /*# headers are pages.
+    'ui',
   ],
   libraryBuild: async ({ dist }) => {
     await buildLibrary(dist)

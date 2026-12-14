@@ -19,7 +19,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { PKG, api, fileName, loadApp, run, type App } from './app'
+import { PKG, api, fileName, loadApp, run, type App, buildExample } from './app'
 import { SHELLS, runInShell } from './contract-shell'
 
 const TARGETS = ['mac', 'ios', 'android']
@@ -372,7 +372,7 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
   if (!existsSync(join(dir, 'tosijs-native.config.ts'))) continue
   if (wantedExamples.length > 0 && !wantedExamples.includes(example)) continue
   console.log(`\n${example}: building its web app…`)
-  run(['bun', join(dir, 'build.ts')], { cwd: dir })
+  await buildExample(dir)
   const app = await loadApp(dir)
   const declared = Object.keys(app.shell.capabilities).sort()
 

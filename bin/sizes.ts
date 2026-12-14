@@ -14,7 +14,12 @@ export function measureDist(dist = 'dist'): Record<string, number> {
   for (const name of readdirSync(dist)
     .filter((file) => file.endsWith('.js'))
     .sort()) {
-    const key = name.startsWith('shared-') ? 'shared.js' : name
+    // A chunk's name carries its content's hash: each is keyed by its kind, so deltas compare.
+    const key = name.startsWith('shared-')
+      ? 'shared.js'
+      : name.startsWith('ui-')
+      ? 'ui.js'
+      : name
     gzip[key] = gzipSync(readFileSync(join(dist, name))).length
   }
   return gzip

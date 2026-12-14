@@ -1,5 +1,7 @@
-/*
-  <tosi-nav-stack>: pages pushed on top of one another, as iOS's navigation controller and
+/*#
+# tosi-nav-stack and covers
+
+  `<tosi-nav-stack>`: pages pushed on top of one another, as iOS's navigation controller and
   Android's navigation host do. Only the top page is shown; the ones below keep their place.
 
   `push(page)` adds a page, `pop()` takes the top one off, `popToRoot()` all but the first.
@@ -233,7 +235,10 @@ addEventListener('popstate', (event: PopStateEvent) => {
     move({ go: top - to }, true)
     return
   }
-  depth = at = to
+  // On a cover still open (Back from one over it), history is above the stack by the covers
+  // under it: its entry says how far (tosiAt).
+  depth = to
+  at = state?.tosiAt ?? to
   stack.popTo(to)
   advance()
 })

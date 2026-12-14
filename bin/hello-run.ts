@@ -29,16 +29,16 @@ if (where === 'ios') {
   const { buildMacApp } = await import('./mac')
   console.log(`built ${await buildMacApp(await hello())}`)
 } else if (where === 'android') {
-  const { buildKotlinApk, launch, reportFromLogcat, target } = await import(
+  const { buildKotlinApk, launch, reportFromLogcat } = await import(
     './android-kotlin'
   )
   if (verb === 'report') {
     await reportFromLogcat(value, id, session)
   } else {
-    const { adb } = await import('./android')
+    const { adb, emulatorTarget } = await import('./android')
     const app = await hello()
     const apk = await buildKotlinApk(app, { debug: true })
-    const serial = await target()
+    const serial = await emulatorTarget()
     const s = ['-s', serial]
     adb(...s, 'install', '-r', apk)
     adb(...s, 'shell', 'am', 'force-stop', app.androidId)
@@ -56,7 +56,7 @@ if (where === 'ios') {
     PACKAGE,
     adb,
     buildAndroidApk,
-    device,
+    emulatorTarget,
     launch,
     reportFromLogcat,
   } = await import('./android')
@@ -66,7 +66,7 @@ if (where === 'ios') {
     // tauri.conf.json embeds the hello app's staged web build.
     await hello()
     buildAndroidApk()
-    const serial = await device()
+    const serial = await emulatorTarget()
     adb('-s', serial, 'install', '-r', APK)
     launch(serial)
     console.log(`launched ${PACKAGE} on ${serial}`)

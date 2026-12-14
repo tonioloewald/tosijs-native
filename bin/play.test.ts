@@ -1,7 +1,7 @@
 // Google Play's API helpers that need no network: the key, the token request, release notes.
-import { expect, test } from 'bun:test'
+import { expect, test, afterAll } from 'bun:test'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeTrack, playAssertion, readPlayKey, releaseNotes } from './play'
@@ -11,6 +11,8 @@ const { privateKey, publicKey } = generateKeyPairSync('rsa', {
 })
 const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
 const folder = mkdtempSync(join(tmpdir(), 'play-key-'))
+// The generated keys go with the folder (each run left one behind: the 0.7.0 review).
+afterAll(() => rmSync(folder, { recursive: true, force: true }))
 const keyFile = (contents: unknown, mode = 0o600) => {
   const file = join(folder, `${Math.random().toString(36).slice(2)}.json`)
   writeFileSync(

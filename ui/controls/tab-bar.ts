@@ -1,5 +1,7 @@
-/*
-  <tosi-tab-bar>: the bottom bar of a tabbed app (iOS's tab bar, Material's navigation bar)
+/*#
+# tosi-tab-bar
+
+  `<tosi-tab-bar>`: the bottom bar of a tabbed app (iOS's tab bar, Material's navigation bar)
   over the tabs themselves.
 
   Each child is a tab: give it `name`, `label` and `icon` (a tosijs-ui icon name). Usually it

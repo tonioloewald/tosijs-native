@@ -16,12 +16,12 @@ and the build helpers our own apps used by path are public entry points now.
   a bottom tab bar, list rows for tosijs's virtual lists with swipe actions, and covers
   (`openCover`, `closeCover`): what shows over everything as a step in history, so Back closes it.
   `tosijs-native/look`: each platform's look (Material on Android, Glass on Apple). Both leave
-  tosijs, tosijs-ui and this package's API to the app (optional peer dependencies) and ship with
-  types (BUILDING.md).
+  tosijs, tosijs-ui and this package's API to the app (optional peer dependencies), ship with
+  types, and have pages on the site (Native controls, The look).
 - `tosijs-native/build`: what an app's own scripts use to build and run it: `loadApp`,
   `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and `emulatorTarget()`, an Android
-  device that is never a phone unless `ANDROID_SERIAL` names it.
-
+  device that is never a phone unless `ANDROID_SERIAL` names it, even one that comes online while
+  it starts an emulator. Bun only, and its shape may change before 1.0.
 - `upload --target android` sends a new bundle, signed with the upload key, to a Google Play
   testing track (internal by default, or `--track closed|open`) through Play's Developer API,
   with release notes from `--notes` in the Play Console's pasted form; `status --target android`
@@ -34,8 +34,12 @@ and the build helpers our own apps used by path are public entry points now.
 - The nav stack's history: moves happen one at a time, and a pop takes its page off at once, so
   showing another tab before a Back lands no longer leaves the page or takes history a step too far
   (out of the app at a root); a reload on a pushed page leaves Back working; a stack out of sight
-  pops at once, so a tab bar showing it next finds history at its depth; and a page still sliding
-  out no longer counts (Viivat's reports).
+  pops at once, so a tab bar showing it next finds history at its depth; a page still sliding out
+  no longer counts; and Back onto a cover still open keeps the stack and history in step. Reported
+  by an invoicing app built on the controls; a model test now drives the stack against a simulated
+  history (`ui/controls/nav-stack.model.ts`).
+- The command's lookups (verbs, targets, Play tracks) and the look's `?look=` hold no prototype, so
+  a name like `constructor` is unknown rather than a crash.
 
 ## [0.6.0] - 2026-12-11
 

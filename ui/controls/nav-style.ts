@@ -1,4 +1,6 @@
-/*
+/*#
+# navStyle(): which platform a control follows
+
   Which platform's conventions a control follows: 'ios', 'material' or 'plain'.
 
   Read from the CSS property --tosi-nav-style, which the look sets on the page (a tosijs-ui

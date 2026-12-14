@@ -101,10 +101,11 @@ export const SHELLS = {
     return {
       name: 'android (kotlin)',
       build: async (app) => {
-        const { adb } = await import('./android')
-        const { buildKotlinApk, target } = await import('./android-kotlin')
+        // Never a phone unless ANDROID_SERIAL names it: this installs, grants and writes (#5271).
+        const { adb, emulatorTarget } = await import('./android')
+        const { buildKotlinApk } = await import('./android-kotlin')
         const apk = await buildKotlinApk(app, { debug: true })
-        serial = await target()
+        serial = await emulatorTarget()
         adb('-s', serial, 'install', '-r', apk)
         // Nobody is there to answer the dialog, so an app that declares notifications is
         // allowed them beforehand and can schedule. Android 13 and later.

@@ -207,6 +207,40 @@ export async function checkShell(
       },
     ],
     [
+      'Back with two covers open closes only the top one, and history stays in step after',
+      async () => {
+        // The 0.7.0 review: Back onto a cover still open set the stack's place in history from
+        // the page's depth, so the next push and pop left history a step off.
+        const before = JSON.stringify(history.state)
+        const [under, over] = [
+          document.createElement('div'),
+          document.createElement('div'),
+        ]
+        const closed: string[] = []
+        openCover(under, { onClose: () => closed.push('under') })
+        openCover(over, { onClose: () => closed.push('over') })
+        const back = popped()
+        history.back()
+        await back
+        if (closed.join() !== 'over' || !under.isConnected)
+          throw new Error(`Back closed ${closed.join(', ') || 'nothing'}`)
+        const closing = popped()
+        closeCover()
+        await closing
+        if (closed.join() !== 'over,under')
+          throw new Error(`its own close closed ${closed.join(', ')}`)
+        const stack = [
+          ...document.querySelectorAll<any>('tosi-tab-bar > tosi-nav-stack'),
+        ].find((each) => !each.closest('[inert]'))
+        stack.push(tosiPage({ heading: 'Pushed' }))
+        const popping = popped()
+        stack.pop()
+        await popping
+        if (JSON.stringify(history.state) !== before)
+          throw new Error(`history is at ${JSON.stringify(history.state)}`)
+      },
+    ],
+    [
       'a stack out of sight pops at once, so a tab bar showing it next finds history at its depth',
       async () => {
         // Viivat (board #5327): popped to its root while another tab showed, the stack kept

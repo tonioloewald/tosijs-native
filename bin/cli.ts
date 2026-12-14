@@ -58,18 +58,18 @@ import { join, relative, resolve } from 'node:path'
 import { loadApp, type App } from './app'
 
 // Which shell makes each target. Decided by the spikes in PLAN.md, not chosen per app.
-const BUILDERS: Record<string, string> = {
+const BUILDERS: Record<string, string> = Object.assign(Object.create(null), {
   ios: 'the Swift shell',
   mac: 'the Swift shell',
   'mac-direct': 'the Swift shell',
   android: 'the Kotlin shell',
-}
-const NOT_YET: Record<string, string> = {
+})
+const NOT_YET: Record<string, string> = Object.assign(Object.create(null), {
   windows: 'the Windows shell is not built yet (#4245)',
   linux:
     'Linux builds only for the hello app so far (`bun run linux deb`, in this package)',
   steam: 'the Steam shell is not built yet (PLAN.md, spikes 1 and 2)',
-}
+})
 
 type Flags = Record<string, string | true>
 
@@ -92,27 +92,28 @@ const BUILD_FLAGS = {
   ],
   switches: ['debug', 'store', 'device', 'legacy-prefix'],
 }
-const VERB_FLAGS: Record<string, { values: string[]; switches: string[] }> = {
-  build: BUILD_FLAGS,
-  run: BUILD_FLAGS,
-  upload: {
-    values: [
-      'target',
-      'dir',
-      'team',
-      'api-key',
-      'api-key-id',
-      'api-issuer',
-      'keystore',
-      'key-alias',
-      'track',
-      'notes',
-    ],
-    switches: ['internal'],
-  },
-  status: { values: ['target', 'dir', 'api-key'], switches: [] },
-  doctor: { values: ['dir'], switches: [] },
-}
+const VERB_FLAGS: Record<string, { values: string[]; switches: string[] }> =
+  Object.assign(Object.create(null), {
+    build: BUILD_FLAGS,
+    run: BUILD_FLAGS,
+    upload: {
+      values: [
+        'target',
+        'dir',
+        'team',
+        'api-key',
+        'api-key-id',
+        'api-issuer',
+        'keystore',
+        'key-alias',
+        'track',
+        'notes',
+      ],
+      switches: ['internal'],
+    },
+    status: { values: ['target', 'dir', 'api-key'], switches: [] },
+    doctor: { values: ['dir'], switches: [] },
+  })
 
 export function parse(argv: string[]): { verb: string; flags: Flags } {
   const [verb = 'help', ...rest] = argv
@@ -370,13 +371,13 @@ async function upload(app: App, flags: Flags) {
 }
 
 // Play's track for --track, by Play's name or the Play Console's.
-const TRACK_NAMES: Record<string, string> = {
+const TRACK_NAMES: Record<string, string> = Object.assign(Object.create(null), {
   internal: 'internal',
   closed: 'alpha',
   alpha: 'alpha',
   open: 'beta',
   beta: 'beta',
-}
+})
 
 function playKeyFile(flags: Flags, verb: string) {
   const file = text(flags, 'api-key', 'GOOGLE_PLAY_API_KEY_PATH')

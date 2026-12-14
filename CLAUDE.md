@@ -47,9 +47,10 @@ bun run contract:ios           # ... inside the Swift shell on the iOS Simulator
                                #   included (a local StoreKit test store, debug builds only)
                                #   (SIMULATOR=iPad for an iPad; SIMULATOR_UDID for one exactly)
 bun run ios                    # build, install and open the iOS app in the Simulator
-bun run contract:android       # ... inside the Kotlin shell on Android (emulator or device;
-                               #   ANDROID_SERIAL picks one; with several attached and none
-                               #   named, an emulator, never a phone by surprise)
+bun run contract:android       # ... inside the Kotlin shell on Android: an emulator (started if
+                               #   none is attached), never a phone unless ANDROID_SERIAL names
+                               #   it (emulatorTarget, #5271); the same for every repo script that
+                               #   installs or writes on a device
 bun run android                # build, install and open the Android app
 bun run contract:android:tauri # ... inside the superseded Tauri Android app (it fails two
                                #   of the window checks: SHELLS.md)
@@ -163,14 +164,16 @@ only a shell's author needs: an app must not carry it).
   built exactly as `examples/notes` is. The Tauri shell is the exception: it embeds the
   hello app when compiled (`tauri.conf.json`). What the CLI imports must not need the tjs
   plugin (it runs from `node_modules`, on `dist/index.js`), and the build scripts it ships
-  (`bin/ios.ts`, `bin/mac.ts`, `bin/android-kotlin.ts`, `bin/android.ts`) are modules only:
+  (`bin/ios.ts`, `bin/mac.ts`, `bin/android-kotlin.ts`, `bin/android.ts`, `bin/play.ts`, and
+  `bin/api.ts`, `tosijs-native/build`) are modules only:
   this repo's own runs of the hello app are `bin/hello-run.ts`, which is not shipped.
   Release-doctor's "shipped relative specifiers resolve" fails if a shipped file imports one
   the package does not carry, and `bun run test-consumer` installs a packed tarball into a new
   app and builds its Mac, iOS and Android apps with the installed command.
-- **Build**: `bin/build.ts` bundles `src/index.tjs` and `src/contract.tjs`, sharing one
-  chunk, with tjs-lang's `tjs-lang/bun-build-plugin` and its shared prelude (one TJS runtime
-  per bundle); `tjsBundler` there is the one configured plugin, which the hello page and the
+- **Build**: `bin/build.ts` bundles four entry points into dist/: `src/index.tjs` and
+  `src/contract.tjs`, sharing one chunk, with tjs-lang's `tjs-lang/bun-build-plugin` and its
+  shared prelude (one TJS runtime per bundle), and `ui/controls.ts` and `ui/look.ts` (The look
+  and the controls, below); `tjsBundler` there is the one configured plugin, which the hello page and the
   headless test use too. tosijs-ui's `libraryBuild` hook calls it. `bunfig.toml` preloads
   `tjs-lang/bun-plugin` for tests and the dev server.
 - **Examples** (`examples/*`): apps built with tosijs and tosijs-ui by the `tosijs-native`

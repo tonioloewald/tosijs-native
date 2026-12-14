@@ -93,6 +93,17 @@ export const api = () =>
     return import(join(PKG, 'dist/index.js'))
   })())
 
+/*
+  An example's own web build (examples/<name>/build.ts), after making dist/ current. The examples
+  import tosijs-native/controls and /look, which resolve to dist/, so building one before the
+  library let its checks pass on stale controls (the 0.7.0 review). Every script that builds an
+  example goes through here (bin/scripts.test.ts).
+*/
+export async function buildExample(dir: string) {
+  await api()
+  run(['bun', join(dir, 'build.ts')], { cwd: dir })
+}
+
 // The version in the nearest package.json at or above `dir`.
 function packageVersion(dir: string): string | null {
   for (let at = dir; ; at = dirname(at)) {

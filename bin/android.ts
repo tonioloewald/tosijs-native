@@ -170,34 +170,97 @@ export function buildAndroidApk() {
     throw new Error('tauri android build failed')
 }
 
+/*
+  The device a script that changes things on it may use: the one ANDROID_SERIAL names, else an
+  emulator, never a phone unless it is named. device() takes a lone phone, which suits running an
+  app; an app's screenshot script took the owner's phone that way and uninstalled its store install
+  (board #5271). With no emulator attached it starts the AVD (saying so) and waits for an emulator
+  alone: a phone that comes online meanwhile (one unauthorized or offline at first) is never taken,
+  which device()'s wait would do (the 0.7.0 review).
+*/
+export async function emulatorTarget(): Promise<string> {
+  return chooseEmulator(realEmulatorIo, 180)
+}
+
+// What choosing an emulator reads and does, given by a test to try it without devices.
+export type EmulatorIo = {
+  devices: () => string
+  startAvd: () => void
+  booted: (serial: string) => boolean
+  sleep: (ms: number) => Promise<void>
+  say: (line: string) => void
+}
+
+const realEmulatorIo: EmulatorIo = {
+  devices: () => adb('devices'),
+  startAvd: () =>
+    Bun.spawn(
+      [
+        join(sdk, 'emulator/emulator'),
+        '-avd',
+        AVD,
+        '-no-snapshot-save',
+        '-no-boot-anim',
+      ],
+      { stdout: 'ignore', stderr: 'ignore' }
+    ).unref(),
+  booted: (serial) =>
+    Bun.spawnSync([
+      adbPath,
+      '-s',
+      serial,
+      'shell',
+      'getprop',
+      'sys.boot_completed',
+    ])
+      .stdout.toString()
+      .trim() === '1',
+  sleep: (ms) => Bun.sleep(ms),
+  say: (line) => console.error(line),
+}
+
+export async function chooseEmulator(
+  io: EmulatorIo,
+  seconds: number
+): Promise<string> {
+  if (process.env.ANDROID_SERIAL) return process.env.ANDROID_SERIAL
+  const attached = () =>
+    io
+      .devices()
+      .split('\n')
+      .slice(1)
+      .map((line) => line.trim().split(/\s+/))
+      .filter(([serial, state]) => serial && state === 'device')
+      .map(([serial]) => serial)
+  const emulatorOf = (serials: string[]) =>
+    serials.find((serial) => serial.startsWith('emulator-'))
+  // One reading decides: an emulator, a phone alone (refused), or nothing (the AVD started).
+  const now = attached()
+  if (!emulatorOf(now)) {
+    if (now.length > 0)
+      throw new Error(
+        `no emulator attached, only ${now.join(
+          ', '
+        )}: a phone is used only when ANDROID_SERIAL names it`
+      )
+    io.say(
+      `android: starting the ${AVD} emulator (set ANDROID_SERIAL to use a device instead)`
+    )
+    io.startAvd()
+  }
+  for (let second = 0; second < seconds; second++) {
+    const serial = emulatorOf(attached())
+    if (serial && io.booted(serial)) return serial
+    await io.sleep(1000)
+  }
+  throw new Error(
+    `no emulator booted in ${seconds} s: is there an AVD named ${AVD}? Or set ANDROID_SERIAL to the device to use`
+  )
+}
+
 // A booted device's serial: ANDROID_SERIAL if set, else a connected one, else the AVD
 // booted in the background. With several attached and none named, an emulator: a phone
 // plugged in to charge is never installed on, granted permissions or launched by surprise.
-/*
-  The device a script that changes things on it may use: the one ANDROID_SERIAL names, else an
-  emulator (one is started when nothing is attached), never a phone unless it is named. device()
-  takes a lone phone, which suits running an app; an app's screenshot script took the owner's
-  phone that way and uninstalled its store install (board #5271).
-*/
-export async function emulatorTarget(): Promise<string> {
-  if (process.env.ANDROID_SERIAL) return process.env.ANDROID_SERIAL
-  const listed = adb('devices')
-    .split('\n')
-    .slice(1)
-    .map((l) => l.split('\t'))
-    .filter(([, state]) => state === 'device')
-    .map(([serial]) => serial)
-  const emulator = listed.find((serial) => serial.startsWith('emulator-'))
-  if (emulator) return emulator
-  if (listed.length > 0)
-    throw new Error(
-      `no emulator attached, only ${listed.join(
-        ', '
-      )}: a phone is used only when ANDROID_SERIAL names it`
-    )
-  return device()
-}
-
 export async function device(): Promise<string> {
   if (process.env.ANDROID_SERIAL) return process.env.ANDROID_SERIAL
   const listed = () =>

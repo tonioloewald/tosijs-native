@@ -64,7 +64,14 @@ export async function buildLibrary(dist: string) {
   // The controls' and the look's, from their TypeScript.
   await rm(join(dist, 'ui'), { recursive: true, force: true })
   const tsc = Bun.spawnSync(
-    ['bunx', 'tsc', '-p', 'ui/tsconfig.json', '--outDir', join(dist, 'ui')],
+    // This package's own TypeScript (bunx tsc could take npm's unrelated `tsc` package).
+    [
+      join('node_modules', '.bin', 'tsc'),
+      '-p',
+      'ui/tsconfig.json',
+      '--outDir',
+      join(dist, 'ui'),
+    ],
     { stdout: 'inherit', stderr: 'inherit' }
   )
   if (tsc.exitCode !== 0)

@@ -1,5 +1,7 @@
-/*
-  <tosi-page>: one screen of an app, its top bar and its content, which scrolls under the bar.
+/*#
+# tosi-page
+
+  `<tosi-page>`: one screen of an app, its top bar and its content, which scrolls under the bar.
 
   The bar follows the platform the look is drawn for (./nav-style.ts):
 

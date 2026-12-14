@@ -48,7 +48,7 @@ bunx tosijs-native run --target ios # build, install and open it in the Simulato
 `examples/notes` is this app, whole. `examples/feed` checks a site every 15 minutes in the
 background and notifies on a change, `examples/radio` plays on in the background with
 the system's media controls, `examples/trail` records a route, in the background too, and
-`examples/catalog` shows the native controls the examples share (below).
+`examples/catalog` shows the package's native controls, `tosijs-native/controls` (below).
 The config's fields are documented in [`src/config.tjs`](https://github.com/tonioloewald/tosijs-native/blob/main/src/config.tjs) (the Config page
 on the site), and typed in the package's `index.d.ts`.
 
@@ -67,8 +67,9 @@ one copy of each whatever imports it. The examples import them the same way, thr
 `tosijs-native/look` puts each platform's look on the page (an app passes its icon's colour as the
 accent); on the web, `?look=glass` or `?look=material` previews another platform's look in a
 browser. `tosijs-native/controls` holds native controls written as tosijs-ui components, also offered
-to it (tosijs-ui #4684; this package keeps exporting them if tosijs-ui adopts them, until a later
-minor version drops them): a page with its top bar, a stack of pages pushed and popped as each
+to it (tosijs-ui #4684). If tosijs-ui adopts them, `tosijs-native/controls` stays the import path and
+becomes a re-export of tosijs-ui's, never a second copy, until a later minor version drops it
+(`settingsPage` stays here: it is drawn from this package's settings schema): a page with its top bar, a stack of pages pushed and popped as each
 platform does it (iOS's edge swipe, Material's shared axis; every push a history entry, so
 Android's Back goes back a page), a bottom tab bar, list rows for tosijs's virtual lists, with swipe
 actions that VoiceOver, TalkBack and the keyboard reach through the row's Actions button, and covers
@@ -78,10 +79,20 @@ side (`columns`), as iPadOS's split view, the Mac's sidebar and Material's list-
 many as the width fits, so the same stack pushes on a phone held upright and keeps its list beside
 the detail sideways, on an iPad or in a wide window. The catalog's Lists tab shows three.
 
-An app's own scripts (a check that launches it in a debug shell, say) build and run it through
-`tosijs-native/build`: `loadApp`, `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and
-`emulatorTarget()`, the Android device a script that changes things may use (the one
-`ANDROID_SERIAL` names, else an emulator, never a phone unless it is named).
+Push a page from a tap's handler (or soon after one). Chromium skips, for Back, history entries a
+page made without a tap (its history intervention, against pages that trap Back), so on Android a
+page pushed by a timer alone (when a fetch comes back, say, with no tap behind it) is passed over by
+Back. Each control's page on the site (Native controls) says the rest: the `uncover` event, what
+`push(page, { from })` does, the tab bar's children (`name`, `label`, `icon`, `action`) and `change`,
+and what a reload or Forward does to covers.
+
+An app's own scripts (one that builds the app and launches it on a device or in the Simulator to
+check it, say) get the helpers this package's commands use from `tosijs-native/build`: `loadApp`,
+`buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and `emulatorTarget()`, the Android
+device a script that changes things may use (the one `ANDROID_SERIAL` names, else an emulator,
+never a phone unless it is named). It is TypeScript that runs under Bun only, and its shape may
+still change in a minor version before 1.0. A debug build an app's own check runs inside (its
+pages reporting through `debug.*`) is still this package's alone (Not built yet, below).
 
 ## What it makes
 

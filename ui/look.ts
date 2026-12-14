@@ -1,12 +1,15 @@
-/*
-  How the examples look: native on each platform. An example is a small app built with tosijs
-  and tosijs-ui, and `startApp` gives it the look of the shell it runs in, chosen from the
+/*#
+# The look (tosijs-native/look)
+
+  How an app looks: native on each platform. For an app built with tosijs and tosijs-ui,
+  `startApp` (or `applyLook`, for an app that builds its own frame) gives it the look of the
+  shell it runs in, chosen from the
   API's `target` (never from the user agent): Material on Android, Glass on iOS and macOS, and
   a plain look on the web and elsewhere.
 
   A look is CSS variables, light and dark: the tosi-* chain that tosijs-ui's own components
   read, so a notification or a dialog matches the app, and the app's own (--app-*) for its
-  bar, cards, buttons and fields. Each example passes its accent (its icon's background), and
+  bar, cards, buttons and fields. An app passes its accent (its icon's background, say), and
   the look derives the rest from it.
 
   The tosi-* palette is tosijs-ui's own preset for the look (tosijs-ui/theme-presets, 1.20.3:
@@ -679,7 +682,7 @@ export type App = { look: Look; bar: HTMLElement; main: HTMLElement }
 
 /*
   Puts the look for `target` on the page: its variables, light and dark, and the rules for the
-  examples' own elements. Returns which look it is. `startApp` calls it; an app that builds its
+  app's own elements (its bar, cards, buttons and fields). Returns which look it is. `startApp` calls it; an app that builds its
   own frame (the catalog, with ./controls) calls it alone.
 */
 let applied: ThemeData | null = null
@@ -692,7 +695,7 @@ export function applyLook(target: string, accent: string): Look {
   // On the web, ?look=glass (or material) previews another platform's look in a browser.
   const asked = new URLSearchParams(globalThis.location?.search).get('look')
   const look =
-    target === 'web' && asked != null && asked in LOOKS
+    target === 'web' && asked != null && Object.hasOwn(LOOKS, asked)
       ? (asked as Look)
       : lookFor(target)
   const { light, dark } = LOOKS[look](accent)

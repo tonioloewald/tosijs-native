@@ -22,11 +22,14 @@ const UPLOAD =
 const SCOPE = 'https://www.googleapis.com/auth/androidpublisher'
 
 /** The testing tracks upload sends to: Play's names, and what the Play Console calls them. */
-export const PLAY_TRACKS: Record<string, string> = {
-  internal: 'Internal testing',
-  alpha: 'Closed testing',
-  beta: 'Open testing',
-}
+export const PLAY_TRACKS: Record<string, string> = Object.assign(
+  Object.create(null),
+  {
+    internal: 'Internal testing',
+    alpha: 'Closed testing',
+    beta: 'Open testing',
+  }
+)
 
 export type PlayKey = {
   clientEmail: string

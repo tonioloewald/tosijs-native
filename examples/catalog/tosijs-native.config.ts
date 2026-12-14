@@ -1,4 +1,4 @@
-// The catalog example: the native controls (../shared/controls) in each platform's look, a
+// The catalog example: the native controls (tosijs-native/controls) in each platform's look, a
 // tab bar over stacks of pages pushed from lists, one a 10,000-row virtual list, and its
 // settings, declared as a schema: on iOS they are also its page in the Settings app. It
 // declares nothing else, so its shell has nothing else.

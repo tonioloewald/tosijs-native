@@ -395,7 +395,7 @@ about.append(
         null,
         h2('Catalog'),
         p(
-          'The native controls tosijs-native’s examples share: a page with its bar, a stack of pages, a tab bar and lists, written as tosijs-ui components to be offered to it.'
+          'tosijs-native’s native controls (tosijs-native/controls): a page with its bar, a stack of pages, a tab bar and lists, written as tosijs-ui components and offered to it.'
         ),
         p({ class: 'muted' }, `Target: ${native.target}. Look: ${look}.`),
         insets

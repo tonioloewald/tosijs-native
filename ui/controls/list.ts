@@ -1,5 +1,7 @@
-/*
-  <tosi-list> and its rows: lists in the platform's style, for tosijs list bindings, which
+/*#
+# tosi-list and row()
+
+  `<tosi-list>` and its rows: lists in the platform's style, for tosijs list bindings, which
   virtualize them (only the rows on screen exist, so 10,000 rows cost what 15 do).
 
   Rows have a fixed height, which is what lets a binding virtualize: `rowHeight()` gives it,
