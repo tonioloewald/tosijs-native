@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>tosi-nav-stack and covers — tosijs-native</title>
+  <meta name="description" content="&lt;tosi-nav-stack&gt;: pages pushed on top of one another, as iOS&#39;s navigation controller and Android&#39;s navigation host do." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="tosi-nav-stack and covers — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="tosi-nav-stack and covers — tosijs-native" />
+  <meta property="og:description" content="&lt;tosi-nav-stack&gt;: pages pushed on top of one another, as iOS&#39;s navigation controller and Android&#39;s navigation host do." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="../favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="../docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="nav-stack.ts">
+<h1 id="tosi-nav-stack-and-covers">tosi-nav-stack and covers</h1>
+<p>  <code>&lt;tosi-nav-stack&gt;</code>: pages pushed on top of one another, as iOS&#39;s navigation controller and
+  Android&#39;s navigation host do. Only the top page is shown; the ones below keep their place.</p>
+<p>  <code>push(page)</code> adds a page, <code>pop()</code> takes the top one off, <code>popToRoot()</code> all but the first.
+  The motion is the look&#39;s (./nav-style.ts):</p>
+<ul>
+<li>iOS: the page slides in from the right edge over the one below, which drifts left and
+dims; a drag from the left edge takes it off again, following the finger.</li>
+<li>Material: the pages pass each other with a short slide and a fade (the shared X axis).</li>
+<li>plain, or when the player asks for reduced motion: a fade.</li>
+</ul>
+<p>  Every push is a history entry, so &quot;back&quot; means one thing everywhere: Android&#39;s back button
+  and gesture (the shell goes back in the page&#39;s history before it leaves the app), a
+  browser&#39;s back, the edge swipe and the page&#39;s own back button all go back in history, and
+  the stack pops when history says so. With several stacks (a tab bar) the shown one owns the
+  history: <code>syncHistory()</code> brings history to it when another is shown.</p>
+<p>  Push from a tap&#39;s handler (or soon after one). Chromium skips, for Back, history entries a
+  page made without a tap (its history intervention, against pages that trap Back), so on
+  Android a page pushed by a timer alone would be passed over by Back.</p>
+<p>  Columns. <code>columns</code> (1 unless set) is the most pages the stack shows side by side, as
+  iPadOS&#39;s split view, the Mac&#39;s sidebar and Material&#39;s list-detail layout do, and it shows as
+  many as fit: each column but the last is <code>column-width</code> wide (0, the default, is the look&#39;s:
+  320px on iOS, 360 on Material) and the last needs <code>detail-width</code> (400). So a phone held
+  upright shows one page at a time, pushed, and the same app turned sideways, on an iPad or in
+  a wide Mac window keeps its list beside what was chosen from it. The stack is the same in
+  every layout: page 0 in the first column, page 1 in the second, and the last column shows
+  the top of the rest, with a back button once it holds more than one. Rotating or resizing
+  lays out the same pages again, and history and Back are as with one column.</p>
+<p>  <code>push(page, { from })</code> says what opened the page: the tap&#39;s target (<code>event.target</code>: tosijs
+  hands every handler events from the body, so <code>currentTarget</code> is not the row), or the row. A push from a page
+  that is not the top (a list beside its detail) replaces what was beyond that page instead
+  of piling on, and while the page shows beside it the row is marked <code>aria-current</code> (the list
+  draws it as chosen). <code>shownColumns</code> is how many show now, and the stack sends <code>columns</code> when
+  that changes; <code>empty</code> is the panel where no page is yet, for the app to put a word in.</p>
+<p>  Going back, the page a pop returns to is sent <code>uncover</code> (its <code>detail</code> the page leaving)
+  before it shows: as the pop starts, or as an edge swipe starts to show it. A list can bring
+  back into view the row the leaving page was about, as iOS&#39;s lists do.</p>
+<p>  Covers. What shows over everything rather than in a stack (a code shown to a customer, a
+  sheet, a lightbox) is a step in history as a page is: <code>openCover(element, { onClose })</code> adds
+  it to the page (unless it is there already) and an entry to history; Back, Android&#39;s back or
+  <code>closeCover(element)</code> (the top cover when none is named) goes back past that entry, and the
+  cover closes as history gets there: it is taken out again and <code>onClose</code> is called. A cover
+  opened over another closes before it. Pushing a page, popping one, or showing another tab
+  closes every cover first. A reload on a cover&#39;s entry, or Forward to one already closed, goes
+  back past it. How it looks is the app&#39;s (position: fixed, inset: 0, a z-index over the tab
+  bar).</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="../">Overview</a></li>
+    <li><a class="doc-link" href="../BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="../CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="../SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="../DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index-tjs" aria-label="Reference"></button><a class="doc-link" href="../index-tjs/">Reference</a></div>
+    <ul id="tosi-nav-index-tjs">
+      <li><a class="doc-link" href="../native/">The API</a></li>
+      <li><a class="doc-link" href="../config/">Config</a></li>
+      <li><a class="doc-link" href="../bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="../shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="../web/">The web fallback</a></li>
+      <li><a class="doc-link" href="../web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="../swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="../contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="../settings-tjs/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="../index-ts/">Native controls (tosijs-native/controls)</a></li>
+    <li><a class="doc-link" href="../nav-style/">navStyle(): which platform a control follows</a></li>
+    <li><a class="doc-link" href="../playback/">Playback</a></li>
+    <li><a class="doc-link" href="../settings-ts/">settingsPage()</a></li>
+    <li><a class="doc-link" href="../look/">The look (tosijs-native/look)</a></li>
+    <li><a class="doc-link" href="../list/">tosi-list and row()</a></li>
+    <li><a class="doc-link current" href="../nav-stack/" aria-current="page">tosi-nav-stack and covers</a></li>
+    <li><a class="doc-link" href="../page/">tosi-page</a></li>
+    <li><a class="doc-link" href="../tab-bar/">tosi-tab-bar</a></li>
+    <li><a class="doc-link" href="../PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="../iife.js?v=b8daff260540"></script>
+</body>
+</html>

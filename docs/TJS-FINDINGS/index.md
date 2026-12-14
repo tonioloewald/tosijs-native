@@ -15,8 +15,8 @@ its workaround here and strike the finding.
 ## Verdict
 
 **Viable**, now for an app as well as a library. Authoring, running, testing, linting and
-documenting `.tjs` all work, with no workarounds left in this project's code. Of the 38
-findings (35 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
+documenting `.tjs` all work, with no workarounds left in this project's code. Of the 50
+findings (47 on tjs-lang, 3 on tosijs-ui), 35 are fixed upstream, most within a day of their filing: 0.14.0 fixed the first
 sixteen, 0.14.1 (2026-12-03) the linter, codegen and test findings that 0.14.0's new linter
 brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.14.4
 (2026-12-07) the four the app found on 2026-12-06 (34 to 37). `bun run check` is plain
@@ -24,7 +24,12 @@ brought out, 0.14.3 the `mock` block (31) and a name never declared (32), and 0.
 
 Open: the published types (28); a module only a folded branch imports staying in the bundle
 (the rest of 37, tjs-lang #4936); a return annotation on an object-literal method (38, found by
-the app on 0.14.4, still on 0.14.5); and on tosijs-ui, an icon's style fill dropped silently (33).
+the app on 0.14.4, still on 0.14.5); a refused call's error passing as data (39); a function's
+metadata keeping it in the bundle (40); the four the app's split into modules found on 2026-12-12
+(41 to 44: [below](#splitting-the-apps-one-closure-2026-12-12)), of which the first matters most:
+**only module-level functions are checked**; the three a walk through the app's web build found
+the day after (45 to 47), of which the second is the worst: **in a bundle, refusals leave no
+trace**; four things an app's author needs that the docs don't say (48); a dictionary default that refuses data keyed by outside text, and checks resting on a builtin a page can break (49); no way to conform a value to an example by TJS's own rules (50, a suggestion); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -67,6 +72,78 @@ states in TJS, not perfect inference.
     others wait on #4569 (typed constants, a type derived from a list). Overloads keyed by an
     event name (`on('pause', …)`) wait on a language decision [#4593]. When `types/consumer.ts`
     compiles against the generated file, `src/index.d.ts` goes.
+
+41. **Only module-level functions are checked.** [#5183] A function nested in another, arrow or
+    declaration, gets no parameter checks, and its object-literal default is JavaScript's atomic
+    one, not a dictionary: `const inner = (opts = { size: 0, label: '' }) => opts` inside a
+    function answers `{ size: 2 }` for `inner({ size: 2 })` and lets `inner({ size: 'x' })`
+    through, where the same arrow at module level merges and refuses. `tjs check` lists only
+    top-level signatures, and neither TJS-SYNTAX.md nor a lint says so ("The internals are
+    unvalidated closures", above, was this project's observation, not a documented rule). So code
+    in a closure opts out of TJS while looking like it, and moving a function out of one changes
+    what it does.
+
+42. **A destructured parameter's shape annotation is dropped silently.** [#5184]
+    `function f({ shelf, say }: { shelf: {}, say: (message: '') => {} })` is listed as
+    `f(shelf: any, say: any)` and refuses nothing; the same shape on a named parameter, or as a
+    `Type`, is checked.
+
+43. **An escaped quote in a `Type` block's string is a syntax error.** [#5185]
+    `description: 'it\'s'` is "Unterminated string constant" (0.14.5 and tjs-lang's HEAD); the
+    same string outside a `Type` block is fine. Worked round with ’.
+
+44. **Unused imports aren't linted.** [#5186] no-unused-vars warns on a local, not an import:
+    the app's file had four unused imports before its split and 53 once the code had moved out,
+    found by a script. With it, a small one: no-undef's suggestion can name the identifier itself
+    (`'div' is not defined (did you mean 'div'?)`) when a binding of that name is in another
+    function's scope.
+
+45. **A `null` member in an example means null alone; a bare `null` default means any value.**
+    [#5204] The same spelling, opposite meanings a level apart, and only the top-level rule is
+    documented. The app's dialog helper had `choices = [{ label: '', value: null }]`, meant as
+    "any value": once the split made it module-level (41), every answer with a value was refused
+    (`Expected null for 'ask.choices[0].value', got number`), the refusal came back as
+    a value (39), and every dialog with answers did nothing for a day. Written now as
+    `choices = [{ label: '' }]`, which checks each label and lets the value be anything.
+
+46. **In a bundle, refusals are neither logged nor recorded.** [#5205] The bundled prelude reports
+    a refusal through `globalThis.__tjs` (`getConfig()`, `record()`), which nothing in a
+    plugin-built bundle installs. So `configure({ logTypeErrors: true })` from `tjs-lang/runtime`
+    runs without complaint and changes nothing, and `errors()` stays empty: a refusal whose result
+    is ignored leaves no trace at all, which is how 45 went unnoticed. The app now calls
+    `installRuntime()` and then `configure({ logTypeErrors: true })` in its entry module's body,
+    after the imports (each module keeps the inline runtime it chose at load). The first walk
+    with it on found a second refusal at once, live since 2026-12-04: a header parser with a `''`
+    example given the `null` of a response without that header.
+
+47. **A typed array parameter checks only that it is an array.** [#5206] `(choices: Choice[])`,
+    with a declared `Type` that has an example and a predicate, and
+    `(choices: { label: '', value: any }[])` both let `[{ label: 5 }]` through, where the example
+    form `(choices = [{ label: '' }])` refuses it. The forms that read as stricter check less.
+
+48. **What an app's author needs that the docs don't say.** [#5278] Each cost a probe or a bug:
+    a parameter's shape is open (extra members pass), so a member that may hold anything is left
+    out of the example; a refused call's result composes as data (`.answer`, destructuring,
+    `Object.assign`, spread and `await` carry on past it), the commoner case than an ignored
+    result; `tjs check` runs each module, and one whose top level touches the page is skipped
+    with a warning and still shows ✓, its examples unrun; and in a bundle the flight recorder and
+    `logTypeErrors` need `installRuntime()` (46). The section on which functions are checked,
+    added since 41 was filed, already says what moving a function out of a closure does.
+
+49. **A checked dictionary default refuses data keyed by outside text, and the checks rest on a
+    builtin a page can break.** [#5291] `(progress = {}, id = '')` refuses any argument holding an
+    own `constructor` key, an object with no prototype included, saying it "would change the
+    object's prototype" (true of neither). Data keyed by a publisher's ids (an episode guid of
+    `constructor`) can't cross such a parameter, nor can the prototype-free dictionaries that make
+    outside keys safe. And the prelude looks up `Object.prototype.hasOwnProperty.call` as it
+    checks, so one prototype-tampering bug in a page (the app had one) disables every check.
+
+50. **No way to conform a value to an example by TJS's own rules** (a suggestion). [#5296]
+    `checkType` judges a whole value and refuses it; an app reading documents it didn't write needs
+    each record conformed instead (a member of the example's kind kept, any other left out). The
+    app wrote its own, and had to list its integer members by hand: at runtime `{ appleId: 0 }`
+    can't tell `0` from `0.0` as the source notation does, so a fraction passed its shaping and a
+    checked function downstream refused it.
 
 37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
     tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata
@@ -246,6 +323,47 @@ run in WKWebView, Android's WebView and Chrome. It used tjs-lang 0.14.1.
   CSP): a good message, seen only because it reached the DOM. A value from the platform
   (devicePixelRatio, `performance.now()`) wants a float example; a parameter that may get
   anything wants `= null`.
+
+## Splitting the app's one closure (2026-12-12)
+
+The podcast app's interface had grown as one file, 4,906 lines, almost all of it a single
+`startApp` closure of about 4,500 lines with 309 declarations sharing its scope. The owner asked
+for it split up, and for what that says about TJS. It is now `app.tjs` (747 lines: the core, the
+frame, notices, the starting steps), fourteen screen modules of 84 to 633 lines, each
+`setUpX(app: Core)` returning its verbs, set up in order, and three they share (a kit, the
+core's `Type`, formatting). Code moved verbatim, statement by
+statement, a commit a step: `check` and the tests at every move, the web app at each commit, and
+the five in-app checks in the Simulator at the end.
+
+- **The closure had opted out of TJS without anyone choosing to (41).** Its ~300 inner functions
+  were written with TJS examples (`(feedUrl = '', id = '') =>`) that checked nothing, and its
+  object defaults weren't dictionaries. That is also why the split kept every function nested in
+  its screen's setup: moving one to module level would have switched checks and dictionary
+  defaults on for it, a behaviour change in a refactor meant to change none. Turning checks on is
+  a separate, deliberate step, screen by screen. **The shared helpers didn't get the same care:**
+  six moved from the closure to a kit module in the first step (the dialogs, the search field,
+  the words that follow the language), which switched checks on for them, and one example was
+  narrower than its callers (45). Every dialog with answers did nothing until a walk through the
+  web build the next day found it, and nothing had logged it (46). A check after each step that
+  fails on any refusal would have caught it at once; the in-app checks didn't open a dialog.
+- **`tjs check`'s no-undef was the safety net.** Every name a moved block lost was an error at
+  once, in about three seconds, so none reached the app. no-unused-vars caught an unused local.
+- **A `Type` describes and checks a module boundary.** The app's core (40 parts: the store, the
+  shelf, the player, the tab bar…) is one `Type Core` whose example has function members, and
+  each screen's setup is refused, naming the part, if one is missing. A refusal is an error value,
+  which `Object.assign` would have merged unseen (tjs-lang #5068), so the app throws on one.
+  Writing the same shape as a destructured parameter was dropped silently (42).
+- **Inside a function, TJS is JavaScript's syntax.** TypeScript's own parser and checker read
+  the closure's text unchanged, so a script could move code by symbol: what each block takes,
+  what it gives, what it reaches of a screen set up after it. Only the module-level signatures
+  (`function clock(seconds: 3723.0): '1:02:03'`) need `tjs emit` first.
+- **`tjs check` runs a module to test it,** so a module that touches tosijs's `elements` at its
+  top level can't be tested without a page (said clearly: "Module could not be executed for
+  testing"). Element makers are taken inside functions.
+- **What wasn't TJS's:** a closure lets a function call a hoisted declaration further down as the
+  page is built. Two screens did, which the split surfaced as a refusal naming the verb
+  (`manageStorage is not one of the app's verbs`), from the helper that reaches screens set up
+  later.
 
 ## AJS in production: stored procedures on service-compris (2026-12-06)
 

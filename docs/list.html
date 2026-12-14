@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>tosi-list and row() — tosijs-native</title>
+  <meta name="description" content="&lt;tosi-list&gt; and its rows: lists in the platform&#39;s style, for tosijs list bindings, which virtualize them (only the rows on screen exist, so 10,000 rows…" />
+  <link rel="alternate" type="text/markdown" href="index.md" title="tosi-list and row() — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="tosi-list and row() — tosijs-native" />
+  <meta property="og:description" content="&lt;tosi-list&gt; and its rows: lists in the platform&#39;s style, for tosijs list bindings, which virtualize them (only the rows on screen exist, so 10,000 rows…" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="list.ts">
+<h1 id="tosi-list-and-row">tosi-list and row()</h1>
+<p>  <code>&lt;tosi-list&gt;</code> and its rows: lists in the platform&#39;s style, for tosijs list bindings, which
+  virtualize them (only the rows on screen exist, so 10,000 rows cost what 15 do).</p>
+<p>  Rows have a fixed height, which is what lets a binding virtualize: <code>rowHeight()</code> gives it,
+  for the look and for rows with a subtitle or without, grown with the system&#39;s text size
+  (tosijs-native&#39;s --tosi-text-scale). In a page (./page.ts) the list scrolls with the page, and
+  the text size can change while it is up, so bind it with <code>virtual: { height: rowHeight(),   minHeight: rowHeight(false, 1), scrollContainer: &#39;window&#39; }</code> (tosijs measures the rows).</p>
+<ul>
+<li>iOS: rows of 44px (60 with a subtitle), separators inset to the text, a chevron on rows
+that open a page, icons on coloured tiles. <code>inset</code> makes a rounded group on the backdrop,
+as Settings has.</li>
+<li>Material: rows of 56px (72 with a subtitle), no separators, a plain icon, no chevron;
+<code>inset</code> makes a rounded group, as Android 16&#39;s settings have.</li>
+</ul>
+<p>  <code>row()</code> makes one: a button when it does something, otherwise a div.</p>
+<p>  Swipe actions (<code>swipe</code>): the row slides aside under the finger to show actions under it, as
+  in iOS&#39;s lists and Android&#39;s. <code>leading</code> actions lie under the start edge (a swipe towards the
+  end shows them: the kind thing, as marking played), <code>trailing</code> under the end (a swipe towards
+  the start: the drastic thing, as unfollowing). A tap on an action runs it; a swipe past half
+  the row runs that side&#39;s first action at once, unless it says <code>full: false</code> (for what is hard
+  to undo). A vertical drag still scrolls; a tap elsewhere, or a scroll, closes an open row.
+  An action is given the row&#39;s bound list item (getListItem) and the row, and <code>swipe</code> may be a
+  function of them, asked as a swipe starts (so its labels can say the item&#39;s state). The
+  gesture is the row&#39;s own pointer handlers, which tosijs delegates like its onClick, so a
+  bound list&#39;s rows (clones of one) all have it; a row in a plain list closes over its item.</p>
+<p>  A swipe is a touch gesture, which VoiceOver and TalkBack keep for themselves, and a keyboard
+  cannot make: so a row with swipe actions also has an Actions button, which offers them as a
+  menu (tosijs-ui&#39;s). Screen readers find it after the row; it shows when the keyboard reaches
+  it, and is otherwise out of sight. A button cannot hold another, so such a row is a div
+  holding the row&#39;s own button (<code>.tosi-row-main</code>) and the Actions button (<code>.tosi-row-more</code>).
+  The row is still the <code>.tosi-row</code>, which is styled, bound and pushed from: find it from a
+  click&#39;s target with <code>closest(&#39;.tosi-row&#39;)</code>, not <code>closest(&#39;button&#39;)</code>.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index-tjs" aria-label="Reference"></button><a class="doc-link" href="index-tjs/">Reference</a></div>
+    <ul id="tosi-nav-index-tjs">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings-tjs/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="index-ts/">Native controls (tosijs-native/controls)</a></li>
+    <li><a class="doc-link" href="nav-style/">navStyle(): which platform a control follows</a></li>
+    <li><a class="doc-link" href="playback/">Playback</a></li>
+    <li><a class="doc-link" href="settings-ts/">settingsPage()</a></li>
+    <li><a class="doc-link" href="look/">The look (tosijs-native/look)</a></li>
+    <li><a class="doc-link current" href="list/" aria-current="page">tosi-list and row()</a></li>
+    <li><a class="doc-link" href="nav-stack/">tosi-nav-stack and covers</a></li>
+    <li><a class="doc-link" href="page/">tosi-page</a></li>
+    <li><a class="doc-link" href="tab-bar/">tosi-tab-bar</a></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=b8daff260540"></script>
+</body>
+</html>

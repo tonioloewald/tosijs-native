@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>tosi-page — tosijs-native</title>
+  <meta name="description" content="&lt;tosi-page&gt;: one screen of an app, its top bar and its content, which scrolls under the bar." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="tosi-page — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="tosi-page — tosijs-native" />
+  <meta property="og:description" content="&lt;tosi-page&gt;: one screen of an app, its top bar and its content, which scrolls under the bar." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="page.ts">
+<h1 id="tosi-page">tosi-page</h1>
+<p>  <code>&lt;tosi-page&gt;</code>: one screen of an app, its top bar and its content, which scrolls under the bar.</p>
+<p>  The bar follows the platform the look is drawn for (./nav-style.ts):</p>
+<ul>
+<li>iOS: with <code>large</code>, the title is large at the top of the content and hands over to a
+small centred one in the bar as it scrolls under it. The back button names the page it
+goes back to. Once content is under the bar, the bar frosts. A large title with nothing
+in the bar above it (no back button, no buttons: <code>bare</code>) sits right under the status bar,
+with no empty bar above it, and the bar appears only once the title has scrolled away.</li>
+<li>Material: a small bar, the title at its start after a back arrow; once content is under
+it, the bar takes the surface&#39;s tint.</li>
+<li>plain: as Material, without the tint.</li>
+</ul>
+<p>  On a phone held sideways (landscape and short), the little height there is goes to the
+  content (the owner, 2026-12-08: a title &quot;wasting sparse vertical space&quot;). A page with nothing
+  in its bar (<code>bare</code>: a tab&#39;s own page) at the screen&#39;s left edge has no bar at all: its title
+  runs up the left side, reading bottom to top, in a strip taken from its own column. Every other
+  page (one with a back button, or <code>beside</code> another in a nav stack&#39;s columns: a show&#39;s page beside
+  the list of shows) has no large title, its title in a compact bar (32 points on iOS, as UIKit&#39;s
+  in landscape; 48 elsewhere): the owner, 2026-12-10, a show&#39;s title up the side of its column
+  &quot;looks weird and wastes space&quot;.</p>
+<p>  A tap on the bar, anywhere but its buttons, scrolls the page back to its top (as a tap on
+  an iPhone&#39;s status bar does: the content scrolls in the page, which the system&#39;s tap cannot
+  reach).</p>
+<p>  Buttons go in slot=&quot;actions&quot; (the bar&#39;s end) or slot=&quot;leading&quot; (its start). A nav stack
+  (./nav-stack.ts) sets <code>has-back</code> and <code>back</code> (the previous page&#39;s title) on the pages it
+  pushes; the back button sends a <code>back</code> event, which the stack answers.</p>
+<p>  Its sides keep clear of the safe area through --tosi-inset-left and --tosi-inset-right,
+  which content in the page reads too (./list.ts, the look&#39;s .page-body).</p>
+<p>  The content scrolls in the page, not the window, so pages can sit in a stack, each keeping
+  its place. tosijs virtualizes a list only against itself or the window, so the page passes
+  its scrolling on to the window: a list in a page virtualizes with
+  <code>virtual: { height, scrollContainer: &#39;window&#39; }</code> (./list.ts). tosijs #4685 asks for an
+  element as the container, which would end the relay.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index-tjs" aria-label="Reference"></button><a class="doc-link" href="index-tjs/">Reference</a></div>
+    <ul id="tosi-nav-index-tjs">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings-tjs/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="index-ts/">Native controls (tosijs-native/controls)</a></li>
+    <li><a class="doc-link" href="nav-style/">navStyle(): which platform a control follows</a></li>
+    <li><a class="doc-link" href="playback/">Playback</a></li>
+    <li><a class="doc-link" href="settings-ts/">settingsPage()</a></li>
+    <li><a class="doc-link" href="look/">The look (tosijs-native/look)</a></li>
+    <li><a class="doc-link" href="list/">tosi-list and row()</a></li>
+    <li><a class="doc-link" href="nav-stack/">tosi-nav-stack and covers</a></li>
+    <li><a class="doc-link current" href="page/" aria-current="page">tosi-page</a></li>
+    <li><a class="doc-link" href="tab-bar/">tosi-tab-bar</a></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=b8daff260540"></script>
+</body>
+</html>

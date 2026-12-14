@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>tosi-tab-bar — tosijs-native</title>
+  <meta name="description" content="&lt;tosi-tab-bar&gt;: the bottom bar of a tabbed app (iOS&#39;s tab bar, Material&#39;s navigation bar) over the tabs themselves." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="tosi-tab-bar — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="tosi-tab-bar — tosijs-native" />
+  <meta property="og:description" content="&lt;tosi-tab-bar&gt;: the bottom bar of a tabbed app (iOS&#39;s tab bar, Material&#39;s navigation bar) over the tabs themselves." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="../favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="../docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="tab-bar.ts">
+<h1 id="tosi-tab-bar">tosi-tab-bar</h1>
+<p>  <code>&lt;tosi-tab-bar&gt;</code>: the bottom bar of a tabbed app (iOS&#39;s tab bar, Material&#39;s navigation bar)
+  over the tabs themselves.</p>
+<p>  Each child is a tab: give it <code>name</code>, <code>label</code> and <code>icon</code> (a tosijs-ui icon name). Usually it
+  is a nav stack (./nav-stack.ts), so each tab keeps its own pages, as on both platforms.
+  <code>value</code> is the shown tab&#39;s name; changing it sends <code>change</code>. Tapping the shown tab again
+  goes back to its first page, and on the first page scrolls it to the top.</p>
+<p>  A child with the <code>action</code> attribute is not a tab but a button in the bar (its <code>label</code> and
+  <code>icon</code> too): tapping it sends <code>action</code> to that child, and nothing is shown or chosen. For an
+  app-wide action that belongs beside the tabs (getting episodes ready before going offline,
+  say); it is never a page. The child&#39;s <code>disabled</code> attribute disables its button (dimmed), and
+  follows changes.</p>
+<p>  The bar is the look&#39;s (./nav-style.ts): on iOS a floating capsule of frosted glass, the
+  shown tab in the accent; on Material a full-width bar whose shown tab has a pill behind
+  its icon. The tabs&#39; pages scroll under it: the bar sets --tosi-page-bottom-inset for them.
+  Each button is at most 120px wide (they share a narrower bar evenly), so on a wide screen
+  (an iPad, a phone on its side) the buttons stay together in the middle: the iOS capsule
+  is only as wide as its buttons, and Material&#39;s bar keeps its full width with them centred.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="../">Overview</a></li>
+    <li><a class="doc-link" href="../BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="../CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="../SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="../DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index-tjs" aria-label="Reference"></button><a class="doc-link" href="../index-tjs/">Reference</a></div>
+    <ul id="tosi-nav-index-tjs">
+      <li><a class="doc-link" href="../native/">The API</a></li>
+      <li><a class="doc-link" href="../config/">Config</a></li>
+      <li><a class="doc-link" href="../bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="../shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="../web/">The web fallback</a></li>
+      <li><a class="doc-link" href="../web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="../swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="../contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="../settings-tjs/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="../index-ts/">Native controls (tosijs-native/controls)</a></li>
+    <li><a class="doc-link" href="../nav-style/">navStyle(): which platform a control follows</a></li>
+    <li><a class="doc-link" href="../playback/">Playback</a></li>
+    <li><a class="doc-link" href="../settings-ts/">settingsPage()</a></li>
+    <li><a class="doc-link" href="../look/">The look (tosijs-native/look)</a></li>
+    <li><a class="doc-link" href="../list/">tosi-list and row()</a></li>
+    <li><a class="doc-link" href="../nav-stack/">tosi-nav-stack and covers</a></li>
+    <li><a class="doc-link" href="../page/">tosi-page</a></li>
+    <li><a class="doc-link current" href="../tab-bar/" aria-current="page">tosi-tab-bar</a></li>
+    <li><a class="doc-link" href="../PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="../iife.js?v=b8daff260540"></script>
+</body>
+</html>

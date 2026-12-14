@@ -7,7 +7,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.6.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.7.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -18,8 +18,9 @@ builds, and what it does not yet, is under Status below. The docs are at
 - **Native features.** Purchases, notifications, location, background audio and the rest,
   through one API that behaves the same in every shell and falls back to the browser on the web.
 - **Lightweight.** No browser engine is bundled: each app uses the platform's own web view.
-  Zipped (an `.ipa` and an `.apk` are zip files), the examples are about 0.34 MB on iOS,
-  0.4 MB on macOS and 0.23 MB on Android. Beyond that, most of an app's size is its own, and
+  Zipped (an `.ipa` and an `.apk` are zip files), the examples are 0.32 to 0.36 MB on iOS,
+  0.44 to 0.47 MB on macOS and about 0.25 MB on Android (measured 2026-12-14; the radio
+  example's own tracks make its Android build 0.7 MB). Beyond that, most of an app's size is its own, and
   on Apple platforms mostly its icon: Apple's icon is drawn at every size it asks for, so a
   podcast player built on this, with detailed artwork, is 4.3 MB on iOS, 2 MB of it the icon.
 
@@ -35,19 +36,28 @@ web app. The examples here use the toolchain we prefer, [tjs-lang](https://githu
 controls (page and top bar, navigation stack, tab bar, list rows) in each platform's look.
 
 <p align="center">
-  <img alt="The catalog example on an iPhone, in Liquid Glass: a large title, a list of rows with coloured icons on a translucent card, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-glass.png" width="300" style="max-width: 100%; height: auto;">
-  &nbsp;&nbsp;
-  <img alt="The same screen on Android, in Material: a plain title, rows with monochrome icons, and Material's navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/catalog-material.png" width="300" style="max-width: 100%; height: auto;">
+  <img alt="A podcast player's Listen screen on an iPhone in Liquid Glass, light: the large title Listen, the show's artwork on a translucent card, the episode and show names, a Follow button, the progress bar, a round play button, the controls under it, and a floating glass tab bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-light-portrait.jpg" width="190" style="max-width: 23%; height: auto;">
+  <img alt="The same screen on the iPhone in dark mode" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-dark-portrait.jpg" width="190" style="max-width: 23%; height: auto;">
+  <img alt="The same screen on Android in Material, light: a plain title, a flat card, Material's rounded-square play button and its navigation bar" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-light-portrait.jpg" width="186" style="max-width: 23%; height: auto;">
+  <img alt="The same screen on Android in dark mode" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-dark-portrait.jpg" width="186" style="max-width: 23%; height: auto;">
   <br>
-  <em>The catalog example (examples/catalog), the same page in Liquid Glass on an iPhone and Material on Android.</em>
+  <img alt="The iPhone turned sideways, dark: the title runs up beside the Dynamic Island, the artwork and episode on the left, the controls on the right, the tab bar floating below" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ios-dark-landscape.jpg" width="390" style="max-width: 49%; height: auto;">
+  <img alt="Android turned sideways, light: the same two columns, with the title beside them and the navigation bar along the bottom" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/android-light-landscape.jpg" width="398" style="max-width: 49%; height: auto;">
+  <br>
+  <img alt="On an iPad upright, light: the player card, then the queue as a list of episodes with their shows and lengths" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-light-portrait.jpg" width="281" style="max-width: 49%; height: auto;">
+  <img alt="On an iPad sideways, dark: the player card across the top, two columns, and the queue below it" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-dark-landscape.jpg" width="499" style="max-width: 49%; height: auto;">
+  <br>
+  <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.6.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.7.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
-TestFlight and App Review ([BUILDING.md](BUILDING.md)); a podcast player built this way is in
-TestFlight and was sent to App Review on 2026-12-10. It does not yet make Steam, Windows or Linux builds of your
+TestFlight and App Review, and an Android bundle to a Google Play testing track
+([BUILDING.md](BUILDING.md)); a podcast player built this way is in TestFlight, in Google Play's
+internal testing and in App Review. Its look and native controls are the package's own
+(`tosijs-native/look`, `tosijs-native/controls`). It does not yet make Steam, Windows or Linux builds of your
 app, nor Mac builds signed for other people. A page follows the system's text size
 (`--tosi-text-scale`).
 The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+      if (p.style && /^[a-z-]+$/.test(p.style))
+        document.documentElement.classList.add('tosi-style-' + p.style)
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>The look (tosijs-native/look)</title>
+  <meta name="description" content="How an app looks: native on each platform. For an app built with tosijs and tosijs-ui, startApp (or applyLook, for an app that builds its own frame) gives…" />
+  <link rel="alternate" type="text/markdown" href="index.md" title="The look (tosijs-native/look) (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="The look (tosijs-native/look)" />
+  <meta property="og:description" content="How an app looks: native on each platform. For an app built with tosijs and tosijs-ui, startApp (or applyLook, for an app that builds its own frame) gives…" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="../favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="../docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="look.ts">
+<h1 id="the-look-tosijs-nativelook">The look (tosijs-native/look)</h1>
+<p>  How an app looks: native on each platform. For an app built with tosijs and tosijs-ui,
+  <code>startApp</code> (or <code>applyLook</code>, for an app that builds its own frame) gives it the look of the
+  shell it runs in, chosen from the
+  API&#39;s <code>target</code> (never from the user agent): Material on Android, Glass on iOS and macOS, and
+  a plain look on the web and elsewhere.</p>
+<p>  A look is CSS variables, light and dark: the tosi-* chain that tosijs-ui&#39;s own components
+  read, so a notification or a dialog matches the app, and the app&#39;s own (--app-*) for its
+  bar, cards, buttons and fields. An app passes its accent (its icon&#39;s background, say), and
+  the look derives the rest from it.</p>
+<p>  The tosi-* palette is tosijs-ui&#39;s own preset for the look (tosijs-ui/theme-presets, 1.20.3:
+  Glass on Apple, Material on Android, none for the plain look), applied in light, dark and high
+  contrast, so its components (notifications, dialogs, menus, fields) match in every mode. What
+  this look chooses differently is written into the preset&#39;s modes: a backdrop tinted by the
+  app&#39;s accent, a solid page colour (a pushed page must not show the one under it), and what the
+  native controls read (bars, tabs, separators, pressed rows), which no preset has.</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="../">Overview</a></li>
+    <li><a class="doc-link" href="../BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="../CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="../SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="../DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="tosi-nav-index-tjs" aria-label="Reference"></button><a class="doc-link" href="../index-tjs/">Reference</a></div>
+    <ul id="tosi-nav-index-tjs">
+      <li><a class="doc-link" href="../native/">The API</a></li>
+      <li><a class="doc-link" href="../config/">Config</a></li>
+      <li><a class="doc-link" href="../bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="../shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="../web/">The web fallback</a></li>
+      <li><a class="doc-link" href="../web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="../swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="../contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="../settings-tjs/">Settings</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="../index-ts/">Native controls (tosijs-native/controls)</a></li>
+    <li><a class="doc-link" href="../nav-style/">navStyle(): which platform a control follows</a></li>
+    <li><a class="doc-link" href="../playback/">Playback</a></li>
+    <li><a class="doc-link" href="../settings-ts/">settingsPage()</a></li>
+    <li><a class="doc-link current" href="../look/" aria-current="page">The look (tosijs-native/look)</a></li>
+    <li><a class="doc-link" href="../list/">tosi-list and row()</a></li>
+    <li><a class="doc-link" href="../nav-stack/">tosi-nav-stack and covers</a></li>
+    <li><a class="doc-link" href="../page/">tosi-page</a></li>
+    <li><a class="doc-link" href="../tab-bar/">tosi-tab-bar</a></li>
+    <li><a class="doc-link" href="../PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="../TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="../iife.js?v=b8daff260540"></script>
+</body>
+</html>
