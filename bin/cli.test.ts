@@ -141,7 +141,7 @@ test('upload refuses production, and the other store’s flags, naming them', ()
   const unknown = upload('--target', 'android', '--track', 'staging')
   expect(unknown.code).toBe(1)
   expect(unknown.said).toContain('internal, closed and open')
-}, 30_000) // four runs of the command, each loading the example app
+}) // refused before the app is loaded: no library build, no web build needed (#5365)
 
 test('a verb named like an Object.prototype member is unknown, not a crash', () => {
   // The 0.7.0 review: the command's tables were plain objects, so `constructor` was found in

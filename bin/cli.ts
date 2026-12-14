@@ -287,11 +287,30 @@ function onlyFor(flags: Flags, target: string, names: string[], why: string) {
     )
 }
 
-// A new store build, uploaded in the developer's account: to App Store Connect by Xcode, or
-// to a Google Play testing track through Play's API.
-async function upload(app: App, flags: Flags) {
+/*
+  What upload's flags alone can refuse, checked before the app is loaded: the target, the other
+  store's flags, Play's track. Checked after, a mistyped track waited through a library build,
+  and an app whose web build wasn't there yet hid the refusal behind that (the 0.7.0 review; it
+  failed the publish dry run on a fresh checkout).
+*/
+export function checkUpload(flags: Flags): void {
   const target = text(flags, 'target')
-  if (target === 'android') return uploadAndroid(app, flags)
+  if (target === 'android') {
+    onlyFor(
+      flags,
+      'android',
+      ['team', 'api-key-id', 'api-issuer', 'internal'],
+      "they are App Store Connect's; on Google Play --track says who gets the build"
+    )
+    const asked = text(flags, 'track') ?? 'internal'
+    if (!TRACK_NAMES[asked])
+      throw new Error(
+        asked === 'production'
+          ? 'upload sends to testing tracks only: production is released by the account holder, in the Play Console'
+          : `--track ${asked}: Play's testing tracks are internal, closed and open`
+      )
+    return
+  }
   if (target !== 'ios')
     throw new Error(
       target
@@ -304,6 +323,13 @@ async function upload(app: App, flags: Flags) {
     ['keystore', 'key-alias', 'track', 'notes'],
     "they are Google Play's"
   )
+}
+
+// A new store build, uploaded in the developer's account: to App Store Connect by Xcode, or
+// to a Google Play testing track through Play's API.
+async function upload(app: App, flags: Flags) {
+  checkUpload(flags)
+  if (text(flags, 'target') === 'android') return uploadAndroid(app, flags)
   const team = text(flags, 'team', 'APPLE_TEAM_ID')
   if (!team)
     throw new Error(
@@ -390,20 +416,8 @@ function playKeyFile(flags: Flags, verb: string) {
 }
 
 async function uploadAndroid(app: App, flags: Flags) {
-  onlyFor(
-    flags,
-    'android',
-    ['team', 'api-key-id', 'api-issuer', 'internal'],
-    "they are App Store Connect's; on Google Play --track says who gets the build"
-  )
-  const asked = text(flags, 'track') ?? 'internal'
-  const track = TRACK_NAMES[asked]
-  if (!track)
-    throw new Error(
-      asked === 'production'
-        ? 'upload sends to testing tracks only: production is released by the account holder, in the Play Console'
-        : `--track ${asked}: Play's testing tracks are internal, closed and open`
-    )
+  // Its flags were checked by checkUpload, before the app was loaded.
+  const track = TRACK_NAMES[text(flags, 'track') ?? 'internal']
   const keystoreFile = text(flags, 'keystore', 'TOSIJS_KEYSTORE')
   const alias = text(flags, 'key-alias', 'TOSIJS_KEY_ALIAS')
   if (!keystoreFile || !alias)
@@ -610,6 +624,7 @@ if (import.meta.main)
     } else if (verb === 'run') {
       await runApp(await loadApp(text(flags, 'dir') ?? '.'), flags)
     } else if (verb === 'upload') {
+      checkUpload(flags)
       await upload(await loadApp(text(flags, 'dir') ?? '.'), flags)
     } else if (verb === 'status') {
       await status(await loadApp(text(flags, 'dir') ?? '.'), flags)
