@@ -7,6 +7,7 @@ import { popMenu, removeLastMenu } from 'tosijs-ui/menu'
 import { applyThemePreset } from 'tosijs-ui/theme-data'
 import { appliedTheme } from 'tosijs-native/look'
 import {
+  closeCover,
   openCover,
   row,
   tosiList,
