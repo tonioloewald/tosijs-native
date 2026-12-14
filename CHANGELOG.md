@@ -6,8 +6,15 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
 The first release an app can build on entirely through the package: the look, the native controls
-and the build helpers our own apps used by path are public entry points now.
+and the build helpers our own apps used by path are public entry points now, and the nav stack's
+history has a model test behind it.
+
+Sizes (gzip, from the build): contract 20.4 kb, index 11.8 kb and shared 41.7 kb, each +0.0 since
+0.6.0; the new, opt-in controls 14.5 kb and look 5.0 kb. A page that imports the API carries index
+and shared; one that uses the controls adds them, with tosijs and tosijs-ui its own.
 
 ### Added
 
