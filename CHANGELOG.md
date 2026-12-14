@@ -47,6 +47,8 @@ and shared; one that uses the controls adds them, with tosijs and tosijs-ui its 
   history (`ui/controls/nav-stack.model.ts`).
 - The command's lookups (verbs, targets, Play tracks) and the look's `?look=` hold no prototype, so
   a name like `constructor` is unknown rather than a crash.
+- `upload` refuses its flag-only mistakes (a store's flags for the other, Play's track) before it
+  loads the app, so they're said at once, even before the web app is built.
 
 ## [0.6.0] - 2026-12-11
 
