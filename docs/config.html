@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=7208f7aedc59" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="config.tjs">
 <h1 id="config">Config</h1>
 <p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
@@ -310,9 +310,11 @@ from export rules. An app whose only encryption is the system&#39;s (HTTPS, and 
 <code>crypto</code>) can usually answer <code>false</code>; Apple&#39;s documentation on export compliance says what
 counts, and the answer is yours to give. Left out, the build does not answer, and App Store
 Connect asks.</p>
-<p><code>orientation</code> holds a phone or tablet the way the app is designed for. iPadOS and Android
-16 on a large screen may still put the app in a window of any shape, so a layout should not
-assume the screen&#39;s aspect.</p>
+<p><code>orientation</code> holds a phone or tablet the way the app is designed for. On an iPad, an app
+held to one orientation runs full screen and gives up multitasking (App Store Connect refuses
+an iPad app that multitasks without all four orientations), and one that turns may be put in a
+window of any shape. Apple has deprecated the full-screen key since iPadOS 26, and Android 16 on
+a large screen may put any app in a window, so a layout should not assume the screen&#39;s aspect.</p>
 <p>The app id is used as it is written on Apple platforms. Android does not allow <code>-</code> in one,
 so there it becomes <code>_</code> (<code>net.tosijs.native-hello</code> is <code>net.tosijs.native_hello</code>).</p>
 <h2 id="what-the-package-needs-from-its-host">What the package needs from its host</h2>

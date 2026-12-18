@@ -4,14 +4,19 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## [Unreleased]
+## [0.7.1] - 2026-12-19
+
+A fix for apps whose iPad build App Store Connect refused. The bundles are unchanged since 0.7.0
+(contract 20.4 kb, index 11.8 kb, shared 41.7 kb, controls 14.5 kb, look 5.0 kb gzip, each +0.0):
+the fix is in the iOS build.
 
 ### Fixed
 
 - An iOS app whose orientation is locked (`orientation: 'portrait'` or `'landscape'`) runs full
   screen on an iPad (`UIRequiresFullScreen`). Without it App Store Connect refused the upload
   (ITMS-90474): an iPad app that multitasks must take all four orientations. An app that turns
-  (`'any'`) keeps multitasking. (#5419)
+  (`'any'`) keeps multitasking. BUILDING, CAPABILITIES and the config's page said iPadOS
+  letterboxes such an app; they say this now. (#5419)
 
 ## [0.7.0] - 2026-12-14
 

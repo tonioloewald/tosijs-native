@@ -203,9 +203,11 @@ from export rules. An app whose only encryption is the system's (HTTPS, and the 
 counts, and the answer is yours to give. Left out, the build does not answer, and App Store
 Connect asks.
 
-`orientation` holds a phone or tablet the way the app is designed for. iPadOS and Android
-16 on a large screen may still put the app in a window of any shape, so a layout should not
-assume the screen's aspect.
+`orientation` holds a phone or tablet the way the app is designed for. On an iPad, an app
+held to one orientation runs full screen and gives up multitasking (App Store Connect refuses
+an iPad app that multitasks without all four orientations), and one that turns may be put in a
+window of any shape. Apple has deprecated the full-screen key since iPadOS 26, and Android 16 on
+a large screen may put any app in a window, so a layout should not assume the screen's aspect.
 
 The app id is used as it is written on Apple platforms. Android does not allow `-` in one,
 so there it becomes `_` (`net.tosijs.native-hello` is `net.tosijs.native_hello`).

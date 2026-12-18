@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.7.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.7.1
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -54,7 +54,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.7.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.7.1): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -269,9 +269,10 @@ screen, and on iOS which permission requests are in its binary and its store bui
 
 `orientation` (`'portrait'`, `'landscape'` or `'any'`) becomes the Info.plist's supported
 orientations for iPhone and iPad, and Android's `screenOrientation` (`userPortrait`,
-`userLandscape`: they keep to the player's rotation lock). iPadOS letterboxes an app that
-will not turn; Android 16 ignores the setting on screens 600 dp and wider for apps that are
-not games.
+`userLandscape`: they keep to the player's rotation lock). On an iPad, an app that will not
+turn runs full screen, without multitasking (`UIRequiresFullScreen`: App Store Connect refuses
+an iPad app that multitasks in fewer than four orientations); Android 16 ignores the setting on
+screens 600 dp and wider for apps that are not games.
 
 `launch` is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
 system's launch screen (an iOS storyboard compiled with `ibtool`; Android's theme, which
@@ -662,9 +663,9 @@ loaded. On iOS the system's screen is a storyboard compiled with `ibtool` (the
 later the system's splash can only show a colour and an icon, masked to a circle, so it
 shows the colour and the image comes with the shell's view, a moment later. Seen on both:
 no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
-that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`; iPadOS
-letterboxes an app that will not rotate, and Android 16 ignores it on large screens for apps
-that are not games.
+that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`; on an
+iPad an app that will not rotate runs full screen, without multitasking, and Android 16 ignores
+it on large screens for apps that are not games.
 
 ## The config
 
@@ -1655,9 +1656,11 @@ from export rules. An app whose only encryption is the system's (HTTPS, and the 
 counts, and the answer is yours to give. Left out, the build does not answer, and App Store
 Connect asks.
 
-`orientation` holds a phone or tablet the way the app is designed for. iPadOS and Android
-16 on a large screen may still put the app in a window of any shape, so a layout should not
-assume the screen's aspect.
+`orientation` holds a phone or tablet the way the app is designed for. On an iPad, an app
+held to one orientation runs full screen and gives up multitasking (App Store Connect refuses
+an iPad app that multitasks without all four orientations), and one that turns may be put in a
+window of any shape. Apple has deprecated the full-screen key since iPadOS 26, and Android 16 on
+a large screen may put any app in a window, so a layout should not assume the screen's aspect.
 
 The app id is used as it is written on Apple platforms. Android does not allow `-` in one,
 so there it becomes `_` (`net.tosijs.native-hello` is `net.tosijs.native_hello`).

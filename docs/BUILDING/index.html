@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=7208f7aedc59" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -220,9 +220,10 @@ screen, and on iOS which permission requests are in its binary and its store bui
 <h2 id="how-it-looks-before-the-page">How it looks before the page</h2>
 <p><code>orientation</code> (<code>&#39;portrait&#39;</code>, <code>&#39;landscape&#39;</code> or <code>&#39;any&#39;</code>) becomes the Info.plist&#39;s supported
 orientations for iPhone and iPad, and Android&#39;s <code>screenOrientation</code> (<code>userPortrait</code>,
-<code>userLandscape</code>: they keep to the player&#39;s rotation lock). iPadOS letterboxes an app that
-will not turn; Android 16 ignores the setting on screens 600 dp and wider for apps that are
-not games.</p>
+<code>userLandscape</code>: they keep to the player&#39;s rotation lock). On an iPad, an app that will not
+turn runs full screen, without multitasking (<code>UIRequiresFullScreen</code>: App Store Connect refuses
+an iPad app that multitasks in fewer than four orientations); Android 16 ignores the setting on
+screens 600 dp and wider for apps that are not games.</p>
 <p><code>launch</code> is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
 system&#39;s launch screen (an iOS storyboard compiled with <code>ibtool</code>; Android&#39;s theme, which
 from Android 12 can show only the colour), and as the shell&#39;s own view over the web view

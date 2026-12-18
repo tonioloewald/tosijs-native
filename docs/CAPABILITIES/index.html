@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=2b1dd4031e89" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=7208f7aedc59" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -319,9 +319,9 @@ loaded. On iOS the system&#39;s screen is a storyboard compiled with <code>ibtoo
 later the system&#39;s splash can only show a colour and an icon, masked to a circle, so it
 shows the colour and the image comes with the shell&#39;s view, a moment later. Seen on both:
 no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
-that builds. <code>orientation</code> is the Info.plist keys and Android&#39;s <code>screenOrientation</code>; iPadOS
-letterboxes an app that will not rotate, and Android 16 ignores it on large screens for apps
-that are not games.</p>
+that builds. <code>orientation</code> is the Info.plist keys and Android&#39;s <code>screenOrientation</code>; on an
+iPad an app that will not rotate runs full screen, without multitasking, and Android 16 ignores
+it on large screens for apps that are not games.</p>
 <h2 id="the-config">The config</h2>
 <pre><code class="language-typescript" data-highlighted><span class="token keyword">export</span> <span class="token keyword">default</span> <span class="token function">defineConfig</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
   appId<span class="token operator">:</span> <span class="token string">'net.tosijs.manta'</span><span class="token punctuation">,</span>

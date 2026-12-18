@@ -161,9 +161,10 @@ screen, and on iOS which permission requests are in its binary and its store bui
 
 `orientation` (`'portrait'`, `'landscape'` or `'any'`) becomes the Info.plist's supported
 orientations for iPhone and iPad, and Android's `screenOrientation` (`userPortrait`,
-`userLandscape`: they keep to the player's rotation lock). iPadOS letterboxes an app that
-will not turn; Android 16 ignores the setting on screens 600 dp and wider for apps that are
-not games.
+`userLandscape`: they keep to the player's rotation lock). On an iPad, an app that will not
+turn runs full screen, without multitasking (`UIRequiresFullScreen`: App Store Connect refuses
+an iPad app that multitasks in fewer than four orientations); Android 16 ignores the setting on
+screens 600 dp and wider for apps that are not games.
 
 `launch` is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
 system's launch screen (an iOS storyboard compiled with `ibtool`; Android's theme, which
