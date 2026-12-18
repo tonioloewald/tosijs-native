@@ -369,6 +369,43 @@ export function filesPlist(app: Pick<App, 'id' | 'name' | 'shell'>): string {
   }`
 }
 
+/*
+  How the device may be held, phone and tablet apart (an iPad app may be upside down). An iPad
+  app that may be resized beside another (multitasking) must take all four orientations, or App
+  Store Connect refuses the upload (ITMS-90474), so an app whose orientation is locked runs full
+  screen on an iPad: UIRequiresFullScreen (#5419).
+*/
+export function orientationPlist(orientation: App['orientation']): string {
+  const names = (ipad: boolean) =>
+    ({
+      any: [
+        'UIInterfaceOrientationPortrait',
+        ...(ipad ? ['UIInterfaceOrientationPortraitUpsideDown'] : []),
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
+      portrait: [
+        'UIInterfaceOrientationPortrait',
+        ...(ipad ? ['UIInterfaceOrientationPortraitUpsideDown'] : []),
+      ],
+      landscape: [
+        'UIInterfaceOrientationLandscapeLeft',
+        'UIInterfaceOrientationLandscapeRight',
+      ],
+    }[orientation]
+      .map((name) => `<string>${name}</string>`)
+      .join(''))
+  return [
+    `<key>UISupportedInterfaceOrientations</key><array>${names(false)}</array>`,
+    `<key>UISupportedInterfaceOrientations~ipad</key><array>${names(
+      true
+    )}</array>`,
+    ...(orientation === 'any'
+      ? []
+      : ['<key>UIRequiresFullScreen</key><true/>']),
+  ].join('\n  ')
+}
+
 export function prefixProblem(
   prefix: string,
   team: string,
@@ -654,26 +691,6 @@ export async function buildIosApp(
     ...(declares(app, 'backgroundAudio') ? ['audio'] : []),
     ...(location?.background ? ['location'] : []),
   ]
-  // How the device may be held, phone and tablet apart (an iPad app may be upside down).
-  const orientations = (ipad: boolean) =>
-    ({
-      any: [
-        'UIInterfaceOrientationPortrait',
-        ...(ipad ? ['UIInterfaceOrientationPortraitUpsideDown'] : []),
-        'UIInterfaceOrientationLandscapeLeft',
-        'UIInterfaceOrientationLandscapeRight',
-      ],
-      portrait: [
-        'UIInterfaceOrientationPortrait',
-        ...(ipad ? ['UIInterfaceOrientationPortraitUpsideDown'] : []),
-      ],
-      landscape: [
-        'UIInterfaceOrientationLandscapeLeft',
-        'UIInterfaceOrientationLandscapeRight',
-      ],
-    }[app.orientation]
-      .map((name) => `<string>${name}</string>`)
-      .join(''))
   // The launch screen the config draws, or the system's plain one.
   const launchScreen = await iosLaunch(app, bundle)
   const plist = `${bundle}/Info.plist`
@@ -705,12 +722,9 @@ export async function buildIosApp(
       ? '<key>UILaunchStoryboardName</key><string>LaunchScreen</string>'
       : '<key>UILaunchScreen</key><dict/>'
   }
-  <key>UISupportedInterfaceOrientations</key><array>${orientations(
-    false
-  )}</array>
-  <key>UISupportedInterfaceOrientations~ipad</key><array>${orientations(
-    true
-  )}</array>${usageStrings}${locationKeys}${cleartextKeys}${
+  ${orientationPlist(
+    app.orientation
+  )}${usageStrings}${locationKeys}${cleartextKeys}${
       backgroundModes.length > 0
         ? `
   <key>UIBackgroundModes</key><array>${backgroundModes

@@ -6,6 +6,13 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An iOS app whose orientation is locked (`orientation: 'portrait'` or `'landscape'`) runs full
+  screen on an iPad (`UIRequiresFullScreen`). Without it App Store Connect refused the upload
+  (ITMS-90474): an iPad app that multitasks must take all four orientations. An app that turns
+  (`'any'`) keeps multitasking. (#5419)
+
 ## [0.7.0] - 2026-12-14
 
 The first release an app can build on entirely through the package: the look, the native controls

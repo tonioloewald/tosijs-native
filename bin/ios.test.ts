@@ -5,6 +5,7 @@ import {
   cloudFilesEntitlements,
   exportOptions,
   filesPlist,
+  orientationPlist,
   prefixProblem,
   ubiquitousContainers,
 } from './ios'
@@ -72,5 +73,32 @@ test('an upload for internal testing only says so to App Store Connect; one that
   )
   expect(exportOptions('TEAM000000', true)).toContain(
     '<key>teamID</key><string>TEAM000000</string>'
+  )
+})
+
+test('an iPad app takes all four orientations, or runs full screen: never a locked one that multitasks (ITMS-90474, #5419)', () => {
+  const ipad = (plist: string) =>
+    plist.match(
+      /UISupportedInterfaceOrientations~ipad<\/key><array>(.*?)<\/array>/
+    )![1]
+  const all = [
+    'UIInterfaceOrientationPortrait',
+    'UIInterfaceOrientationPortraitUpsideDown',
+    'UIInterfaceOrientationLandscapeLeft',
+    'UIInterfaceOrientationLandscapeRight',
+  ]
+  for (const orientation of ['any', 'portrait', 'landscape'] as const) {
+    const plist = orientationPlist(orientation)
+    const takesAll = all.every((name) =>
+      ipad(plist).includes(`<string>${name}</string>`)
+    )
+    const fullScreen = plist.includes('<key>UIRequiresFullScreen</key><true/>')
+    // Apple's rule: multitasking needs all four; a full-screen app may lock.
+    expect(takesAll || fullScreen).toBe(true)
+    // Full screen only when locked: an app that turns keeps iPad multitasking.
+    expect(fullScreen).toBe(orientation !== 'any')
+  }
+  expect(orientationPlist('portrait')).toContain(
+    '<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>'
   )
 })
