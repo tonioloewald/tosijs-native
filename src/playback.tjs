@@ -368,6 +368,11 @@ export function shellAudio(bridge = null, check = null, clock = null, base = '')
         state = { ...state, position: Number(report.position) || 0, duration, live: report.live == true, paused: report.paused != false, ended: report.ended == true, seeking: false, readyState: report.readyState ?? 0, rate: Number(report.rate) || 1, error: report.error ?? null }
         reportedAt = clock.now()
         volume = typeof report.volume == 'number' ? report.volume : 1
+      } else {
+        // The page gave its own source first. The shell keeps the highest seq it has taken (the
+        // last page's, say 57), so this page's calls go on from there: below it, every report the
+        // shell makes would read as current, a stale one too.
+        sent = Math.max(sent, Number(report.seq) || 0)
       }
       return { src: report.src, position: Number(report.position) || 0, duration, paused: report.paused != false }
     })
@@ -424,6 +429,20 @@ test 'a report from before the page last called keeps what the page said, and te
   expect(heard).toEqual(['play'])
   // seq 1 is the load: the play (seq 2) is not in it yet.
   shell.report({ state: { src: 'https://a.invalid/a.mp3', seq: 1, paused: true, readyState: 4 }, events: ['canplay'] })
+  expect(shell.audio.paused).toBe(false)
+  expect(heard).toEqual(['play'])
+}
+
+test 'a page that gave its own source before the shell answered still tells a stale report from a current one' {
+  const shell = standIn({ src: 'tosijs://downloads/a.mp3', seq: 57, paused: false, readyState: 4 })
+  const heard = []
+  for (const name of ['play', 'pause']) shell.audio.addEventListener(name, () => heard.push(name))
+  shell.audio.src = 'https://a.invalid/b.mp3'
+  await shell.audio.held
+  shell.audio.play().catch(() => heard.push('refused'))
+  // Made before the shell took the play: its seq is still the last page's 57.
+  shell.report({ state: { src: 'https://a.invalid/b.mp3', seq: 57, paused: true, readyState: 4 }, events: ['canplay'] })
+  await new Promise((done) => setTimeout(done, 0))
   expect(shell.audio.paused).toBe(false)
   expect(heard).toEqual(['play'])
 }

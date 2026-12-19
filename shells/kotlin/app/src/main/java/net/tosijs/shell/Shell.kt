@@ -554,6 +554,10 @@ class Shell(
 
     private fun feature(vararg names: String) = names.any { context.packageManager.hasSystemFeature(it) }
 
+    // Whether this build's manifest turns Auto Backup on (cloudSaves or deviceBackup, decided once by
+    // the build): the backup rules say what goes, the flag whether anything does.
+    private fun backedUp() = context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0
+
     // The declared capabilities this install really has. Never cloudSaves: Android does not
     // sync live. A capture permission needs its line in the manifest and the hardware.
     internal fun has(): List<String> {
@@ -570,6 +574,7 @@ class Shell(
         if (Reviews.BUILT && playStore()) has.add("reviews")
         if (built("location") && feature(PackageManager.FEATURE_LOCATION)) has.add("location")
         if (appLinksBuilt()) has.add("appLinks")
+        if (backedUp()) has.add("deviceBackup")
         return has.filter { declares(it) }.sorted()
     }
 
@@ -664,12 +669,10 @@ class Shell(
         }
         when (method) {
             "info" -> {
-                // With cloudSaves the manifest turns on Auto Backup of the save file: it comes
-                // back with a reinstall or a new phone, if the player has backups on.
-                val backedUp = declares("cloudSaves") &&
-                    context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0
+                // With cloudSaves or deviceBackup the manifest turns on Auto Backup of the save
+                // file: it comes back with a reinstall or a new phone, if the player has backups on.
                 val said = JSONObject().put("target", "android").put("shell", "kotlin")
-                    .put("durability", if (backedUp) "backup" else "device")
+                    .put("durability", if (backedUp()) "backup" else "device")
                     .put("headless", headless)
                     .put("capabilities", JSONArray(has()))
                     .put("textScale", textScale())

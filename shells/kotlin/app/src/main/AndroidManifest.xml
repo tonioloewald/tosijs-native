@@ -4,8 +4,8 @@
      config declares the capability that needs it. An app that declares none has no
      permissions at all: the page is served from the APK in-process, so not even INTERNET
      (that comes with the `network` capability).
-     No backup unless the config declares cloudSaves, and then only the save file
-     (res/xml/saves_*.xml). Links to the app's site open it (App Links) only when the config
+     No backup unless the config declares cloudSaves (the save file only: res/xml/saves_*.xml) or
+     deviceBackup (the save file, the files folder and the settings: res/xml/device_*.xml). Links to the app's site open it (App Links) only when the config
      declares appLinks: the build writes their filter where APP LINKS is.
      What lies between WHEN x and END x is in the manifest only when the app's config declares
      x; otherwise it is left out, not listed disabled: Play's review asks about every
@@ -18,7 +18,7 @@
     <application
         android:allowBackup="${allowBackup}"
         android:dataExtractionRules="${extractionRules}"
-        android:fullBackupContent="@xml/saves_backup"
+        android:fullBackupContent="${backupContent}"
         android:icon="@mipmap/ic_launcher"
         android:label="${appName}"
         android:roundIcon="@mipmap/ic_launcher_round"

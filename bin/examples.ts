@@ -103,6 +103,47 @@ function inspect(app: App, target: string): Record<string, any> {
       apk,
     ])
     const resources = run([aapt, 'dump', 'resources', apk])
+    // The backup rules a manifest attribute points at, read from the APK (whose resource files R8
+    // renames): each section's rules as 'include root:tosijs-native.json', sorted.
+    const rules = (attribute: string) => {
+      const id = new RegExp(`${attribute}\\([^)]*\\)=@(0x[0-9a-f]+)`).exec(
+        tree
+      )?.[1]
+      const file =
+        id &&
+        new RegExp(
+          `resource ${id} [^\\n]*\\n\\s*\\(\\) \\(file\\) (\\S+)`
+        ).exec(resources)?.[1]
+      if (!file) return null
+      const sections: Record<string, string[]> = {}
+      let section = ''
+      let rule: Record<string, string> | null = null
+      for (const line of run([
+        aapt,
+        'dump',
+        'xmltree',
+        '--file',
+        file,
+        apk,
+      ]).split('\n')) {
+        const element = /E: ([\w-]+)/.exec(line)?.[1]
+        if (element === 'include' || element === 'exclude') {
+          rule = { kind: element }
+          ;(sections[section] ??= []).push(rule as any)
+        } else if (element) {
+          section = element
+          rule = null
+        }
+        const attribute = /A: (domain|path)="([^"]*)"/.exec(line)
+        if (attribute && rule) rule[attribute[1]] = attribute[2]
+      }
+      return Object.fromEntries(
+        Object.entries(sections).map(([name, list]) => [
+          name,
+          (list as any[]).map((r) => `${r.kind} ${r.domain}:${r.path}`).sort(),
+        ])
+      )
+    }
     return {
       id: /package: name='([^']+)'/.exec(badging)?.[1],
       version: /versionName='([^']+)'/.exec(badging)?.[1],
@@ -114,6 +155,8 @@ function inspect(app: App, target: string): Record<string, any> {
         .filter((p) => !p.includes('DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'))
         .sort(),
       backup: /allowBackup\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
+      backupRules: rules('fullBackupContent'),
+      extractionRules: rules('dataExtractionRules'),
       // Plain-HTTP traffic allowed (cleartextMedia only).
       cleartext:
         /usesCleartextTraffic\([^)]*\)=(\w+)/.exec(tree)?.[1] === 'true',
@@ -452,8 +495,44 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
       } (it is ${made.cleartext ? 'allowed' : 'refused'})`
     )
     if (target === 'android') {
-      const backedUp = declared.includes('cloudSaves') || declared.includes('deviceBackup')
+      const backedUp =
+        declared.includes('cloudSaves') || declared.includes('deviceBackup')
       check(made.backup === backedUp, `backup is ${backedUp ? 'on' : 'off'}`)
+      // What goes, read from the rules the build chose: deviceBackup's the app's own data, cloudSaves's
+      // the save file alone, and with neither nothing, to the cloud or to a new phone.
+      const goes = declared.includes('deviceBackup')
+        ? [
+            'include file:files',
+            'include root:tosijs-native.json',
+            'include sharedpref:tosijs-native.settings.xml',
+          ]
+        : ['include root:tosijs-native.json']
+      const nothing = [
+        'database',
+        'external',
+        'file',
+        'root',
+        'sharedpref',
+      ].map((domain) => `exclude ${domain}:.`)
+      const extraction = backedUp ? goes : nothing
+      check(
+        JSON.stringify(made.extractionRules) ===
+          JSON.stringify({
+            'cloud-backup': extraction,
+            'device-transfer': extraction,
+          }),
+        `Android 12+ backs up ${
+          backedUp ? goes.join(', ') : 'nothing'
+        } (its rules: ${JSON.stringify(made.extractionRules)})`
+      )
+      if (backedUp)
+        check(
+          JSON.stringify(made.backupRules) ===
+            JSON.stringify({ 'full-backup-content': goes }),
+          `Android 6 to 11 backs up ${goes.join(
+            ', '
+          )} (its rules: ${JSON.stringify(made.backupRules)})`
+        )
       check(!made.debuggable, 'it is not debuggable')
       check(
         made.playLibrary === declared.includes('reviews'),

@@ -57,9 +57,11 @@ export interface Capabilities {
   cleartextMedia?: boolean
   cloudSaves?: boolean
   /**
-   * The save file in the device's own backup on Android too (Google's automatic backup), as an
-   * app's storage already is in iOS's iCloud and computer backups. Restored on a new device, never
-   * synced, no size limit.
+   * The app's own data (the save file, the `files` folder and the settings) in the device's own
+   * backup on Android too (Google's automatic backup), as an app's storage already is in iOS's
+   * iCloud and computer backups. Restored on a new device, never synced. No size limit of
+   * tosijs-native's own, but Google keeps at most 25 MB per app in the cloud and backs up nothing
+   * past it. End-to-end encrypted with the screen lock on Android 9 and later, where one is set.
    */
   deviceBackup?: boolean
   /**

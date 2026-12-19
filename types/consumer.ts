@@ -28,6 +28,7 @@ const config = defineConfig({
   targets: ['web', 'ios'],
   capabilities: {
     cloudSaves: true,
+    deviceBackup: true,
     files: true,
     keepAwake: true,
     microphone: 'Talk to your wingman.',
@@ -153,6 +154,15 @@ export async function boot(): Promise<boolean> {
   native.media.onCommand((command, seconds) => {
     if (command === 'skipForward' || command === 'skipBackward') void seconds
   })
+  // What the shell's player held when the page started: taken up rather than replaced.
+  const held = await native.media.held()
+  if (held != null) {
+    const resumeAt: number = held.position
+    const length: number | null = held.duration
+    const playing: boolean = !held.paused
+    const src: string = held.src
+    void [resumeAt, length, playing, src]
+  }
   // The app's player, the shell's or an audio element: the same code drives either.
   const audio = native.media.audio()
   if (audio != null) {

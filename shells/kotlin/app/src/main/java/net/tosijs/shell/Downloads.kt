@@ -1,8 +1,8 @@
 // Downloads (the `downloads` capability) on Android: files the shell fetches straight to disk, in
 // the app's private files (filesDir/tosijs-downloads), not its cache, which Android empties when
 // space runs short: what was kept for offline would be gone when it was needed. Never backed up:
-// the backup rules include the save file alone, and with no cloudSaves nothing at all
-// (res/xml). The shell's own player (Playback.kt) plays one from the file; the page reads one at
+// every backup rule names what it includes (the save file; with deviceBackup also the files folder
+// and the settings), and with neither cloudSaves nor deviceBackup nothing goes (res/xml). The shell's own player (Playback.kt) plays one from the file; the page reads one at
 // its own address (`src`), served by Page.kt with byte ranges, at an origin of its own.
 //
 // The same contract as the Swift shell's Downloads.swift: held to the config's `network` (plain

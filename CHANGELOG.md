@@ -7,12 +7,16 @@ All notable changes to tosijs-native. The format follows
 ## [Unreleased]
 
 ### Added
-- `capabilities.deviceBackup`: the save file in the device's own backup on Android too (Google's
-  automatic backup, encrypted with the screen lock, the same rules as `cloudSaves`), as an app's
-  storage already is in iOS's iCloud and computer backups. Restored on a new device, never synced
-  between devices, and with none of `cloudSaves`'s size limits, for an app whose data is the
-  user's own and that runs no server. The notes example declares it; `bun run examples` reads the
-  Android build back.
+- `capabilities.deviceBackup`: the app's own data (the save file, the `files` folder and the
+  settings, never downloads) in the device's own backup on Android too (Google's automatic
+  backup), as an app's storage already is in iOS's iCloud and computer backups. Restored on a new
+  device, never synced between devices, for an app whose data is the user's own and that runs no
+  server. tosijs-native sets none of `cloudSaves`'s size limits, but Google keeps at most 25 MB per
+  app in the cloud and backs up nothing past it; it is end-to-end encrypted with the screen lock on
+  Android 9 and later, where one is set. Android reports durability `backup` and `can('deviceBackup')`;
+  iOS reports it too; the Mac does not (Time Machine is the user's choice). The notes example
+  declares it; `bun run examples` reads the Android build's rules back, and
+  `bun bin/backup-android.ts` backs a note up and restores it on the emulator.
 - `native.media.held()`: what the shell's player held when the page started (its `src`,
   `position`, `duration` and whether it was `paused`), or null. iOS ends a page behind another
   app for its memory, and the shell loads it again while the audio plays on; a player that then

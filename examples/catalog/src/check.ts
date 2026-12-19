@@ -45,6 +45,17 @@ export async function checkShell(
       },
     ],
     [
+      // With neither cloudSaves nor deviceBackup, Android's build turns backup off: the saves stay
+      // on the device. iOS's backups hold an app's container whatever it declares.
+      'without deviceBackup the saves are in no backup on Android',
+      async () => {
+        const { target } = await bridge.call('info', {})
+        const durability = target === 'ios' ? 'backup' : 'device'
+        if (native.durability !== durability)
+          throw new Error(`durability ${native.durability}, not ${durability}`)
+      },
+    ],
+    [
       'a setting is kept by the shell and read back with its default filled in',
       async () => {
         if (!(await native.settings.set('volume', 25)))

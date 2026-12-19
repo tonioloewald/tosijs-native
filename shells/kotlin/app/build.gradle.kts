@@ -36,8 +36,11 @@ val declared: Map<*, *> =
     if (configFile.exists()) (JsonSlurper().parse(configFile) as? Map<*, *>)?.get("capabilities") as? Map<*, *> ?: emptyMap<Any, Any>()
     else emptyMap<Any, Any>()
 val cloudSaves = declared["cloudSaves"] != null
-// The save file in the device's own backup, without the other devices' sync (cloudSaves's other half).
-val backedUp = cloudSaves || declared["deviceBackup"] != null
+// The app's own data (the save file, its files and its settings) in the device's own backup, as iOS's
+// backups keep it. cloudSaves alone backs up the save file only.
+val deviceBackup = declared["deviceBackup"] != null
+// The one place backup is decided: the shell reads it back from the manifest's allowBackup flag.
+val backedUp = cloudSaves || deviceBackup
 val reviews = declared["reviews"] != null
 
 // What the manifest asks for: only what a declared capability needs. `required="false"`
@@ -146,7 +149,12 @@ android {
         // Closed by default: nothing leaves the device unless the app asked for cloud saves or
         // the device's backup, and then only the save file does (res/xml/saves_*.xml).
         manifestPlaceholders["allowBackup"] = backedUp.toString()
-        manifestPlaceholders["extractionRules"] = if (backedUp) "@xml/saves_extraction" else "@xml/nothing_extraction"
+        manifestPlaceholders["extractionRules"] = when {
+            deviceBackup -> "@xml/device_extraction"
+            cloudSaves -> "@xml/saves_extraction"
+            else -> "@xml/nothing_extraction"
+        }
+        manifestPlaceholders["backupContent"] = if (deviceBackup) "@xml/device_backup" else "@xml/saves_backup"
         // Plain-HTTP audio and video (cleartextMedia): cleartext only then. The page stays held by
         // its content policy (http: for media alone), the shell by allowedMediaLink.
         manifestPlaceholders["cleartextMedia"] = (declared["cleartextMedia"] == true).toString()

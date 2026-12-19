@@ -852,3 +852,32 @@ test("background audio is any audio (true), speech ('speech': paused for a promp
       `capability "backgroundAudio" is true (any audio), 'speech' (a podcast, an audiobook: paused for a spoken prompt, not ducked), or left out`,
     ])
 })
+
+// The 0.8.0 review: deviceBackup's docs promised "no size limit" and an unconditional encryption,
+// which Android's Auto Backup gives neither of. Every description says the quota and the condition.
+test('deviceBackup is described with Google’s 25 MB quota and encryption only from Android 9', () => {
+  const { readFileSync } = require('node:fs')
+  const read = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), 'utf8')
+  const descriptions = {
+    'config.tjs': read('./config.tjs')
+      .split('\n')
+      .find((line: string) => line.startsWith('| `deviceBackup`')),
+    'index.d.ts': /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*deviceBackup\?:/.exec(
+      read('./index.d.ts')
+    )?.[1],
+    'CAPABILITIES.md': read('../CAPABILITIES.md')
+      .split('\n')
+      .find((line: string) => line.startsWith('| `deviceBackup` | the')),
+    'CHANGELOG.md': /- `capabilities\.deviceBackup`[\s\S]*?(?=\n- |\n#)/.exec(
+      read('../CHANGELOG.md')
+    )?.[0],
+  }
+  for (const [file, text] of Object.entries(descriptions)) {
+    expect(text, `${file} describes deviceBackup`).toBeTruthy()
+    const flat = text!.replace(/\s*\*?\s*\n\s*\*?\s*/g, ' ')
+    expect(flat, file).toContain('25 MB')
+    expect(flat, file).toContain('Android 9 and later, where one is set')
+    expect(flat, file).not.toMatch(/no size limit(?! of)/)
+  }
+})

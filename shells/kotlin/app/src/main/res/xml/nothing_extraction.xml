@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+, without cloudSaves or deviceBackup: nothing. allowBackup="false" alone stops the cloud
-     backup but not a device-to-device transfer, so every domain is excluded here. -->
+     backup but not a device-to-device transfer, so every domain is excluded here. Android 16 QPR2's
+     cross-platform transfer (to an iPhone) needs allowBackup="true" and a <cross-platform-transfer>
+     opt-in, and no rules file here has one, so it is closed too. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

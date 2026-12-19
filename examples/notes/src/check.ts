@@ -75,6 +75,20 @@ export async function checkShell(
       },
     ],
     [
+      // deviceBackup: the device's own backup holds the notes on Android (Auto Backup, turned on by
+      // the build) and iOS (an app's container is in its backups); the Mac reports neither.
+      'the device backup holds its data on Android and iOS, and says so',
+      async () => {
+        const { target } = await bridge.call('info', {})
+        const backedUp = target === 'android' || target === 'ios'
+        const durability = backedUp ? 'backup' : 'device'
+        if (native.durability !== durability)
+          throw new Error(`durability ${native.durability}, not ${durability}`)
+        if (native.can('deviceBackup') !== backedUp)
+          throw new Error(`can('deviceBackup') is ${!backedUp}`)
+      },
+    ],
+    [
       'an app with no products owns nothing',
       async () => {
         const { owned } = await bridge.call('products.owned', {})

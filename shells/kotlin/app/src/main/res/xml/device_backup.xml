@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auto Backup, Android 6 to 11, with deviceBackup declared: what is the player's own, as iOS's
+     backups keep an app's storage. The save file, the files folder (native.files) and the settings
+     (native.settings). Never downloads (filesDir/tosijs-downloads: fetched again), the refusals the
+     shell remembers, scheduled notices or a recorded route, which belong to this phone. Google keeps
+     at most 25 MB per app in the cloud and backs up nothing past it. -->
+<full-backup-content>
+    <include domain="root" path="tosijs-native.json" />
+    <include domain="file" path="files" />
+    <include domain="sharedpref" path="tosijs-native.settings.xml" />
+</full-backup-content>

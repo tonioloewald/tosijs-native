@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+, with deviceBackup declared: the save file, the files folder and the settings, to the
+     cloud backup and to a new phone (device_backup.xml says why those and no more). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="root" path="tosijs-native.json" />
+        <include domain="file" path="files" />
+        <include domain="sharedpref" path="tosijs-native.settings.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="root" path="tosijs-native.json" />
+        <include domain="file" path="files" />
+        <include domain="sharedpref" path="tosijs-native.settings.xml" />
+    </device-transfer>
+</data-extraction-rules>

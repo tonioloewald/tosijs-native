@@ -1144,6 +1144,7 @@ export const contractCases = [
       check(!n.can('backgroundAudio'), "can('backgroundAudio') said yes")
       await rejects(n.media.update({ title: 'x', playing: true }), /backgroundAudio/, 'media.update')
       await rejects(Promise.resolve().then(() => n.media.audio()), /backgroundAudio/, 'media.audio')
+      await rejects(Promise.resolve().then(() => n.media.held()), /backgroundAudio/, 'media.held')
       check(!n.can('settings'), "can('settings') said yes")
       let settingsRefused = false
       try {

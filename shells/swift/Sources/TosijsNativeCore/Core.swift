@@ -674,6 +674,9 @@ final class Shell {
         if capabilities["reviews"] != nil, platform?.reviewable == true { has.append("reviews") }
         if capabilities["location"] != nil, Location.shared.available { has.append("location") }
         #if os(iOS)
+        // An app's container is in the device's backup (iCloud or a computer) already. Not the Mac's:
+        // Time Machine may hold it, but it is off unless the user sets it up.
+        if capabilities["deviceBackup"] != nil { has.append("deviceBackup") }
         if capabilities["motion"] != nil { has.append("motion") }
         // A build for the config's appLinks is given its domains (bin/ios.ts).
         if capabilities["appLinks"] != nil { has.append("appLinks") }

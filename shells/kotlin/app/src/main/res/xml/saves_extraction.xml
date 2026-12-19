@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+, with cloudSaves declared: the save file and nothing else, to the cloud
-     backup and to a new phone. -->
+<!-- Android 12+, with cloudSaves (and not deviceBackup) declared: the save file and nothing else, to
+     the cloud backup and to a new phone. deviceBackup's rules are device_extraction.xml. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="root" path="tosijs-native.json" />
