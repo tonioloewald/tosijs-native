@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=7208f7aedc59" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=07a8cd771cc2" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="playback.tjs">
 <h1 id="playback">Playback</h1>
 <p><code>native.media.audio()</code> is the app&#39;s one audio player: an object shaped like an <code>&lt;audio&gt;</code>
@@ -79,6 +79,18 @@ at once, and still reach <code>native.media.onCommand</code>, so the page keeps 
 skipping, next and previous are the page&#39;s to decide, as before: they reach <code>onCommand</code> only.
 What plays is still described with <code>native.media.update</code> (the title, artwork, skip buttons);
 the shell tells the system the position and speed itself.</p>
+<p><strong>A page loaded again while the shell plays on.</strong> iOS ends a web view&#39;s page when it needs the
+memory, most often while the app is behind another, and the shell loads it again; the shell&#39;s
+player plays on through it. The page then starts beside audio already playing, and a player that
+gives <code>audio</code> the source it remembers stops what plays and starts that again (from where it last
+saved its place). <code>native.media.held()</code> says what the shell&#39;s player held when the page started
+(<code>{ src, position, duration, paused }</code>, or null): ask it before giving a source, and take up what
+plays. Until a source is given, <code>audio</code> is that player (its <code>src</code>, <code>currentTime</code>, <code>paused</code>).</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> held <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>media<span class="token punctuation">.</span><span class="token function">held</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+<span class="token keyword">const</span> playing <span class="token operator">=</span> held <span class="token operator">&amp;&amp;</span> episodes<span class="token punctuation">.</span><span class="token function">find</span><span class="token punctuation">(</span><span class="token punctuation">(</span>e<span class="token punctuation">)</span> <span class="token operator">=></span> e<span class="token punctuation">.</span>url <span class="token operator">==</span> held<span class="token punctuation">.</span>src<span class="token punctuation">)</span>
+<span class="token keyword">if</span> <span class="token punctuation">(</span>playing<span class="token punctuation">)</span> <span class="token function">showPlaying</span><span class="token punctuation">(</span>playing<span class="token punctuation">,</span> held<span class="token punctuation">.</span>position<span class="token punctuation">,</span> <span class="token operator">!</span>held<span class="token punctuation">.</span>paused<span class="token punctuation">)</span> <span class="token comment">// no src given: it plays on</span>
+<span class="token keyword">else</span> audio<span class="token punctuation">.</span>src <span class="token operator">=</span> remembered<span class="token punctuation">.</span>url
+</code></pre>
 <p>A hidden page that plays nothing itself may have its timers held back (Android&#39;s WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
 shell&#39;s player reports reaches it at once: keep a player&#39;s account on its events (<code>timeupdate</code>,

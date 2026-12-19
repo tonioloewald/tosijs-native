@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=7208f7aedc59" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=07a8cd771cc2" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -64,6 +64,10 @@ citizen of its platform:</p>
 <tr>
 <td><code>cloudSaves</code></td>
 <td>saves that survive a reinstall and follow the player to their other devices</td>
+</tr>
+<tr>
+<td><code>deviceBackup</code></td>
+<td>the app&#39;s own data (the save file, its files and its settings) in the device&#39;s own backup, Android&#39;s included: restored on a new device, never synced. Google keeps at most 25 MB per app in the cloud; end-to-end encrypted with the screen lock on Android 9 and later, where one is set</td>
 </tr>
 <tr>
 <td><code>files</code></td>
@@ -275,7 +279,10 @@ web, Tauri) it is an <code>Audio</code> element, so one player&#39;s code runs e
 address <code>network</code> allows (each redirect checked first where it allows less than all of https),
 the app&#39;s own files, or a download&#39;s <code>src</code>, played from the file; never <code>blob:</code>. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player&#39;s reports (its end, to start the next track) while the app plays on.</p>
+player&#39;s reports (its end, to start the next track) while the app plays on. iOS may still end the
+page for its memory; the shell loads it again while the player plays on, and
+<code>native.media.held()</code> tells the new page what plays, so it takes that up rather than giving a
+source (which would stop it).</p>
 <p><strong><code>backgroundAudio: &#39;speech&#39;</code></strong> is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app&#39;s directions) and resumes it after, where it plays music on
 quieter (iOS&#39;s spoken-audio session mode; on Android speech content, paused where it would be
@@ -682,6 +689,14 @@ and the Mac&#39;s Settings… menu.</li>
 <td>Auto Backup rules written, restore not run in this shell</td>
 <td>no cloud store</td>
 <td>another tab&#39;s writes</td>
+</tr>
+<tr>
+<td><code>deviceBackup</code></td>
+<td>Time Machine holds an app&#39;s storage where the user turns it on; not reported (<code>can</code> is false)</td>
+<td>an app&#39;s storage is in iCloud and computer backups already; reported, durability <code>backup</code></td>
+<td>Auto Backup of the save file, the files folder and the settings (<code>res/xml/device_*.xml</code>), the rules read back from the build by <code>bun run examples</code>; durability <code>backup</code>, reported; a backup and a restore run on the emulator by <code>bun bin/backup-android.ts</code></td>
+<td>none</td>
+<td>none</td>
 </tr>
 <tr>
 <td><code>notifications</code></td>

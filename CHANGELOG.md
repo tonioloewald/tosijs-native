@@ -6,6 +6,16 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
+An app's own data in the device's own backup on Android too, and a player a page can take up
+where it left off. Nothing changes for an app that declares nothing new: `deviceBackup` is opt-in,
+and Android keeps backup off without it.
+
+Sizes (gzip, from the build): contract 20.4 kb, index 11.8 kb and controls 14.5 kb, each +0.0 since
+0.7.1; shared 42.0 kb (+0.3: `media.held()`, and the tests' stand-in shell, which should not ship,
+#5626) and look 5.1 kb (+0.1: the two look fixes).
+
 ### Added
 - `capabilities.deviceBackup`: the app's own data (the save file, the `files` folder and the
   settings, never downloads) in the device's own backup on Android too (Google's automatic
@@ -41,6 +51,10 @@ All notable changes to tosijs-native. The format follows
   and its time stood still for as long as the audio played. A pause is now the system's only once
   it has held for half a second on audio that can play, and is then made real; and a player found
   playing while the shell had it paused is reported playing (`play`, `playing`).
+- The shell's audio element, on a page loaded again while the audio played on that gave its own
+  source before asking what the shell held: the shell keeps the highest call number it has taken
+  (the last page's), so every report it made, a stale one too, read as current, and a stale pause
+  refused the page's play. The page's calls now go on from the shell's number.
 
 ## [0.7.1] - 2026-12-19
 

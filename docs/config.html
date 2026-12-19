@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=7208f7aedc59" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=07a8cd771cc2" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="config.tjs">
 <h1 id="config">Config</h1>
 <p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
@@ -105,6 +105,11 @@ permissions the config declares, and its bridge refuses the rest.</p>
 <td><code>cloudSaves</code></td>
 <td><code>true</code></td>
 <td>saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store</td>
+</tr>
+<tr>
+<td><code>deviceBackup</code></td>
+<td><code>true</code></td>
+<td>the app&#39;s own data (the save file, the <code>files</code> folder and the settings) goes into the device&#39;s own backup on Android too (Google&#39;s automatic backup, in the player&#39;s own Google account), as an app&#39;s storage already does in iOS&#39;s iCloud and computer backups: restored on a new phone, never synced between devices. Downloads are left out: they can be fetched again. tosijs-native sets no size limit of its own (unlike <code>cloudSaves</code>), but Google keeps at most 25 MB per app and backs up nothing to the cloud past it (a transfer to a new phone has no limit). End-to-end encrypted with the screen lock on Android 9 and later, where one is set. <code>native.can</code> says yes on Android and iOS, not on the Mac, where Time Machine is the user&#39;s choice</td>
 </tr>
 <tr>
 <td><code>files</code></td>

@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.7.1
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.8.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -54,7 +54,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.7.1): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.8.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -435,6 +435,7 @@ citizen of its platform:
 |---|---|
 | `cleartextMedia` | audio and video from plain-HTTP addresses, which many podcast feeds still use (the BBC's ends on HTTP behind a redirect): `http:` for media in the page's policy and nothing else, and downloads that start at or are redirected to an `http://` address (`allowedMediaLink`); `net.text`, artwork and links stay https. On Apple, App Transport Security's `NSAllowsArbitraryLoads` (the one key that covers the web view and the shell's own downloads; App Review asks why); on Android, cleartext and mixed-content media. Off unless declared |
 | `cloudSaves` | saves that survive a reinstall and follow the player to their other devices |
+| `deviceBackup` | the app's own data (the save file, its files and its settings) in the device's own backup, Android's included: restored on a new device, never synced. Google keeps at most 25 MB per app in the cloud; end-to-end encrypted with the screen lock on Android 9 and later, where one is set |
 | `files` | `true`: a folder of the player's own documents, which they can find (the Files app, Finder). `'private'`: the app's own data, never shown to the player (an app that wants them to have a copy offers export and import itself) |
 | `cloudFiles` | with `files`: that folder in the app's iCloud container, so the player's iPhone and iPad (one iCloud account) share it, with nothing to sign in to; under iCloud Drive for `files: true`, shown nowhere for `'private'`; the device's own folder where iCloud isn't available. `files.info()` says which (`kind: 'icloud'`, `synced`, `visible`) |
 | `settings` | the app's settings, declared as a schema, shown where the platform shows them |
@@ -612,7 +613,10 @@ web, Tauri) it is an `Audio` element, so one player's code runs everywhere. A so
 address `network` allows (each redirect checked first where it allows less than all of https),
 the app's own files, or a download's `src`, played from the file; never `blob:`. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player's reports (its end, to start the next track) while the app plays on.
+player's reports (its end, to start the next track) while the app plays on. iOS may still end the
+page for its memory; the shell loads it again while the player plays on, and
+`native.media.held()` tells the new page what plays, so it takes that up rather than giving a
+source (which would stop it).
 
 **`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on
@@ -831,6 +835,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `cloudFiles` | not yet: the Mac keeps its own folder (asking for a container there makes one even unentitled) | the app's iCloud container's Documents where the device is signed in to iCloud (with `files: 'private'`, its Data folder, outside Documents, which iCloud Drive never lists, and no `NSUbiquitousContainers`; the contract checks the folder says it isn't shown, but the Simulator isn't signed in to iCloud, so private files in iCloud are not yet seen): the device's files moved in on first use, placeholders fetched (a read waits for one rather than answering it missing), reads and writes coordinated, two devices' versions settled to the current one (the app merges); the entitlements and `NSUbiquitousContainers` in device, store and debug Simulator builds, checked by `bun run examples`. Between two real devices: not yet seen | the device's folder | the device's folder | the device's folder |
 | `cleartextMedia` | the policy and `allowedMediaLink` (NetTests); `NSAllowsArbitraryLoads` in the build, checked by `bun run examples` | the same | cleartext and mixed-content media in the build, checked by `bun run examples`; downloads and the shell's player held to `allowedMediaLink`, each hop | the policy; downloads `unavailable` | the policy |
 | `cloudSaves` | the merge, against a stand-in cloud | the merge, against a stand-in cloud | Auto Backup rules written, restore not run in this shell | no cloud store | another tab's writes |
+| `deviceBackup` | Time Machine holds an app's storage where the user turns it on; not reported (`can` is false) | an app's storage is in iCloud and computer backups already; reported, durability `backup` | Auto Backup of the save file, the files folder and the settings (`res/xml/device_*.xml`), the rules read back from the build by `bun run examples`; durability `backup`, reported; a backup and a restore run on the emulator by `bun bin/backup-android.ts` | none | none |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
 | purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase's account; no proofs; no prices | contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit's JWS), prices (`displayPrice`, the subscription's period), against a local test store | needs a Play Console app (Play Billing, #4980); checks a purchase's account; no proofs; no prices | no store; checks a purchase's account; no proofs; no prices | approve, cancel or fail; test proofs (`web-test:`); no prices |
@@ -1514,6 +1519,7 @@ capabilities: {
 | `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
+| `deviceBackup` | `true` | the app's own data (the save file, the `files` folder and the settings) goes into the device's own backup on Android too (Google's automatic backup, in the player's own Google account), as an app's storage already does in iOS's iCloud and computer backups: restored on a new phone, never synced between devices. Downloads are left out: they can be fetched again. tosijs-native sets no size limit of its own (unlike `cloudSaves`), but Google keeps at most 25 MB per app and backs up nothing to the cloud past it (a transfer to a new phone has no limit). End-to-end encrypted with the screen lock on Android 9 and later, where one is set. `native.can` says yes on Android and iOS, not on the Mac, where Time Machine is the user's choice |
 | `files` | `true`, or `'private'` | `native.files`: a folder of files. `true`: the player's own documents, a folder they can find (the Files app, Finder). `'private'`: the app's own data, never shown to the player (an app that wants them to have a copy offers export and import itself) |
 | `cloudFiles` | `true` | with `files`: that folder in the player's iCloud, so their iPhone and iPad (signed in to the same iCloud account) share it; with `files: true` the Files app shows it under iCloud Drive, with `'private'` nothing shows it; the device's own folder where iCloud isn't available (`native.files.info()` says which) |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
@@ -2468,6 +2474,21 @@ at once, and still reach `native.media.onCommand`, so the page keeps its own acc
 skipping, next and previous are the page's to decide, as before: they reach `onCommand` only.
 What plays is still described with `native.media.update` (the title, artwork, skip buttons);
 the shell tells the system the position and speed itself.
+
+**A page loaded again while the shell plays on.** iOS ends a web view's page when it needs the
+memory, most often while the app is behind another, and the shell loads it again; the shell's
+player plays on through it. The page then starts beside audio already playing, and a player that
+gives `audio` the source it remembers stops what plays and starts that again (from where it last
+saved its place). `native.media.held()` says what the shell's player held when the page started
+(`{ src, position, duration, paused }`, or null): ask it before giving a source, and take up what
+plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
+
+```typescript
+const held = await native.media.held()
+const playing = held && episodes.find((e) => e.url == held.src)
+if (playing) showPlaying(playing, held.position, !held.paused) // no src given: it plays on
+else audio.src = remembered.url
+```
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
