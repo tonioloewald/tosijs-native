@@ -560,6 +560,17 @@ const RULES: TosiStyleSheet = {
     borderRadius: 'var(--app-field-radius)',
   },
   'input:focus, textarea:focus': { boxShadow: 'var(--app-field-focus)' },
+  // iOS draws a date or time input as its own control, which ignores box-sizing (so the padding
+  // went outside the width, 28px past the field) and adds an inner padding of its own (53px tall
+  // to a text field's 44): without its native appearance it sizes as every other field, and the
+  // picker still opens (#5603). Its value sits at the start, as a text field's does, and keeps a
+  // line's height when empty (without it an empty date field shrank to its padding, 24px).
+  'input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]':
+    {
+      WebkitAppearance: 'none',
+      appearance: 'none',
+    },
+  'input::-webkit-date-and-time-value': { textAlign: 'start', minHeight: '1lh' },
   select: {
     font: 'inherit',
     color: 'inherit',

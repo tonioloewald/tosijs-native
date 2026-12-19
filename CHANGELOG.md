@@ -14,6 +14,10 @@ All notable changes to tosijs-native. The format follows
   saved its place. Asked first, it takes up what plays (Playback).
 
 ### Fixed
+- The look: a date or time field on iOS is the width and height of every other field. iOS draws
+  these inputs as its own control, which ignored `box-sizing`, so the field ran 28px past its card,
+  and added its own padding, so it stood 53px tall to a text field's 44. Its value now sits at the
+  start, as a text field's does, and an empty one keeps a line's height (#5603).
 - The shell's audio element (`media.audio()`) changes `paused` only with its `play` or `pause`
   event, as an audio element does: a shell's report that changed it without the event changed it
   silently, so a page keeping its account by the events drew the wrong button.
