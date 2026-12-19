@@ -6,7 +6,17 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Added
+- `native.media.held()`: what the shell's player held when the page started (its `src`,
+  `position`, `duration` and whether it was `paused`), or null. iOS ends a page behind another
+  app for its memory, and the shell loads it again while the audio plays on; a player that then
+  gave the source it remembered stopped the audio, and started it again from where it had last
+  saved its place. Asked first, it takes up what plays (Playback).
+
 ### Fixed
+- The shell's audio element (`media.audio()`) changes `paused` only with its `play` or `pause`
+  event, as an audio element does: a shell's report that changed it without the event changed it
+  silently, so a page keeping its account by the events drew the wrong button.
 - The shell's player on Apple (`media.audio()`, AVPlayer) told the page it had paused while the
   audio played on. Told to play before its audio was there (a new source still resolving),
   AVPlayer reports paused for some 50 ms by itself, and the shell took that for the system's

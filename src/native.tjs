@@ -994,6 +994,16 @@ export async function createNative(
   // the shell alone tells the system what plays.
   let audioElement = null
   let shellPlays = false
+  const playerAudio = () => {
+    if (audioElement != null) return audioElement
+    if (has('backgroundAudio') && info.playback == 'native') {
+      audioElement = shellAudio(bridge, audioProblem, clock, String(globalThis.location?.href ?? ''))
+      shellPlays = true
+    } else if (typeof globalThis.Audio == 'function') {
+      audioElement = new globalThis.Audio()
+    }
+    return audioElement
+  }
   const mirrorMedia = (args = {}) => {
     const session = globalThis.navigator?.mediaSession
     if (session == null || info.shell == 'web' || shellPlays) return
@@ -1193,14 +1203,13 @@ export async function createNative(
       },
       audio: () => {
         need('backgroundAudio')
-        if (audioElement != null) return audioElement
-        if (has('backgroundAudio') && info.playback == 'native') {
-          audioElement = shellAudio(bridge, audioProblem, clock, String(globalThis.location?.href ?? ''))
-          shellPlays = true
-        } else if (typeof globalThis.Audio == 'function') {
-          audioElement = new globalThis.Audio()
-        }
-        return audioElement
+        return playerAudio()
+      },
+      // What the shell's player held when the page started (media.held, src/playback.tjs).
+      held: async () => {
+        need('backgroundAudio')
+        const audio = playerAudio()
+        return audio?.native === true ? audio.held : null
       },
     },
 

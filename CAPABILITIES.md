@@ -194,7 +194,10 @@ web, Tauri) it is an `Audio` element, so one player's code runs everywhere. A so
 address `network` allows (each redirect checked first where it allows less than all of https),
 the app's own files, or a download's `src`, played from the file; never `blob:`. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player's reports (its end, to start the next track) while the app plays on.
+player's reports (its end, to start the next track) while the app plays on. iOS may still end the
+page for its memory; the shell loads it again while the player plays on, and
+`native.media.held()` tells the new page what plays, so it takes that up rather than giving a
+source (which would stop it).
 
 **`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on

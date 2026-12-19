@@ -683,6 +683,20 @@ export interface Native {
      * every call.
      */
     audio(): NativeAudio | HTMLAudioElement | null
+    /**
+     * What the shell's player held when the page started: iOS ends a page behind another app
+     * for its memory and the shell loads it again, while the audio plays on. Null where nothing
+     * was loaded, or where the page plays (no shell player). Ask before giving `audio()` a
+     * source: a source given stops what plays and starts the new one.
+     */
+    held(): Promise<{
+      src: string
+      /** seconds */
+      position: number
+      /** seconds, null until known */
+      duration: number | null
+      paused: boolean
+    } | null>
   }
   /** Where the device is: only `permissions.request('location')` ever asks the player. */
   location: {

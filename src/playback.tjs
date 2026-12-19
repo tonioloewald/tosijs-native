@@ -46,6 +46,21 @@ skipping, next and previous are the page's to decide, as before: they reach `onC
 What plays is still described with `native.media.update` (the title, artwork, skip buttons);
 the shell tells the system the position and speed itself.
 
+**A page loaded again while the shell plays on.** iOS ends a web view's page when it needs the
+memory, most often while the app is behind another, and the shell loads it again; the shell's
+player plays on through it. The page then starts beside audio already playing, and a player that
+gives `audio` the source it remembers stops what plays and starts that again (from where it last
+saved its place). `native.media.held()` says what the shell's player held when the page started
+(`{ src, position, duration, paused }`, or null): ask it before giving a source, and take up what
+plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
+
+```typescript
+const held = await native.media.held()
+const playing = held && episodes.find((e) => e.url == held.src)
+if (playing) showPlaying(playing, held.position, !held.paused) // no src given: it plays on
+else audio.src = remembered.url
+```
+
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
 shell's player reports reaches it at once: keep a player's account on its events (`timeupdate`,
@@ -310,10 +325,19 @@ export function shellAudio(bridge = null, check = null, clock = null, base = '')
       readyState: typeof report.readyState == 'number' ? report.readyState : state.readyState,
       error: report.error ?? null,
     }
+    const wasPaused = state.paused
     state = current
       ? { ...state, ...known, position: Number(report.position) || 0, paused: report.paused != false, ended: report.ended == true, seeking: report.seeking == true, rate: Number(report.rate) || state.rate }
       : { ...state, ...known }
     reportedAt = clock.now()
+    // Paused or not changes only with its event, as an audio element's does: a report that
+    // changes it without saying so still tells the page, whose account follows the events (a
+    // player taken for paused while it played, or the reverse, showed the wrong button with its
+    // time standing). An error says it alone: a browser fires no pause for one.
+    if (state.paused != wasPaused && !events.includes('error')) {
+      const told = state.paused ? 'pause' : 'play'
+      if (!events.includes(told)) events.unshift(told)
+    }
     for (const name of events) {
       if (name == 'error') {
         const { code, message } = state.error ?? { code: 4, message: 'The audio could not be played.' }
@@ -326,19 +350,97 @@ export function shellAudio(bridge = null, check = null, clock = null, base = '')
     }
   })
 
-  // A page loaded again while the shell plays on: the player as the shell has it.
-  bridge
+  /*
+    A page loaded again while the shell plays on (iOS ends a page behind another app for its
+    memory, and the shell loads it again): the player as the shell has it, taken as this one's
+    while the page has given it no source, and kept for `media.held()`, which the app asks before
+    it gives a source of its own (one given stops what plays, and starts the new one).
+  */
+  const held = bridge
     .call('playback.state', {})
     .then((result) => {
       const report = result?.state
-      if (report == null || src != '' || typeof report.src != 'string' || report.src == '') return
-      src = report.src
-      sent = report.seq ?? 0
-      state = { ...state, position: Number(report.position) || 0, duration: typeof report.duration == 'number' ? report.duration : null, live: report.live == true, paused: report.paused != false, ended: report.ended == true, seeking: false, readyState: report.readyState ?? 0, rate: Number(report.rate) || 1, error: report.error ?? null }
-      reportedAt = clock.now()
-      volume = typeof report.volume == 'number' ? report.volume : 1
+      if (report == null || typeof report.src != 'string' || report.src == '') return null
+      const duration = typeof report.duration == 'number' ? report.duration : null
+      if (src == '') {
+        src = report.src
+        sent = report.seq ?? 0
+        state = { ...state, position: Number(report.position) || 0, duration, live: report.live == true, paused: report.paused != false, ended: report.ended == true, seeking: false, readyState: report.readyState ?? 0, rate: Number(report.rate) || 1, error: report.error ?? null }
+        reportedAt = clock.now()
+        volume = typeof report.volume == 'number' ? report.volume : 1
+      }
+      return { src: report.src, position: Number(report.position) || 0, duration, paused: report.paused != false }
     })
-    .catch(() => {})
+    .catch(() => null)
+  Object.defineProperty(audio, 'held', { value: held })
 
   return audio
+}
+
+// A stand-in shell for the tests below: `report` is what the shell would send, `holding` what
+// playback.state answers with at the start.
+function standIn(holding = null) {
+  const shell = { report: null, calls: [] }
+  const bridge = {
+    call: (method) => {
+      shell.calls.push(method)
+      return Promise.resolve(method == 'playback.state' ? { state: holding } : {})
+    },
+    on: (name, listener) => {
+      if (name == 'playback') shell.report = listener
+    },
+  }
+  shell.audio = shellAudio(bridge, () => null, { now: () => 0 }, '')
+  return shell
+}
+
+test 'paused changes only with its event, when a report leaves the event out' {
+  const shell = standIn()
+  const heard = []
+  for (const name of ['play', 'pause', 'playing', 'error']) shell.audio.addEventListener(name, () => heard.push(name))
+  shell.audio.src = 'https://a.invalid/a.mp3'
+  const at = { src: 'https://a.invalid/a.mp3', seq: 9, readyState: 4 }
+  shell.report({ state: { ...at, paused: false, position: 3 }, events: ['timeupdate'] })
+  expect(shell.audio.paused).toBe(false)
+  expect(heard).toEqual(['play'])
+  shell.report({ state: { ...at, paused: false, position: 4 }, events: ['playing'] })
+  expect(heard).toEqual(['play', 'playing'])
+  shell.report({ state: { ...at, paused: true, position: 5 }, events: ['timeupdate'] })
+  expect(heard).toEqual(['play', 'playing', 'pause'])
+  // Said by the shell: told once.
+  shell.report({ state: { ...at, paused: false, position: 5 }, events: ['play', 'playing'] })
+  expect(heard).toEqual(['play', 'playing', 'pause', 'play', 'playing'])
+  // An error says it alone, as a browser's does.
+  shell.report({ state: { ...at, paused: true, readyState: 0, error: { code: 2, message: 'gone' } }, events: ['error'] })
+  expect(heard).toEqual(['play', 'playing', 'pause', 'play', 'playing', 'error'])
+}
+
+test 'a report from before the page last called keeps what the page said, and tells nothing of it' {
+  const shell = standIn()
+  const heard = []
+  for (const name of ['play', 'pause']) shell.audio.addEventListener(name, () => heard.push(name))
+  shell.audio.src = 'https://a.invalid/a.mp3'
+  shell.audio.play()
+  expect(heard).toEqual(['play'])
+  // seq 1 is the load: the play (seq 2) is not in it yet.
+  shell.report({ state: { src: 'https://a.invalid/a.mp3', seq: 1, paused: true, readyState: 4 }, events: ['canplay'] })
+  expect(shell.audio.paused).toBe(false)
+  expect(heard).toEqual(['play'])
+}
+
+test 'what the shell held when the page started: taken as the player, and told to the app' {
+  const playing = { src: 'tosijs://downloads/a.mp3', seq: 4, position: 61.5, duration: 1800, paused: false, readyState: 4, rate: 1.5 }
+  const shell = standIn(playing)
+  expect(await shell.audio.held).toEqual({ src: 'tosijs://downloads/a.mp3', position: 61.5, duration: 1800, paused: false })
+  expect(shell.audio.src).toBe('tosijs://downloads/a.mp3')
+  expect(shell.audio.paused).toBe(false)
+  expect(shell.audio.playbackRate).toBe(1.5)
+  // Nothing loaded: nothing held.
+  expect(await standIn(null).audio.held).toBe(null)
+  // A source given before the shell answered is the page's: it is not replaced, but what the
+  // shell held is still told.
+  const early = standIn(playing)
+  early.audio.src = 'https://a.invalid/b.mp3'
+  expect(await early.audio.held).toEqual({ src: 'tosijs://downloads/a.mp3', position: 61.5, duration: 1800, paused: false })
+  expect(early.audio.src).toBe('https://a.invalid/b.mp3')
 }

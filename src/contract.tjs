@@ -1720,6 +1720,8 @@ export const contractCases = [
       if (!n.can('backgroundAudio')) return SKIP
       const audio = n.media.audio()
       check(audio === n.media.audio(), 'the same player on every call')
+      // What the shell's player held when the page started: nothing, before anything played.
+      same(await n.media.held(), null, "what the shell's player held when the page started, before anything played")
       // An audio element where the shell has no player: nothing here to hold it to.
       if (audio?.native !== true) return SKIP
       const heard = []
