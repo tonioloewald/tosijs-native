@@ -62,6 +62,7 @@ capabilities: {
 | `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
+| `deviceBackup` | `true` | the save file goes into the device's own backup on Android too (Google's automatic backup, encrypted with the screen lock), as an app's storage already does in iOS's iCloud and computer backups: restored on a new phone, never synced between devices, with no size limit (unlike `cloudSaves`). The app's server never sees it, since there is none |
 | `files` | `true`, or `'private'` | `native.files`: a folder of files. `true`: the player's own documents, a folder they can find (the Files app, Finder). `'private'`: the app's own data, never shown to the player (an app that wants them to have a copy offers export and import itself) |
 | `cloudFiles` | `true` | with `files`: that folder in the player's iCloud, so their iPhone and iPad (signed in to the same iCloud account) share it; with `files: true` the Files app shows it under iCloud Drive, with `'private'` nothing shows it; the device's own folder where iCloud isn't available (`native.files.info()` says which) |
 | `keepAwake` | `true` | `native.keepAwake(on)` |
@@ -268,6 +269,7 @@ export const CAPABILITIES = [
   'cleartextMedia',
   'cloudFiles',
   'cloudSaves',
+  'deviceBackup',
   'downloads',
   'files',
   'keepAwake',
@@ -287,7 +289,7 @@ export const CAPABILITIES = [
 export const PERMISSIONS = ['camera', 'location', 'microphone', 'motion', 'notifications']
 
 // Capabilities whose config value is just `true`.
-const FLAGS = ['cleartextMedia', 'cloudFiles', 'cloudSaves', 'downloads', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
+const FLAGS = ['cleartextMedia', 'cloudFiles', 'cloudSaves', 'deviceBackup', 'downloads', 'keepAwake', 'notifications', 'reviews', 'share', 'tasks']
 
 // What files may be: a folder the player can find, or the app's own, never shown.
 const FILES_CHOICES = [true, 'private']

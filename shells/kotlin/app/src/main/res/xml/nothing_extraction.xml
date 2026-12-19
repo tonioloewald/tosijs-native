@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+, without cloudSaves: nothing. allowBackup="false" alone stops the cloud
+<!-- Android 12+, without cloudSaves or deviceBackup: nothing. allowBackup="false" alone stops the cloud
      backup but not a device-to-device transfer, so every domain is excluded here. -->
 <data-extraction-rules>
     <cloud-backup>

@@ -10,7 +10,7 @@
 //
 // bin/android-kotlin.ts passes them from the app's config (bin/app.ts), and nothing about
 // an app is written here. The web build's config decides what the manifest opens: backup
-// is on only when it declares `cloudSaves`.
+// is on only when it declares `cloudSaves` or `deviceBackup`.
 //
 // A release build is signed with a keystore when one is named (-Ptosijs.keystore=<file>
 // -Ptosijs.keyAlias=<alias>, the passwords in TOSIJS_KEYSTORE_PASSWORD and
@@ -36,6 +36,8 @@ val declared: Map<*, *> =
     if (configFile.exists()) (JsonSlurper().parse(configFile) as? Map<*, *>)?.get("capabilities") as? Map<*, *> ?: emptyMap<Any, Any>()
     else emptyMap<Any, Any>()
 val cloudSaves = declared["cloudSaves"] != null
+// The save file in the device's own backup, without the other devices' sync (cloudSaves's other half).
+val backedUp = cloudSaves || declared["deviceBackup"] != null
 val reviews = declared["reviews"] != null
 
 // What the manifest asks for: only what a declared capability needs. `required="false"`
@@ -141,10 +143,10 @@ android {
             "landscape" -> "userLandscape"
             else -> "unspecified"
         }
-        // Closed by default: nothing leaves the device unless the app asked for cloud saves,
-        // and then only the save file does (res/xml/saves_*.xml).
-        manifestPlaceholders["allowBackup"] = cloudSaves.toString()
-        manifestPlaceholders["extractionRules"] = if (cloudSaves) "@xml/saves_extraction" else "@xml/nothing_extraction"
+        // Closed by default: nothing leaves the device unless the app asked for cloud saves or
+        // the device's backup, and then only the save file does (res/xml/saves_*.xml).
+        manifestPlaceholders["allowBackup"] = backedUp.toString()
+        manifestPlaceholders["extractionRules"] = if (backedUp) "@xml/saves_extraction" else "@xml/nothing_extraction"
         // Plain-HTTP audio and video (cleartextMedia): cleartext only then. The page stays held by
         // its content policy (http: for media alone), the shell by allowedMediaLink.
         manifestPlaceholders["cleartextMedia"] = (declared["cleartextMedia"] == true).toString()

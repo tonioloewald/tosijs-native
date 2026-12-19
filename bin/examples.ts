@@ -452,10 +452,8 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
       } (it is ${made.cleartext ? 'allowed' : 'refused'})`
     )
     if (target === 'android') {
-      check(
-        made.backup === declared.includes('cloudSaves'),
-        `backup is ${declared.includes('cloudSaves') ? 'on' : 'off'}`
-      )
+      const backedUp = declared.includes('cloudSaves') || declared.includes('deviceBackup')
+      check(made.backup === backedUp, `backup is ${backedUp ? 'on' : 'off'}`)
       check(!made.debuggable, 'it is not debuggable')
       check(
         made.playLibrary === declared.includes('reviews'),

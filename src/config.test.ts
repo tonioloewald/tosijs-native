@@ -123,7 +123,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, cleartextMedia, cloudFiles, cloudSaves, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
+    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, cleartextMedia, cloudFiles, cloudSaves, deviceBackup, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])

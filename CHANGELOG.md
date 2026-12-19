@@ -7,6 +7,12 @@ All notable changes to tosijs-native. The format follows
 ## [Unreleased]
 
 ### Added
+- `capabilities.deviceBackup`: the save file in the device's own backup on Android too (Google's
+  automatic backup, encrypted with the screen lock, the same rules as `cloudSaves`), as an app's
+  storage already is in iOS's iCloud and computer backups. Restored on a new device, never synced
+  between devices, and with none of `cloudSaves`'s size limits, for an app whose data is the
+  user's own and that runs no server. The notes example declares it; `bun run examples` reads the
+  Android build back.
 - `native.media.held()`: what the shell's player held when the page started (its `src`,
   `position`, `duration` and whether it was `paused`), or null. iOS ends a page behind another
   app for its memory, and the shell loads it again while the audio plays on; a player that then

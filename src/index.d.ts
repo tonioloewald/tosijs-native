@@ -57,6 +57,12 @@ export interface Capabilities {
   cleartextMedia?: boolean
   cloudSaves?: boolean
   /**
+   * The save file in the device's own backup on Android too (Google's automatic backup), as an
+   * app's storage already is in iOS's iCloud and computer backups. Restored on a new device, never
+   * synced, no size limit.
+   */
+  deviceBackup?: boolean
+  /**
    * `native.files`: a folder of files. `true`: the player's own documents, in a folder they can
    * find (the Files app, Finder). `'private'`: the app's own data, never shown to the player.
    */
