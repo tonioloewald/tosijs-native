@@ -12,13 +12,24 @@
   This repo is public: an app that isn't keeps its lists (and so their answers, which quote the
   owner) in its own repo, and posts them from there by path (2026-12-06: a closed-source app's
   lists and answers had been committed here).
+
+  A list from another round (its title differs) still being answered is not replaced unless
+  `--replace` says so: on 2026-12-20 a release list replaced an app's App Review list with 11 items
+  still to check. Its answers then go outside any repo (the temp folder), not beside the new list,
+  which may be in another repo (that day, this public one), and the script says where.
+
+    bun bin/checklist-post.ts checks/<list>.json --replace
 */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
-const file = process.argv[2]
+const file = process.argv.slice(2).find((arg) => !arg.startsWith('--'))
+const replace = process.argv.includes('--replace')
 if (!file) {
-  console.error('usage: bun bin/checklist-post.ts checks/<list>.json')
+  console.error(
+    'usage: bun bin/checklist-post.ts checks/<list>.json [--replace]'
+  )
   process.exit(2)
 }
 const root = join(import.meta.dir, '..')
@@ -40,8 +51,24 @@ if (status.exitCode !== 0 && !/no list/i.test(text)) {
   )
   process.exit(1)
 }
+// The list on the site now, from its status line: "<title> (<id>): 4 passed, 0 failed, 11 to check".
+const current =
+  /^(.+) \(([a-z0-9]+)\): (\d+) passed, (\d+) failed, (\d+) to check/m.exec(
+    text
+  )
+const sameList =
+  !current || current[1] === JSON.parse(readFileSync(list, 'utf8')).title
+if (current && !sameList && Number(current[5]) > 0 && !replace) {
+  console.error(
+    `The dev site's list is "${current[1]}", with ${current[5]} still to check, so nothing is posted.\n` +
+      'Once its owner is done with it, post again with --replace (its answers are saved first).'
+  )
+  process.exit(1)
+}
 if (answered) {
-  const dir = join(dirname(list), 'answers')
+  const dir = sameList
+    ? join(dirname(list), 'answers')
+    : join(tmpdir(), 'tosijs-checklist-answers')
   mkdirSync(dir, { recursive: true })
   const saved = join(
     dir,
@@ -49,6 +76,12 @@ if (answered) {
   )
   writeFileSync(saved, text)
   console.log(`the answers so far are saved in ${saved}:\n`)
+  if (!sameList)
+    console.log(
+      `They are another list's ("${
+        current![1]
+      }"): move them to answers/ beside that list, in its own repo.\n`
+    )
   console.log(text)
 }
 const posted = run(['post', list])
