@@ -622,6 +622,10 @@ const RULES: TosiStyleSheet = {
     padding:
       '8px max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) 24px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
   },
+  // An inset list's margins are for a list on the page's backdrop, as iOS's inset-grouped lists
+  // are; in a page body, which is inset already, they inset it twice, so it was 32px narrower than
+  // a card beside it (#5604). The column owns the inset there, and its gap the spacing.
+  '.page-body tosi-list[inset]': { margin: 0 },
   textarea: { minHeight: '12rem', resize: 'vertical' },
   '.list': {
     display: 'grid',
