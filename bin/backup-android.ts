@@ -11,7 +11,7 @@
 */
 import { join } from 'node:path'
 import { adb, emulatorTarget } from './android'
-import { buildKotlinApk } from './android-kotlin'
+import { buildKotlinApk, launch } from './android-kotlin'
 import { buildExample, loadApp, PKG } from './app'
 
 const dir = join(PKG, 'examples/notes')
@@ -67,13 +67,19 @@ try {
     'the note is written before the backup'
   )
 
+  // Used once, as on a real phone: Android never backs up an app in its stopped state (installed
+  // or force-stopped, and not opened since), and says only "Backup is not allowed".
+  launch(serial, id)
+  await new Promise((done) => setTimeout(done, 3000))
+  adb(...s, 'shell', 'input', 'keyevent', 'KEYCODE_HOME')
+
   adb(...s, 'shell', 'bmgr', 'enable', 'true')
   adb(...s, 'shell', 'bmgr', 'transport', local)
   const backup = adb(...s, 'shell', 'bmgr', 'backupnow', id)
-  check(
-    new RegExp(`${id.replaceAll('.', '\\.')}.*Success`).test(backup),
-    `Android backs it up (${backup.trim().split('\n').at(-1)})`
-  )
+  const result =
+    new RegExp(`Package ${id} with result: (.*)`).exec(backup)?.[1] ??
+    'no result'
+  check(result === 'Success', `Android backs it up (${result})`)
 
   // Gone, then installed again: Android restores what it backed up as the app is installed.
   adb(...s, 'uninstall', id)
