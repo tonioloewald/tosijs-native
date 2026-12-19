@@ -4,6 +4,17 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## [Unreleased]
+
+### Fixed
+- The shell's player on Apple (`media.audio()`, AVPlayer) told the page it had paused while the
+  audio played on. Told to play before its audio was there (a new source still resolving),
+  AVPlayer reports paused for some 50 ms by itself, and the shell took that for the system's
+  pause: the page's play was refused ("interrupted by a pause"), the page drew a paused player,
+  and its time stood still for as long as the audio played. A pause is now the system's only once
+  it has held for half a second on audio that can play, and is then made real; and a player found
+  playing while the shell had it paused is reported playing (`play`, `playing`).
+
 ## [0.7.1] - 2026-12-19
 
 A fix for apps whose iPad build App Store Connect refused. The bundles are unchanged since 0.7.0

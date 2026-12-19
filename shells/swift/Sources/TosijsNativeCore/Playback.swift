@@ -48,6 +48,7 @@ final class Playback {
     private var notes: [NSObjectProtocol] = []
     private var ticker: Any?
     private var lastTick = Date.distantPast
+    private var pauses = PauseWatch()
 
     private init() {
         player.volume = volume
@@ -75,6 +76,7 @@ final class Playback {
         clearItem()
         self.src = src
         wanted = false
+        pauses = PauseWatch()
         ended = false
         seeking = false
         pendingSeek = nil
@@ -280,23 +282,52 @@ final class Playback {
 
     private func statusChanged() {
         guard loaded else { return }
-        switch player.timeControlStatus {
+        let status = player.timeControlStatus
+        if pauses.saw(paused: status == .paused, at: Date()) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(PauseWatch.holds * 1_000_000_000))
+                self?.pauseHeld()
+            }
+        }
+        switch status {
         case .playing:
             ended = false
-            report(["playing"])
+            if wanted {
+                report(["playing"])
+            } else {
+                // Playing while this player had it paused: what it does is what the page is told,
+                // never a paused player the page can't move while the audio plays on.
+                wanted = true
+                report(["play", "playing"])
+                nowPlaying()
+            }
         case .waitingToPlayAtSpecifiedRate:
             if wanted { report(["waiting"]) }
         case .paused:
-            // Paused by nobody here: the system took the audio (a call, another app), or it ended
-            // (reachedEnd says so itself).
-            if wanted && !ended {
-                wanted = false
-                report(["pause"])
-                nowPlaying()
-            }
+            // Judged once it has held (pauseHeld): AVPlayer passes through paused by itself.
+            break
         @unknown default:
             break
         }
+    }
+
+    /*
+      Paused by nobody here: the system took the audio (a call, another app, headphones out), or it
+      ended (reachedEnd says so itself). Only a pause that has held (PauseWatch) of an item that can
+      play: told to play before its item is there, AVPlayer reports paused (its rate 0) for a moment
+      by itself, then waits and plays. Taken for the system's pause, the page was told "pause" (its
+      play refused: "interrupted by a pause") while the audio played on, and with no reports for a
+      paused player the page's time stood still (one app, 2026-12-19). Paused here for real, so the
+      player can't play on behind what the page was told.
+    */
+    private func pauseHeld() {
+        guard loaded, wanted, !ended, player.timeControlStatus == .paused, pauses.held(at: Date()),
+              let item, item.status == .readyToPlay
+        else { return }
+        wanted = false
+        player.pause()
+        report(["pause"])
+        nowPlaying()
     }
 
     private func reachedEnd(_ item: AVPlayerItem) {
@@ -402,4 +433,29 @@ final class Playback {
 struct PlaybackFailure: Error, Sendable {
     let code: Int
     let message: String
+}
+
+/// How long AVPlayer has been paused, so a pause is the system's only once it holds: AVPlayer
+/// told to play before its item is there reports paused for some 50 ms by itself, then waiting
+/// (measured 2026-12-19), where the system's pause stays.
+struct PauseWatch {
+    static let holds: TimeInterval = 0.5
+    private var since: Date?
+
+    /// A status seen; true when it has just become paused (look again in `holds`).
+    mutating func saw(paused: Bool, at now: Date) -> Bool {
+        guard paused else {
+            since = nil
+            return false
+        }
+        if since != nil { return false }
+        since = now
+        return true
+    }
+
+    /// Paused, without a break, for `holds` by `now`.
+    func held(at now: Date) -> Bool {
+        guard let since else { return false }
+        return now.timeIntervalSince(since) >= PauseWatch.holds - 0.01
+    }
 }
