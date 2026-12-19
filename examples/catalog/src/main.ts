@@ -315,6 +315,11 @@ controls.append(
         ),
         label(
           { class: 'muted' },
+          'Time',
+          input({ type: 'time', value: '12:30' })
+        ),
+        label(
+          { class: 'muted' },
           'Volume',
           input({
             type: 'range',
@@ -324,6 +329,12 @@ controls.append(
           })
         ),
         progress({ max: 100, bindValue: app.volume })
+      ),
+      // An inset list in a page body is as wide as the cards beside it (#5604).
+      tosiList(
+        { inset: true },
+        row({ title: 'A list in the page', value: 'as wide' }),
+        row({ title: 'as the cards above', value: 'it' })
       )
     )
   )

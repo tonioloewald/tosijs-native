@@ -1,0 +1,50 @@
+{
+  "title": "tosijs-native 0.8.0: what only a person can check before the tag",
+  "sections": [
+    {
+      "title": "On the iPhone 17 Pro Max",
+      "items": [
+        {
+          "id": "release-080-ios-fields",
+          "text": "On the iPhone 17, Catalog's date and time fields are the same width and height as the text field, and a tap opens the system's picker (#5603)",
+          "steps": [
+            "A new Catalog is installed on the iPhone 17 Pro Max. Open it, then Controls, and scroll to Fields (the system pickers).",
+            "Compare Date and Time with the Text field above them: the same width, the same height, the text starting at the same place.",
+            "Tap Date, then Time: each opens the system's picker, and the field shows what you choose."
+          ]
+        },
+        {
+          "id": "release-080-ios-list",
+          "text": "On the iPhone 17, the list at the bottom of Catalog's Controls page is exactly as wide as the cards above it (#5604)",
+          "steps": [
+            "In Catalog's Controls, scroll to the bottom: a list of two rows (\"A list in the page\", \"as the cards above\").",
+            "Its left and right edges line up with the Fields card's above it."
+          ]
+        },
+        {
+          "id": "release-080-ios-audio",
+          "text": "On the iPhone 17, Radio's audio pauses for Siri or a call and plays again after; disconnecting headphones pauses it, and Radio shows it paused",
+          "steps": [
+            "A new Radio is installed on the iPhone 17 Pro Max. Open it, start a station, then go to the home screen: it keeps playing.",
+            "Ask Siri something, or call the iPhone from the Watch or another phone and hang up. The audio pauses meanwhile and plays again after.",
+            "With headphones connected and playing, disconnect them (unplug, or put the AirPods away). The audio pauses; open Radio: it shows paused, and Play starts it again."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "On the Galaxy A17",
+      "items": [
+        {
+          "id": "release-080-a17-controls",
+          "text": "On the Galaxy A17, Catalog's date and time fields open the system's pickers and are sized like the text field, and the list at the bottom of Controls is as wide as the cards",
+          "steps": [
+            "Connect the A17 to the Mac with a cable and unlock it: the new Catalog installs and opens by itself within a minute or two.",
+            "In Catalog, open Controls, Fields (the system pickers): tap Date, then Time; each opens the system's picker, and the field shows what you choose. Both are the width and height of the Text field.",
+            "Scroll to the bottom: the two-row list lines up with the cards above it."
+          ]
+        }
+      ]
+    }
+  ]
+}
