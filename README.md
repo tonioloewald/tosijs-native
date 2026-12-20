@@ -7,7 +7,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.8.2
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.9.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -50,7 +50,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.8.2): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.9.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for

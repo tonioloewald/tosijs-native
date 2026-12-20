@@ -249,9 +249,10 @@ loaded. On iOS the system's screen is a storyboard compiled with `ibtool` (the
 later the system's splash can only show a colour and an icon, masked to a circle, so it
 shows the colour and the image comes with the shell's view, a moment later. Seen on both:
 no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
-that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`; on an
-iPad an app that will not rotate runs full screen, without multitasking, and Android 16 ignores
-it on large screens for apps that are not games.
+that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`, one value for both
+or `{ phone, tablet }` apart (Android takes the phone's); on an iPad an app whose tablet
+orientation is locked runs full screen, without multitasking, and Android 16 ignores it on large
+screens for apps that are not games.
 
 ## The config
 

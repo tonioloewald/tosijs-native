@@ -6,6 +6,36 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
+A phone and a tablet can be held apart: an iPhone upright while an iPad turns, as a till does.
+
+Sizes (gzip, from the build): shared 42.3 kb (+0.2: the orientation check); contract 20.7 kb,
+controls 15.5 kb, index 12.0 kb, and look 5.2 kb, each +0.0 since 0.8.2.
+
+### Added
+- `orientation` may be `{ phone, tablet }`, each `'portrait'`, `'landscape'` or `'any'` (a side
+  left out is `'any'`). `{ phone: 'portrait', tablet: 'any' }` keeps an iPhone upright and lets an
+  iPad turn, and that iPad keeps multitasking (no `UIRequiresFullScreen`); one app asked for it,
+  to be a counter's till on an iPad held sideways. The phone's value goes to iPhones and to
+  Android, whose manifest can't tell a tablet apart (Android 16 lets a screen 600 dp and wider turn
+  anyway). A single value holds both, as before. `bun run examples` reads both back from the
+  build: the trail example is now `{ phone: 'portrait', tablet: 'any' }`.
+
+### Changed
+- **Breaking for `tosijs-native/build` scripts:** `App.orientation` is now
+  `{ phone, tablet }`, normalised from the config by `orientationOf`. Read
+  `app.orientation.phone` (or `.tablet`) where you read `app.orientation`. A script that passes
+  `app` straight to the builders, as the known ones do, needs no change. A hand-built `App` in the
+  old shape throws on iOS.
+
+### Fixed
+- The look gives tosijs-ui's select the buttons' padding (20px on Glass, not its own 8px), so what
+  it shows first no longer sits against a pill's curve (one app's language pickers, on an iPhone
+  and an iPad). The rule is `:root tosi-select`: tosijs-ui's own goes in when the first select
+  connects, after the look's, and won on order at the same specificity. The catalog's in-shell
+  check connects a select after the look and fails without it.
+
 ## [0.8.2] - 2026-12-20
 
 Pages on iOS hold still while things arrive above where you are reading.

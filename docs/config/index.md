@@ -158,7 +158,7 @@ export default defineConfig({
 | `web` | the folder with the web build's `index.html` | `dist` |
 | `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
-| `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held | `'any'` |
+| `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held; or `{ phone, tablet }`, each of those, to hold them apart | `'any'` |
 | `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
 | `usesNonExemptEncryption` | App Store Connect's export-compliance question: `false` when the app's only encryption is exempt | none: App Store Connect asks for every build |
 
@@ -209,6 +209,11 @@ held to one orientation runs full screen and gives up multitasking (App Store Co
 an iPad app that multitasks without all four orientations), and one that turns may be put in a
 window of any shape. Apple has deprecated the full-screen key since iPadOS 26, and Android 16 on
 a large screen may put any app in a window, so a layout should not assume the screen's aspect.
+
+`{ phone: 'portrait', tablet: 'any' }` holds a phone upright and lets a tablet turn: an app made
+for one hand that is also a counter's till on an iPad (each side left out is `'any'`). The phone's
+goes to iPhones and to Android, whose manifest can't tell a tablet apart; Android 16 lets a
+screen 600 dp and wider turn anyway.
 
 The app id is used as it is written on Apple platforms. Android does not allow `-` in one,
 so there it becomes `_` (`net.tosijs.native-hello` is `net.tosijs.native_hello`).

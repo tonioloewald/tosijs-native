@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=600152101694" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="config.tjs">
 <h1 id="config">Config</h1>
 <p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
@@ -266,7 +266,7 @@ Four optional fields say where things are; each has a default.</p>
 </tr>
 <tr>
 <td><code>orientation</code></td>
-<td><code>&#39;portrait&#39;</code>, <code>&#39;landscape&#39;</code> or <code>&#39;any&#39;</code>: how a phone or tablet may be held</td>
+<td><code>&#39;portrait&#39;</code>, <code>&#39;landscape&#39;</code> or <code>&#39;any&#39;</code>: how a phone or tablet may be held; or <code>{ phone, tablet }</code>, each of those, to hold them apart</td>
 <td><code>&#39;any&#39;</code></td>
 </tr>
 <tr>
@@ -320,6 +320,10 @@ held to one orientation runs full screen and gives up multitasking (App Store Co
 an iPad app that multitasks without all four orientations), and one that turns may be put in a
 window of any shape. Apple has deprecated the full-screen key since iPadOS 26, and Android 16 on
 a large screen may put any app in a window, so a layout should not assume the screen&#39;s aspect.</p>
+<p><code>{ phone: &#39;portrait&#39;, tablet: &#39;any&#39; }</code> holds a phone upright and lets a tablet turn: an app made
+for one hand that is also a counter&#39;s till on an iPad (each side left out is <code>&#39;any&#39;</code>). The phone&#39;s
+goes to iPhones and to Android, whose manifest can&#39;t tell a tablet apart; Android 16 lets a
+screen 600 dp and wider turn anyway.</p>
 <p>The app id is used as it is written on Apple platforms. Android does not allow <code>-</code> in one,
 so there it becomes <code>_</code> (<code>net.tosijs.native-hello</code> is <code>net.tosijs.native_hello</code>).</p>
 <h2 id="what-the-package-needs-from-its-host">What the package needs from its host</h2>
