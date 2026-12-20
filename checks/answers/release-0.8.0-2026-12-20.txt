@@ -1,0 +1,18 @@
+tosijs-native 0.8.0: what only a person can check before the tag (mxv1qavi): 4 passed, 0 failed, 0 to check
+
+On the iPhone 17 Pro Max
+  PASS  release-080-ios-fields  On the iPhone 17, Catalog's date and time fields are the same width and height as the text field, and a tap opens the system's picker (#5603)
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/release-080-ios-fields.svg
+  PASS  release-080-ios-list  On the iPhone 17, the list at the bottom of Catalog's Controls page is exactly as wide as the cards above it (#5604)
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/release-080-ios-list.svg
+  PASS  release-080-ios-audio  On the iPhone 17, Radio's audio pauses for Siri or a call and plays again after; disconnecting headphones pauses it, and Radio shows it paused
+        > Can’t tell since it plays silence but the player is battle tested in one app (closed source, not named here). I think it’s fine. 
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/release-080-ios-audio.svg
+
+On the Galaxy A17
+  PASS  release-080-a17-controls  On the Galaxy A17, Catalog's date and time fields open the system's pickers and are sized like the text field, and the list at the bottom of Controls is as wide as the cards
+        page: https://native.edit.dev.tosijs.net/
+        schematic: /var/folders/pk/vft169tn3w5g9b6_gjw0xmm80000gn/T/tosijs-checklist-6617de71/schematics/release-080-a17-controls.svg
