@@ -6,6 +6,13 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-20
+
+Pages on iOS hold still while things arrive above where you are reading.
+
+Sizes (gzip, from the build): controls 15.5 kb (+1.0: the anchoring); contract 20.7 kb, index
+12.0 kb, look 5.1 kb, and shared 42.1 kb, each +0.0 since 0.8.1.
+
 ### Fixed
 - `tosi-page` keeps what is on screen in place when something above it changes height, as Chrome
   and Firefox do (CSS scroll anchoring) and iOS's WebKit doesn't. Measured in the iOS 26.5

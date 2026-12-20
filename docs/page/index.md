@@ -33,6 +33,11 @@
   Its sides keep clear of the safe area through --tosi-inset-left and --tosi-inset-right,
   which content in the page reads too (./list.ts, the look's .page-body).
 
+  What is on screen stays in place when something above it changes height (a line that arrives
+  late, a card that grows), as Chrome and Firefox keep it and iOS's WebKit does not: the page
+  anchors itself there (./anchor.ts). Without it, every late line above the reader's place jumped
+  the page under their finger.
+
   The content scrolls in the page, not the window, so pages can sit in a stack, each keeping
   its place. tosijs virtualizes a list only against itself or the window, so the page passes
   its scrolling on to the window: a list in a page virtualizes with

@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=56e45df94532" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=600152101694" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="page.ts">
 <h1 id="tosi-page">tosi-page</h1>
 <p>  <code>&lt;tosi-page&gt;</code>: one screen of an app, its top bar and its content, which scrolls under the bar.</p>
@@ -69,6 +69,10 @@ it, the bar takes the surface&#39;s tint.</li>
   pushes; the back button sends a <code>back</code> event, which the stack answers.</p>
 <p>  Its sides keep clear of the safe area through --tosi-inset-left and --tosi-inset-right,
   which content in the page reads too (./list.ts, the look&#39;s .page-body).</p>
+<p>  What is on screen stays in place when something above it changes height (a line that arrives
+  late, a card that grows), as Chrome and Firefox keep it and iOS&#39;s WebKit does not: the page
+  anchors itself there (./anchor.ts). Without it, every late line above the reader&#39;s place jumped
+  the page under their finger.</p>
 <p>  The content scrolls in the page, not the window, so pages can sit in a stack, each keeping
   its place. tosijs virtualizes a list only against itself or the window, so the page passes
   its scrolling on to the window: a list in a page virtualizes with
