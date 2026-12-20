@@ -553,12 +553,13 @@ export interface Native {
   /**
    * `account`: the app's account for the player, a UUID, handed to the store (StoreKit's
    * appAccountToken). `proof`, with a purchase: the store's signed record of it, for the
-   * app's server to verify with the store.
+   * app's server to verify with the store. `reason`, when the purchase failed: why, for the
+   * developer (the store's own words where it gave some), not written for the player.
    */
   purchase(
     productId: string,
     options?: { account?: string }
-  ): Promise<{ status: PurchaseStatus; entitlements: string[]; proof?: string }>
+  ): Promise<{ status: PurchaseStatus; entitlements: string[]; proof?: string; reason?: string }>
   restore(): Promise<{ entitlements: string[] }>
   /** The store's signed record of each product owned now (none where there is no store). */
   proofs(): Promise<Array<{ productId: string; proof: string }>>
@@ -928,6 +929,8 @@ export interface FileStore {
 export declare function webBridge(options?: WebBridgeOptions): Bridge & {
   /** Not protocol: wakes the page for a background run of its task (for tests and hosts that can). */
   wake(deadline: number): Promise<unknown>
+  /** Not protocol: the stand-in store (`purchases: 'approve'`) serves no product for `seconds` (for tests). */
+  unserve(seconds: number): void
 }
 export declare function memoryStorage(): StorageLike
 /** Files in memory, gone when the page closes. `notify()` says they changed from outside. */

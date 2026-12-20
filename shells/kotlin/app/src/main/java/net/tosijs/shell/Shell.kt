@@ -689,7 +689,10 @@ class Shell(
                 if (account != null && account != JSONObject.NULL &&
                     !(account is String && ACCOUNT_TOKEN.matches(account))
                 ) throw BridgeError("products.purchase: account $account is not a UUID")
-                answer(JSONObject().put("status", "failed").put("owned", owned))
+                answer(
+                    JSONObject().put("status", "failed").put("owned", owned)
+                        .put("reason", "the Android shell has no store yet (Play Billing is not in this version)")
+                )
             }
             // No store yet (Play Billing comes with Android's first app that sells): no proofs.
             "products.proofs" -> answer(JSONObject().put("proofs", JSONArray()))

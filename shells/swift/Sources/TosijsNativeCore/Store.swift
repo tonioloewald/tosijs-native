@@ -73,6 +73,8 @@ final class Store {
     private var emptiedAt = Date.distantPast
     // Until then every ask of StoreKit waits (`debug.store.slow`).
     private var slowUntil = Date.distantPast
+    // Until then StoreKit serves none of the app's products (`debug.store.unserved`).
+    private var unservedUntil = Date.distantPast
     #endif
 
     init(productIds: [String]) {
@@ -140,11 +142,21 @@ final class Store {
     }
 
     /// `products.purchase`. A cancel is a status, not an error, and so is everything that
-    /// goes wrong: the bridge has four answers. A purchase made has its proof.
-    func purchase(_ productId: String, account: UUID? = nil) async -> (status: String, owned: [String], proof: String?) {
-        guard sheetsAllowed, let platform, let product = await product(productId) else {
-            return ("failed", await owned(), nil)
+    /// goes wrong: the bridge has four answers. A purchase made has its proof, and one that
+    /// failed its reason: a sentence for the app's developer, StoreKit's own words where it
+    /// gave some (App Review saw only "an error" in one app, 2026-12-20, and so did its
+    /// developer).
+    func purchase(_ productId: String, account: UUID? = nil) async -> (status: String, owned: [String], proof: String?, reason: String?) {
+        func failed(_ reason: String) async -> (status: String, owned: [String], proof: String?, reason: String?) {
+            ("failed", await owned(), nil, reason)
         }
+        guard sheetsAllowed else { return await failed("nobody is there to answer the App Store's sheet (a contract run)") }
+        guard let platform else { return await failed("the app has no window to show the App Store's sheet in") }
+        guard AppStore.canMakePayments else {
+            return await failed("this device does not allow purchases (Screen Time's content restrictions, or a managed device)")
+        }
+        let (found, missing) = await product(productId)
+        guard let product = found else { return await failed(missing) }
         #if DEBUG
         touched = true
         #endif
@@ -155,24 +167,27 @@ final class Store {
             case .success(let verification):
                 guard case .verified(let transaction) = verification else {
                     // Not signed by the App Store for this app and device: not a purchase.
-                    return ("failed", await owned(), nil)
+                    if case .unverified(_, let error) = verification {
+                        return await failed("the App Store's transaction did not verify: \(error)")
+                    }
+                    return await failed("the App Store's transaction did not verify")
                 }
                 await transaction.finish()
                 await settle(transaction)
-                return ("purchased", await owned(), verification.jwsRepresentation)
+                return ("purchased", await owned(), verification.jwsRepresentation, nil)
             case .userCancelled:
-                return ("cancelled", await owned(), nil)
+                return ("cancelled", await owned(), nil, nil)
             case .pending:
                 // Ask to Buy, or a payment that needs something done outside the app.
                 // If it is approved, it arrives through `Transaction.updates`.
-                return ("pending", await owned(), nil)
+                return ("pending", await owned(), nil, nil)
             @unknown default:
-                return ("failed", await owned(), nil)
+                return await failed("StoreKit answered the purchase with a result this shell does not know")
             }
         } catch StoreKitError.userCancelled {
-            return ("cancelled", await owned(), nil)
+            return ("cancelled", await owned(), nil, nil)
         } catch {
-            return ("failed", await owned(), nil)
+            return await failed("StoreKit: \(error.localizedDescription) (\(String(describing: error)))")
         }
     }
 
@@ -215,10 +230,25 @@ final class Store {
     /// build, a StoreKit configuration for a debug one, nothing for a build that is neither.
     func served() async -> Bool {
         guard enabled else { return false }
-        if products.isEmpty, let found = try? await Product.products(for: productIds) {
-            for product in found { products[product.id] = product }
-        }
+        _ = await load(productIds)
         return !products.isEmpty
+    }
+
+    // Asks StoreKit for those of `ids` it has not served yet (all of them were asked for only
+    // while none had come, so a product missing from a partial answer was never asked for
+    // again). Nil, or what went wrong.
+    private func load(_ ids: Set<String>) async -> String? {
+        let missing = ids.subtracting(products.keys)
+        guard !missing.isEmpty else { return nil }
+        #if DEBUG
+        if unservedUntil > Date() { return "the store serves none of the app's products (debug.store.unserved)" }
+        #endif
+        do {
+            for product in try await Product.products(for: missing) { products[product.id] = product }
+            return nil
+        } catch {
+            return "StoreKit: \(error.localizedDescription) (\(String(describing: error)))"
+        }
     }
 
     /*
@@ -230,6 +260,9 @@ final class Store {
       week, month or year, so its own never does).
     */
     func prices() async -> [String: [String: Any]] {
+        #if DEBUG
+        if unservedUntil > Date() { return [:] }
+        #endif
         guard enabled, let found = try? await Product.products(for: productIds) else { return [:] }
         var prices: [String: [String: Any]] = [:]
         for product in found where productIds.contains(product.id) {
@@ -260,9 +293,21 @@ final class Store {
 
     private var sheetsAllowed: Bool { enabled && (!quiet || answersItself) }
 
-    private func product(_ id: String) async -> Product? {
-        guard productIds.contains(id), await served() else { return nil }
-        return products[id]
+    // The product to sell, or why there is none. One the store has not served is asked for
+    // again, four times over three seconds, before the purchase fails: a store unreachable for
+    // a moment, or slow to answer just after launch, then serves it, and the player who tapped
+    // Buy sees the App Store's sheet instead of an error.
+    private func product(_ id: String) async -> (Product?, String) {
+        guard enabled, productIds.contains(id) else { return (nil, "\(id) is not one of the config's products") }
+        var problem: String?
+        for pause in [0, 0.5, 1, 1.5] {
+            if pause > 0 { try? await Task.sleep(for: .seconds(pause)) }
+            problem = await load([id])
+            if let product = products[id] { return (product, "") }
+        }
+        return (nil, "the App Store did not serve \(id), asked four times in three seconds: "
+            + (problem ?? "it answered without it (in App Store Connect: is the product ready, in this storefront, "
+                + "and submitted with this version, with the Paid Apps Agreement active?)"))
     }
 
     // Ask StoreKit. Its answer is cached on the device, so this works offline (though it may be
@@ -321,6 +366,14 @@ final class Store {
         slowUntil = Date().addingTimeInterval(seconds)
         ownedIds = nil
         reported = nil
+    }
+
+    /// StoreKit serving none of the app's products for `seconds` (`debug.store.unserved`), as
+    /// when the App Store is unreachable or the products are not set up: what it served is
+    /// forgotten, so the next purchase must ask again. Zero serves them again at once.
+    func unserved(_ seconds: Double) {
+        unservedUntil = Date().addingTimeInterval(seconds)
+        products = [:]
     }
 
     /// The test store was just emptied (StoreTest). `currentEntitlements` goes on listing the

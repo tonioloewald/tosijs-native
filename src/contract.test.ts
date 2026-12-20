@@ -60,6 +60,7 @@ function webHarness() {
     simulate: {
       // The browser's store is the page's own storage: never slow to answer.
       slowStore: async () => {},
+      unserved: async (bridge: any, seconds: number) => bridge.unserve(seconds),
       pause: async () => documents.at(-1)!.setVisibility('hidden'),
       resume: async () => documents.at(-1)!.setVisibility('visible'),
       woken: async (bridge: any, deadline: number) => {

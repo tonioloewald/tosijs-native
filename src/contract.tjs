@@ -36,7 +36,9 @@ A shell under test supplies a **harness**:
   outside any call the game made, `expired(bridge, productId)`, which is that subscription
   lapsing (its period over, not renewed), `slowStore(bridge, seconds)`, which is the store
   taking that long to say what is owned the next time it is asked, as on a weak connection
-  (a shell that keeps nothing of what the store said need not have it), `located(bridge, fixes)`, which is the device
+  (a shell that keeps nothing of what the store said need not have it), `unserved(bridge,
+  seconds)`, which is the store serving none of the app's products for that long from now, as
+  when it is unreachable (0: served again at once), `located(bridge, fixes)`, which is the device
   reporting those positions to the watch, in order, `top(bridge)`, which is the player
   tapping an iPhone's status bar, and `appLink(bridge, url, launch)`, which is the system
   handing the shell a link to the app's site (a Universal Link), the one that launched the
@@ -383,6 +385,37 @@ export const contractCases = [
       if (took < 200) return
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, 3500 - took)))
       check(again.entitlements.has('full_game'), 'the entitlement went when the store answered')
+    },
+  },
+  {
+    name: 'a purchase waits a moment for a store that has not served the product yet',
+    run: async (harness) => {
+      if (harness.purchases != 'approve' || !harness.simulate || !harness.simulate.unserved) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      // App Review got "an error" from one app's first purchase (2026-12-20): a shell that asks
+      // the store once, and fails, turns a store slow to answer into a player who can't buy.
+      await harness.simulate.unserved(bridge, patience)
+      const result = await n.purchase('contract_unlock')
+      same(result.status, 'purchased', `status with the store back after ${patience} s (reason: ${result.reason})`)
+      check(n.entitlements.has('full_game'), 'has() is false after the purchase')
+    },
+  },
+  {
+    name: 'a purchase the store cannot make fails, and says why',
+    run: async (harness) => {
+      if (harness.purchases != 'approve' || !harness.simulate || !harness.simulate.unserved) return SKIP
+      const bridge = await harness.make()
+      await harness.simulate.unserved(bridge, 60)
+      try {
+        // The shell's own answer: the API fills in a reason a shell left out.
+        const answer = await bridge.call('products.purchase', { productId: 'contract_unlock' })
+        same(answer?.status, 'failed', 'status from a store serving nothing')
+        check(typeof answer.reason == 'string' && answer.reason.trim() != '', `no reason with the failure: ${JSON.stringify(answer?.reason)}`)
+        same(answer.owned, [], 'owned after the failure')
+      } finally {
+        await harness.simulate.unserved(bridge, 0)
+      }
     },
   },
   {

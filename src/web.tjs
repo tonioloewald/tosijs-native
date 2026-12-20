@@ -229,6 +229,8 @@ export function webBridge(
   const writeTasks = (record) => storage.setItem(recordKey('tasks'), JSON.stringify(record))
   // A run something woke the page for (`wake`), waiting for the page's handler.
   let dueRun: { deadline: 0 } | null = null
+  // Until then the stand-in store ('approve') serves none of the app's products (`unserve`).
+  let unservedUntil = 0
   // The system's media buttons are hooked up on the first update.
   let mediaHandlers = false
   // The skips' seconds from the last update, for a browser that does not give its own.
@@ -431,17 +433,27 @@ export function webBridge(
   const methods = {
     info: () => ({ target: 'web', shell: 'web', durability, capabilities: capabilities(), textScale }),
     'products.owned': () => ({ owned: readList('owned') }),
-    'products.purchase': ({ productId, account }) => {
+    'products.purchase': async ({ productId, account }) => {
       if (account != null && !(typeof account == 'string' && ACCOUNT_TOKEN.test(account))) {
         throw Error(`products.purchase: account ${JSON.stringify(account)} is not a UUID`)
       }
       if (purchases == 'approve') {
+        // A product the store has not served is asked for again, four times over three
+        // seconds, before the purchase fails: the native shells' rule (src/bridge.tjs).
+        const pauses = [0.5, 1, 1.5]
+        while (Date.now() < unservedUntil && pauses.length > 0) {
+          const pause = pauses.shift() * 1000
+          await new Promise((resolve) => setTimeout(resolve, pause))
+        }
+        if (Date.now() < unservedUntil) {
+          return { status: 'failed', owned: readList('owned'), reason: `the store did not serve ${productId}, asked four times in three seconds (unserve)` }
+        }
         const owned = addToList('owned', productId)
         emit('owned', { owned })
         return { status: 'purchased', owned, proof: `web-test:${productId}` }
       }
-      const status = purchases == 'cancel' ? 'cancelled' : 'failed'
-      return { status, owned: readList('owned') }
+      if (purchases == 'cancel') return { status: 'cancelled', owned: readList('owned') }
+      return { status: 'failed', owned: readList('owned'), reason: 'the web build has no store' }
     },
     'products.restore': () => ({ owned: readList('owned') }),
     'products.proofs': () => ({ proofs: readList('owned').map((productId) => ({ productId, proof: `web-test:${productId}` })) }),
@@ -774,6 +786,11 @@ export function webBridge(
     wake: (deadline) => {
       dueRun = { deadline }
       return Promise.allSettled(emit('task', { deadline }))
+    },
+    // Not protocol either (the contract's `simulate.unserved`): the stand-in store serves none
+    // of the app's products for `seconds` from now, as a store does when it is unreachable.
+    unserve: (seconds) => {
+      unservedUntil = Date.now() + seconds * 1000
     },
   }
 }

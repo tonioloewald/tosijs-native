@@ -328,6 +328,9 @@ const report = release
                     // StoreKit slow to say what is owned, as on a weak connection.
                     slowStore: (_: unknown, seconds: number) =>
                       bridge.call('debug.store.slow', { seconds }),
+                    // StoreKit serving none of the app's products for a while (unreachable).
+                    unserved: (_: unknown, seconds: number) =>
+                      bridge.call('debug.store.unserved', { seconds }),
                   }
                 : {}),
             },

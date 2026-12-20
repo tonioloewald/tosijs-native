@@ -31,6 +31,8 @@ export interface ContractHarness {
     refunded?(bridge: Bridge, productId: string): Promise<void>
     /** the store takes that long to say what is owned the next time it is asked (a weak connection) */
     slowStore?(bridge: Bridge, seconds: number): Promise<void>
+    /** the store serves none of the app's products for that long from now, as when unreachable (0: served again at once) */
+    unserved?(bridge: Bridge, seconds: number): Promise<void>
     /** the system wakes the app for a background run of its task, with that deadline */
     woken?(bridge: Bridge, deadline: number): Promise<void>
     /** the player presses one of the system's media buttons (`seek` has a position in seconds) */

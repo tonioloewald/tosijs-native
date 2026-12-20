@@ -540,7 +540,7 @@ fn bridge(
                 Some(Value::String(account)) if is_account_token(account) => {}
                 Some(other) => return Err(format!("products.purchase: account {other} is not a UUID")),
             }
-            Ok(json!({ "status": "failed", "owned": shell.data.owned }))
+            Ok(json!({ "status": "failed", "owned": shell.data.owned, "reason": "a direct build has no store" }))
         }
         // No store in this shell: no proofs.
         "products.proofs" => Ok(json!({ "proofs": [] })),

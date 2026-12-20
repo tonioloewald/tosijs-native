@@ -784,10 +784,13 @@ final class Shell {
                 }
                 account = uuid
             }
-            guard appStore.enabled else { return ["status": "failed", "owned": data.owned] }
+            guard appStore.enabled else {
+                return ["status": "failed", "owned": data.owned, "reason": "this build has no store (no bundle id, or no products in the config)"]
+            }
             let result = await appStore.purchase(productId, account: account)
             var answer: [String: Any] = ["status": result.status, "owned": result.owned]
             if let proof = result.proof { answer["proof"] = proof }
+            if let reason = result.reason { answer["reason"] = reason }
             return answer
         case "products.proofs":
             return ["proofs": appStore.enabled ? await appStore.proofs() : []]
@@ -1166,6 +1169,14 @@ final class Shell {
                 throw BridgeError(message: "debug.store.slow: seconds, from 0 to 60")
             }
             appStore.slow(seconds)
+            return [:]
+        case "debug.store.unserved":
+            // StoreKit serving none of the app's products for this long, as when the App Store
+            // is unreachable or the products are not set up (0: served again at once).
+            guard let seconds = (args["seconds"] as? NSNumber)?.doubleValue, seconds >= 0, seconds <= 60 else {
+                throw BridgeError(message: "debug.store.unserved: seconds, from 0 to 60")
+            }
+            appStore.unserved(seconds)
             return [:]
         case "debug.store.expire":
             // The subscription lapses: its period is over and it was not renewed.

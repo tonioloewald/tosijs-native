@@ -6,6 +6,33 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
+A purchase no longer fails because the store was slow to answer once, and a purchase that does
+fail says why. App Review rejected an app because a purchase "got an error", and neither App
+Review nor the app's developer could see what had gone wrong.
+
+### Fixed
+- The Swift shell asks the App Store again for a product it hasn't served before a purchase of it
+  fails: four times over three seconds. It used to ask once per launch, and only while it had none
+  of the app's products, so a product missing from the first answer was never asked for again, and
+  a store slow to answer at launch made every later purchase fail. The web fallback's stand-in
+  store follows the same rule.
+
+### Added
+- A `failed` purchase has a `reason`: a sentence for the developer saying why, in StoreKit's own
+  words where it gave some. Examples are a product the App Store didn't serve, purchases turned off
+  on the device (now checked before the sheet), a transaction that didn't verify, and a build with
+  no store. `native.purchase()` returns it, filling in "the shell gave no reason" for a shell from
+  before this version. It is meant for logs and testers' builds, not for the player. Every shell
+  gives one: Swift, Kotlin (no store yet), Tauri (no store in a direct build), and the web.
+- Contract cases: a purchase waits for a store that hasn't served the product yet, and a purchase
+  the store can't make fails with a reason. The harness's `simulate.unserved(bridge, seconds)` is
+  the store serving none of the app's products for that long; it maps to `debug.store.unserved` in
+  the Swift shell and to `webBridge().unserve(seconds)` on the web. Both cases pass on iOS against
+  StoreKit's test store, and the teeth tests make them fail for a shell that asks only once and
+  for one that gives no reason.
+
 ## [0.8.0] - 2026-12-20
 
 An app's own data in the device's own backup on Android too, and a player a page can take up

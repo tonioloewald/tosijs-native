@@ -53,6 +53,17 @@ account holds: `has()` is true for those and for what this device's store says i
 an entitlement no product of this build grants is ignored. Grants are not kept: an app grants
 them again when it has heard from its server.
 
+A purchase that fails says why, for the developer: `reason` (the store's own words where it
+gave some). It is not written for the player, who needs only to hear that the purchase did not
+go through; log it, or show it in a tester's build, so a failure in review or in the wild can
+be told apart from another. The shell asks the store again for a product it has not served
+before the purchase fails.
+
+```typescript
+const { status, reason } = await native.purchase('cloud_yearly')
+if (status == 'failed') console.warn('purchase failed:', reason)
+```
+
 ## Saves have a synchronous face too
 
 `saves.storage()` is a localStorage-shaped store (`getItem`, `setItem`, `removeItem`,
@@ -1337,7 +1348,15 @@ export async function createNative(
       }
       setOwned(result.owned)
       const proof = result.status == 'purchased' && typeof result.proof == 'string' && result.proof != '' ? result.proof : null
-      return { status: result.status, entitlements: [...entitlements], ...(proof == null ? {} : { proof }) }
+      // Why a purchase failed, for the developer (a shell from before 0.8.1 gives none).
+      const reason =
+        result.status != 'failed' ? null : typeof result.reason == 'string' && result.reason != '' ? result.reason : 'the shell gave no reason'
+      return {
+        status: result.status,
+        entitlements: [...entitlements],
+        ...(proof == null ? {} : { proof }),
+        ...(reason == null ? {} : { reason }),
+      }
     },
 
     // The store's signed record of each product owned now, for the app's server.
