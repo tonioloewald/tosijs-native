@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.8.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.8.1
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -54,7 +54,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.8.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.8.1): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -1162,6 +1162,17 @@ account holds: `has()` is true for those and for what this device's store says i
 an entitlement no product of this build grants is ignored. Grants are not kept: an app grants
 them again when it has heard from its server.
 
+A purchase that fails says why, for the developer: `reason` (the store's own words where it
+gave some). It is not written for the player, who needs only to hear that the purchase did not
+go through; log it, or show it in a tester's build, so a failure in review or in the wild can
+be told apart from another. The shell asks the store again for a product it has not served
+before the purchase fails.
+
+```typescript
+const { status, reason } = await native.purchase('cloud_yearly')
+if (status == 'failed') console.warn('purchase failed:', reason)
+```
+
 ## Saves have a synchronous face too
 
 `saves.storage()` is a localStorage-shaped store (`getItem`, `setItem`, `removeItem`,
@@ -1850,7 +1861,7 @@ is the only place the protocol is written down.
 | --- | --- | --- |
 | `info` | `{}` | `{ target, shell, durability, capabilities: [name], playback?, textScale? }`: `playback` is `'native'` where the shell plays audio itself (`playback.*`); `textScale`, the system's text size as a factor of its default (below) |
 | `products.owned` | `{}` | `{ owned: [productId] }` |
-| `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof? }` |
+| `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof?, reason? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
 | `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
 | `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
@@ -1912,7 +1923,11 @@ shell hands it to the store (StoreKit's `appAccountToken`, Play's `obfuscatedAcc
 the store's notifications to the app's server name the account; a shell refuses one that is
 not a UUID. A `proof` is the store's signed record of the purchase, a string the app's server
 verifies with the store (StoreKit 2's JWS transaction, Play's purchase token), and is there
-when the status is `purchased`.
+when the status is `purchased`. A `failed` purchase has a `reason`: a sentence for the app's
+developer saying why, in the store's own words where it gave some (a product the store did
+not serve, purchases turned off on the device, no store in this build). A shell asks the store
+again for a product it has not served before a purchase of it fails: a store unreachable for a
+moment then serves it.
 A share `status` is `shared`, `cancelled` or `unavailable`.
 A permission `state` is `granted`, `denied`, `prompt` (the player has not been asked, or may
 be asked again) or `unavailable` (this install has no such thing).
@@ -2269,7 +2284,9 @@ A shell under test supplies a **harness**:
   outside any call the game made, `expired(bridge, productId)`, which is that subscription
   lapsing (its period over, not renewed), `slowStore(bridge, seconds)`, which is the store
   taking that long to say what is owned the next time it is asked, as on a weak connection
-  (a shell that keeps nothing of what the store said need not have it), `located(bridge, fixes)`, which is the device
+  (a shell that keeps nothing of what the store said need not have it), `unserved(bridge,
+  seconds)`, which is the store serving none of the app's products for that long from now, as
+  when it is unreachable (0: served again at once), `located(bridge, fixes)`, which is the device
   reporting those positions to the watch, in order, `top(bridge)`, which is the player
   tapping an iPhone's status bar, and `appLink(bridge, url, launch)`, which is the system
   handing the shell a link to the app's site (a Universal Link), the one that launched the

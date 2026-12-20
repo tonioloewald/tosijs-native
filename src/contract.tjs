@@ -393,8 +393,8 @@ export const contractCases = [
       if (harness.purchases != 'approve' || !harness.simulate || !harness.simulate.unserved) return SKIP
       const bridge = await harness.make()
       const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
-      // App Review got "an error" from one app's first purchase (2026-12-20): a shell that asks
-      // the store once, and fails, turns a store slow to answer into a player who can't buy.
+      // A shell that asks the store once, and fails, turns a store slow to answer into a player
+      // who can't buy (App Review got "an error" from one app's purchase, 2026-12-20).
       await harness.simulate.unserved(bridge, patience)
       const result = await n.purchase('contract_unlock')
       same(result.status, 'purchased', `status with the store back after ${patience} s (reason: ${result.reason})`)

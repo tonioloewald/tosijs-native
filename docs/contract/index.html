@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=07a8cd771cc2" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=56e45df94532" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="contract.tjs">
 <h1 id="the-contract-suite">The contract suite</h1>
 <p>Every bridge passes this suite: the web fallback, and each native shell. It is the evidence
@@ -78,7 +78,8 @@ arrive as if another device had written it (<code>value</code> is <code>null</co
 outside any call the game made, <code>expired(bridge, productId)</code>, which is that subscription
 lapsing (its period over, not renewed), <code>slowStore(bridge, seconds)</code>, which is the store
 taking that long to say what is owned the next time it is asked, as on a weak connection
-(a shell that keeps nothing of what the store said need not have it), <code>located(bridge, fixes)</code>, which is the device
+(a shell that keeps nothing of what the store said need not have it), <code>unserved(bridge, seconds)</code>, which is the store serving none of the app&#39;s products for that long from now, as
+when it is unreachable (0: served again at once), <code>located(bridge, fixes)</code>, which is the device
 reporting those positions to the watch, in order, <code>top(bridge)</code>, which is the player
 tapping an iPhone&#39;s status bar, and <code>appLink(bridge, url, launch)</code>, which is the system
 handing the shell a link to the app&#39;s site (a Universal Link), the one that launched the

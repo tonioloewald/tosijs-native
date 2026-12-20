@@ -38,7 +38,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=07a8cd771cc2" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=56e45df94532" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="native.tjs">
 <h1 id="the-api">The API</h1>
 <p><code>createNative(config, bridge)</code> is the one JS API a game uses on every target. It is the same
@@ -83,6 +83,14 @@ purchase, for the server to verify with the store; a web build&#39;s test purcha
 account holds: <code>has()</code> is true for those and for what this device&#39;s store says is owned, and
 an entitlement no product of this build grants is ignored. Grants are not kept: an app grants
 them again when it has heard from its server.</p>
+<p>A purchase that fails says why, for the developer: <code>reason</code> (the store&#39;s own words where it
+gave some). It is not written for the player, who needs only to hear that the purchase did not
+go through; log it, or show it in a tester&#39;s build, so a failure in review or in the wild can
+be told apart from another. The shell asks the store again for a product it has not served
+before the purchase fails.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> <span class="token punctuation">{</span> status<span class="token punctuation">,</span> reason <span class="token punctuation">}</span> <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">purchase</span><span class="token punctuation">(</span><span class="token string">'cloud_yearly'</span><span class="token punctuation">)</span>
+<span class="token keyword">if</span> <span class="token punctuation">(</span>status <span class="token operator">==</span> <span class="token string">'failed'</span><span class="token punctuation">)</span> <span class="token builtin">console</span><span class="token punctuation">.</span><span class="token function">warn</span><span class="token punctuation">(</span><span class="token string">'purchase failed:'</span><span class="token punctuation">,</span> reason<span class="token punctuation">)</span>
+</code></pre>
 <h2 id="saves-have-a-synchronous-face-too">Saves have a synchronous face too</h2>
 <p><code>saves.storage()</code> is a localStorage-shaped store (<code>getItem</code>, <code>setItem</code>, <code>removeItem</code>,
 <code>clear</code>, <code>key</code>, <code>length</code>) for games whose save code is synchronous: pass it where the game

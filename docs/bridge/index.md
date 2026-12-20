@@ -21,7 +21,7 @@ is the only place the protocol is written down.
 | --- | --- | --- |
 | `info` | `{}` | `{ target, shell, durability, capabilities: [name], playback?, textScale? }`: `playback` is `'native'` where the shell plays audio itself (`playback.*`); `textScale`, the system's text size as a factor of its default (below) |
 | `products.owned` | `{}` | `{ owned: [productId] }` |
-| `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof? }` |
+| `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof?, reason? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
 | `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
 | `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
@@ -83,7 +83,11 @@ shell hands it to the store (StoreKit's `appAccountToken`, Play's `obfuscatedAcc
 the store's notifications to the app's server name the account; a shell refuses one that is
 not a UUID. A `proof` is the store's signed record of the purchase, a string the app's server
 verifies with the store (StoreKit 2's JWS transaction, Play's purchase token), and is there
-when the status is `purchased`.
+when the status is `purchased`. A `failed` purchase has a `reason`: a sentence for the app's
+developer saying why, in the store's own words where it gave some (a product the store did
+not serve, purchases turned off on the device, no store in this build). A shell asks the store
+again for a product it has not served before a purchase of it fails: a store unreachable for a
+moment then serves it.
 A share `status` is `shared`, `cancelled` or `unavailable`.
 A permission `state` is `granted`, `denied`, `prompt` (the player has not been asked, or may
 be asked again) or `unavailable` (this install has no such thing).

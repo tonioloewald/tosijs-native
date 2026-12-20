@@ -35,7 +35,9 @@ A shell under test supplies a **harness**:
   outside any call the game made, `expired(bridge, productId)`, which is that subscription
   lapsing (its period over, not renewed), `slowStore(bridge, seconds)`, which is the store
   taking that long to say what is owned the next time it is asked, as on a weak connection
-  (a shell that keeps nothing of what the store said need not have it), `located(bridge, fixes)`, which is the device
+  (a shell that keeps nothing of what the store said need not have it), `unserved(bridge,
+  seconds)`, which is the store serving none of the app's products for that long from now, as
+  when it is unreachable (0: served again at once), `located(bridge, fixes)`, which is the device
   reporting those positions to the watch, in order, `top(bridge)`, which is the player
   tapping an iPhone's status bar, and `appLink(bridge, url, launch)`, which is the system
   handing the shell a link to the app's site (a Universal Link), the one that launched the

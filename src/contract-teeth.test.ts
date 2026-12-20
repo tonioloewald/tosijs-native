@@ -255,7 +255,7 @@ test('a shell that asks the store again, and says why a purchase failed, passes 
 })
 
 test('a shell that asks the store for a product only once fails', async () => {
-  // The one App Review met (2026-12-20): the first answer was the last.
+  // One that gives up at the first answer: a store slow for a moment is a player who can't buy.
   const harness = unservedStore(async (served, ask, owned) =>
     served() ? ask() : { status: 'failed', owned: await owned(), reason: 'the store did not serve it' }
   )

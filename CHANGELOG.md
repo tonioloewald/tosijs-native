@@ -8,16 +8,20 @@ All notable changes to tosijs-native. The format follows
 
 ## [0.8.1] - 2026-12-20
 
-A purchase no longer fails because the store was slow to answer once, and a purchase that does
-fail says why. App Review rejected an app because a purchase "got an error", and neither App
-Review nor the app's developer could see what had gone wrong.
+A purchase asks the store again before it fails, and a purchase that does fail says why. App
+Review rejected one app because a purchase "got an error", and neither App Review nor the app's
+developer could see what had gone wrong.
+
+Sizes (gzip, from the build): contract 20.7 kb (+0.2: the two cases), index 12.0 kb (+0.2: the
+reason, and the web stand-in store's retry), shared 42.1 kb (+0.1); controls 14.5 kb and look 5.1 kb,
+each +0.0 since 0.8.0.
 
 ### Fixed
 - The Swift shell asks the App Store again for a product it hasn't served before a purchase of it
-  fails: four times over three seconds. It used to ask once per launch, and only while it had none
-  of the app's products, so a product missing from the first answer was never asked for again, and
-  a store slow to answer at launch made every later purchase fail. The web fallback's stand-in
-  store follows the same rule.
+  fails: four times over three seconds. It used to ask again only while it had none of the app's
+  products, so a product left out of a partial answer (one served at launch beside others that
+  weren't) couldn't be bought for the rest of the launch, and no purchase waited for a store slow to
+  answer. The web fallback's stand-in store follows the same rule.
 
 ### Added
 - A `failed` purchase has a `reason`: a sentence for the developer saying why, in StoreKit's own
