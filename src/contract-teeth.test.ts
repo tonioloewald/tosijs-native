@@ -217,7 +217,11 @@ test('a bridge that waits for a slow store before saying what is owned fails', a
 // the purchase, `owned()` is what is owned. A good shell asks again for a while before failing,
 // and says why it failed.
 function unservedStore(
-  purchase: (served: () => boolean, ask: () => Promise<any>, owned: () => Promise<string[]>) => Promise<any>
+  purchase: (
+    served: () => boolean,
+    ask: () => Promise<any>,
+    owned: () => Promise<string[]>
+  ) => Promise<any>
 ) {
   let until = 0
   const base = broken((method, args, real) =>
@@ -240,15 +244,23 @@ function unservedStore(
   }
 }
 const askingAgain = async (served: () => boolean) => {
-  for (let i = 0; i < 25 && !served(); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+  for (let i = 0; i < 25 && !served(); i++)
+    await new Promise((resolve) => setTimeout(resolve, 20))
   return served()
 }
-const WAITS = 'a purchase waits a moment for a store that has not served the product yet'
+const WAITS =
+  'a purchase waits a moment for a store that has not served the product yet'
 const SAYS_WHY = 'a purchase the store cannot make fails, and says why'
 
 test('a shell that asks the store again, and says why a purchase failed, passes both purchase-failure cases', async () => {
   const harness = unservedStore(async (served, ask, owned) =>
-    (await askingAgain(served)) ? ask() : { status: 'failed', owned: await owned(), reason: 'the store did not serve it' }
+    (await askingAgain(served))
+      ? ask()
+      : {
+          status: 'failed',
+          owned: await owned(),
+          reason: 'the store did not serve it',
+        }
   )
   expect(await failures(harness, WAITS)).toEqual([])
   expect(await failures(harness, SAYS_WHY)).toEqual([])
@@ -257,14 +269,22 @@ test('a shell that asks the store again, and says why a purchase failed, passes 
 test('a shell that asks the store for a product only once fails', async () => {
   // One that gives up at the first answer: a store slow for a moment is a player who can't buy.
   const harness = unservedStore(async (served, ask, owned) =>
-    served() ? ask() : { status: 'failed', owned: await owned(), reason: 'the store did not serve it' }
+    served()
+      ? ask()
+      : {
+          status: 'failed',
+          owned: await owned(),
+          reason: 'the store did not serve it',
+        }
   )
   expect(await failures(harness, WAITS)).toEqual([WAITS])
 })
 
 test('a shell whose failed purchase gives no reason fails', async () => {
   const harness = unservedStore(async (served, ask, owned) =>
-    (await askingAgain(served)) ? ask() : { status: 'failed', owned: await owned() }
+    (await askingAgain(served))
+      ? ask()
+      : { status: 'failed', owned: await owned() }
   )
   expect(await failures(harness, SAYS_WHY)).toEqual([SAYS_WHY])
 })
@@ -272,17 +292,46 @@ test('a shell whose failed purchase gives no reason fails', async () => {
 test('a failed purchase carries the reason through the API, and one a shell left out is said to be missing', async () => {
   const make = createNative
   const config = { ...CONTRACT_CONFIG, targets: ['web'] }
-  const failing = await make(config, webBridge({ purchases: 'fail', storage: memoryStorage(), files: memoryFiles() }) as any)
-  expect(await failing.purchase('contract_unlock')).toEqual({ status: 'failed', entitlements: [], reason: 'the web build has no store' })
-  const silent = webBridge({ purchases: 'fail', storage: memoryStorage(), files: memoryFiles() }) as Bridge
+  const failing = await make(
+    config,
+    webBridge({
+      purchases: 'fail',
+      storage: memoryStorage(),
+      files: memoryFiles(),
+    }) as any
+  )
+  expect(await failing.purchase('contract_unlock')).toEqual({
+    status: 'failed',
+    entitlements: [],
+    reason: 'the web build has no store',
+  })
+  const silent = webBridge({
+    purchases: 'fail',
+    storage: memoryStorage(),
+    files: memoryFiles(),
+  }) as Bridge
   const old = await make(config, {
     on: silent.on,
     call: (method: string, args: any) =>
-      method === 'products.purchase' ? Promise.resolve({ status: 'failed', owned: [] }) : silent.call(method, args),
+      method === 'products.purchase'
+        ? Promise.resolve({ status: 'failed', owned: [] })
+        : silent.call(method, args),
   } as any)
-  expect((await old.purchase('contract_unlock')).reason).toBe('the shell gave no reason')
-  const cancelling = await make(config, webBridge({ purchases: 'cancel', storage: memoryStorage(), files: memoryFiles() }) as any)
-  expect(await cancelling.purchase('contract_unlock')).toEqual({ status: 'cancelled', entitlements: [] })
+  expect((await old.purchase('contract_unlock')).reason).toBe(
+    'the shell gave no reason'
+  )
+  const cancelling = await make(
+    config,
+    webBridge({
+      purchases: 'cancel',
+      storage: memoryStorage(),
+      files: memoryFiles(),
+    }) as any
+  )
+  expect(await cancelling.purchase('contract_unlock')).toEqual({
+    status: 'cancelled',
+    entitlements: [],
+  })
 })
 
 test('a bridge whose restore brings back a refunded purchase fails', async () => {

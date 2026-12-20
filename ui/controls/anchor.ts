@@ -37,15 +37,24 @@ export interface Anchoring {
   stop(): void
 }
 
-const nothing: Anchoring = { pick() {}, keep() {}, watch() {}, pause() {}, stop() {} }
+const nothing: Anchoring = {
+  pick() {},
+  keep() {},
+  watch() {},
+  pause() {},
+  stop() {},
+}
 
 // An element the walk takes as a whole, never going into it (above).
 const whole = (element: Element): boolean => {
   if (element.getAttribute('data-anchor') === 'none') return true
-  if (element.querySelector(':scope > .virtual-list-padding') != null) return true
+  if (element.querySelector(':scope > .virtual-list-padding') != null)
+    return true
   const { overflowY } = getComputedStyle(element)
   return (
-    (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'hidden') &&
+    (overflowY === 'auto' ||
+      overflowY === 'scroll' ||
+      overflowY === 'hidden') &&
     element.scrollHeight > element.clientHeight
   )
 }
@@ -57,7 +66,8 @@ const pinned = (element: Element): boolean => {
 
 // Where the browser anchors by itself, it is left to: the two would both move the page.
 export const browserAnchors = (): boolean =>
-  typeof CSS !== 'undefined' && CSS.supports?.('overflow-anchor', 'auto') === true
+  typeof CSS !== 'undefined' &&
+  CSS.supports?.('overflow-anchor', 'auto') === true
 
 export function anchorScroll(
   scroller: HTMLElement,

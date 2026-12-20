@@ -16,7 +16,11 @@ import {
   tosiPage,
 } from 'tosijs-native/controls'
 
-type Outcome = { name: string; outcome: 'passed' | 'failed' | 'skipped'; error?: string }
+type Outcome = {
+  name: string
+  outcome: 'passed' | 'failed' | 'skipped'
+  error?: string
+}
 
 // A case that cannot run here says why, and is counted as skipped, never as passed.
 class Skip extends Error {}
@@ -47,7 +51,9 @@ const frames = async (n: number) => {
 // Anchoring answers resizes (ResizeObserver), which a hidden web view never delivers.
 const needsDrawing = () => {
   if (document.visibilityState === 'hidden')
-    throw new Skip('the shell window is not drawn (hidden), so no resize is ever delivered')
+    throw new Skip(
+      'the shell window is not drawn (hidden), so no resize is ever delivered'
+    )
 }
 
 const popped = () =>
@@ -592,9 +598,17 @@ export async function checkShell(
           await frames(2)
           const tried: string[] = []
           for (const [what, change, want] of [
-            ['a block above grows by 100', () => (blocks[2].style.height = '160px'), 100],
+            [
+              'a block above grows by 100',
+              () => (blocks[2].style.height = '160px'),
+              100,
+            ],
             ['a block above is taken away', () => blocks[5].remove(), -60],
-            ['a block below the screen grows', () => (blocks[35].style.height = '160px'), 0],
+            [
+              'a block below the screen grows',
+              () => (blocks[35].style.height = '160px'),
+              0,
+            ],
           ] as [string, () => void, number][]) {
             const at = scroller.scrollTop
             change()
@@ -608,7 +622,9 @@ export async function checkShell(
           blocks[0].style.height = '120px'
           await frames(3)
           if (scroller.scrollTop !== 0)
-            tried.push(`at the top, a block that grew scrolled the page to ${scroller.scrollTop}`)
+            tried.push(
+              `at the top, a block that grew scrolled the page to ${scroller.scrollTop}`
+            )
           if (tried.length > 0) throw new Error(tried.join('; '))
         } finally {
           holder.remove()
@@ -646,7 +662,9 @@ export async function checkShell(
           const scroller = page.scroller
           // The box cut by the top edge, then scrolled inside.
           scroller.scrollTop +=
-            box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 100
+            box.getBoundingClientRect().top -
+            scroller.getBoundingClientRect().top +
+            100
           await frames(2)
           box.scrollTop = 300
           await frames(2)
@@ -655,7 +673,9 @@ export async function checkShell(
           await frames(3)
           const moved = scroller.scrollTop - at
           if (moved !== 0)
-            throw new Error(`a block below the screen grew, and the page scrolled ${moved} px`)
+            throw new Error(
+              `a block below the screen grew, and the page scrolled ${moved} px`
+            )
         } finally {
           holder.remove()
         }
@@ -705,14 +725,27 @@ export async function checkShell(
             await frames(1)
           }
           await frames(5)
-          const first = list.querySelector(':scope > :not(.virtual-list-padding)')
+          const first = list.querySelector(
+            ':scope > :not(.virtual-list-padding)'
+          )
           const listTop = list.getBoundingClientRect().top
-          const offset = first == null ? NaN : Math.round(first.getBoundingClientRect().top - listTop)
+          const offset =
+            first == null
+              ? NaN
+              : Math.round(first.getBoundingClientRect().top - listTop)
           const problems = [
-            ...(moves > 0 ? [`the page moved itself ${moves} times while the list spread`] : []),
-            ...(scroller.scrollTop !== 0 ? [`it stopped at ${scroller.scrollTop}, not the top`] : []),
-            ...(first?.textContent?.includes('Row 0') !== true ? [`the first row there is "${first?.textContent?.slice(0, 20)}"`] : []),
-            ...(Math.abs(offset) > 1 ? [`the first row sits ${offset} px into the list`] : []),
+            ...(moves > 0
+              ? [`the page moved itself ${moves} times while the list spread`]
+              : []),
+            ...(scroller.scrollTop !== 0
+              ? [`it stopped at ${scroller.scrollTop}, not the top`]
+              : []),
+            ...(first?.textContent?.includes('Row 0') !== true
+              ? [`the first row there is "${first?.textContent?.slice(0, 20)}"`]
+              : []),
+            ...(Math.abs(offset) > 1
+              ? [`the first row sits ${offset} px into the list`]
+              : []),
           ]
           if (problems.length > 0) throw new Error(problems.join('; '))
         } finally {
@@ -746,8 +779,14 @@ export async function checkShell(
       ])
       report.push({ name, outcome: 'passed' })
     } catch (error) {
-      if (error instanceof Skip) report.push({ name, outcome: 'skipped', error: error.message })
-      else report.push({ name, outcome: 'failed', error: (error as Error).message })
+      if (error instanceof Skip)
+        report.push({ name, outcome: 'skipped', error: error.message })
+      else
+        report.push({
+          name,
+          outcome: 'failed',
+          error: (error as Error).message,
+        })
     } finally {
       clearTimeout(timer)
     }
