@@ -34,6 +34,11 @@
   Its sides keep clear of the safe area through --tosi-inset-left and --tosi-inset-right,
   which content in the page reads too (./list.ts, the look's .page-body).
 
+  What is on screen stays in place when something above it changes height (a line that arrives
+  late, a card that grows), as Chrome and Firefox keep it and iOS's WebKit does not: the page
+  anchors itself there (./anchor.ts). Without it, every late line above the reader's place jumped
+  the page under their finger.
+
   The content scrolls in the page, not the window, so pages can sit in a stack, each keeping
   its place. tosijs virtualizes a list only against itself or the window, so the page passes
   its scrolling on to the window: a list in a page virtualizes with
@@ -44,6 +49,7 @@ import { ElementCreator, ElementsProxy, PartsMap, withAttributes } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import { navStyle, drawNow } from './nav-style'
 import { followLanguage, localize, textOf } from './localized'
+import { anchorScroll, type Anchoring } from './anchor'
 
 interface PageParts extends PartsMap {
   bar: HTMLElement
@@ -74,6 +80,7 @@ export class TosiPage extends withAttributes({
   static preferredTagName = 'tosi-page'
 
   private frame = 0
+  private anchoring: Anchoring | null = null
 
   // The scroller, for a stack or tab bar that scrolls a page back to its top.
   get scroller(): HTMLElement {
@@ -118,8 +125,20 @@ export class TosiPage extends withAttributes({
         largeTitle.offsetHeight === 0 || top > largeTitle.offsetHeight - 8
       if (this.scrolled !== scrolled) this.scrolled = scrolled
       if (this.collapsed !== collapsed) this.collapsed = collapsed
+      this.anchoring?.pick()
     })
   }
+
+  // What the page holds, above all the slotted content, for its anchoring: the large title, then
+  // what is slotted.
+  private contentSlot(): HTMLSlotElement | null {
+    return this.parts.scroller.querySelector('slot:not([name])')
+  }
+  private held = (): Element[] => [
+    this.parts.largeTitle,
+    ...(this.contentSlot()?.assignedElements({ flatten: true }) ?? []),
+  ]
+  private rewatch = () => this.anchoring?.watch(this.held())
 
   content = ({ header, div, h1, button, span, slot }: ElementsProxy) => [
     header(
@@ -159,11 +178,19 @@ export class TosiPage extends withAttributes({
     super.connectedCallback()
     this.language.start()
     drawNow(this)
+    if (this.anchoring == null) {
+      this.anchoring = anchorScroll(this.parts.scroller, this.held)
+      this.contentSlot()?.addEventListener('slotchange', this.rewatch)
+      this.rewatch()
+    }
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback()
     this.language.stop()
+    this.contentSlot()?.removeEventListener('slotchange', this.rewatch)
+    this.anchoring?.stop()
+    this.anchoring = null
   }
 
   render(): void {

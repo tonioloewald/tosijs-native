@@ -536,6 +536,67 @@ export async function checkShell(
       },
     ],
     [
+      // iOS's WebKit has no CSS scroll anchoring (measured 2026-12-20: 100 px added above what
+      // was on screen, the page did not move), so a line arriving late above the reader's place
+      // jumped the page under their finger: one app's settings, opened at launch and scrolled.
+      // The page anchors itself where the browser does not (ui/controls/anchor.ts).
+      'a page keeps what is on screen in place when something above it grows or shrinks',
+      async () => {
+        const holder = document.createElement('div')
+        holder.inert = true
+        Object.assign(holder.style, {
+          position: 'fixed',
+          left: '-2000px',
+          top: '0',
+          width: '400px',
+          height: '600px',
+        })
+        const blocks = Array.from({ length: 40 }, (_, i) => {
+          const block = document.createElement('div')
+          block.style.height = '60px'
+          block.textContent = `block ${i}`
+          return block
+        })
+        const body = document.createElement('div')
+        body.append(...blocks)
+        const page = tosiPage({ heading: 'Anchored', large: true }, body)
+        holder.append(page)
+        document.body.append(holder)
+        const frames = async (n: number) => {
+          for (let i = 0; i < n; i++)
+            await new Promise((done) => requestAnimationFrame(done))
+        }
+        try {
+          await frames(2)
+          const scroller = page.scroller
+          scroller.scrollTop = 900
+          await frames(2)
+          const tried: string[] = []
+          for (const [what, change, want] of [
+            ['a block above grows by 100', () => (blocks[2].style.height = '160px'), 100],
+            ['a block above is taken away', () => blocks[5].remove(), -60],
+            ['a block below the screen grows', () => (blocks[35].style.height = '160px'), 0],
+          ] as [string, () => void, number][]) {
+            const at = scroller.scrollTop
+            change()
+            await frames(3)
+            const moved = scroller.scrollTop - at
+            if (Math.abs(moved - want) > 1)
+              tried.push(`${what}: the page scrolled ${moved} px, not ${want}`)
+          }
+          scroller.scrollTop = 0
+          await frames(2)
+          blocks[0].style.height = '120px'
+          await frames(3)
+          if (scroller.scrollTop !== 0)
+            tried.push(`at the top, a block that grew scrolled the page to ${scroller.scrollTop}`)
+          if (tried.length > 0) throw new Error(tried.join('; '))
+        } finally {
+          holder.remove()
+        }
+      },
+    ],
+    [
       'an app with no products owns nothing',
       async () => {
         const { owned } = await bridge.call('products.owned', {})

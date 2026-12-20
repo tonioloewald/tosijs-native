@@ -6,6 +6,22 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `tosi-page` keeps what is on screen in place when something above it changes height, as Chrome
+  and Firefox do (CSS scroll anchoring) and iOS's WebKit doesn't. Measured in the iOS 26.5
+  Simulator: 100 px added above what was on screen, the page didn't move, and
+  `overflow-anchor` is unsupported. So every line that arrived late above the reader's place
+  jumped the page under their finger. One app's settings page, opened at launch and scrolled,
+  jumped as its sync line, its storage figures, and the show its player took up arrived.
+  - **How:** following the spec, the page anchors to the first element on screen, remembers that
+    element's place in the content, and when anything in the content changes size it scrolls by
+    however far the anchor moved.
+  - **Where:** only where the browser has no anchoring of its own, and never at the very top.
+  - **Checked:** a case in the catalog example's in-shell check passes on iOS: a block above grows
+    or is removed, a block below grows, and one at the top grows.
+  - **Not covered:** an element the page cuts through that grows inside, below its own top, still
+    pushes what follows it, as in the spec.
+
 ## [0.8.1] - 2026-12-20
 
 A purchase asks the store again before it fails, and a purchase that does fail says why. App
