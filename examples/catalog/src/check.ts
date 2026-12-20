@@ -4,6 +4,7 @@
 import type { Bridge, Native, NativeConfig } from 'tosijs-native'
 import { getListItem, tosi } from 'tosijs'
 import { popMenu, removeLastMenu } from 'tosijs-ui/menu'
+import { tosiSelect } from 'tosijs-ui/select'
 import { applyThemePreset } from 'tosijs-ui/theme-data'
 import { appliedTheme } from 'tosijs-native/look'
 import {
@@ -105,6 +106,33 @@ export async function checkShell(
         if (native.settings.values().display.textSize !== 3)
           throw new Error('the default was not filled in')
         await native.settings.set('volume', 70)
+      },
+    ],
+    [
+      // tosijs-ui puts its select's own padding (8px a side, on its :host) in a stylesheet when the
+      // first select connects, after the look's: a rule as specific as it lost on order, and the
+      // select's text sat against a pill's curve (the 0.9.0 review). The look's must win whatever
+      // the order. This is the app's first select, so its stylesheet comes last, as in an app.
+      "a select connected after the look takes the look's button padding",
+      async () => {
+        const select = tosiSelect({ options: ['One', 'Two'], value: 'One' })
+        document.body.append(select)
+        try {
+          // Styles are worked out when read: no frame to wait for (a hidden window has none).
+          await Promise.resolve()
+          const button = select.querySelector('button')
+          if (!button) throw new Error('the select drew no button')
+          const want = parseFloat(
+            getComputedStyle(document.documentElement).getPropertyValue(
+              '--app-button-padding'
+            )
+          )
+          const got = parseFloat(getComputedStyle(button).paddingInlineStart)
+          if (!(want > 8) || got !== want)
+            throw new Error(`its padding is ${got}px, not the look's ${want}px`)
+        } finally {
+          select.remove()
+        }
       },
     ],
     [

@@ -43,6 +43,12 @@ const config = defineConfig({
   launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
 })
 
+// A phone held upright and a tablet that turns (a till on an iPad), or only the tablet said.
+defineConfig({ ...config, orientation: { phone: 'portrait', tablet: 'any' } })
+defineConfig({ ...config, orientation: { tablet: 'landscape' } })
+// @ts-expect-error: not an orientation
+defineConfig({ ...config, orientation: { phone: 'sideways' } })
+
 // The app's own data, never shown to the player, shared by their Apple devices.
 defineConfig({
   appId: 'net.tosijs.journal',
