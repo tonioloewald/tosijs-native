@@ -17,8 +17,25 @@ All notable changes to tosijs-native. The format follows
     element's place in the content, and when anything in the content changes size it scrolls by
     however far the anchor moved.
   - **Where:** only where the browser has no anchoring of its own, and never at the very top.
-  - **Checked:** a case in the catalog example's in-shell check passes on iOS: a block above grows
-    or is removed, a block below grows, and one at the top grows.
+  - **What it never goes into:** an element that moves its own content is anchored as a whole:
+    a box that scrolls by itself, a tosijs virtual list (it moves its own rows, deliberately without
+    writing scrollTop, which kills momentum on iOS), and anything marked `data-anchor="none"`
+    (WebKit drops the `overflow-anchor` style, so an attribute says it there). Fixed and sticky
+    elements are never the anchor.
+  - **Never interrupted:** a smooth scroll back to the top (a tap on the bar or the status bar)
+    runs to the end; anchoring waits until it is over.
+  - **Checked:** three cases in the catalog example's in-shell check pass on iOS, 17 passed:
+    - a block above grows or is removed, a block below grows, and one at the top grows;
+    - a self-scrolling box, scrolled inside, never moves the page later (with that rule taken
+      out, the page scrolled −300 px);
+    - a variable-height virtual list scrolled from deep down back to its top: the page never
+      moves itself, and the list reaches its top. This case also passes without the list rule,
+      because the Simulator run doesn't make the list spread. The rule is shown in WebKit
+      instead: a row on screen, the list's spacer shrinking, 0 writes with the rule and −80 px
+      without (`spikes/anchoring.md`).
+  - **Skipped where it can't run:** the in-shell check now has a time limit per case, and the
+    anchoring cases skip where the window isn't drawn (the Mac run, where no resize is ever
+    delivered), so one case can no longer lose the whole report.
   - **Not covered:** an element the page cuts through that grows inside, below its own top, still
     pushes what follows it, as in the spec.
 

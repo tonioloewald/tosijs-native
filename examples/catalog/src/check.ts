@@ -10,12 +10,45 @@ import {
   closeCover,
   openCover,
   row,
+  rowHeight,
   tosiList,
   tosiNavStack,
   tosiPage,
 } from 'tosijs-native/controls'
 
-type Outcome = { name: string; outcome: 'passed' | 'failed'; error?: string }
+type Outcome = { name: string; outcome: 'passed' | 'failed' | 'skipped'; error?: string }
+
+// A case that cannot run here says why, and is counted as skipped, never as passed.
+class Skip extends Error {}
+// No case may hold up the report: a hidden web view suspends animation frames and throttles
+// timers, and a case waiting on them never ends (the 0.8.2 review: the mac run lost every result).
+const CASE_LIMIT = 20_000
+
+// A page holding these, off screen, for the anchoring cases.
+const holdPage = (body: Element) => {
+  const holder = document.createElement('div')
+  holder.inert = true
+  Object.assign(holder.style, {
+    position: 'fixed',
+    left: '-2000px',
+    top: '0',
+    width: '400px',
+    height: '600px',
+  })
+  const page = tosiPage({ heading: 'Anchored', large: true }, body)
+  holder.append(page)
+  document.body.append(holder)
+  return { page, holder }
+}
+const frames = async (n: number) => {
+  for (let i = 0; i < n; i++)
+    await new Promise((done) => requestAnimationFrame(done))
+}
+// Anchoring answers resizes (ResizeObserver), which a hidden web view never delivers.
+const needsDrawing = () => {
+  if (document.visibilityState === 'hidden')
+    throw new Skip('the shell window is not drawn (hidden), so no resize is ever delivered')
+}
 
 const popped = () =>
   new Promise<unknown>((done, fail) => {
@@ -542,15 +575,7 @@ export async function checkShell(
       // The page anchors itself where the browser does not (ui/controls/anchor.ts).
       'a page keeps what is on screen in place when something above it grows or shrinks',
       async () => {
-        const holder = document.createElement('div')
-        holder.inert = true
-        Object.assign(holder.style, {
-          position: 'fixed',
-          left: '-2000px',
-          top: '0',
-          width: '400px',
-          height: '600px',
-        })
+        needsDrawing()
         const blocks = Array.from({ length: 40 }, (_, i) => {
           const block = document.createElement('div')
           block.style.height = '60px'
@@ -559,13 +584,7 @@ export async function checkShell(
         })
         const body = document.createElement('div')
         body.append(...blocks)
-        const page = tosiPage({ heading: 'Anchored', large: true }, body)
-        holder.append(page)
-        document.body.append(holder)
-        const frames = async (n: number) => {
-          for (let i = 0; i < n; i++)
-            await new Promise((done) => requestAnimationFrame(done))
-        }
+        const { page, holder } = holdPage(body)
         try {
           await frames(2)
           const scroller = page.scroller
@@ -597,6 +616,112 @@ export async function checkShell(
       },
     ],
     [
+      // The 0.8.2 review: the anchor walk went into a box that scrolls itself, so the next resize
+      // anywhere moved the page by however far the reader had scrolled that box (-300 for 300).
+      'a box that scrolls by itself is anchored as a whole: scrolling inside it never moves the page later',
+      async () => {
+        needsDrawing()
+        const body = document.createElement('div')
+        const blocks = Array.from({ length: 30 }, (_, i) => {
+          const block = document.createElement('div')
+          block.style.height = '60px'
+          block.textContent = `block ${i}`
+          return block
+        })
+        const box = document.createElement('div')
+        Object.assign(box.style, { height: '500px', overflowY: 'auto' })
+        box.append(
+          ...Array.from({ length: 30 }, (_, i) => {
+            const inner = document.createElement('div')
+            inner.style.height = '60px'
+            inner.textContent = `inside ${i}`
+            return inner
+          })
+        )
+        blocks[10].replaceWith(box)
+        body.append(...blocks.slice(0, 10), box, ...blocks.slice(11))
+        const { page, holder } = holdPage(body)
+        try {
+          await frames(2)
+          const scroller = page.scroller
+          // The box cut by the top edge, then scrolled inside.
+          scroller.scrollTop +=
+            box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 100
+          await frames(2)
+          box.scrollTop = 300
+          await frames(2)
+          const at = scroller.scrollTop
+          blocks[25].style.height = '200px'
+          await frames(3)
+          const moved = scroller.scrollTop - at
+          if (moved !== 0)
+            throw new Error(`a block below the screen grew, and the page scrolled ${moved} px`)
+        } finally {
+          holder.remove()
+        }
+      },
+    ],
+    [
+      // The 0.8.2 review: a tosijs virtual list spreads its estimate error over the scroll up by
+      // resizing its top spacer, deliberately without writing scrollTop (which kills momentum on
+      // iOS). The page anchors to the list as a whole, so the list's own moves write nothing.
+      'a virtual list of rows of mixed heights, scrolled from deep down back to its top: the page moves itself not once, and the list reaches its top',
+      async () => {
+        needsDrawing()
+        const { anchorRows } = tosi({
+          anchorRows: Array.from({ length: 400 }, (_, i) => ({
+            id: `r${i}`,
+            title: `Row ${i}`,
+            detail:
+              i % 3 === 0
+                ? 'A longer line, which wraps onto a second line and a third in a column as narrow as this one is'
+                : '',
+          })),
+        })
+        const list = tosiList(
+          ...anchorRows.tosi.listBinding(
+            (_, item) => row({ title: item.title, subtitle: item.detail }),
+            {
+              idPath: 'id',
+              virtual: {
+                height: rowHeight(true),
+                minHeight: rowHeight(true, 1),
+                scrollContainer: 'window',
+              },
+            }
+          )
+        )
+        const { page, holder } = holdPage(list)
+        let moves = 0
+        const counted = () => moves++
+        try {
+          await frames(3)
+          const scroller = page.scroller
+          scroller.addEventListener('anchor', counted)
+          scroller.scrollTop = scroller.scrollHeight
+          await frames(5)
+          for (let i = 0; i < 2000 && scroller.scrollTop > 0; i++) {
+            scroller.scrollTop = Math.max(0, scroller.scrollTop - 40)
+            await frames(1)
+          }
+          await frames(5)
+          const first = list.querySelector(':scope > :not(.virtual-list-padding)')
+          const listTop = list.getBoundingClientRect().top
+          const offset = first == null ? NaN : Math.round(first.getBoundingClientRect().top - listTop)
+          const problems = [
+            ...(moves > 0 ? [`the page moved itself ${moves} times while the list spread`] : []),
+            ...(scroller.scrollTop !== 0 ? [`it stopped at ${scroller.scrollTop}, not the top`] : []),
+            ...(first?.textContent?.includes('Row 0') !== true ? [`the first row there is "${first?.textContent?.slice(0, 20)}"`] : []),
+            ...(Math.abs(offset) > 1 ? [`the first row sits ${offset} px into the list`] : []),
+          ]
+          if (problems.length > 0) throw new Error(problems.join('; '))
+        } finally {
+          page.scroller.removeEventListener('anchor', counted)
+          holder.remove()
+        }
+      },
+    ],
+    [
       'an app with no products owns nothing',
       async () => {
         const { owned } = await bridge.call('products.owned', {})
@@ -608,11 +733,23 @@ export async function checkShell(
   ]
   const report: Outcome[] = []
   for (const [name, run] of cases) {
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      await run()
+      await Promise.race([
+        run(),
+        new Promise((_, fail) => {
+          timer = setTimeout(
+            () => fail(new Error(`no answer in ${CASE_LIMIT / 1000} s`)),
+            CASE_LIMIT
+          )
+        }),
+      ])
       report.push({ name, outcome: 'passed' })
     } catch (error) {
-      report.push({ name, outcome: 'failed', error: (error as Error).message })
+      if (error instanceof Skip) report.push({ name, outcome: 'skipped', error: error.message })
+      else report.push({ name, outcome: 'failed', error: (error as Error).message })
+    } finally {
+      clearTimeout(timer)
     }
   }
   return report

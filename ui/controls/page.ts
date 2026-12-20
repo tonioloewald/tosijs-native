@@ -94,6 +94,8 @@ export class TosiPage extends withAttributes({
   // Back to the top, smoothly: a tap on the bar, or the system's status-bar tap
   // (scrollPagesToTop, from native.on('scrollToTop')).
   scrollToTop() {
+    // Anchoring writes scrollTop, which would stop the smooth scroll partway (./anchor.ts).
+    this.anchoring?.pause(1500)
     this.parts.scroller.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -138,7 +140,11 @@ export class TosiPage extends withAttributes({
     this.parts.largeTitle,
     ...(this.contentSlot()?.assignedElements({ flatten: true }) ?? []),
   ]
-  private rewatch = () => this.anchoring?.watch(this.held())
+  // A child added or taken away above what is on screen moves it as a resize does.
+  private rewatch = () => {
+    this.anchoring?.watch(this.held())
+    this.anchoring?.keep()
+  }
 
   content = ({ header, div, h1, button, span, slot }: ElementsProxy) => [
     header(
