@@ -71,10 +71,15 @@ const MAC_NEEDS = {
   ],
   files: ['NSDocumentsFolderUsageDescription'],
 }
-// The orientations an iPhone app lists for each config value.
+// The orientations an iPhone app lists for each config value, and an iPad app.
 const IPHONE_ORIENTATIONS = {
   any: ['Portrait', 'LandscapeLeft', 'LandscapeRight'],
   portrait: ['Portrait'],
+  landscape: ['LandscapeLeft', 'LandscapeRight'],
+}
+const IPAD_ORIENTATIONS = {
+  any: ['Portrait', 'PortraitUpsideDown', 'LandscapeLeft', 'LandscapeRight'],
+  portrait: ['Portrait', 'PortraitUpsideDown'],
   landscape: ['LandscapeLeft', 'LandscapeRight'],
 }
 
@@ -238,6 +243,10 @@ function inspect(app: App, target: string): Record<string, any> {
     orientations: (plist.UISupportedInterfaceOrientations ?? []).map(
       (name: string) => name.replace('UIInterfaceOrientation', '')
     ),
+    ipadOrientations: (
+      plist['UISupportedInterfaceOrientations~ipad'] ?? []
+    ).map((name: string) => name.replace('UIInterfaceOrientation', '')),
+    fullScreen: plist.UIRequiresFullScreen === true,
     reducedAccuracy: plist.NSLocationDefaultAccuracyReduced === true,
     launchStoryboard: plist.UILaunchStoryboardName ?? null,
     // The launch storyboard's named colour, and its colour in dark mode (darkBackground), as
@@ -554,10 +563,12 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
           made.components.join(', ') || 'none'
         })`
       )
-      const held = { any: -1, portrait: 12, landscape: 11 }[app.orientation]
+      const held = { any: -1, portrait: 12, landscape: 11 }[
+        app.orientation.phone
+      ]
       check(
         made.orientation === held,
-        `it is held ${app.orientation} (screenOrientation ${made.orientation})`
+        `it is held ${app.orientation.phone} (screenOrientation ${made.orientation})`
       )
       const colour = (app.launch?.android.background ?? '#ffffff').slice(1)
       check(
@@ -634,10 +645,20 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
           app.launch ? "the config's storyboard" : "the system's plain one"
         }`
       )
-      const held = IPHONE_ORIENTATIONS[app.orientation]
+      const ipadHeld = IPAD_ORIENTATIONS[app.orientation.tablet]
+      check(
+        made.ipadOrientations.join() === ipadHeld.join() &&
+          made.fullScreen === (app.orientation.tablet !== 'any'),
+        `an iPad holds it ${
+          app.orientation.tablet
+        } (${made.ipadOrientations.join(', ')}${
+          made.fullScreen ? ', full screen' : ', beside other apps'
+        })`
+      )
+      const held = IPHONE_ORIENTATIONS[app.orientation.phone]
       check(
         made.orientations.join() === held.join(),
-        `an iPhone holds it ${app.orientation} (${made.orientations.join(
+        `an iPhone holds it ${app.orientation.phone} (${made.orientations.join(
           ', '
         )})`
       )

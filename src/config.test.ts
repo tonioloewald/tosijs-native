@@ -669,6 +669,28 @@ test('orientation and the launch screen are checked, and the launch screen gets 
   expect(
     configProblems({ ...base, orientation: 'upside-down' } as any)
   ).toEqual(['orientation "upside-down" is one of: any, portrait, landscape'])
+  // A phone and a tablet held apart (an app for one hand that is a till on an iPad).
+  expect(
+    configProblems({
+      ...base,
+      orientation: { phone: 'portrait', tablet: 'any' },
+    } as any)
+  ).toEqual([])
+  expect(
+    configProblems({ ...base, orientation: { tablet: 'landscape' } } as any)
+  ).toEqual([])
+  expect(
+    configProblems({
+      ...base,
+      orientation: { phone: 'sideways', ipad: 'any' },
+    } as any)
+  ).toEqual([
+    'orientation has phone and tablet, not ipad',
+    'orientation.phone "sideways" is one of: any, portrait, landscape',
+  ])
+  expect(configProblems({ ...base, orientation: ['portrait'] } as any)).toEqual(
+    ['orientation is one of: any, portrait, landscape, or { phone, tablet }']
+  )
   const launch = (value: unknown) =>
     configProblems({ ...base, launch: value } as any)
   expect(

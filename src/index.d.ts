@@ -190,8 +190,8 @@ export interface NativeConfig {
   icon?: string | AppIcon
   /** the app's number in the App Store, as digits: where `reviews.open()` goes on Apple platforms */
   appStoreId?: string
-  /** how a phone or tablet may be held (default `any`) */
-  orientation?: Orientation
+  /** how a phone or tablet may be held, or each apart (default `any`; a side left out is `any`) */
+  orientation?: Orientation | { phone?: Orientation; tablet?: Orientation }
   /** the launch screen (default: the system's plain one) */
   launch?: LaunchScreen
   /** App Store Connect's export-compliance answer (default: none, so it asks for every build) */
@@ -559,7 +559,12 @@ export interface Native {
   purchase(
     productId: string,
     options?: { account?: string }
-  ): Promise<{ status: PurchaseStatus; entitlements: string[]; proof?: string; reason?: string }>
+  ): Promise<{
+    status: PurchaseStatus
+    entitlements: string[]
+    proof?: string
+    reason?: string
+  }>
   restore(): Promise<{ entitlements: string[] }>
   /** The store's signed record of each product owned now (none where there is no store). */
   proofs(): Promise<Array<{ productId: string; proof: string }>>

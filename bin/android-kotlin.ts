@@ -73,7 +73,8 @@ export async function buildKotlinApk(
       `-Ptosijs.web=${staged}`,
       `-Ptosijs.icons=${icons.android}`,
       `-Ptosijs.launch=${launch}`,
-      `-Ptosijs.orientation=${app.orientation}`,
+      // Android's manifest can't tell a tablet apart; Android 16 lets one 600 dp and wider turn.
+      `-Ptosijs.orientation=${app.orientation.phone}`,
       `-Ptosijs.buildDir=${work}`,
       `-Pkotlin.project.persistent.dir=${join(work, 'kotlin')}`,
       ...(keystore

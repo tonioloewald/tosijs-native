@@ -570,7 +570,10 @@ const RULES: TosiStyleSheet = {
       WebkitAppearance: 'none',
       appearance: 'none',
     },
-  'input::-webkit-date-and-time-value': { textAlign: 'start', minHeight: '1lh' },
+  'input::-webkit-date-and-time-value': {
+    textAlign: 'start',
+    minHeight: '1lh',
+  },
   select: {
     font: 'inherit',
     color: 'inherit',
@@ -581,6 +584,10 @@ const RULES: TosiStyleSheet = {
     boxShadow: 'var(--app-field-border)',
     borderRadius: 'var(--app-field-radius)',
   },
+  // tosijs-ui's select is a button, and its own padding (8px a side) won over the look's
+  // buttons': on a pill, what it shows first sat against the curve (the owner, 2026-12-20, one
+  // app's language pickers on an iPhone and an iPad). It takes the buttons' padding.
+  'tosi-select': { _tosiSelectPadding: '0 var(--app-button-padding)' },
   'input[type="range"], progress, input[type="checkbox"]': {
     accentColor: 'var(--app-accent)',
   },

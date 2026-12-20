@@ -18,6 +18,24 @@ import { dirname, join, relative, resolve } from 'node:path'
 // the working directory.
 export const PKG = resolve(import.meta.dir, '..')
 
+type Orientation = 'any' | 'portrait' | 'landscape'
+// The config's orientation, phone and tablet apart: one value holds both, and a side left out
+// turns ('any').
+export function orientationOf(
+  orientation?:
+    | Orientation
+    | { phone?: Orientation; tablet?: Orientation }
+    | null
+): { phone: Orientation; tablet: Orientation } {
+  if (orientation == null) return { phone: 'any', tablet: 'any' }
+  if (typeof orientation === 'string')
+    return { phone: orientation, tablet: orientation }
+  return {
+    phone: orientation.phone ?? 'any',
+    tablet: orientation.tablet ?? 'any',
+  }
+}
+
 // The shell's copy of the app's config: a file in the bundle that the page cannot change,
 // and the only place a shell reads what it may do.
 export const SHELL_CONFIG = 'tosijs-native.config.json'
@@ -56,8 +74,8 @@ export type App = {
   icon: { square: string; layered?: string; background: string }
   /** true when the config named no icon and the package's placeholder is used */
   placeholderIcon: boolean
-  /** how a phone or tablet may be held */
-  orientation: 'any' | 'portrait' | 'landscape'
+  /** how a phone and a tablet may each be held (the config's one value holds both) */
+  orientation: { phone: Orientation; tablet: Orientation }
   /** App Store Connect's export-compliance answer; null when the config leaves it out */
   usesNonExemptEncryption: boolean | null
   /** the launch screen, its image absolute; null for the system's plain one */
@@ -214,7 +232,7 @@ export async function loadApp(dir = '.'): Promise<App> {
     web,
     icon,
     placeholderIcon: !named,
-    orientation: config.orientation ?? 'any',
+    orientation: orientationOf(config.orientation),
     usesNonExemptEncryption: config.usesNonExemptEncryption ?? null,
     launch,
     work: join(out, 'work'),

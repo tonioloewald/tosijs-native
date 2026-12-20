@@ -370,12 +370,15 @@ export function filesPlist(app: Pick<App, 'id' | 'name' | 'shell'>): string {
 }
 
 /*
-  How the device may be held, phone and tablet apart (an iPad app may be upside down). An iPad
-  app that may be resized beside another (multitasking) must take all four orientations, or App
-  Store Connect refuses the upload (ITMS-90474), so an app whose orientation is locked runs full
-  screen on an iPad: UIRequiresFullScreen (#5419).
+  How the device may be held, phone and tablet apart (an iPad app may be upside down; the config
+  may hold an iPhone upright and let an iPad turn). An iPad app that may be resized beside another
+  (multitasking) must take all four orientations, or App Store Connect refuses the upload
+  (ITMS-90474), so an app whose iPad orientation is locked runs full screen there:
+  UIRequiresFullScreen (#5419), which iPadOS reads only on an iPad.
 */
 export function orientationPlist(orientation: App['orientation']): string {
+  const held = (ipad: boolean) =>
+    ipad ? orientation.tablet : orientation.phone
   const names = (ipad: boolean) =>
     ({
       any: [
@@ -392,7 +395,7 @@ export function orientationPlist(orientation: App['orientation']): string {
         'UIInterfaceOrientationLandscapeLeft',
         'UIInterfaceOrientationLandscapeRight',
       ],
-    }[orientation]
+    }[held(ipad)]
       .map((name) => `<string>${name}</string>`)
       .join(''))
   return [
@@ -400,7 +403,7 @@ export function orientationPlist(orientation: App['orientation']): string {
     `<key>UISupportedInterfaceOrientations~ipad</key><array>${names(
       true
     )}</array>`,
-    ...(orientation === 'any'
+    ...(orientation.tablet === 'any'
       ? []
       : ['<key>UIRequiresFullScreen</key><true/>']),
   ].join('\n  ')

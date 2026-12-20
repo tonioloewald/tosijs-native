@@ -159,7 +159,7 @@ export default defineConfig({
 | `web` | the folder with the web build's `index.html` | `dist` |
 | `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
-| `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held | `'any'` |
+| `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held; or `{ phone, tablet }`, each of those, to hold them apart | `'any'` |
 | `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
 | `usesNonExemptEncryption` | App Store Connect's export-compliance question: `false` when the app's only encryption is exempt | none: App Store Connect asks for every build |
 
@@ -211,6 +211,11 @@ an iPad app that multitasks without all four orientations), and one that turns m
 window of any shape. Apple has deprecated the full-screen key since iPadOS 26, and Android 16 on
 a large screen may put any app in a window, so a layout should not assume the screen's aspect.
 
+`{ phone: 'portrait', tablet: 'any' }` holds a phone upright and lets a tablet turn: an app made
+for one hand that is also a counter's till on an iPad (each side left out is `'any'`). The phone's
+goes to iPhones and to Android, whose manifest can't tell a tablet apart; Android 16 lets a
+screen 600 dp and wider turn anyway.
+
 The app id is used as it is written on Apple platforms. Android does not allow `-` in one,
 so there it becomes `_` (`net.tosijs.native-hello` is `net.tosijs.native_hello`).
 
@@ -252,6 +257,19 @@ export Type Target {
 
 // How the app may be held: on phones and tablets only.
 export const ORIENTATIONS = ['any', 'portrait', 'landscape']
+
+function orientationProblems(orientation = null) {
+  if (orientation == null) return []
+  const one = (value) => ORIENTATIONS.includes(value)
+  if (typeof orientation == 'string') return one(orientation) ? [] : [`orientation ${JSON.stringify(orientation)} is one of: ${ORIENTATIONS.join(', ')}`]
+  if (typeof orientation != 'object' || Array.isArray(orientation)) return [`orientation is one of: ${ORIENTATIONS.join(', ')}, or { phone, tablet }`]
+  const problems = Object.keys(orientation).filter((key) => key != 'phone' && key != 'tablet').map((key) => `orientation has phone and tablet, not ${key}`)
+  for (const side of ['phone', 'tablet']) {
+    const value = orientation[side]
+    if (value != null && !one(value)) problems.push(`orientation.${side} ${JSON.stringify(value)} is one of: ${ORIENTATIONS.join(', ')}`)
+  }
+  return problems
+}
 
 // How a launch screen's image is drawn: at its width in the middle, scaled to fit the
 // screen, or scaled to fill it (cropped).
@@ -391,9 +409,7 @@ export function configProblems(config: NativeConfig):! [''] {
     }
   }
   for (const problem of iconProblems(config.icon)) problems.push(problem)
-  if (config.orientation != null && !ORIENTATIONS.includes(config.orientation)) {
-    problems.push(`orientation ${JSON.stringify(config.orientation)} is one of: ${ORIENTATIONS.join(', ')}`)
-  }
+  for (const problem of orientationProblems(config.orientation)) problems.push(problem)
   for (const problem of launchProblems(config.launch)) problems.push(problem)
   if (config.usesNonExemptEncryption != null && typeof config.usesNonExemptEncryption != 'boolean') {
     problems.push('usesNonExemptEncryption is true, false, or left out')

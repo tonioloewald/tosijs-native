@@ -10,7 +10,12 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { staleCopy, storeBuildNumber, storeVersionCode } from './app'
+import {
+  orientationOf,
+  staleCopy,
+  storeBuildNumber,
+  storeVersionCode,
+} from './app'
 
 const scene = (spec: string | null) => {
   const root = mkdtempSync(join(tmpdir(), 'tosijs-native-stale-'))
@@ -106,4 +111,20 @@ test("an Android store build's version code is above what 0.5.0 sent for the sam
   expect(
     storeVersionCode(new Date('5000-01-01T00:00:00Z'), 99_999_999)
   ).toBeLessThan(2_100_000_000)
+})
+
+test('orientation: one value holds a phone and a tablet both, and a side left out turns', () => {
+  expect(orientationOf(undefined)).toEqual({ phone: 'any', tablet: 'any' })
+  expect(orientationOf('portrait')).toEqual({
+    phone: 'portrait',
+    tablet: 'portrait',
+  })
+  expect(orientationOf({ phone: 'portrait' })).toEqual({
+    phone: 'portrait',
+    tablet: 'any',
+  })
+  expect(orientationOf({ phone: 'portrait', tablet: 'landscape' })).toEqual({
+    phone: 'portrait',
+    tablet: 'landscape',
+  })
 })

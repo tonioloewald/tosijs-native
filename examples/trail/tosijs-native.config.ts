@@ -14,7 +14,8 @@ export default defineConfig({
   capabilities: {
     location: { reason: 'to record the route you walk', background: true },
   },
-  orientation: 'portrait',
+  // Held upright on a phone, as a walk is; an iPad turns (and keeps multitasking).
+  orientation: { phone: 'portrait', tablet: 'any' },
   launch: {
     background: '#1b4332',
     // Darker in dark mode: the page's own backdrop there.

@@ -88,7 +88,7 @@ test('an iPad app takes all four orientations, or runs full screen: never a lock
     'UIInterfaceOrientationLandscapeRight',
   ]
   for (const orientation of ['any', 'portrait', 'landscape'] as const) {
-    const plist = orientationPlist(orientation)
+    const plist = orientationPlist({ phone: orientation, tablet: orientation })
     const takesAll = all.every((name) =>
       ipad(plist).includes(`<string>${name}</string>`)
     )
@@ -98,7 +98,18 @@ test('an iPad app takes all four orientations, or runs full screen: never a lock
     // Full screen only when locked: an app that turns keeps iPad multitasking.
     expect(fullScreen).toBe(orientation !== 'any')
   }
-  expect(orientationPlist('portrait')).toContain(
+  expect(orientationPlist({ phone: 'portrait', tablet: 'portrait' })).toContain(
     '<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>'
   )
+})
+
+test('an iPhone held upright beside an iPad that turns: the iPad takes all four and keeps multitasking', () => {
+  const plist = orientationPlist({ phone: 'portrait', tablet: 'any' })
+  expect(plist).toContain(
+    '<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>'
+  )
+  expect(plist).toContain(
+    '<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>'
+  )
+  expect(plist).not.toContain('UIRequiresFullScreen')
 })
