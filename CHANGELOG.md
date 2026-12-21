@@ -19,6 +19,11 @@ All notable changes to tosijs-native. The format follows
 
 ### Fixed
 
+- **A select that shows icons starts where the look's buttons do.** tosijs-ui 1.20.11 starts a
+  select's icon at a variable of its own (`--tosi-select-icon-padding-start`, 16px), so beside the
+  look's 20px buttons and plain selects it sat 4px in. The look sets it to the buttons' padding,
+  and the catalog's in-shell check now measures a select with icons as well as one without (macOS
+  and iOS pass). Built and checked against tosijs-ui 1.20.11 (the peer range is unchanged).
 - **The settings page writes only what changed.** Its rows' updates all run again on any setting's
   change and on a change of language. Each rewrote its value, its `lang`, its switch or its slider
   even when nothing in it had changed, and a line written with what it already says is drawn again:

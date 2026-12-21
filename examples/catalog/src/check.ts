@@ -113,25 +113,40 @@ export async function checkShell(
       // first select connects, after the look's: a rule as specific as it lost on order, and the
       // select's text sat against a pill's curve (the 0.9.0 review). The look's must win whatever
       // the order. This is the app's first select, so its stylesheet comes last, as in an app.
-      "a select connected after the look takes the look's button padding",
+      "a select connected after the look (with icons or without) takes the look's button padding",
       async () => {
-        const select = tosiSelect({ options: ['One', 'Two'], value: 'One' })
-        document.body.append(select)
+        // One showing no icons and one showing them (tosijs-ui 1.20.11 starts the icon at a
+        // variable of its own): both start where the look's buttons do.
+        const plain = tosiSelect({ options: ['One', 'Two'], value: 'One' })
+        const withIcons = tosiSelect({
+          showIcon: true,
+          options: [{ caption: 'One', value: 'one', icon: 'star' }],
+          value: 'one',
+        })
+        document.body.append(plain, withIcons)
         try {
           // Styles are worked out when read: no frame to wait for (a hidden window has none).
           await Promise.resolve()
-          const button = select.querySelector('button')
-          if (!button) throw new Error('the select drew no button')
           const want = parseFloat(
             getComputedStyle(document.documentElement).getPropertyValue(
               '--app-button-padding'
             )
           )
-          const got = parseFloat(getComputedStyle(button).paddingInlineStart)
-          if (!(want > 8) || got !== want)
-            throw new Error(`its padding is ${got}px, not the look's ${want}px`)
+          for (const [select, which] of [
+            [plain, 'a select'],
+            [withIcons, 'a select showing icons'],
+          ] as const) {
+            const button = select.querySelector('button')
+            if (!button) throw new Error(`${which} drew no button`)
+            const got = parseFloat(getComputedStyle(button).paddingInlineStart)
+            if (!(want > 8) || got !== want)
+              throw new Error(
+                `${which} starts ${got}px in, not at the look's ${want}px`
+              )
+          }
         } finally {
-          select.remove()
+          plain.remove()
+          withIcons.remove()
         }
       },
     ],

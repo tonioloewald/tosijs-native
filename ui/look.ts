@@ -589,7 +589,13 @@ const RULES: TosiStyleSheet = {
   // app's language pickers on an iPhone and an iPad). It takes the buttons' padding. `:root`
   // outranks tosijs-ui's rule, which goes in when the first select connects, after this sheet:
   // as specific as it, this lost on order (the 0.9.0 review; the catalog's check).
-  ':root tosi-select': { _tosiSelectPadding: '0 var(--app-button-padding)' },
+  // A select that shows icons starts its icon at its own variable (tosijs-ui 1.20.11, #5685),
+  // 16px by default: given the buttons' padding too, so it lines up with them and with selects
+  // that show none.
+  ':root tosi-select': {
+    _tosiSelectPadding: '0 var(--app-button-padding)',
+    _tosiSelectIconPaddingStart: 'var(--app-button-padding)',
+  },
   'input[type="range"], progress, input[type="checkbox"]': {
     accentColor: 'var(--app-accent)',
   },
