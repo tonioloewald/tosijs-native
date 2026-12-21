@@ -1,0 +1,163 @@
+// The review record and upload's gate (./reviewed.ts, board #5682), each case in a throwaway git
+// repository: an unreviewed tree is refused, a reviewed one goes, and what doesn't ship never
+// makes a review stale.
+import { afterEach, describe, expect, test } from 'bun:test'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  RECORD_FILE,
+  UNREVIEWED_LOG,
+  logUnreviewed,
+  recordReview,
+  reviewProblem,
+  ships,
+  tiersCover,
+} from './reviewed'
+
+const made: string[] = []
+afterEach(() => {
+  for (const dir of made.splice(0))
+    rmSync(dir, { recursive: true, force: true })
+})
+
+const git = (dir: string, ...args: string[]) => {
+  const result = Bun.spawnSync(['git', ...args], {
+    cwd: dir,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  if (result.exitCode !== 0)
+    throw new Error(`git ${args.join(' ')}: ${result.stderr}`)
+}
+const write = (dir: string, path: string, text: string) => {
+  mkdirSync(join(dir, path, '..'), { recursive: true })
+  writeFileSync(join(dir, path), text)
+}
+const commit = (dir: string, message = 'change') => {
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', message)
+}
+// An app in a repository of its own, committed, with a report that says GO.
+function app(verdict = 'GO_WITH_FOLLOWUPS') {
+  const dir = mkdtempSync(join(tmpdir(), 'reviewed-'))
+  made.push(dir)
+  git(dir, 'init', '-q')
+  git(dir, 'config', 'user.email', 'test@example.invalid')
+  git(dir, 'config', 'user.name', 'test')
+  write(dir, 'tosijs-native.config.ts', 'export default {}\n')
+  write(dir, 'src/main.js', 'console.log(1)\n')
+  write(dir, 'reviews/1.0.md', `# Review\n\n**Verdict: ${verdict}.**\n`)
+  commit(dir, 'first')
+  return dir
+}
+
+describe('upload refuses a tree no review covers', () => {
+  test('with no record', () => {
+    expect(reviewProblem(app(), 'tester')).toContain(
+      'no review covers this tree'
+    )
+  })
+
+  test('recorded, it goes; a later change to what ships makes it stale, naming the file', () => {
+    const dir = app()
+    recordReview(dir, 'always-on', 'reviews/1.0.md')
+    commit(dir, 'record')
+    expect(reviewProblem(dir, 'tester')).toBe(null)
+    write(dir, 'src/main.js', 'console.log(2)\n')
+    commit(dir)
+    expect(reviewProblem(dir, 'tester')).toContain('changed since the review')
+    expect(reviewProblem(dir, 'tester')).toContain('src/main.js')
+  })
+
+  test("what doesn't ship never makes it stale: reports, checklists and their answers, root Markdown", () => {
+    const dir = app()
+    recordReview(dir, 'always-on', 'reviews/1.0.md')
+    commit(dir, 'record')
+    write(dir, 'reviews/1.0-notes.md', 'more\n')
+    write(dir, 'checks/answers/today.txt', 'PASS\n')
+    write(dir, 'checks/list.json', '{}\n')
+    write(dir, 'CHANGELOG.md', '# Changelog\n')
+    commit(dir)
+    expect(reviewProblem(dir, 'tester')).toBe(null)
+  })
+
+  test('Markdown inside the app counts: it may be content the app bundles', () => {
+    expect(ships('CHANGELOG.md')).toBe(false)
+    expect(ships('support/fi.md')).toBe(true)
+    expect(ships('reviews/x.md')).toBe(false)
+    expect(ships(RECORD_FILE)).toBe(false)
+  })
+
+  test('uncommitted changes to what ships are refused: an upload builds the working tree', () => {
+    const dir = app()
+    recordReview(dir, 'always-on', 'reviews/1.0.md')
+    commit(dir, 'record')
+    write(dir, 'src/new.js', 'new\n')
+    expect(reviewProblem(dir, 'tester')).toContain('uncommitted changes')
+    expect(reviewProblem(dir, 'tester')).toContain('src/new.js')
+  })
+
+  test('a store build needs pre-minor, or always-on and store at one commit', () => {
+    const dir = app()
+    recordReview(dir, 'always-on', 'reviews/1.0.md')
+    commit(dir, 'record')
+    expect(reviewProblem(dir, 'store')).toContain('needs pre-minor')
+    expect(tiersCover(['always-on', 'store'], 'store')).toBe(true)
+    expect(tiersCover(['pre-minor'], 'store')).toBe(true)
+    expect(tiersCover(['store'], 'tester')).toBe(false)
+  })
+
+  test('a second review at the same commit adds its tier; at a new commit it starts afresh', () => {
+    const dir = app()
+    recordReview(dir, 'always-on', 'reviews/1.0.md')
+    write(dir, 'reviews/1.0-store.md', '**Verdict: GO.**\n')
+    expect(recordReview(dir, 'store', 'reviews/1.0-store.md').tiers).toEqual([
+      'always-on',
+      'store',
+    ])
+    commit(dir, 'record')
+    expect(reviewProblem(dir, 'store')).toBe(null)
+    write(dir, 'src/main.js', 'console.log(3)\n')
+    commit(dir)
+    expect(recordReview(dir, 'always-on', 'reviews/1.0.md').tiers).toEqual([
+      'always-on',
+    ])
+  })
+
+  test('a report that says BLOCK, or states no verdict, is not recorded', () => {
+    expect(() =>
+      recordReview(app('BLOCK'), 'pre-minor', 'reviews/1.0.md')
+    ).toThrow('says BLOCK')
+    const dir = app()
+    write(dir, 'reviews/none.md', '# Notes\n')
+    commit(dir)
+    expect(() => recordReview(dir, 'pre-minor', 'reviews/none.md')).toThrow(
+      'states no verdict'
+    )
+    expect(() => recordReview(dir, 'thorough', 'reviews/1.0.md')).toThrow(
+      '--tier thorough'
+    )
+  })
+
+  test('an upload sent anyway is logged with its reason', () => {
+    const dir = app()
+    const file = logUnreviewed(
+      dir,
+      'tester',
+      'a fix the owner is waiting on',
+      'no review covers this tree'
+    )
+    expect(file).toBe(join(dir, UNREVIEWED_LOG))
+    expect(readFileSync(file, 'utf8')).toContain('tester upload at')
+    expect(readFileSync(file, 'utf8')).toContain(
+      'a fix the owner is waiting on'
+    )
+  })
+})

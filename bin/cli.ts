@@ -6,10 +6,12 @@
     tosijs-native run --target <ios|mac|android> [--dir <folder>] [--debug]
     tosijs-native upload --target ios --team <id> [--dir <folder>] [--internal]
                          [--api-key <file.p8> --api-key-id <id> --api-issuer <id>]
+                         [--unreviewed "<why>"]
     tosijs-native upload --target android --keystore <file> --key-alias <alias>
                          --api-key <service-account.json> [--track internal|closed|open]
                          [--notes <file>] [--dir <folder>]
     tosijs-native status --target android --api-key <service-account.json> [--dir <folder>]
+    tosijs-native reviewed --tier <always-on|pre-minor|store> --report <file> [--dir <folder>]
     tosijs-native doctor [--dir <folder>]
 
   The app is the folder holding `tosijs-native.config.ts` (the current one, or --dir) and
@@ -52,10 +54,22 @@
   sent: that is the account holder's step in the Play Console. Play takes a new app's first
   bundle only through the Play Console's website. `status` lists what each of the app's tracks
   holds, reading only.
+
+  `upload` sends only a tree a pre-release review covers (./reviewed.ts): a tester upload needs an
+  always-on review, a store build a pre-minor one, recorded by `reviewed` once the review's
+  majors are fixed. --unreviewed "<why>" sends anyway, and logs why.
 */
 import { existsSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { loadApp, type App } from './app'
+import {
+  RECORD_FILE,
+  UNREVIEWED_LOG,
+  logUnreviewed,
+  recordReview,
+  reviewProblem,
+  type Upload,
+} from './reviewed'
 
 // Which shell makes each target. Decided by the spikes in PLAN.md, not chosen per app.
 const BUILDERS: Record<string, string> = Object.assign(Object.create(null), {
@@ -108,9 +122,11 @@ const VERB_FLAGS: Record<string, { values: string[]; switches: string[] }> =
         'key-alias',
         'track',
         'notes',
+        'unreviewed',
       ],
       switches: ['internal'],
     },
+    reviewed: { values: ['dir', 'tier', 'report'], switches: [] },
     status: { values: ['target', 'dir', 'api-key'], switches: [] },
     doctor: { values: ['dir'], switches: [] },
   })
@@ -325,11 +341,39 @@ export function checkUpload(flags: Flags): void {
   )
 }
 
+/*
+  A review covers what goes up (./reviewed.ts, board #5682): a tester upload (iOS --internal, any
+  Play testing track) needs an always-on review, a store build (iOS without --internal, which can
+  go to App Review) a pre-minor one. Refused, before anything is built, unless --unreviewed says
+  why, which is logged.
+*/
+function requireReview(app: App, kind: Upload, flags: Flags): void {
+  const problem = reviewProblem(app.dir, kind)
+  if (problem == null) return
+  const reason = text(flags, 'unreviewed')
+  if (!reason)
+    throw new Error(
+      `upload refused: ${problem}. To send it anyway: --unreviewed "<why>", logged in ${UNREVIEWED_LOG}`
+    )
+  const file = logUnreviewed(app.dir, kind, reason, problem)
+  console.warn(
+    `⚠ sending with no review covering it: ${reason} (logged in ${
+      relative(process.cwd(), file) || file
+    }: commit it)`
+  )
+}
+
 // A new store build, uploaded in the developer's account: to App Store Connect by Xcode, or
 // to a Google Play testing track through Play's API.
 async function upload(app: App, flags: Flags) {
   checkUpload(flags)
-  if (text(flags, 'target') === 'android') return uploadAndroid(app, flags)
+  const android = text(flags, 'target') === 'android'
+  requireReview(
+    app,
+    android || flags.internal === true ? 'tester' : 'store',
+    flags
+  )
+  if (android) return uploadAndroid(app, flags)
   const team = text(flags, 'team', 'APPLE_TEAM_ID')
   if (!team)
     throw new Error(
@@ -604,11 +648,12 @@ async function doctor(flags: Flags) {
 const USAGE = `tosijs-native build [--target <target>] [--dir <folder>]
 tosijs-native run --target <ios|mac|android> [--dir <folder>]
 tosijs-native upload --target ios --team <id> [--dir <folder>] [--internal]
-                     [--api-key <file.p8> --api-key-id <id> --api-issuer <id>]
+                     [--api-key <file.p8> --api-key-id <id> --api-issuer <id>] [--unreviewed "<why>"]
 tosijs-native upload --target android --keystore <file> --key-alias <alias>
                      --api-key <service-account.json> [--track internal|closed|open]
                      [--notes <file>] [--dir <folder>]
 tosijs-native status --target android --api-key <service-account.json> [--dir <folder>]
+tosijs-native reviewed --tier <always-on|pre-minor|store> --report <file> [--dir <folder>]
 tosijs-native doctor [--dir <folder>]
 
 Run in the folder holding tosijs-native.config.ts, after building the web app.
@@ -626,6 +671,23 @@ if (import.meta.main)
     } else if (verb === 'upload') {
       checkUpload(flags)
       await upload(await loadApp(text(flags, 'dir') ?? '.'), flags)
+    } else if (verb === 'reviewed') {
+      const dir = resolve(text(flags, 'dir') ?? '.')
+      const tier = text(flags, 'tier')
+      const report = text(flags, 'report')
+      if (!tier || !report)
+        throw new Error(
+          'reviewed needs --tier <always-on|pre-minor|store> and --report <file>'
+        )
+      const record = recordReview(dir, tier, report)
+      console.log(
+        `✓ ${record.commit.slice(
+          0,
+          7
+        )} recorded as reviewed (${record.tiers.join(
+          ' and '
+        )}) in ${RECORD_FILE}: commit it`
+      )
     } else if (verb === 'status') {
       await status(await loadApp(text(flags, 'dir') ?? '.'), flags)
     } else if (verb === 'doctor') {

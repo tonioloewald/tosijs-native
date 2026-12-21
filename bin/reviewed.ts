@@ -1,0 +1,252 @@
+/*
+  The review record: which commit of an app a pre-release review covered, and at which tier, so
+  `upload` refuses a tree no review covers (board #5682). An app has no npm version to key a
+  review on: it uploads build numbers several times a day, so the review is keyed on the upload
+  (tosijs-coding-practices, practices/review.md and the pre-release-review skill, 2026-12-21).
+  One app's TestFlight build went up with a day of unreviewed work in it that morning.
+
+    tosijs-native reviewed --tier <always-on|pre-minor|store> --report <file> [--dir <folder>]
+
+  records HEAD as reviewed, in `review-record.json` beside the config: commit it. Run it once the
+  review's verified majors are fixed (each cleared by a named check, as the skill says), so the
+  record names the tree that is ready, not the one the lenses read.
+
+  What an upload needs:
+    a tester upload (iOS --internal, any Google Play testing track): always-on or pre-minor;
+    a store build (iOS without --internal: it can go to App Review): pre-minor, or always-on and
+    store at the same commit.
+  Covered means HEAD is the recorded commit or follows it with nothing that ships changed since:
+  review reports, checklists and their answers, and the repository's root Markdown don't ship. Uncommitted changes to
+  anything that ships are refused too: an upload builds the working tree, not HEAD.
+
+  `upload --unreviewed "<reason>"` sends anyway and appends the reason to
+  reviews/unreviewed-uploads.md, for the record. Whether apps keep that way out is the owner's call.
+
+  HONEST LIMIT (as practices' attest.ts): a record, not a proof. What it buys is that "a review
+  covered what went to testers" is written down and checked, and can't silently go stale.
+*/
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  appendFileSync,
+  mkdirSync,
+} from 'node:fs'
+import { dirname, join, relative } from 'node:path'
+
+export const RECORD_FILE = 'review-record.json'
+export const UNREVIEWED_LOG = 'reviews/unreviewed-uploads.md'
+export const TIERS = ['always-on', 'pre-minor', 'store'] as const
+export type Tier = (typeof TIERS)[number]
+export type Upload = 'tester' | 'store'
+
+export type ReviewRecord = {
+  /** the commit recorded as reviewed (HEAD when `reviewed` ran) */
+  commit: string
+  /** the tiers reviewed at that commit: a second review at the same commit adds its tier */
+  tiers: Tier[]
+  /** each tier's report, as a path from the app's folder */
+  reports: Partial<Record<Tier, string>>
+  /** when it was recorded (ISO) */
+  recorded: string
+}
+
+function git(dir: string, ...args: string[]): { ok: boolean; out: string } {
+  const result = Bun.spawnSync(['git', ...args], {
+    cwd: dir,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  return { ok: result.exitCode === 0, out: result.stdout.toString().trim() }
+}
+
+// What never ships in a store build: the review's own record and reports, the device checklists
+// and their answers, and the repository's own Markdown at its root (README, CHANGELOG, notes).
+// Markdown further in may be content an app bundles (its support pages), so it counts.
+export function ships(path: string): boolean {
+  if (path.endsWith('.md') && !path.includes('/')) return false
+  if (path === RECORD_FILE || path.endsWith(`/${RECORD_FILE}`)) return false
+  return !/(^|\/)(reviews|checks)\//.test(path)
+}
+
+// Whether the tiers recorded cover an upload of this kind.
+export function tiersCover(tiers: Tier[], upload: Upload): boolean {
+  if (upload === 'tester')
+    return tiers.includes('always-on') || tiers.includes('pre-minor')
+  return (
+    tiers.includes('pre-minor') ||
+    (tiers.includes('always-on') && tiers.includes('store'))
+  )
+}
+
+export const needed = (upload: Upload): string =>
+  upload === 'tester'
+    ? 'always-on (or pre-minor)'
+    : 'pre-minor (or always-on and store at one commit)'
+
+export function readRecord(dir: string): ReviewRecord | null {
+  const file = join(dir, RECORD_FILE)
+  if (!existsSync(file)) return null
+  try {
+    const data = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof data?.commit !== 'string' || !Array.isArray(data.tiers))
+      return null
+    return {
+      commit: data.commit,
+      tiers: data.tiers.filter((tier: unknown) => TIERS.includes(tier as Tier)),
+      reports:
+        typeof data.reports === 'object' && data.reports != null
+          ? data.reports
+          : {},
+      recorded: typeof data.recorded === 'string' ? data.recorded : '',
+    }
+  } catch {
+    return null
+  }
+}
+
+// The files that ship and differ from HEAD in the working tree (staged, unstaged or untracked),
+// as paths from the repository's root.
+function uncommitted(dir: string): string[] {
+  const { out } = git(
+    dir,
+    'status',
+    '--porcelain',
+    '--untracked-files=all',
+    '--',
+    '.'
+  )
+  return out
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.slice(3).replace(/^.* -> /, ''))
+    .filter(ships)
+}
+
+const listed = (files: string[]) =>
+  files.slice(0, 5).join(', ') +
+  (files.length > 5 ? ` and ${files.length - 5} more` : '')
+
+/*
+  Why an upload of this kind can't go from `dir` as it is, or null when a review covers it.
+  Every reason says what to do.
+*/
+export function reviewProblem(dir: string, upload: Upload): string | null {
+  const record = `tosijs-native reviewed --tier <tier> --report <file>`
+  if (!git(dir, 'rev-parse', '--is-inside-work-tree').ok)
+    return 'the app is not in a git repository, and a review is recorded against a commit'
+  const dirty = uncommitted(dir)
+  if (dirty.length > 0)
+    return `uncommitted changes to what ships (${listed(
+      dirty
+    )}): an upload builds the working tree, so commit them, review, then upload`
+  const found = readRecord(dir)
+  if (found == null)
+    return `no review covers this tree: run the pre-release review (${needed(
+      upload
+    )}) and record it with \`${record}\``
+  if (!tiersCover(found.tiers, upload))
+    return `the review recorded at ${found.commit.slice(0, 7)} is ${
+      found.tiers.join(' and ') || 'no tier'
+    }; ${
+      upload === 'store' ? 'a store build' : 'a tester upload'
+    } needs ${needed(upload)}`
+  if (!git(dir, 'merge-base', '--is-ancestor', found.commit, 'HEAD').ok)
+    return `the review recorded at ${found.commit.slice(
+      0,
+      7
+    )} is not in this branch's history: review this tree and record it with \`${record}\``
+  const changed = git(
+    dir,
+    'diff',
+    '--name-only',
+    found.commit,
+    'HEAD',
+    '--',
+    '.'
+  )
+    .out.split('\n')
+    .filter(Boolean)
+    .filter(ships)
+  if (changed.length > 0)
+    return `changed since the review at ${found.commit.slice(0, 7)}: ${listed(
+      changed
+    )}. Review what changed (${needed(
+      upload
+    )}) and record it with \`${record}\``
+  return null
+}
+
+/*
+  Records HEAD as reviewed at `tier`, with its report. Refuses a tree with uncommitted changes to
+  what ships, a report that isn't there, and one whose verdict is BLOCK or that states none
+  (the workflow's report says "Verdict: GO", "GO_WITH_FOLLOWUPS" or "BLOCK").
+*/
+export function recordReview(
+  dir: string,
+  tier: string,
+  report: string,
+  now = new Date()
+): ReviewRecord {
+  if (!TIERS.includes(tier as Tier))
+    throw new Error(`--tier ${tier}: one of ${TIERS.join(', ')}`)
+  if (!git(dir, 'rev-parse', '--is-inside-work-tree').ok)
+    throw new Error(
+      'the app is not in a git repository, and a review is recorded against a commit'
+    )
+  const reportFile = join(dir, report)
+  if (!existsSync(reportFile)) throw new Error(`no report at ${reportFile}`)
+  const verdict = readFileSync(reportFile, 'utf8')
+    .match(/Verdict:?\**\s*(GO_WITH_FOLLOWUPS|GO|BLOCK)\b/i)?.[1]
+    ?.toUpperCase()
+  if (verdict == null)
+    throw new Error(
+      `${report} states no verdict (Verdict: GO, GO_WITH_FOLLOWUPS or BLOCK)`
+    )
+  if (verdict === 'BLOCK')
+    throw new Error(
+      `${report} says BLOCK: clear its blockers before recording it`
+    )
+  const dirty = uncommitted(dir)
+  if (dirty.length > 0)
+    throw new Error(
+      `uncommitted changes to what ships (${listed(dirty)}): commit them first`
+    )
+  const commit = git(dir, 'rev-parse', 'HEAD').out
+  const before = readRecord(dir)
+  const same = before?.commit === commit
+  const record: ReviewRecord = {
+    commit,
+    tiers: [...new Set([...(same ? before.tiers : []), tier as Tier])],
+    reports: {
+      ...(same ? before.reports : {}),
+      [tier]: relative(dir, reportFile),
+    },
+    recorded: now.toISOString(),
+  }
+  writeFileSync(join(dir, RECORD_FILE), `${JSON.stringify(record, null, 2)}\n`)
+  return record
+}
+
+// An upload sent without a review covering it, and why: appended for the record.
+export function logUnreviewed(
+  dir: string,
+  upload: Upload,
+  reason: string,
+  problem: string,
+  now = new Date()
+): string {
+  const file = join(dir, UNREVIEWED_LOG)
+  mkdirSync(dirname(file), { recursive: true })
+  if (!existsSync(file))
+    writeFileSync(
+      file,
+      '# Uploads no review covered\n\nWritten by `tosijs-native upload --unreviewed`.\n\n'
+    )
+  const head = git(dir, 'rev-parse', '--short', 'HEAD').out || 'no commit'
+  appendFileSync(
+    file,
+    `- ${now.toISOString()} ${upload} upload at ${head}: ${reason} (refused because ${problem})\n`
+  )
+  return file
+}

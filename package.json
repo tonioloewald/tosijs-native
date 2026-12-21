@@ -91,6 +91,7 @@
     "dist/ui",
     "bin/api.ts",
     "bin/cli.ts",
+    "bin/reviewed.ts",
     "bin/app.ts",
     "bin/ios.ts",
     "bin/play.ts",

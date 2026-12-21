@@ -6,6 +6,17 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`upload` sends only a tree a pre-release review covers** (#5682). An app's release is its
+  upload, not a tag, and one app's TestFlight build went up with a day of unreviewed work in it.
+  `tosijs-native reviewed --tier <always-on|pre-minor|store> --report <file>` records HEAD as
+  reviewed in `review-record.json`. `upload` refuses, before building anything, when no record
+  covers the tree: a tester upload needs always-on, a store build pre-minor. Reports, checklists
+  and root Markdown changing since the review don't count. `--unreviewed "<why>"` sends anyway
+  and logs why (BUILDING.md, "A review covers every upload"). **When you upgrade:** record a
+  review before your next upload, or it is refused.
+
 ### Fixed
 
 - **The settings page writes only what changed.** Its rows' updates all run again on any setting's

@@ -215,12 +215,38 @@ refuse the install). With `files: true` the build also writes `NSUbiquitousConta
 shows the folder in iCloud Drive under the app's name; with `files: 'private'` it writes none,
 and the files sync in the container without being listed anywhere.
 
+## A review covers every upload
+
+An app has no npm version to key a pre-release review on: it uploads build numbers several times
+a day. So `upload` checks one covered the tree it is about to send, and refuses before building
+anything when none did, saying what to run:
+
+```sh
+# after the pre-release review (tosijs-coding-practices), once its majors are fixed:
+bunx tosijs-native reviewed --tier always-on --report reviews/<name>.md   # then commit review-record.json
+```
+
+- A tester upload (iOS `--internal`, any Google Play testing track) needs an **always-on**
+  review (or pre-minor).
+- A store build (iOS without `--internal`: it can go to App Review) needs a **pre-minor** review,
+  which has the store lens (or always-on and store, both recorded at one commit).
+- Covered means HEAD is the recorded commit, or follows it with nothing that ships changed:
+  review reports, `checks/` (device checklists and their answers), `review-record.json` and
+  Markdown at the repository's root don't ship. Uncommitted changes to anything that ships are
+  refused, since an upload builds the working tree.
+- `reviewed` refuses a report whose verdict is BLOCK or that states none. A second tier recorded
+  at the same commit is added to the first.
+- `upload --unreviewed "<why>"` sends anyway and appends why to `reviews/unreviewed-uploads.md`,
+  to commit. It's for an emergency, and the owner decides whether apps keep it.
+
 ## The App Store (iOS)
 
 ```sh
 bunx tosijs-native upload --target ios --team <id>              # for TestFlight and App Review
 bunx tosijs-native upload --target ios --team <id> --internal   # internal TestFlight only
 ```
+
+Each needs a review covering the tree (above): pre-minor for the first, always-on for `--internal`.
 
 `upload` makes a new store build (never one left from before, which could hold an older web
 build) and has Xcode export it: Xcode signs it with the team's Apple Distribution certificate
