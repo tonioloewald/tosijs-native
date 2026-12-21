@@ -195,7 +195,15 @@ web, Tauri) it is an `Audio` element, so one player's code runs everywhere. A so
 address `network` allows (each redirect checked first where it allows less than all of https),
 the app's own files, or a download's `src`, played from the file; never `blob:`. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player's reports (its end, to start the next track) while the app plays on. iOS may still end the
+player's reports (its end, to start the next track) while the app plays on. **Its IndexedDB,
+`localStorage` writes and `fetch` are not served while the shell's player is quiet**, between two
+tracks included: they live in WebKit's network process, which iOS holds while the app is behind and
+not playing. A write made at a track's end completes once the next track plays, or once the app is
+in front. A player that waits on one before starting the next track never starts it, so nothing plays
+again and the write never lands (one app lost a night's listening that way, 2026-12-21). Start the
+next track first and write behind it. Keep what must survive the app being ended in the meantime in
+the shell's own storage (`native.saves`, `native.files`), which the shell writes while the page runs.
+iOS may still end the
 page for its memory; the shell loads it again while the player plays on, and
 `native.media.held()` tells the new page what plays, so it takes that up rather than giving a
 source (which would stop it).
