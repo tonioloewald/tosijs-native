@@ -61,10 +61,12 @@ function git(dir: string, ...args: string[]): { ok: boolean; out: string } {
 }
 
 // What never ships in a store build: the review's own record and reports, the device checklists
-// and their answers, and the repository's own Markdown at its root (README, CHANGELOG, notes).
+// and their answers, tests, and the repository's own Markdown at its root (README, CHANGELOG, notes).
 // Markdown further in may be content an app bundles (its support pages), so it counts.
 export function ships(path: string): boolean {
   if (path.endsWith('.md') && !path.includes('/')) return false
+  // Tests never ship: a test added after the review (one that pins a fix) doesn't make it stale.
+  if (/\.(test|spec)\.[a-z]+$/.test(path)) return false
   if (path === RECORD_FILE || path.endsWith(`/${RECORD_FILE}`)) return false
   return !/(^|\/)(reviews|checks)\//.test(path)
 }

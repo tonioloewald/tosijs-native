@@ -231,8 +231,8 @@ bunx tosijs-native reviewed --tier always-on --report reviews/<name>.md   # then
 - A store build (iOS without `--internal`: it can go to App Review) needs a **pre-minor** review,
   which has the store lens (or always-on and store, both recorded at one commit).
 - Covered means HEAD is the recorded commit, or follows it with nothing that ships changed:
-  review reports, `checks/` (device checklists and their answers), `review-record.json` and
-  Markdown at the repository's root don't ship. Uncommitted changes to anything that ships are
+  review reports, `checks/` (device checklists and their answers), tests (`*.test.*`),
+  `review-record.json` and Markdown at the repository's root don't ship. Uncommitted changes to anything that ships are
   refused, since an upload builds the working tree.
 - `reviewed` refuses a report whose verdict is BLOCK or that states none. A second tier recorded
   at the same commit is added to the first.

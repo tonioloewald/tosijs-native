@@ -93,6 +93,9 @@ describe('upload refuses a tree no review covers', () => {
     expect(ships('support/fi.md')).toBe(true)
     expect(ships('reviews/x.md')).toBe(false)
     expect(ships(RECORD_FILE)).toBe(false)
+    expect(ships('src/review.test.ts')).toBe(false)
+    expect(ships('src/player.test.tjs')).toBe(false)
+    expect(ships('src/player.tjs')).toBe(true)
   })
 
   test('uncommitted changes to what ships are refused: an upload builds the working tree', () => {
