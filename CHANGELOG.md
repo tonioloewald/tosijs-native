@@ -6,6 +6,21 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The settings page writes only what changed.** Its rows' updates all run again on any setting's
+  change and on a change of language. Each rewrote its value, its `lang`, its switch or its slider
+  even when nothing in it had changed, and a line written with what it already says is drawn again:
+  one app's Settings flickered as data arrived after launch (2026-12-21).
+
+### Documented
+
+- **Background audio on iOS: a page's IndexedDB, `localStorage` writes and `fetch` wait while the
+  shell's player is quiet** (CAPABILITIES §11). They live in WebKit's network process, which iOS
+  holds between two tracks. A player that waits on a write before starting the next track never
+  starts it. Start the next track first, write behind it, and keep what must survive in
+  `native.saves` or `native.files` (#5676).
+
 ## [0.9.0] - 2026-12-20
 
 A phone and a tablet can be held apart: an iPhone upright while an iPad turns, as a till does.

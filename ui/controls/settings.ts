@@ -129,15 +129,20 @@ export function settingsPage({
     const icon = iconsByKey[field.key]?.()
     if (setting.readOnly || picked(field)) {
       const value = span()
+      // Each update writes only what changed: they all run again on any setting's change and
+      // on a change of language, and a line written with what it already says is drawn again,
+      // a flicker in a page someone is reading (one app's Settings, 2026-12-21).
       updates.push(() => {
         const lang = choiceOf(field, valueOf(field.key))?.lang
         // No lang at all otherwise: lang="" would say "unknown", over the page's own.
-        if (lang) value.lang = lang
-        else value.removeAttribute('lang')
-        value.textContent = textOf(
+        if (lang) {
+          if (value.lang !== lang) value.lang = lang
+        } else if (value.hasAttribute('lang')) value.removeAttribute('lang')
+        const text = textOf(
           localized && !lang,
           shown(field, valueOf(field.key))
         )
+        if (value.textContent !== text) value.textContent = text
       })
       return setting.readOnly
         ? row({ icon, title, value, localized })
@@ -158,7 +163,8 @@ export function settingsPage({
         onChange: () => set(field, toggle.checked),
       }) as HTMLInputElement
       updates.push(() => {
-        toggle.checked = valueOf(field.key) === true
+        const on = valueOf(field.key) === true
+        if (toggle.checked !== on) toggle.checked = on
       })
       return row({ icon, title, value: toggle, localized })
     }
@@ -171,7 +177,7 @@ export function settingsPage({
       // of what it is set to (the owner, 2026-12-04).
       const said = span({ class: 'setting-value' }) as HTMLElement
       const say = () => {
-        said.textContent = slider.value
+        if (said.textContent !== slider.value) said.textContent = slider.value
       }
       const slider = input({
         type: 'range',
@@ -183,7 +189,8 @@ export function settingsPage({
         onChange: () => set(field, Number(slider.value)),
       }) as HTMLInputElement
       updates.push(() => {
-        slider.value = String(valueOf(field.key))
+        const at = String(valueOf(field.key))
+        if (slider.value !== at) slider.value = at
         say()
       })
       return row({ icon, title, subtitle: said, value: slider, localized })
@@ -208,8 +215,9 @@ export function settingsPage({
       onChange: () => set(field, number ? Number(text.value) : text.value),
     }) as HTMLInputElement
     updates.push(() => {
-      if (document.activeElement !== text)
-        text.value = String(valueOf(field.key))
+      const now = String(valueOf(field.key))
+      if (document.activeElement !== text && text.value !== now)
+        text.value = now
     })
     return row({ icon, title, value: text, localized })
   }
