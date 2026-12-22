@@ -170,6 +170,7 @@
       "shells/swift/Sources/TosijsNativeShell/main.swift",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/Page.kt",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/Shell.kt",
+      "shells/kotlin/app/src/billing/java/net/tosijs/shell/Billing.kt",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/MainActivity.kt",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/TaskJob.kt",
       "shells/kotlin/app/src/main/java/net/tosijs/shell/Location.kt",

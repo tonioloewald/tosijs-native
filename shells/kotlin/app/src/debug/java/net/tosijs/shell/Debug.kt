@@ -41,7 +41,7 @@ object Debug {
             }
             "debug.reset" -> {
                 shell.saves = JSONObject()
-                shell.owned = JSONArray()
+                // Nothing owned to reset: ownership is the store's alone (Billing).
                 shell.achievements = JSONArray()
                 shell.tasks = JSONObject()
                 shell.abandonRun()

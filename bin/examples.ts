@@ -486,6 +486,10 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
             : needs[name] ?? []
         ),
         ...locationNeeds,
+        // Play Billing's own permission, in an app that names products (#4980).
+        ...(target === 'android' && app.config.products.length > 0
+          ? ['com.android.vending.BILLING']
+          : []),
       ]),
     ].sort()
     check(

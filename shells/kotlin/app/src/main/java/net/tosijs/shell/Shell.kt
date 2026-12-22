@@ -60,6 +60,9 @@ interface Platform {
     /** Asks Play for its review card; `done` hears whether Play was asked at all. */
     fun requestReview(done: (Boolean) -> Unit)
 
+    /** The activity Play's purchase sheet opens over; null with no window (a task run). */
+    fun purchaseActivity(): android.app.Activity?
+
     /**
      * Opens a page of the system's settings: "location" (the device's Location switch),
      * "notifications" (the app's notification settings) or "app" (the app's own page, with its
@@ -307,7 +310,6 @@ class Shell(
     // backup rules include (res/xml/saves_*.xml: domain "root" is this directory).
     private val file = File(context.dataDir, "tosijs-native.json")
     internal var saves = JSONObject()
-    internal var owned = JSONArray()
     internal var achievements = JSONArray()
     // The app's task: { every, lastRun } in ms, kept with the saves in the same file.
     internal var tasks = JSONObject()
@@ -324,6 +326,13 @@ class Shell(
         JSONObject()
     }
     internal val bundled: JSONObject = config.optJSONObject("capabilities") ?: JSONObject()
+    // The store: Google Play Billing in an app whose config names products (src/billing), none
+    // otherwise (src/nobilling). The config's product ids are all it knows.
+    internal val billing = Billing(
+        context,
+        config.optJSONArray("products")?.let { list -> (0 until list.length()).mapNotNull { list.opt(it) as? String } } ?: emptyList(),
+        emit,
+    )
     internal var capabilities = bundled
 
     // What the page may load: the policy the app was built with, served with every page.
@@ -460,7 +469,6 @@ class Shell(
         try {
             val data = JSONObject(file.readText())
             saves = data.optJSONObject("saves") ?: JSONObject()
-            owned = data.optJSONArray("owned") ?: JSONArray()
             achievements = data.optJSONArray("achievements") ?: JSONArray()
             tasks = data.optJSONObject("tasks") ?: JSONObject()
         } catch (e: Exception) {
@@ -613,7 +621,9 @@ class Shell(
         val tmp = File(file.path + ".tmp")
         try {
             tmp.writeText(
-                JSONObject().put("saves", saves).put("owned", owned).put("achievements", achievements)
+                // `owned` stays in the file's shape, always empty: ownership comes from the store
+                // alone (Billing), never from a file a backup could restore (the 0.8.0 review).
+                JSONObject().put("saves", saves).put("owned", JSONArray()).put("achievements", achievements)
                     .put("tasks", tasks).toString(),
             )
             if (!tmp.renameTo(file)) throw IOException("rename failed")
@@ -680,24 +690,21 @@ class Shell(
                 if (!headless) said.put("playback", "native")
                 answer(said)
             }
-            "products.owned", "products.restore" -> answer(JSONObject().put("owned", owned))
+            // Google Play Billing (src/billing), or no store (src/nobilling): Billing.kt.
+            "products.owned" -> billing.owned { answer(JSONObject().put("owned", it)) }
+            "products.restore" -> billing.restore { answer(JSONObject().put("owned", it)) }
             "products.purchase" -> {
-                arg("productId")
+                val productId = arg("productId")
                 // The account a purchase is for: a UUID (src/bridge.tjs ACCOUNT_TOKEN), checked
                 // before anything else, store or no store.
                 val account = args.opt("account")
                 if (account != null && account != JSONObject.NULL &&
                     !(account is String && ACCOUNT_TOKEN.matches(account))
                 ) throw BridgeError("products.purchase: account $account is not a UUID")
-                answer(
-                    JSONObject().put("status", "failed").put("owned", owned)
-                        .put("reason", "the Android shell has no store yet (Play Billing is not in this version)")
-                )
+                billing.purchase(platform.purchaseActivity(), productId, account as? String, answer)
             }
-            // No store yet (Play Billing comes with Android's first app that sells): no proofs.
-            "products.proofs" -> answer(JSONObject().put("proofs", JSONArray()))
-            // No store yet (Play Billing, #4980): nothing to price.
-            "products.prices" -> answer(JSONObject().put("prices", JSONObject()))
+            "products.proofs" -> billing.proofs { answer(JSONObject().put("proofs", it)) }
+            "products.prices" -> billing.prices { answer(JSONObject().put("prices", it)) }
             "achievements.unlocked" -> answer(JSONObject().put("unlocked", achievements))
             "achievements.unlock" -> {
                 val id = arg("achievementId")

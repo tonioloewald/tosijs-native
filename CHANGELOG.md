@@ -8,6 +8,20 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **Purchases on Android: Google Play Billing in the Kotlin shell** (#4980). The same
+  `products.*` contract as StoreKit's: a one-time product owned once bought, a subscription while
+  Play lists it; a purchase for the app's account (`obfuscatedAccountId`); `pending`, `cancelled`
+  and `failed` with Play's reason; every purchase acknowledged (Play refunds one left
+  unacknowledged for three days); proofs as Play's purchase token; prices from each
+  subscription's base plan (its renewal price and period) or a one-time product's offer; and the
+  `owned` event when the app returns to a purchase completed, refunded or lapsed while away.
+  Built only into an app whose config names products, with Play Billing Library 8 (which Play
+  requires of new apps and updates from 31 August 2026) and the billing permission it brings; an
+  app without products carries neither (`bun run examples` checks the permission). Without Google
+  Play there is no store: nothing owned or priced, and a purchase fails saying why.
+  **Security:** the Kotlin shell no longer reads `owned` from its save file (the 0.8.0 review: on
+  Android 7 to 11, adb restore could rewrite it); ownership is Play's alone, and the file keeps an
+  empty `owned` for its shape.
 - **`upload` sends only a tree a pre-release review covers** (#5682). An app's release is its
   upload, not a tag, and one app's TestFlight build went up with a day of unreviewed work in it.
   `tosijs-native reviewed --tier <always-on|pre-minor|store> --report <file>` records HEAD as

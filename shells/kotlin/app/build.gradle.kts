@@ -42,6 +42,11 @@ val deviceBackup = declared["deviceBackup"] != null
 // The one place backup is decided: the shell reads it back from the manifest's allowBackup flag.
 val backedUp = cloudSaves || deviceBackup
 val reviews = declared["reviews"] != null
+// Google Play Billing, in an app whose config names products (the bundled config's `products`, ids
+// only): its library and the billing permission it brings are in no other APK (src/billing,
+// src/nobilling; #4980).
+val billing =
+    configFile.exists() && ((JsonSlurper().parse(configFile) as? Map<*, *>)?.get("products") as? List<*>)?.isNotEmpty() == true
 
 // What the manifest asks for: only what a declared capability needs. `required="false"`
 // keeps the app installable on a device without the hardware, where it answers `unavailable`.
@@ -195,6 +200,8 @@ android {
         assets.directories.add(web.path)
         // Play's review card, or nothing, as the config says (src/reviews, src/noreviews).
         kotlin.directories.add(if (reviews) "src/reviews/java" else "src/noreviews/java")
+        // Google Play Billing, or no store, as the config's products say (src/billing, src/nobilling).
+        kotlin.directories.add(if (billing) "src/billing/java" else "src/nobilling/java")
     }
 }
 
@@ -251,4 +258,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     // Only in an app that declares reviews.
     if (reviews) implementation("com.google.android.play:review:2.0.2")
+    // Only in an app that names products: Play Billing Library 8, which Play requires of new apps
+    // and updates from 31 August 2026.
+    if (billing) implementation("com.android.billingclient:billing:8.0.0")
 }

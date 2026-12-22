@@ -317,6 +317,8 @@ class MainActivity : Activity(), Platform {
         Playback.inFront = true
         webView.onResume()
         shell.noticeFiles()
+        // A pending purchase completed, a refund or a lapse while away: the `owned` event (Billing).
+        shell.billing.recheck()
         emit("resume", JSONObject())
     }
 
@@ -444,6 +446,8 @@ class MainActivity : Activity(), Platform {
     }
 
     override fun requestReview(done: (Boolean) -> Unit) = Reviews.request(this, done)
+
+    override fun purchaseActivity(): android.app.Activity = this
 
     override fun openSettings(page: String): Boolean {
         val app = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
