@@ -75,13 +75,35 @@ export const textScale = (): number => {
 /*
   A row's height in this look, with a subtitle or without, grown with larger text as the rows'
   styles grow it (never smaller than the look's, a finger's height); `scale` 1 for the look's
-  own. The text size can change while a list is up, so bind one in tosijs's variable-height
+  own. At the system's accessibility text sizes a row's words wrap and it grows to hold them, so
+  this is then its least. The text size can change while a list is up, so bind one in tosijs's variable-height
   mode, which measures the rows it builds: `virtual: { height: rowHeight(true), minHeight:
   rowHeight(true, 1), scrollContainer: 'window' }`.
 */
 export const rowHeight = (subtitle = false, scale = textScale()): number =>
   HEIGHTS[navStyle(document.documentElement)][subtitle ? 1 : 0] *
   Math.max(1, scale)
+
+/*
+  The system's accessibility text sizes (iOS's five start at 1.6; the largest ordinary one is
+  1.35): `data-large-text` on the root while one is in force, for the rows below, which wrap their
+  words and grow rather than cut them off, as iOS's lists do (#5790). The shells put the text size
+  on the root's style, so that is what is watched.
+*/
+const LARGE_TEXT = 1.5
+let followingTextSize = false
+const followTextSize = () => {
+  if (followingTextSize) return
+  followingTextSize = true
+  const root = document.documentElement
+  const draw = () =>
+    root.toggleAttribute('data-large-text', textScale() >= LARGE_TEXT)
+  draw()
+  new MutationObserver(draw).observe(root, {
+    attributes: true,
+    attributeFilter: ['style'],
+  })
+}
 
 type Child = ElementPart
 
@@ -490,6 +512,7 @@ export class TosiList extends withAttributes({
 
   connectedCallback(): void {
     super.connectedCallback()
+    followTextSize()
     // Its rows' height is the look's (44 points on iOS): from the first frame (./nav-style.ts).
     drawNow(this)
   }
@@ -742,6 +765,22 @@ export class TosiList extends withAttributes({
       _tosiIconSize: '16px',
       _tosiIconStroke: 'currentColor',
     },
+
+    // The accessibility text sizes: words wrap, the row grows (followTextSize, above).
+    ':root[data-large-text] tosi-list .tosi-row': {
+      height: 'auto',
+      minHeight: 'var(--tosi-row-height)',
+      paddingTop: '12px',
+      paddingBottom: '12px',
+      _tosiIconSize: '32px',
+    },
+    ':root[data-large-text] tosi-list .tosi-row.two': {
+      height: 'auto',
+      minHeight: 'var(--tosi-row-height-two)',
+    },
+    ':root[data-large-text] tosi-list .tosi-row-title, :root[data-large-text] tosi-list .tosi-row-subtitle, :root[data-large-text] tosi-list .tosi-row-value':
+      { whiteSpace: 'normal', overflowWrap: 'break-word' },
+    ':root[data-large-text] tosi-list .tosi-row-value': { textAlign: 'end' },
 
     // iOS separators: a hairline from the text to the trailing edge, none after the last.
     ':host[nav-style="ios"] .tosi-row::after': {

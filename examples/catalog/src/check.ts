@@ -109,6 +109,39 @@ export async function checkShell(
       },
     ],
     [
+      // At the system's accessibility text sizes a row's words wrap and it grows to hold them, as
+      // iOS's lists do; at the ordinary ones it is one line of the look's height (#5790).
+      'a row too long for its line wraps at the accessibility text sizes, and only then',
+      async () => {
+        const root = document.documentElement
+        const before = root.style.getPropertyValue('--tosi-text-scale')
+        const long = 'Shows to keep ready on this device, however long it is'
+        const list = tosiList({}, row({ title: long, value: '5 shows' }))
+        const { page, holder } = holdPage(list)
+        const text = page.querySelector('.tosi-row-title') as HTMLElement
+        const line = page.querySelector('.tosi-row') as HTMLElement
+        const cut = () => text.scrollWidth > text.clientWidth + 1
+        try {
+          root.style.setProperty('--tosi-text-scale', '1')
+          // The text size is followed by an observer, which runs as a microtask.
+          await Promise.resolve()
+          const height = line.offsetHeight
+          if (!cut() || height !== rowHeight(false, 1))
+            throw new Error(`at the ordinary size: ${height}px, cut: ${cut()}`)
+          root.style.setProperty('--tosi-text-scale', '2')
+          await Promise.resolve()
+          if (cut() || line.offsetHeight < text.offsetHeight)
+            throw new Error(`at twice the size it is cut off`)
+          if (line.offsetHeight < rowHeight(false, 2) + 20)
+            throw new Error(`the row did not grow: ${line.offsetHeight}px`)
+        } finally {
+          if (before) root.style.setProperty('--tosi-text-scale', before)
+          else root.style.removeProperty('--tosi-text-scale')
+          holder.remove()
+        }
+      },
+    ],
+    [
       // tosijs-ui puts its select's own padding (8px a side, on its :host) in a stylesheet when the
       // first select connects, after the look's: a rule as specific as it lost on order, and the
       // select's text sat against a pill's curve (the 0.9.0 review). The look's must win whatever

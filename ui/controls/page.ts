@@ -208,6 +208,10 @@ export class TosiPage extends withAttributes({
     title.textContent = heading
     largeTitle.textContent = heading
     sideTitle.textContent = heading
+    // A page with no heading has no empty one for a screen reader to stop at. Its room stays: the
+    // bar's columns are laid out round it.
+    for (const each of [title, largeTitle, sideTitle])
+      each.style.visibility = heading === '' ? 'hidden' : ''
     back.hidden = !this.hasBack
     backLabel.textContent = textOf(this.localized, this.back)
     back.setAttribute('aria-label', localize('Back'))

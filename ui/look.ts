@@ -155,7 +155,8 @@ function glass(accent: string): { light: Vars; dark: Vars } {
       'bar-bg': 'transparent',
       'bar-filter': 'none',
       text: '#1d1d1f',
-      muted: '#1d1d1fa6',
+      // 4.5 to 1 on the backdrop too, whose top is the accent's own tint (WCAG AA; it was 3.6).
+      muted: '#1d1d1fcc',
       accent,
       'on-accent': '#ffffff',
       danger: '#d70015',
