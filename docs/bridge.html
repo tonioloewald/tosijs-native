@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=b227f2a227fa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="bridge.tjs">
 <h1 id="the-bridge">The bridge</h1>
 <p>The <strong>bridge</strong> is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
@@ -358,8 +358,8 @@ is the only place the protocol is written down.</p>
 </tr>
 <tr>
 <td><code>library.answer</code></td>
-<td><code>{ seq, status }</code></td>
-<td><code>{}</code>: how an ask ended: <code>playing</code>, <code>notFound</code> or <code>failed</code></td>
+<td><code>{ seq, status, id?, title?, subtitle? }</code></td>
+<td><code>{}</code>: how an ask ended: <code>playing</code>, <code>notFound</code> or <code>failed</code>; a look, <code>found</code> (with what: <code>id</code>, <code>title</code> and maybe <code>subtitle</code>), <code>notFound</code>, <code>failed</code>, or <code>unknown</code> when the page can&#39;t say</td>
 </tr>
 </tbody></table>
 <p>A purchase <code>status</code> is <code>purchased</code>, <code>cancelled</code>, <code>pending</code> (e.g. Ask to Buy) or <code>failed</code>.
@@ -563,7 +563,7 @@ backgrounded stops holding when it hears it; every other shell answers <code>{}<
 </tr>
 <tr>
 <td><code>library</code></td>
-<td><code>{ seq, from, id?, name? }</code> (something is asked for: <code>from</code> is <code>siri</code> or <code>car</code>; an <code>id</code> from the car&#39;s list, or a <code>name</code> as it was said, or neither to carry on. The page answers with <code>library.answer</code> and the same <code>seq</code>)</td>
+<td><code>{ seq, from, id?, name?, latest?, look? }</code> (<code>latest</code>: the newest there is, whether or not a name says of what; <code>look</code>: only what it would play, nothing started. Something is asked for: <code>from</code> is <code>siri</code> or <code>car</code>; an <code>id</code> from the car&#39;s list, or a <code>name</code> as it was said, or neither to carry on. The page answers with <code>library.answer</code> and the same <code>seq</code>)</td>
 </tr>
 </tbody></table>
 <p>After <code>store.changed</code>, <code>store.get</code> answers the new value for each key, or <code>null</code> for one that

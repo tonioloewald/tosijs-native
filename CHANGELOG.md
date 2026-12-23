@@ -9,7 +9,9 @@ All notable changes to tosijs-native. The format follows
 Siri says what it is about to play, plays the latest, and answers "what's playing?"; and lists and
 menus read whole at an iPhone's largest text.
 
-Sizes (gzip, from the build): SIZES
+Sizes (gzip, from the build): shared 45.3 kb (+0.3), contract 21.9 kb (+0.4: its case), controls
+16.0 kb (+0.3: rows that wrap), index 12.5 kb (+0.1), look 5.3 kb (+0.2), and 0.4 kb the last two
+now share, since 0.10.0.
 
 ### Added
 

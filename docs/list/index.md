@@ -3,7 +3,8 @@
   `<tosi-list>` and its rows: lists in the platform's style, for tosijs list bindings, which
   virtualize them (only the rows on screen exist, so 10,000 rows cost what 15 do).
 
-  Rows have a fixed height, which is what lets a binding virtualize: `rowHeight()` gives it,
+  Rows are of one height at the ordinary text sizes, and grow with their words at the accessibility
+  ones. `rowHeight()` gives it, which is what lets a binding virtualize,
   for the look and for rows with a subtitle or without, grown with the system's text size
   (tosijs-native's --tosi-text-scale). In a page (./page.ts) the list scrolls with the page, and
   the text size can change while it is up, so bind it with `virtual: { height: rowHeight(),

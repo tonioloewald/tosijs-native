@@ -36,12 +36,13 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=b227f2a227fa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="list.ts">
 <h1 id="tosi-list-and-row">tosi-list and row()</h1>
 <p>  <code>&lt;tosi-list&gt;</code> and its rows: lists in the platform&#39;s style, for tosijs list bindings, which
   virtualize them (only the rows on screen exist, so 10,000 rows cost what 15 do).</p>
-<p>  Rows have a fixed height, which is what lets a binding virtualize: <code>rowHeight()</code> gives it,
+<p>  Rows are of one height at the ordinary text sizes, and grow with their words at the accessibility
+  ones. <code>rowHeight()</code> gives it, which is what lets a binding virtualize,
   for the look and for rows with a subtitle or without, grown with the system&#39;s text size
   (tosijs-native&#39;s --tosi-text-scale). In a page (./page.ts) the list scrolls with the page, and
   the text size can change while it is up, so bind it with <code>virtual: { height: rowHeight(),   minHeight: rowHeight(false, 1), scrollContainer: &#39;window&#39; }</code> (tosijs measures the rows).</p>

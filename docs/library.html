@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=b227f2a227fa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="library.tjs">
 <h1 id="what-can-be-played-by-name">What can be played, by name</h1>
 <p>An app that plays audio can be asked for something without being looked at: by voice (Siri), or
@@ -52,12 +52,23 @@ for; the shell does the rest. On iPhone only so far: Android Auto isn&#39;t buil
   names<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'show:7'</span><span class="token punctuation">,</span> title<span class="token operator">:</span> <span class="token string">'A Show'</span> <span class="token punctuation">}</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
 <span class="token punctuation">}</span><span class="token punctuation">)</span>
 
-native<span class="token punctuation">.</span>library<span class="token punctuation">.</span><span class="token function">onAsk</span><span class="token punctuation">(</span><span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">{</span> id<span class="token punctuation">,</span> name<span class="token punctuation">,</span> from <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+native<span class="token punctuation">.</span>library<span class="token punctuation">.</span><span class="token function">onAsk</span><span class="token punctuation">(</span><span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">{</span> id<span class="token punctuation">,</span> name<span class="token punctuation">,</span> latest<span class="token punctuation">,</span> from <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
   <span class="token keyword">if</span> <span class="token punctuation">(</span>id <span class="token operator">!=</span> <span class="token keyword">null</span><span class="token punctuation">)</span> <span class="token keyword">return</span> <span class="token function">play</span><span class="token punctuation">(</span>id<span class="token punctuation">)</span>          <span class="token comment">// picked in the car, or a name that matched</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>latest<span class="token punctuation">)</span> <span class="token keyword">return</span> <span class="token function">play</span><span class="token punctuation">(</span><span class="token function">newest</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>        <span class="token comment">// "play the latest podcast"</span>
   <span class="token keyword">if</span> <span class="token punctuation">(</span>name <span class="token operator">==</span> <span class="token keyword">null</span><span class="token punctuation">)</span> <span class="token keyword">return</span> <span class="token function">resume</span><span class="token punctuation">(</span><span class="token punctuation">)</span>        <span class="token comment">// "play &lt;the app>": carry on</span>
   <span class="token keyword">return</span> <span class="token function">playSearch</span><span class="token punctuation">(</span>name<span class="token punctuation">)</span>                  <span class="token comment">// asked for by a name that matched nothing here</span>
+<span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+  <span class="token comment">// What asking for it would play, without playing it: what Siri then says it is playing.</span>
+  <span class="token function-variable function">look</span><span class="token operator">:</span> <span class="token keyword">async</span> <span class="token punctuation">(</span>ask<span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+    <span class="token keyword">const</span> episode <span class="token operator">=</span> <span class="token keyword">await</span> <span class="token function">wouldPlay</span><span class="token punctuation">(</span>ask<span class="token punctuation">)</span>
+    <span class="token keyword">return</span> episode <span class="token operator">&amp;&amp;</span> <span class="token punctuation">{</span> id<span class="token operator">:</span> episode<span class="token punctuation">.</span>id<span class="token punctuation">,</span> title<span class="token operator">:</span> episode<span class="token punctuation">.</span>title<span class="token punctuation">,</span> subtitle<span class="token operator">:</span> episode<span class="token punctuation">.</span>show <span class="token punctuation">}</span>
+  <span class="token punctuation">}</span><span class="token punctuation">,</span>
 <span class="token punctuation">}</span><span class="token punctuation">)</span>
 </code></pre>
+<p>Give a <code>look</code> and Siri names what it plays (&quot;The Santa Suit, by Planet Money&quot;) and says when the app
+has no such thing; without one it repeats the words it heard, or the app&#39;s own name. It is asked
+first and has eight seconds; what it answers is spoken aloud, on a locked phone too, so leave it
+out if titles are private; what it finds comes to the handler by its <code>id</code>, with no <code>name</code>.</p>
 <p><code>onAsk</code>&#39;s handler starts the audio and resolves <code>true</code> once it has, or <code>false</code> when there is
 nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;
 whichever way it fails, Siri says only that something went wrong. A phone in a pocket may have

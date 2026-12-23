@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.10.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.11.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -54,7 +54,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.10.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.11.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -72,7 +72,7 @@ Google Play's, which no app has sold through yet), achievements and saves,
 it covers cloud saves, files, sharing, links, keeping the screen awake, notifications,
 permissions, reviews, a background task, background audio, location (including a route recorded
 in the background), the app's settings as a schema, reading text past CORS, downloads, and being
-asked for something by name (Siri and CarPlay, neither seen working on a phone or in a car yet):
+asked for something by name (Siri, on an iPhone; CarPlay's own screen hasn't been seen yet):
 [CAPABILITIES.md](CAPABILITIES.md) says how each is designed and where each stands. What is not
 fixed yet is listed in [CHANGELOG.md](CHANGELOG.md). The JS side is written in TJS;
 [TJS-FINDINGS.md](TJS-FINDINGS.md) records how that is going.
@@ -501,7 +501,7 @@ citizen of its platform:
 | `reviews` | the store's own rating prompt, and its write-a-review page |
 | `tasks` | one background task (a mail check, a feed refresh), run at most once per interval: certainly when the app is next open, and in the background where the platform allows |
 | `backgroundAudio` | audio the player started plays on in the background, with the system's media controls (lock screen, notification, headset) |
-| `library`, with `siri` and `car` | the page says what it can play, by name, and answers when something is asked for: by voice (`siri`: SiriKit's play-media intent, iOS), or from the car's screen (`car`: CarPlay, which needs an entitlement Apple grants on request). Either can start the app with no screen: the page then runs with no window, and the phone takes the same page over when it opens |
+| `library`, with `siri` and `car` | the page says what it can play, by name, and answers when something is asked for: by voice (`siri`: SiriKit's play-media intent, iOS), or from the car's screen (`car`: CarPlay, which needs an entitlement Apple grants on request). Either can start the app with no screen: the page then runs with no window, and the phone takes the same page over when it opens. With a `look`, the page first says what an ask would play, and Siri says its title and subtitle aloud, on a locked phone too: an app whose titles are private should leave it out |
 | `openExternal` | opening a link in the system browser or mail app |
 | `appLinks` | links to the app's own site (`{ domains, paths }`) open the app where it is installed, and the site where it is not: Universal Links on iOS. The page hears of the link that launched the app once (`appLinks.initial()`) and of each one opened while it runs (`onAppLink`), only a link the config claims, checked by the API and again in the shell (`allowedAppLink`). The iOS build gives the app its domains (Associated Domains, `applinks:<domain>`); the site serves the file `appSiteAssociation(config, team)` makes. The Android build gives its main activity a verified intent filter (`autoVerify`, https, each domain, each path and what is below it); the site serves `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the SHA-256 fingerprint of the key the app is signed with (Play's app signing key for an app from Google Play, the debug key for one installed from a computer). On the web, the page's own address |
 | `keepAwake` | the screen stays on while the player plays without touching it |
@@ -896,7 +896,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
 | `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell's player (AVPlayer) passes the contract | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell's player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device | contract; a mediaPlayback service and a media notification; the shell's player (MediaPlayer, audio focus, a wake lock) passes the contract on the emulator; end to end on the emulator with it (`bin/media-android.ts`): 90 s after leaving the app the page still heard it, never frozen, a track played through and the next started, and the system's pause paused it and reached the page; the media card seen, and on a Galaxy A17 it pauses and skips the page (the owner, with page audio; the shell's player not yet seen on a phone) | unavailable | contract (`navigator.mediaSession`) |
-| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. **Not yet seen:** a spoken request, CarPlay's own screen | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
+| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. On an iPhone, by voice, locked and closed (2026-12-23): a show, an episode, the latest, a show the app doesn't follow, carrying on, and "what's playing?", Siri naming what plays. **Not yet seen:** CarPlay's own screen | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
 | Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)`, and the window's insets as `--tosi-safe-*` from the page's first script until WebKit's arrive (about 0.4 s in, the page drew with none and jumped) | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136, from each page's first script (a document-start script) | not applicable | the browser's back; `env()` |
@@ -967,11 +967,9 @@ an account, a device or a decision:
 5. **A purchase on Google Play.** With an app on an internal track and a licence tester: buy,
    cancel, a pending purchase that completes (Play's test card for slow payments), a refund,
    and restore on a second phone.
-6. **Siri, and the car.** On an iPhone, with an app that declares `siri`: ask for something by
-   name with the phone locked and the app closed, then open the phone. With CarPlay audio
-   granted by Apple: the same in a car, and the car's own screen (in the Simulator, I/O ›
-   External Displays › CarPlay). What is seen so far is the path from the ask on, in the
-   Simulator (`bun bin/library-ios.ts`): playing 0.6 s after, with no screen.
+6. **The car.** Siri works by voice on an iPhone, locked and closed (2026-12-23). Still to see:
+   the same with the phone connected to a car, and, with CarPlay audio granted by Apple, the
+   car's own screen (in the Simulator, I/O › External Displays › CarPlay).
 7. **The pause hold on an iPhone.** Background the app during a save and see that it
    finishes. Every device claim about the hold rests on the Simulator and WebKit's source.
 8. **A real purchase.** An app record and one product in App Store Connect, a signed build on
@@ -2006,7 +2004,7 @@ is the only place the protocol is written down.
 | `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
 | `library.set` | `{ tabs: [{ id, title, icon?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
 | `library.asked` | `{}` | `{ ask }`: a `library` event's payload that came before the page listened, once; else `null` |
-| `library.answer` | `{ seq, status }` | `{}`: how an ask ended: `playing`, `notFound` or `failed` |
+| `library.answer` | `{ seq, status, id?, title?, subtitle? }` | `{}`: how an ask ended: `playing`, `notFound` or `failed`; a look, `found` (with what: `id`, `title` and maybe `subtitle`), `notFound`, `failed`, or `unknown` when the page can't say |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
@@ -2177,7 +2175,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
 | `appLink` | `{ url }` (a link the config's `appLinks` claim was opened while the app runs) |
 | `playback` | `{ events: [name], state }` (the shell's player: what happened, and where it is now) |
-| `library` | `{ seq, from, id?, name? }` (something is asked for: `from` is `siri` or `car`; an `id` from the car's list, or a `name` as it was said, or neither to carry on. The page answers with `library.answer` and the same `seq`) |
+| `library` | `{ seq, from, id?, name?, latest?, look? }` (`latest`: the newest there is, whether or not a name says of what; `look`: only what it would play, nothing started. Something is asked for: `from` is `siri` or `car`; an `id` from the car's list, or a `name` as it was said, or neither to carry on. The page answers with `library.answer` and the same `seq`) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -2509,12 +2507,24 @@ await native.library.set({
   names: [{ id: 'show:7', title: 'A Show' }],
 })
 
-native.library.onAsk(async ({ id, name, from }) => {
+native.library.onAsk(async ({ id, name, latest, from }) => {
   if (id != null) return play(id)          // picked in the car, or a name that matched
+  if (latest) return play(newest())        // "play the latest podcast"
   if (name == null) return resume()        // "play <the app>": carry on
   return playSearch(name)                  // asked for by a name that matched nothing here
+}, {
+  // What asking for it would play, without playing it: what Siri then says it is playing.
+  look: async (ask) => {
+    const episode = await wouldPlay(ask)
+    return episode && { id: episode.id, title: episode.title, subtitle: episode.show }
+  },
 })
 ```
+
+Give a `look` and Siri names what it plays ("The Santa Suit, by Planet Money") and says when the app
+has no such thing; without one it repeats the words it heard, or the app's own name. It is asked
+first and has eight seconds; what it answers is spoken aloud, on a locked phone too, so leave it
+out if titles are private; what it finds comes to the handler by its `id`, with no `name`.
 
 `onAsk`'s handler starts the audio and resolves `true` once it has, or `false` when there is
 nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;
@@ -2711,7 +2721,8 @@ Source: /look/
   `<tosi-list>` and its rows: lists in the platform's style, for tosijs list bindings, which
   virtualize them (only the rows on screen exist, so 10,000 rows cost what 15 do).
 
-  Rows have a fixed height, which is what lets a binding virtualize: `rowHeight()` gives it,
+  Rows are of one height at the ordinary text sizes, and grow with their words at the accessibility
+  ones. `rowHeight()` gives it, which is what lets a binding virtualize,
   for the look and for rows with a subtitle or without, grown with the system's text size
   (tosijs-native's --tosi-text-scale). In a page (./page.ts) the list scrolls with the page, and
   the text size can change while it is up, so bind it with `virtual: { height: rowHeight(),

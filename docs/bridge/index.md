@@ -78,7 +78,7 @@ is the only place the protocol is written down.
 | `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
 | `library.set` | `{ tabs: [{ id, title, icon?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
 | `library.asked` | `{}` | `{ ask }`: a `library` event's payload that came before the page listened, once; else `null` |
-| `library.answer` | `{ seq, status }` | `{}`: how an ask ended: `playing`, `notFound` or `failed` |
+| `library.answer` | `{ seq, status, id?, title?, subtitle? }` | `{}`: how an ask ended: `playing`, `notFound` or `failed`; a look, `found` (with what: `id`, `title` and maybe `subtitle`), `notFound`, `failed`, or `unknown` when the page can't say |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
@@ -249,7 +249,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
 | `appLink` | `{ url }` (a link the config's `appLinks` claim was opened while the app runs) |
 | `playback` | `{ events: [name], state }` (the shell's player: what happened, and where it is now) |
-| `library` | `{ seq, from, id?, name? }` (something is asked for: `from` is `siri` or `car`; an `id` from the car's list, or a `name` as it was said, or neither to carry on. The page answers with `library.answer` and the same `seq`) |
+| `library` | `{ seq, from, id?, name?, latest?, look? }` (`latest`: the newest there is, whether or not a name says of what; `look`: only what it would play, nothing started. Something is asked for: `from` is `siri` or `car`; an `id` from the car's list, or a `name` as it was said, or neither to carry on. The page answers with `library.answer` and the same `seq`) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which

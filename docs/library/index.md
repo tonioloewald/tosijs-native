@@ -15,12 +15,24 @@ await native.library.set({
   names: [{ id: 'show:7', title: 'A Show' }],
 })
 
-native.library.onAsk(async ({ id, name, from }) => {
+native.library.onAsk(async ({ id, name, latest, from }) => {
   if (id != null) return play(id)          // picked in the car, or a name that matched
+  if (latest) return play(newest())        // "play the latest podcast"
   if (name == null) return resume()        // "play <the app>": carry on
   return playSearch(name)                  // asked for by a name that matched nothing here
+}, {
+  // What asking for it would play, without playing it: what Siri then says it is playing.
+  look: async (ask) => {
+    const episode = await wouldPlay(ask)
+    return episode && { id: episode.id, title: episode.title, subtitle: episode.show }
+  },
 })
 ```
+
+Give a `look` and Siri names what it plays ("The Santa Suit, by Planet Money") and says when the app
+has no such thing; without one it repeats the words it heard, or the app's own name. It is asked
+first and has eight seconds; what it answers is spoken aloud, on a locked phone too, so leave it
+out if titles are private; what it finds comes to the handler by its `id`, with no `name`.
 
 `onAsk`'s handler starts the audio and resolves `true` once it has, or `false` when there is
 nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;
