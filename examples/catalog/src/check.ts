@@ -241,7 +241,8 @@ export async function checkShell(
         field.style.width = '90px'
         const tick = document.createElement('input')
         tick.type = 'checkbox'
-        Object.assign(tick.style, { width: '22px', height: '22px' })
+        // Sized, as an app's is: the look gives a bare one a text field's width (#5805).
+        tick.style.width = '22px'
         const alone = document.createElement('input')
         alone.style.width = 'auto'
         const { page, holder } = holdPage(
@@ -257,10 +258,10 @@ export async function checkShell(
             await Promise.resolve()
             if (scale === '1' && Math.round(field.offsetWidth) !== 90)
               throw new Error(`a field of 90px is ${field.offsetWidth}px`)
-            if (Math.round(tick.offsetWidth) !== 22)
-              throw new Error(
-                `at ${scale} a checkbox of 22px is ${tick.offsetWidth}px`
-              )
+            // Not by its pixels: each platform draws a checkbox its own size. What let one
+            // shrink to nothing was a least width of 0.
+            if (getComputedStyle(tick).minWidth === '0px')
+              throw new Error(`at ${scale} a checkbox may shrink to nothing`)
             const { scroller } = page as unknown as { scroller: HTMLElement }
             const over = scroller.scrollWidth - scroller.clientWidth
             if (over > 1)
