@@ -1584,7 +1584,7 @@ export const contractCases = [
       early.then((status) => (answered = status))
       await until(() => answered != '', 'an ask from before the page listened never got an answer', 600)
       same(answered, 'playing', 'the answer to an ask from before the page listened')
-      same(heard, [{ id: 'show', name: 'contract show', from: 'siri' }], 'what the page was asked')
+      same(heard, [{ id: 'show', name: 'contract show', latest: false, from: 'siri' }], 'what the page was asked')
       same((await cold.call('library.asked', {})).ask, null, 'an ask still waiting after the page answered it')
       // And one that is listening: a row picked in the car, no name at all, a name it hasn't.
       const live = await harness.make()
@@ -1599,6 +1599,7 @@ export const contractCases = [
       })
       same(await harness.simulate.asked(live, { from: 'car', id: 'episode' }), 'playing', 'the answer to a row picked in the car')
       same(await harness.simulate.asked(live, { from: 'siri' }), 'playing', 'the answer to being asked to carry on')
+      same(await harness.simulate.asked(live, { from: 'siri', latest: true }), 'playing', 'the answer to being asked for the latest')
       answer = 'no'
       same(await harness.simulate.asked(live, { from: 'siri', name: 'Something Else' }), 'notFound', 'the answer when there is nothing to play')
       answer = 'throw'
@@ -1606,13 +1607,57 @@ export const contractCases = [
       same(
         asks,
         [
-          { id: 'episode', name: null, from: 'car' },
-          { id: null, name: null, from: 'siri' },
-          { id: null, name: 'Something Else', from: 'siri' },
-          { id: 'episode', name: null, from: 'car' },
+          { id: 'episode', name: null, latest: false, from: 'car' },
+          { id: null, name: null, latest: false, from: 'siri' },
+          { id: null, name: null, latest: true, from: 'siri' },
+          { id: null, name: 'Something Else', latest: false, from: 'siri' },
+          { id: 'episode', name: null, latest: false, from: 'car' },
         ],
         'what the listening page was asked'
       )
+    },
+  },
+  {
+    // Siri says what it is about to play: it is told that, rather than the words it heard.
+    name: 'a look says what an ask would play, and starts nothing',
+    run: async (harness) => {
+      if (!harness.simulate?.asked) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('library')) return SKIP
+      await n.library.set({ names: [{ id: 'show', title: 'The Contract Show' }] })
+      const look = (ask = {}) => harness.simulate.asked(bridge, { from: 'siri', look: true, ...ask })
+      let started = 0
+      const handler = async () => {
+        started++
+        return true
+      }
+      const throws = (options) => {
+        try {
+          n.library.onAsk(handler, options)
+        } catch (e) {
+          return true
+        }
+        return false
+      }
+      same(throws({ look: 'yes' }), true, 'a look that is not a function is refused')
+      n.library.onAsk(handler)
+      same((await look({ name: 'contract show' })).status, 'unknown', 'a page with no look')
+      let found: {} | null = { id: 'episode', title: 'An Episode', subtitle: 'The Contract Show' }
+      const looked = []
+      n.library.onAsk(handler, {
+        look: async (ask) => {
+          looked.push(ask)
+          return found
+        },
+      })
+      same(await look({ name: 'contract show' }), { status: 'found', id: 'episode', title: 'An Episode', subtitle: 'The Contract Show' }, 'what a look found')
+      same(looked, [{ id: 'show', name: 'contract show', latest: false, from: 'siri' }], 'what the look was asked')
+      found = null
+      same((await look({ name: 'Something Else' })).status, 'notFound', 'a look that finds nothing')
+      found = { id: 'episode' }
+      same((await look()).status, 'failed', 'a look whose answer has no title')
+      same(started, 0, 'a look started something')
     },
   },
   {

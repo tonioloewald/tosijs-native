@@ -2,7 +2,7 @@
 // another, tells the system what is playing, and answers the system's buttons. With
 // `backgroundAudio` it plays on when the player leaves the app, where the platform allows.
 // The page is tosijs and tosijs-ui, in the look of the shell it runs in (tosijs-native/look).
-import { createNative, nativeBridge } from 'tosijs-native'
+import { createNative, nativeBridge, type LibraryAsk } from 'tosijs-native'
 import { bind, elements, tosi } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import config from '../tosijs-native.config'
@@ -145,13 +145,34 @@ await native.library.set({
   ],
   names: TRACKS.map((title, index) => ({ id: id(index), title })),
 })
-native.library.onAsk(async ({ id: asked, name }) => {
-  // Neither: "play the radio". A name with no track of that name: nothing to play.
-  if (asked == null && name != null) return false
-  if (asked == null) await play()
-  else await start(TRACKS.findIndex((_, index) => id(index) === asked))
-  return !audio.paused
-})
+// Which track an ask means: one by name or picked in a car, the last for "the latest", and the one
+// loaded for neither ("play the radio"). -1: a name with no track of that name.
+const wanted = ({ id: asked, name, latest }: LibraryAsk): number =>
+  asked != null
+    ? TRACKS.findIndex((_, index) => id(index) === asked)
+    : name != null
+    ? -1
+    : latest
+    ? TRACKS.length - 1
+    : app.index.value
+native.library.onAsk(
+  async (ask) => {
+    const index = wanted(ask)
+    if (index < 0) return false
+    if (index === app.index.value) await play()
+    else await start(index)
+    return !audio.paused
+  },
+  {
+    // What Siri says it is playing.
+    look: (ask) => {
+      const index = wanted(ask)
+      return index < 0
+        ? null
+        : { id: id(index), title: TRACKS[index], subtitle: 'Radio' }
+    },
+  }
+)
 
 native.media.onCommand(async (command, position) => {
   const heard = JSON.parse(store.getItem('commands') ?? '[]')

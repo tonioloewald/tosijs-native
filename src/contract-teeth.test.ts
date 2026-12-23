@@ -1861,6 +1861,16 @@ test('a shell that says everything asked for is playing fails', async () => {
   expect(await failures(harness, ASKED)).toContain(ASKED)
 })
 
+test('a shell that loses what a look found fails', async () => {
+  const LOOK = 'a look says what an ask would play, and starts nothing'
+  const harness = broken((method, args, real) =>
+    method === 'library.answer'
+      ? real.call(method, { seq: args.seq, status: args.status })
+      : undefined
+  )
+  expect(await failures(harness, LOOK)).toContain(LOOK)
+})
+
 test('a shell that holds the app up until its store answers fails', async () => {
   const DRAWS = 'an app is there to draw while its store is still being asked'
   const harness = broken((method, args, real) =>

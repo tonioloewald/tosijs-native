@@ -8,6 +8,7 @@
 // audio App Intents need iOS 27's SDK.
 
 import Intents
+import MediaPlayer
 import UIKit
 
 @MainActor
@@ -46,23 +47,47 @@ extension AppDelegate {
 }
 
 final class PlayMedia: NSObject, INPlayMediaIntentHandling {
-    // What was asked for is taken as it was said: the page knows what it has.
+    // What it would play, as the page finds it: what Siri then says is playing. A page that can't say
+    // (no `look`) leaves the words as they were heard. Siri may have started the app for this.
     func resolveMediaItems(
         for intent: INPlayMediaIntent, with completion: @escaping ([INPlayMediaMediaItemResolutionResult]) -> Void
     ) {
-        let name = intent.mediaSearch.flatMap { $0.mediaName ?? $0.albumName ?? $0.artistName }
-        let item = INMediaItem(identifier: name, title: name, type: intent.mediaSearch?.mediaType ?? .unknown, artwork: nil)
-        completion([.success(with: item)])
+        let name = Self.name(intent)
+        let type = intent.mediaSearch?.mediaType ?? .unknown
+        let latest = intent.mediaSearch?.sortOrder == .newest
+        let answer = UncheckedResolution(completion)
+        Task { @MainActor in
+            AppPage.needed()
+            let found = await Library.shared.ask(name: name, latest: latest, look: true, from: "siri", seconds: 5)
+            switch found.status {
+            case "found": answer.send(.success(with: INMediaItem(identifier: found.id, title: found.title, type: type, artwork: nil, artist: found.subtitle)))
+            case "notFound": answer.send(.unsupported())
+            default: answer.send(.success(with: INMediaItem(identifier: nil, title: name, type: type, artwork: nil)))
+            }
+        }
+    }
+
+    private static func name(_ intent: INPlayMediaIntent) -> String? {
+        intent.mediaSearch.flatMap { $0.mediaName ?? $0.albumName ?? $0.artistName }
     }
 
     func handle(intent: INPlayMediaIntent, completion: @escaping (INPlayMediaIntentResponse) -> Void) {
-        let name = intent.mediaItems?.first?.identifier ?? intent.mediaSearch?.mediaName
+        // What the look found, by its id; else the words.
+        let id = intent.mediaItems?.first?.identifier
+        let name = id == nil ? Self.name(intent) : nil
+        let latest = id == nil && intent.mediaSearch?.sortOrder == .newest
         let answer = UncheckedAnswer(completion)
         Task { @MainActor in
             AppPage.needed()
-            let status = await Library.shared.ask(name: name, from: "siri", seconds: 9)
-            answer.send(status == "playing" ? .success : .failure)
+            let said = await Library.shared.ask(id: id, name: name, latest: latest, from: "siri", seconds: 9)
+            answer.send(said.status == "playing" ? .success : .failure)
         }
+    }
+
+    private struct UncheckedResolution: @unchecked Sendable {
+        let completion: ([INPlayMediaMediaItemResolutionResult]) -> Void
+        init(_ completion: @escaping ([INPlayMediaMediaItemResolutionResult]) -> Void) { self.completion = completion }
+        func send(_ result: INPlayMediaMediaItemResolutionResult) { completion([result]) }
     }
 
     // Siri's completion handler, called once, from the main actor.
@@ -70,7 +95,12 @@ final class PlayMedia: NSObject, INPlayMediaIntentHandling {
         let completion: (INPlayMediaIntentResponse) -> Void
         init(_ completion: @escaping (INPlayMediaIntentResponse) -> Void) { self.completion = completion }
         func send(_ code: INPlayMediaIntentResponseCode) {
-            completion(INPlayMediaIntentResponse(code: code, userActivity: nil))
+            let response = INPlayMediaIntentResponse(code: code, userActivity: nil)
+            if code == .success {
+                // What the lock screen says, less its picture, which can't be sent to Siri.
+                response.nowPlayingInfo = MPNowPlayingInfoCenter.default().nowPlayingInfo?.filter { $0.key != MPMediaItemPropertyArtwork }
+            }
+            completion(response)
         }
     }
 }

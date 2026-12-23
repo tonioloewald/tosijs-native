@@ -24,6 +24,14 @@ struct LibraryTab: Equatable {
     let items: [LibraryItem]
 }
 
+/// How an ask ended, and for a look what it found.
+struct LibraryAnswer {
+    let status: String
+    var id: String?
+    var title: String?
+    var subtitle: String?
+}
+
 @MainActor
 final class Library {
     static let shared = Library()
@@ -42,7 +50,7 @@ final class Library {
 
     private var seq = 0
     private var waiting: [String: Any]?
-    private var open: [Int: (String) -> Void] = [:]
+    private var open: [Int: (LibraryAnswer) -> Void] = [:]
 
     /// `library.set`. The page's own check is the friendly one; this is the one that counts.
     /// Artwork is fetched by the shell, so it is held to the config's network.
@@ -91,20 +99,21 @@ final class Library {
     }
 
     /// `library.answer`: how an ask ended.
-    func answer(_ seq: Int, _ status: String) throws {
-        guard ["playing", "notFound", "failed"].contains(status) else {
-            throw BridgeError(message: "library.answer: \"\(status)\" is not one of: playing, notFound, failed")
+    func answer(_ seq: Int, _ answer: LibraryAnswer) throws {
+        guard ["playing", "notFound", "failed", "found", "unknown"].contains(answer.status) else {
+            throw BridgeError(message: "library.answer: \"\(answer.status)\" is not one of: playing, notFound, failed, found, unknown")
         }
         if waiting?["seq"] as? Int == seq { waiting = nil }
-        open.removeValue(forKey: seq)?(status)
+        open.removeValue(forKey: seq)?(answer)
     }
 
     /// Asks the page for something, and says how it ended: "playing", "notFound", or "failed"
-    /// (also when `seconds` pass with no answer).
-    func ask(id: String? = nil, name: String? = nil, from: String, seconds: TimeInterval) async -> String {
+    /// (also when `seconds` pass with no answer). `look`: only what it would play ("found", with it;
+    /// "unknown" from a page that can't say).
+    func ask(id: String? = nil, name: String? = nil, latest: Bool = false, look: Bool = false, from: String, seconds: TimeInterval) async -> LibraryAnswer {
         seq += 1
         let mine = seq
-        let ask: [String: Any] = ["seq": mine, "from": from, "id": id ?? NSNull(), "name": name ?? NSNull()]
+        let ask: [String: Any] = ["seq": mine, "from": from, "id": id ?? NSNull(), "name": name ?? NSNull(), "latest": latest, "look": look]
         waiting = ask
         return await withCheckedContinuation { continuation in
             open[mine] = { continuation.resume(returning: $0) }
@@ -112,7 +121,7 @@ final class Library {
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
                 guard let self, let late = open.removeValue(forKey: mine) else { return }
                 if waiting?["seq"] as? Int == mine { waiting = nil }
-                late("failed")
+                late(LibraryAnswer(status: "failed"))
             }
         }
     }
@@ -128,7 +137,7 @@ final class Library {
         tabs = []
         names = []
         waiting = nil
-        open.values.forEach { $0("failed") }
+        open.values.forEach { $0(LibraryAnswer(status: "failed")) }
         open = [:]
         changed.forEach { $0() }
     }

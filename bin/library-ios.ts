@@ -4,6 +4,7 @@
 
     bun bin/library-ios.ts            (SIMULATOR_UDID picks the simulator)
 
+  0. Looked for, as Siri does to say what it will play: found, by name, and nothing starts.
   1. Asked with the app not running and no screen: its page starts with no window and plays, and
      the answer comes within the time Siri gives (about ten seconds).
   2. The phone is opened on it: the same page, not a second one, goes on playing in the window.
@@ -59,10 +60,16 @@ const running = () =>
 
 const payload = join(mkdtempSync(join(tmpdir(), 'push-')), 'push.json')
 writeFileSync(payload, JSON.stringify({ aps: { 'content-available': 1 } }))
-async function ask(name: string | null) {
+async function ask(
+  name: string | null,
+  more: { look?: boolean; latest?: boolean } = {}
+) {
   Bun.spawnSync(['rm', '-f', answered()])
   // The app's own container, so written as its files are read (run).
-  writeFileSync(join(data, 'tmp/library-ask.json'), JSON.stringify({ name }))
+  writeFileSync(
+    join(data, 'tmp/library-ask.json'),
+    JSON.stringify({ name, ...more })
+  )
   simctl('push', udid, app.id, payload)
   for (let i = 0; i < 80; i++) {
     await pause(250)
@@ -80,6 +87,18 @@ quietly('terminate', udid, app.id)
 await pause(1500)
 const opened = Number(saves().loads)
 if (!(opened > 0)) fail('the app did not open')
+// Siri asks what it would be first, and says that.
+const look = await ask('Silence Two', { look: true })
+if (look.cold !== true) fail('the app was already running')
+if (look.status !== 'found' || look.title !== 'Silence Two' || !look.id)
+  fail(`looked for Silence Two with the app closed: ${JSON.stringify(look)}`)
+await pause(1500)
+if (saves().track === '1') fail('looking for a track started it')
+console.log(
+  `✓ looked for with the app closed: “${look.title}” ${look.ms} ms after, nothing started`
+)
+quietly('terminate', udid, app.id)
+await pause(1500)
 const cold = await ask('Silence Two')
 if (cold.cold !== true) fail('the app was already running')
 if (cold.status !== 'playing')
@@ -99,8 +118,9 @@ console.log(
 simctl('launch', udid, app.id)
 await pause(3500)
 now = saves()
-if (Number(now.loads) !== opened + 1)
-  fail(`the page loaded ${Number(now.loads) - opened} times, not once`)
+// Once for the look, once for the ask.
+if (Number(now.loads) !== opened + 2)
+  fail(`the page loaded ${Number(now.loads) - opened} times, not twice`)
 if (!now.seen?.startsWith('visible')) fail(`the page opened "${now.seen}"`)
 if (!(Number(now.position) > before + 2))
   fail(`it stopped as the phone opened (${before} s, then ${now.position} s)`)
@@ -111,6 +131,9 @@ await pause(2000)
 const warm = await ask('silence three')
 if (warm.status !== 'playing' || warm.cold)
   fail(`asked for behind another app: ${JSON.stringify(warm)}`)
+const last = await ask(null, { latest: true, look: true })
+if (last.title !== 'Silence Three')
+  fail(`the latest is ${JSON.stringify(last)}`)
 const missing = await ask('Nothing Like It')
 if (missing.status !== 'notFound')
   fail(`asked for a track it hasn't: ${missing.status}`)

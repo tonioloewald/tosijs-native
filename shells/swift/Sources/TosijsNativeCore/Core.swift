@@ -911,7 +911,7 @@ final class Shell {
                     throw BridgeError(message: "media.update: artwork \"\(artwork)\" is not an https address the config's network allows")
                 }
             }
-            NowPlaying.shared.update(args, entries: capabilities["network"] as? [String] ?? [])
+            NowPlaying.shared.update(args, entries: capabilities["network"] as? [String] ?? [], kind: capabilities["library"] as? String)
             return ["status": mediaStatus()]
         case "media.stop":
             NowPlaying.shared.stop()
@@ -924,7 +924,8 @@ final class Shell {
             return ["ask": Library.shared.take() ?? NSNull()]
         case "library.answer":
             guard let seq = args["seq"] as? Int else { throw BridgeError(message: "library.answer: seq is the ask's number") }
-            try Library.shared.answer(seq, try arg("status"))
+            try Library.shared.answer(seq, LibraryAnswer(
+                status: try arg("status"), id: args["id"] as? String, title: args["title"] as? String, subtitle: args["subtitle"] as? String))
             return [:]
         case "playback.load", "playback.play", "playback.pause", "playback.seek", "playback.rate",
              "playback.volume", "playback.unload":
@@ -1308,8 +1309,10 @@ final class Shell {
             return [:]
         case "debug.library":
             // Siri or the car asks for something, and hears the page's answer.
-            return ["status": await Library.shared.ask(
-                id: args["id"] as? String, name: args["name"] as? String, from: args["from"] as? String ?? "siri", seconds: 5)]
+            let said = await Library.shared.ask(
+                id: args["id"] as? String, name: args["name"] as? String, latest: args["latest"] as? Bool ?? false,
+                look: args["look"] as? Bool ?? false, from: args["from"] as? String ?? "siri", seconds: 5)
+            return ["status": said.status, "id": said.id ?? NSNull(), "title": said.title ?? NSNull(), "subtitle": said.subtitle ?? NSNull()]
         case "debug.task":
             // The system wakes the app for a background run, as the platform's scheduler does.
             guard let deadline = args["deadline"] as? Double else { throw BridgeError(message: "debug.task: deadline") }

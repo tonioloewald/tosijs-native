@@ -628,9 +628,10 @@ export function webBridge(
       waitingAsk = null
       return { ask }
     },
-    'library.answer': ({ seq, status }) => {
+    'library.answer': ({ seq, status, id, title, subtitle }) => {
       if (!LIBRARY_ANSWERS.includes(status)) throw Error(`webBridge: library.answer: "${status}" is not one of: ${LIBRARY_ANSWERS.join(', ')}`)
-      if (openAsk?.seq === seq) openAsk.done(status)
+      if (waitingAsk?.seq === seq) waitingAsk = null
+      if (openAsk?.seq === seq) openAsk.done(openAsk.look ? { status, id: id ?? null, title: title ?? null, subtitle: subtitle ?? null } : status)
       return {}
     },
     'media.update': ({ title, artist, album, duration, position, playing, artwork, rate, skip }) => {
@@ -813,13 +814,13 @@ export function webBridge(
     },
     // Not protocol: something asked for, as Siri or a car asks a shell (a test). Resolves with
     // the page's answer. Delivered as a shell delivers one: the event, and the ask waiting in
-    // `library.asked` for a page that isn't listening yet.
-    ask: ({ id, name, from }) => {
+    // `library.asked` for a page that isn't listening yet. A `look` resolves with what was found.
+    ask: ({ id, name, from, latest, look }) => {
       const seq = ++askSeq
-      const ask = { seq, from, id: id ?? null, name: name ?? null }
+      const ask = { seq, from, id: id ?? null, name: name ?? null, latest: latest === true, look: look === true }
       waitingAsk = ask
       return new Promise((resolve) => {
-        openAsk = { seq, done: resolve }
+        openAsk = { seq, done: resolve, look: look === true }
         emit('library', ask)
       })
     },

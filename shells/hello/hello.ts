@@ -307,10 +307,11 @@ const report = release
               // The system wakes the app for a background run of its task.
               woken: (_: unknown, deadline: number) =>
                 bridge.call('debug.task', { deadline }),
-              asked: async (_: unknown, ask: unknown) =>
-                (
-                  await bridge.call('debug.library', ask as any)
-                ).status,
+              // A look says what was found; any other ask, only how it ended.
+              asked: async (_: unknown, ask: any) => {
+                const said = await bridge.call('debug.library', ask)
+                return ask.look ? said : said.status
+              },
               // The shell takes the save as its cloud store would deliver it.
               saved: (_: unknown, key: string, value: string | null) =>
                 bridge.call('debug.external', { key, value }),

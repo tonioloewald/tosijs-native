@@ -343,8 +343,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let cold = AppPage.live == nil
         AppPage.needed()
         Task {
-            let status = await Library.shared.ask(id: ask["id"] as? String, name: ask["name"] as? String, from: "siri", seconds: 9)
-            let said: [String: Any] = ["status": status, "ms": Int(Date().timeIntervalSince(began) * 1000), "cold": cold]
+            let answer = await Library.shared.ask(
+                id: ask["id"] as? String, name: ask["name"] as? String, latest: ask["latest"] as? Bool ?? false,
+                look: ask["look"] as? Bool ?? false, from: "siri", seconds: 9)
+            let said: [String: Any] = ["status": answer.status, "id": answer.id ?? NSNull(), "title": answer.title ?? NSNull(), "subtitle": answer.subtitle ?? NSNull(), "ms": Int(Date().timeIntervalSince(began) * 1000), "cold": cold]
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("library-asked.json")
             try? JSONSerialization.data(withJSONObject: said).write(to: file)
             completionHandler(.newData)

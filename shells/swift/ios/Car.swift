@@ -70,8 +70,8 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
             // The car shows a spinner on the row until `done`.
             row.handler = { [weak self] _, done in
                 Task { @MainActor in
-                    let status = await Library.shared.ask(id: item.id, from: "car", seconds: 20)
-                    if status == "playing" { self?.showPlaying() }
+                    let said = await Library.shared.ask(id: item.id, from: "car", seconds: 20)
+                    if said.status == "playing" { self?.showPlaying() }
                     done()
                 }
             }

@@ -161,11 +161,20 @@ export interface Library {
   /** what can be asked for by name, the likeliest first */
   names?: { id: string; title: string }[]
 }
+/** What an ask would play; its `id` is what the handler is then given. */
+export interface LibraryFound {
+  id: string
+  title: string
+  /** the show, the artist */
+  subtitle?: string
+}
 export interface LibraryAsk {
   /** what was picked in the car, or the entry a spoken name means; null for neither */
   id: string | null
   /** the name as it was said; null to carry on with whatever was playing */
   name: string | null
+  /** the newest is wanted: of what the name says, or of everything */
+  latest: boolean
   from: 'siri' | 'car'
 }
 export interface LocationDeclaration {
@@ -797,7 +806,15 @@ export interface Native {
      * Something is asked for. Start it and resolve true once it plays, or false when there is
      * nothing to play. Give it after the first `set`; one handler, a new one replaces it.
      */
-    onAsk(handler: (ask: LibraryAsk) => Promise<boolean> | boolean): () => void
+    onAsk(
+      handler: (ask: LibraryAsk) => Promise<boolean> | boolean,
+      options?: {
+        /** what the ask would play, without playing it (null: nothing): what Siri says it plays */
+        look?: (
+          ask: LibraryAsk
+        ) => Promise<LibraryFound | null> | LibraryFound | null
+      }
+    ): () => void
   }
   /** What the player has granted, for a permission the config declares. */
   permissions: {

@@ -33,7 +33,8 @@ final class NowPlaying {
     private var artworkURL: String?
     private var artwork: MPMediaItemArtwork?
 
-    func update(_ args: [String: Any], entries: [String]) {
+    // `kind`: what the app's library holds (podcasts, say), when it declares one.
+    func update(_ args: [String: Any], entries: [String], kind: String? = nil) {
         hook()
         let native = Playback.shared.loaded
         playing = native ? Playback.shared.wanted : args["playing"] as? Bool ?? false
@@ -45,6 +46,16 @@ final class NowPlaying {
         ]
         if let artist = args["artist"] as? String { info[MPMediaItemPropertyArtist] = artist }
         if let album = args["album"] as? String { info[MPMediaItemPropertyAlbumTitle] = album }
+        info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
+        // What sort of thing it is, for Siri asked what's playing: a podcast says its show too.
+        switch kind {
+        case "podcasts":
+            info[MPMediaItemPropertyMediaType] = MPMediaType.podcast.rawValue
+            info[MPMediaItemPropertyPodcastTitle] = args["album"] as? String ?? args["artist"] as? String
+        case "audiobooks": info[MPMediaItemPropertyMediaType] = MPMediaType.audioBook.rawValue
+        case "music": info[MPMediaItemPropertyMediaType] = MPMediaType.music.rawValue
+        default: break
+        }
         if let duration = args["duration"] as? Double { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let position = args["position"] as? Double { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position }
         // The shell's player knows where it is better than the page's last word.

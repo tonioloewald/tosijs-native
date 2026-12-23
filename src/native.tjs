@@ -956,22 +956,33 @@ export async function createNative(
   // What can be played, and what is asked for by voice or from a car (library.tjs).
   let libraryNames = []
   let askHandler = null
+  let askLook = null
   let lastAsk = null
+  // What a look found, as the shell is told it: an id and a title, or it found nothing.
+  const foundIn = (found = LegacyDefault(null)) => {
+    if (found == null) return { status: 'notFound' }
+    if (typeof found.id != 'string' || found.id == '' || typeof found.title != 'string' || found.title.trim() == '')
+      throw Error("tosijs-native: library.onAsk()'s look answers { id, title, subtitle } or null")
+    return { status: 'found', id: found.id, title: found.title, ...(typeof found.subtitle == 'string' && found.subtitle != '' ? { subtitle: found.subtitle } : {}) }
+  }
   // Runs the handler for one ask and says how it ended. An ask can reach a starting page twice
-  // (the event, and `library.asked`): its number says it is the same one.
+  // (the event, and `library.asked`), and the older after a newer: a shell counts them, so its
+  // number says it has been.
   const runAsk = async (ask) => {
-    if (askHandler == null || typeof ask?.seq != 'number' || ask.seq === lastAsk) return undefined
+    if (askHandler == null || typeof ask?.seq != 'number' || (lastAsk != null && ask.seq <= lastAsk)) return undefined
     lastAsk = ask.seq
     const from = LIBRARY_ASKERS.includes(ask.from) ? ask.from : 'siri'
     const name = typeof ask.name == 'string' && ask.name.trim() != '' ? ask.name.trim() : null
     const id = typeof ask.id == 'string' ? ask.id : name == null ? null : matchName(libraryNames, name)
-    let status = 'failed'
+    const asked = { id, name, latest: ask.latest === true, from }
+    let answer = { status: 'failed' }
     try {
-      status = (await askHandler({ id, name, from })) === true ? 'playing' : 'notFound'
+      if (ask.look === true) answer = askLook == null ? { status: 'unknown' } : foundIn(await askLook(asked))
+      else answer = { status: (await askHandler(asked)) === true ? 'playing' : 'notFound' }
     } catch (e) {
       logError(e)
     }
-    await bridge.call('library.answer', { seq: ask.seq, status })
+    await bridge.call('library.answer', { seq: ask.seq, ...answer })
   }
   bridge.on('library', (payload) => runAsk(payload).catch((e) => logError(e)))
 
@@ -1259,10 +1270,13 @@ export async function createNative(
         if (!has('library')) return
         await bridge.call('library.set', libraryArgs(library, withPath))
       },
-      onAsk: (handler) => {
+      onAsk: (handler, options = LegacyDefault({})) => {
         need('library')
         if (typeof handler != 'function') throw Error('tosijs-native: library.onAsk() takes a function')
+        const look = options?.look ?? null
+        if (look != null && typeof look != 'function') throw Error('tosijs-native: library.onAsk(handler, { look }): look is a function')
         askHandler = handler
+        askLook = look
         // Asked before the page listened: the app may have been started for it.
         if (has('library')) {
           bridge.call('library.asked', {}).then(
@@ -1271,7 +1285,7 @@ export async function createNative(
           )
         }
         return () => {
-          if (askHandler === handler) askHandler = null
+          if (askHandler === handler) askHandler = askLook = null
         }
       },
     },
