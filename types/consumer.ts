@@ -173,8 +173,8 @@ export async function boot(): Promise<boolean> {
     ],
     names: [{ id: 'show', title: 'A Show' }],
   })
-  // @ts-expect-error: an icon no shell can draw
   await native.library.set({
+    // @ts-expect-error: an icon no shell can draw
     tabs: [{ id: 'a', title: 'A', icon: 'x', items: [] }],
   })
   const deaf: () => void = native.library.onAsk(({ id, name, from }) => {

@@ -58,7 +58,7 @@ const step = (
   return String(result.stdout)
 }
 
-// The smallest app: a config, an icon, and a web build of one page.
+// A small app: a config, an icon, and a web build of one page.
 writeFileSync(
   join(app, 'package.json'),
   JSON.stringify({ name: 'smoke-app', private: true, type: 'module' }, null, 2)
@@ -71,10 +71,15 @@ export default defineConfig({
   appId: 'net.tosijs.smoke-app',
   name: 'Smoke App',
   version: '1.0.0',
-  products: [],
+  // What sells and what Siri asks have sources of their own, which the package must carry.
+  products: [{ id: 'smoke_pro', grants: ['pro'] }],
   achievements: [],
   targets: ['web', 'mac-direct', 'ios', 'android'],
-  capabilities: {},
+  capabilities: {
+    backgroundAudio: true,
+    library: 'podcasts',
+    siri: 'So you can ask for a show by name.',
+  },
   icon: { square: 'icon.svg', background: '#1d3557' },
 })
 `
