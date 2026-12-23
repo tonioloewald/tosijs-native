@@ -218,6 +218,10 @@ describe('upload refuses a tree no review covers', () => {
     const dir = app()
     recordReview(dir, 'pre-minor', 'reviews/1.0.md')
     commit(dir, 'record')
+    // A repository that differs: two made alike in one second would share their commits' ids.
+    const other = app()
+    write(other, 'src/other.js', 'console.log(3)\n')
+    commit(other)
     // In a process of its own, started as a hook starts one.
     const asked = Bun.spawnSync(
       [
@@ -227,7 +231,7 @@ describe('upload refuses a tree no review covers', () => {
           join(import.meta.dir, 'reviewed.ts')
         )}); console.log(reviewProblem(${JSON.stringify(dir)}, 'store'))`,
       ],
-      { env: { ...env, GIT_DIR: join(app(), '.git') } }
+      { env: { ...env, GIT_DIR: join(other, '.git') } }
     )
     expect(asked.stdout.toString().trim()).toBe('null')
   })

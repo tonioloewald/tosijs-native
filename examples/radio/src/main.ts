@@ -27,6 +27,9 @@ const { radioExample: app } = tosi({
     playing: false,
     state: 'Paused',
     reach: '',
+    // The store's own words for the subscription's price, '' where nothing sells it.
+    price: '',
+    supporter: native.entitlements.has('supporter'),
   },
 })
 
@@ -56,8 +59,10 @@ const pause = async () => {
   audio.pause()
   await tell()
 }
-const skip = async (by: number) => {
-  app.index.value = (app.index.value + by + TRACKS.length) % TRACKS.length
+const skip = (by: number) =>
+  start((app.index.value + by + TRACKS.length) % TRACKS.length)
+const start = async (index: number) => {
+  app.index.value = index
   app.track.value = TRACKS[app.index.value]
   audio.currentTime = 0
   await play()
@@ -99,9 +104,51 @@ main.append(
         icons.skipForward()
       )
     ),
-    p({ class: 'muted center' }, app.reach)
+    p({ class: 'muted center' }, app.reach),
+    // Only where a store sells it, with its price and how often it renews.
+    button(
+      {
+        class: 'center',
+        hidden: app.price.tosi.as(
+          app.supporter,
+          (price: string, supporter: boolean) => price === '' || supporter
+        ),
+        onClick: () => native.purchase('radio_supporter'),
+      },
+      'Support the radio: ',
+      app.price,
+      ' a year'
+    )
   )
 )
+native.entitlements.onChange(() => {
+  app.supporter.value = native.entitlements.has('supporter')
+})
+native.prices().then((prices) => {
+  app.price.value = prices.radio_supporter?.price ?? ''
+})
+
+// What can be asked for: a track by its name, or just the radio. Given once here; an app whose
+// library changes gives it again each time.
+const id = (index: number) => `track:${index}`
+await native.library.set({
+  tabs: [
+    {
+      id: 'tracks',
+      title: 'Tracks',
+      icon: 'queue',
+      items: TRACKS.map((title, index) => ({ id: id(index), title })),
+    },
+  ],
+  names: TRACKS.map((title, index) => ({ id: id(index), title })),
+})
+native.library.onAsk(async ({ id: asked, name }) => {
+  // Neither: "play the radio". A name with no track of that name: nothing to play.
+  if (asked == null && name != null) return false
+  if (asked == null) await play()
+  else await start(TRACKS.findIndex((_, index) => id(index) === asked))
+  return !audio.paused
+})
 
 native.media.onCommand(async (command, position) => {
   const heard = JSON.parse(store.getItem('commands') ?? '[]')

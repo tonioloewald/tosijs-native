@@ -185,7 +185,11 @@ function inspect(app: App, target: string): Record<string, any> {
           resources
         )?.[1],
       // Play's review library brings its own activity with it.
-      playLibrary: tree.includes('com.google.android.play'),
+      // Play's review library (Billing's own version tag also says com.google.android.play).
+      playLibrary: tree.includes('com.google.android.play.core'),
+      billing: tree.includes('com.google.android.play.billingclient'),
+      // What Billing's library would report its use to Google with.
+      reportsToGoogle: tree.includes('TransportBackendDiscovery'),
       debuggable: /debuggable\([^)]*\)=true/.test(tree),
       // The components the manifest names that serve a capability, each there only when
       // its capability is declared (#4743): the App info gear, the media and location
@@ -486,9 +490,11 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
             : needs[name] ?? []
         ),
         ...locationNeeds,
-        // Play Billing's own permission, in an app that names products (#4980).
+        // Play Billing's own permission, in an app that names products, and the one its library
+        // checks the connection with. Never INTERNET, which it asks for to report its use to
+        // Google (#4980).
         ...(target === 'android' && app.config.products.length > 0
-          ? ['com.android.vending.BILLING']
+          ? ['ACCESS_NETWORK_STATE', 'com.android.vending.BILLING']
           : []),
       ]),
     ].sort()
@@ -553,6 +559,13 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
           declared.includes('reviews') ? 'in' : 'not in'
         } it`
       )
+      check(
+        made.billing === app.config.products.length > 0,
+        `Google Play Billing is ${
+          app.config.products.length > 0 ? 'in' : 'not in'
+        } it`
+      )
+      check(!made.reportsToGoogle, 'nothing in it reports its use to Google')
       check(made.bundle, 'a bundle for the store (.aab) is built')
       // Each component only for its capability: Play's review asks about every foreground
       // service type a manifest names, disabled or not (#4743).

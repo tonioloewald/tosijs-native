@@ -415,7 +415,7 @@ class Page(
         val method = request.opt("method") as? String
             ?: return send(JSONObject().put("error", "a bridge call is { method, args }"))
         try {
-            shell.call(method, request.optJSONObject("args") ?: JSONObject()) { result ->
+            shell.call(method, request.optJSONObject("args") ?: JSONObject(), fail = { send(JSONObject().put("error", it)) }) { result ->
                 send(JSONObject().put("result", result))
             }
         } catch (e: BridgeError) {

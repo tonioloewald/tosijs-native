@@ -60,7 +60,12 @@ val manifestLines = buildSet {
     fun optional(feature: String) = add("<uses-feature android:name=\"android.hardware.$feature\" android:required=\"false\" />")
     // The page is served from the APK in-process, so only an app that declares somewhere to
     // reach is given the network at all.
+    // Billing's library asks for it too, only for the usage reports it sends Google (the manifest's
+    // WHEN billing block takes their sender out), so it is refused here: an app that sells and
+    // declares no network has none, as any other. ACCESS_NETWORK_STATE stays: the library's
+    // purchases check the connection.
     if (declared["network"] != null) permission("INTERNET")
+    else if (billing) add("<uses-permission android:name=\"android.permission.INTERNET\" tools:node=\"remove\" />")
     // To see whether the Play Store is here, which the review card needs.
     if (reviews) add("<queries><package android:name=\"com.android.vending\" /></queries>")
     if (declared["notifications"] != null) {
@@ -203,6 +208,7 @@ android {
         // Google Play Billing, or no store, as the config's products say (src/billing, src/nobilling).
         kotlin.directories.add(if (billing) "src/billing/java" else "src/nobilling/java")
     }
+    if (billing) sourceSets["test"].kotlin.directories.add("src/testBilling/java")
 }
 
 // The components each exist only in an app whose config declares what they serve: left out
@@ -219,6 +225,8 @@ val components = mapOf(
     "tasks" to declaresTasks,
     // The receiver behind notifications.
     "notifications" to (declared["notifications"] != null),
+    // Google Play Billing's reports to Google: taken out.
+    "billing" to billing,
 )
 
 // The manifest, written from the template with the permissions and components this app's
@@ -261,4 +269,6 @@ dependencies {
     // Only in an app that names products: Play Billing Library 8, which Play requires of new apps
     // and updates from 31 August 2026.
     if (billing) implementation("com.android.billingclient:billing:8.0.0")
+    // The purchase rules, with no device (bun run test:android).
+    testImplementation("junit:junit:4.13.2")
 }

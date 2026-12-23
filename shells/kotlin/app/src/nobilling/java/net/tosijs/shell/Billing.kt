@@ -16,9 +16,11 @@ class Billing(context: Context, productIds: List<String>, emit: (String, JSONObj
     }
 
     fun owned(done: (JSONArray) -> Unit) = done(JSONArray())
-    fun restore(done: (JSONArray) -> Unit) = done(JSONArray())
+    fun restore(done: (JSONArray) -> Unit, failed: (String) -> Unit) = done(JSONArray())
     fun recheck() {}
-    fun proofs(done: (JSONArray) -> Unit) = done(JSONArray())
+    fun proofs(done: (JSONArray) -> Unit, failed: (String) -> Unit) = done(JSONArray())
+    fun close() {}
+    internal fun slow(seconds: Double) {}
     fun prices(done: (JSONObject) -> Unit) = done(JSONObject())
     fun purchase(activity: Activity?, productId: String, account: String?, done: (JSONObject) -> Unit) =
         done(JSONObject().put("status", "failed").put("owned", JSONArray()).put("reason", "this app's config names no products, so it is built without a store"))

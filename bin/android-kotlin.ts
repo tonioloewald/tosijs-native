@@ -38,6 +38,8 @@ export const activity = (app: App) =>
 export type AndroidOptions = {
   /** the bridge's debug.* methods, in a debuggable app */
   debug?: boolean
+  /** run the shell's own tests (src/testBilling) instead of building; answers their report's folder */
+  test?: boolean
   /** a release build is signed with this; without it, with the debug key */
   keystore?: { file: string; alias: string }
 }
@@ -46,7 +48,7 @@ export type AndroidOptions = {
 // keystore the bundle a store takes (.aab) beside it.
 export async function buildKotlinApk(
   app: App,
-  { debug = false, keystore }: AndroidOptions = {}
+  { debug = false, keystore, test = false }: AndroidOptions = {}
 ): Promise<string> {
   const staged = await stage(app)
   const icons = appIcons(app)
@@ -61,7 +63,11 @@ export async function buildKotlinApk(
       '--project-cache-dir',
       join(work, 'gradle'),
       '--console=plain',
-      ...(debug ? ['assembleDebug'] : ['assembleRelease', 'bundleRelease']),
+      ...(test
+        ? ['testDebugUnitTest']
+        : debug
+        ? ['assembleDebug']
+        : ['assembleRelease', 'bundleRelease']),
       `-Ptosijs.appId=${app.androidId}`,
       `-Ptosijs.appName=${app.name}`,
       `-Ptosijs.shortName=${app.shortName}`,
@@ -86,10 +92,13 @@ export async function buildKotlinApk(
     ],
     { env: androidEnv(), stdout: 'pipe', stderr: 'pipe' }
   )
-  const built = join(work, `app/outputs/apk/${kind}/app-${kind}.apk`)
+  const built = test
+    ? join(work, 'app/test-results/testDebugUnitTest')
+    : join(work, `app/outputs/apk/${kind}/app-${kind}.apk`)
   // Gradle is quiet unless it fails: then everything it said is the error.
   if (r.exitCode !== 0 || !existsSync(built))
     throw new Error(`gradlew failed (${kind})\n${r.stdout}${r.stderr}`)
+  if (test) return built
   const out = join(app.out, 'android')
   const name = `${fileName(app.name)}-${app.version}${debug ? '-debug' : ''}`
   await mkdir(out, { recursive: true })

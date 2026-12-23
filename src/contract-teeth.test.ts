@@ -1860,3 +1860,16 @@ test('a shell that says everything asked for is playing fails', async () => {
   )
   expect(await failures(harness, ASKED)).toContain(ASKED)
 })
+
+test('a shell that holds the app up until its store answers fails', async () => {
+  const DRAWS = 'an app is there to draw while its store is still being asked'
+  const harness = broken((method, args, real) =>
+    method === 'products.owned'
+      ? new Promise((resolve) => setTimeout(resolve, 3000)).then(() =>
+          real.call(method, args)
+        )
+      : undefined
+  )
+  harness.simulate = { ...harness.simulate, slowStore: async () => {} } as any
+  expect(await failures(harness, DRAWS)).toContain(DRAWS)
+})

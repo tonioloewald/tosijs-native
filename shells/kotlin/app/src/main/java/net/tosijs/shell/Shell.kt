@@ -499,6 +499,7 @@ class Shell(
 
     fun close() {
         watcher.stopWatching()
+        billing.close()
         Notices.emit = null
         if (Location.emit === emit) Location.emit = null
         if (Downloads.emit === emit) Downloads.emit = null
@@ -674,7 +675,8 @@ class Shell(
 
     // --- the protocol --------------------------------------------------------------------
 
-    fun call(method: String, args: JSONObject, answer: (JSONObject) -> Unit) {
+    // `fail` is for what turns out later not to be answerable; anything known at once throws.
+    fun call(method: String, args: JSONObject, fail: (String) -> Unit = {}, answer: (JSONObject) -> Unit) {
         fun arg(name: String): String =
             args.opt(name) as? String ?: throw BridgeError("missing string argument \"$name\"")
         methodCapability[method]?.let {
@@ -695,7 +697,7 @@ class Shell(
             }
             // Google Play Billing (src/billing), or no store (src/nobilling): Billing.kt.
             "products.owned" -> billing.owned { answer(JSONObject().put("owned", it)) }
-            "products.restore" -> billing.restore { answer(JSONObject().put("owned", it)) }
+            "products.restore" -> billing.restore({ answer(JSONObject().put("owned", it)) }, fail)
             "products.purchase" -> {
                 val productId = arg("productId")
                 // The account a purchase is for: a UUID (src/bridge.tjs ACCOUNT_TOKEN), checked
@@ -706,7 +708,7 @@ class Shell(
                 ) throw BridgeError("products.purchase: account $account is not a UUID")
                 billing.purchase(platform.purchaseActivity(), productId, account as? String, answer)
             }
-            "products.proofs" -> billing.proofs { answer(JSONObject().put("proofs", it)) }
+            "products.proofs" -> billing.proofs({ answer(JSONObject().put("proofs", it)) }, fail)
             "products.prices" -> billing.prices { answer(JSONObject().put("prices", it)) }
             "achievements.unlocked" -> answer(JSONObject().put("unlocked", achievements))
             "achievements.unlock" -> {

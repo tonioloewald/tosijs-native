@@ -3,7 +3,8 @@
      (app/build.gradle.kts), putting a permission where PERMISSIONS is only when the app's
      config declares the capability that needs it. An app that declares none has no
      permissions at all: the page is served from the APK in-process, so not even INTERNET
-     (that comes with the `network` capability).
+     (that comes with the `network` capability). One that names products has two, from Google
+     Play Billing's library: com.android.vending.BILLING and ACCESS_NETWORK_STATE.
      No backup unless the config declares cloudSaves (the save file only: res/xml/saves_*.xml) or
      deviceBackup (the save file, the files folder and the settings: res/xml/device_*.xml). Links to the app's site open it (App Links) only when the config
      declares appLinks: the build writes their filter where APP LINKS is.
@@ -105,5 +106,14 @@
             </intent-filter>
         </receiver>
         <!-- END notifications -->
+
+        <!-- WHEN billing -->
+        <!-- Billing's library reports its use to Google through a sender of its own, which asks
+             for the internet. Its registration is taken out, so nothing is queued or sent and
+             the app needs no INTERNET for it; purchases go through the Play Store app. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <!-- END billing -->
     </application>
 </manifest>

@@ -36,6 +36,31 @@ export async function checkShell(
       },
     ],
     [
+      'a track asked for by name plays, and one it has not is refused',
+      async () => {
+        if (!native.can('library')) return
+        const ask = async (name: string) =>
+          (await bridge.call('debug.library', { from: 'siri', name })).status
+        const missing = await ask('Nothing Like It')
+        if (missing !== 'notFound')
+          throw new Error(`a track it hasn't: ${missing}`)
+        const found = await ask('silence two')
+        if (found !== 'playing') throw new Error(`Silence Two: ${found}`)
+        await native.media.stop()
+      },
+    ],
+    [
+      'nothing is owned, and asking what it costs answers, store or no store',
+      async () => {
+        if (native.entitlements.has('supporter'))
+          throw new Error('a new install is a supporter')
+        const { prices } = await bridge.call('products.prices', {})
+        const price = prices.radio_supporter
+        if (price != null && price.period !== 'year')
+          throw new Error(`priced as ${JSON.stringify(price)}`)
+      },
+    ],
+    [
       'the shell itself refuses what this app does not declare',
       async () => {
         const undeclared: [string, any, string][] = [

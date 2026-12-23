@@ -393,6 +393,20 @@ export const contractCases = [
     },
   },
   {
+    name: 'an app is there to draw while its store is still being asked',
+    run: async (harness) => {
+      // The case above without a purchase, for a shell whose store no test can buy from.
+      if (!harness.simulate?.slowStore) return SKIP
+      const bridge = await harness.make()
+      await harness.simulate.slowStore(bridge, 3)
+      const began = Date.now()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const took = Date.now() - began
+      check(took < 2500, `createNative waited ${took} ms for a store that takes 3 s to answer`)
+      same(n.entitlements.list(), [], 'what a new install owns')
+    },
+  },
+  {
     name: 'a purchase waits a moment for a store that has not served the product yet',
     run: async (harness) => {
       if (harness.purchases != 'approve' || !harness.simulate || !harness.simulate.unserved) return SKIP

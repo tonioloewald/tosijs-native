@@ -4,20 +4,14 @@
 // app/build.gradle.kts; src/nobilling has the other). The Android side of the Swift shell's
 // Store.swift (#4980).
 //
-// A product is owned or it is not: a one-time product once bought, a subscription while Play
-// lists it as purchased (it stops listing one that lapsed or was refunded). Play is the only
-// source: nothing about ownership is kept in the save file or anywhere a backup could restore it
-// (the 0.8.0 review: adb restore could rewrite the save file's `owned`, which the shell trusted).
+// The rules (what is owned when Play can't say, how a purchase ends, what is acknowledged) are
+// Purchases.kt's, which knows nothing of Google's library; this is the library, one call each,
+// and JSON for the page.
 //
 // The shell's config carries product ids only, so each is asked about as a subscription and as
-// a one-time product (Play takes one type per query). A purchase is for the app's account for
-// the player when it names one (`obfuscatedAccountId`, a UUID the shell checked), and each
-// purchase has its proof: Play's purchase token, for the app's server to verify with Google.
-// Play refunds a purchase not acknowledged within three days, so every purchase Play lists as
-// purchased and unacknowledged is acknowledged whenever ownership is read.
-//
-// Ownership is asked again when the app comes back (`recheck`): a pending purchase completing,
-// a refund or a lapse is told as the `owned` event when it differs from what the page was told.
+// a one-time product (Play takes one kind per query). A purchase is for the app's account for
+// the player when it names one (`obfuscatedAccountId`, a UUID the shell checked). Its proof is
+// Play's purchase token, which says nothing by itself: the app's server asks Google about it.
 // Without Google Play (a device with no Play Store, or a build not installed from Play) there is
 // no store: nothing owned, nothing priced, and a purchase fails saying why.
 
@@ -42,141 +36,138 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 
-class Billing(
-    context: Context,
-    private val productIds: List<String>,
-    private val emit: (String, JSONObject) -> Unit,
-) {
+class Billing(context: Context, productIds: List<String>, emit: (String, JSONObject) -> Unit) {
     companion object {
         const val BUILT = true
     }
 
     private val main = Handler(Looper.getMainLooper())
-    // What Play last said: each owned product's purchase, and the list the page was last given
-    // (an `owned` event is sent only when that has gone stale).
-    private var purchases: Map<String, Purchase> = emptyMap()
-    private var reported: List<String>? = null
-    // Each product Play serves, by id, as last fetched.
-    private var details: Map<String, ProductDetails> = emptyMap()
-    // The purchase in flight: its product and who hears how it ended. One at a time.
-    private var buying: Pair<String, (JSONObject) -> Unit>? = null
-    // Why there is no store, once Play has said (an install without Play): '' while there may be.
-    private var unavailable = ""
-    private val waiting = mutableListOf<(Boolean) -> Unit>()
-    private var connecting = false
+    private val play = GooglePlay(context.applicationContext, main) { end, rows, why -> purchases.updated(end, rows, why) }
+    private val purchases: Purchases = Purchases(
+        productIds, play, LastOwned(context),
+        later = { wait, run -> if (wait <= 0) run() else main.postDelayed(run, wait) },
+        tell = { owned -> emit("owned", JSONObject().put("owned", JSONArray(owned))) },
+    )
 
-    private val listener = PurchasesUpdatedListener { result, bought -> main.post { updated(result, bought ?: emptyList()) } }
+    fun owned(done: (JSONArray) -> Unit) = purchases.owned { done(JSONArray(it)) }
 
-    private val client: BillingClient = BillingClient.newBuilder(context.applicationContext)
+    fun restore(done: (JSONArray) -> Unit, failed: (String) -> Unit) = purchases.restore({ done(JSONArray(it)) }, failed)
+
+    fun recheck() = purchases.recheck()
+
+    fun proofs(done: (JSONArray) -> Unit, failed: (String) -> Unit) = purchases.proofs({ tokens ->
+        val list = JSONArray()
+        for ((id, token) in tokens) list.put(JSONObject().put("productId", id).put("proof", token))
+        done(list)
+    }, failed)
+
+    fun prices(done: (JSONObject) -> Unit) = purchases.prices { served ->
+        val prices = JSONObject()
+        for (product in served) prices.put(product.id, JSONObject().put("price", product.price).put("period", product.period ?: JSONObject.NULL))
+        done(prices)
+    }
+
+    /** Play's purchase sheet for one product, over `activity` (null: no window, a task run). */
+    fun purchase(activity: Activity?, productId: String, account: String?, done: (JSONObject) -> Unit) =
+        purchases.purchase(activity, productId, account) { end ->
+            val said = JSONObject().put("status", end.status).put("owned", JSONArray(end.owned))
+            end.proof?.let { said.put("proof", it) }
+            end.reason?.let { said.put("reason", it) }
+            done(said)
+        }
+
+    /** The page has gone: the library's connection goes with it. */
+    fun close() = purchases.close()
+
+    /** Play takes this long to answer (the contract's slow store; debug builds only call it). */
+    internal fun slow(seconds: Double) {
+        play.slowFor = (seconds * 1000).toLong()
+    }
+}
+
+// Google's library, as Purchases asks for it. Its answers come on a thread of its own.
+private class GooglePlay(
+    context: Context,
+    private val main: Handler,
+    private val updated: (SheetEnd, List<Bought>, String) -> Unit,
+) : Play {
+    var slowFor = 0L
+    private var connecting: ((Connection, String) -> Unit)? = null
+
+    private val listener = PurchasesUpdatedListener { result, rows ->
+        main.post { updated(end(result), rows.orEmpty().map(::bought), said(result)) }
+    }
+
+    private val client: BillingClient = BillingClient.newBuilder(context)
         .setListener(listener)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .build()
 
-    // Connected to Play, or why not: `then(true)` once ready.
-    private fun connect(then: (Boolean) -> Unit) {
-        if (client.isReady) return then(true)
-        if (unavailable != "") return then(false)
-        waiting.add(then)
-        if (connecting) return
-        connecting = true
+    private fun said(result: BillingResult) = "Google Play: ${result.debugMessage.ifEmpty { "response ${result.responseCode}" }}"
+
+    private fun end(result: BillingResult) = when (result.responseCode) {
+        BillingResponseCode.OK -> SheetEnd.OK
+        BillingResponseCode.USER_CANCELED -> SheetEnd.CANCELLED
+        BillingResponseCode.ITEM_ALREADY_OWNED -> SheetEnd.ALREADY_OWNED
+        else -> SheetEnd.FAILED
+    }
+
+    private fun bought(row: Purchase) =
+        Bought(row.products, row.purchaseToken, row.purchaseState == Purchase.PurchaseState.PURCHASED, row.isAcknowledged)
+
+    private fun type(kind: ProductKind) = if (kind == ProductKind.SUBSCRIPTION) ProductType.SUBS else ProductType.INAPP
+
+    override fun connect(then: (Connection, String) -> Unit) {
+        if (slowFor > 0) {
+            val wait = slowFor
+            slowFor = 0
+            main.postDelayed({ connect(then) }, wait)
+            return
+        }
+        if (client.isReady) return then(Connection.READY, "")
+        // The library takes one start at a time: whoever asked first is answered with this one.
+        val before = connecting
+        connecting = { state, why -> before?.invoke(state, why); then(state, why) }
+        if (before != null) return
+        fun answer(state: Connection, why: String) {
+            val waiting = connecting
+            connecting = null
+            waiting?.invoke(state, why)
+        }
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 main.post {
-                    connecting = false
-                    val ready = result.responseCode == BillingResponseCode.OK
-                    if (!ready && result.responseCode == BillingResponseCode.BILLING_UNAVAILABLE) {
-                        unavailable = "Google Play Billing isn't available on this device (${result.debugMessage.ifEmpty { "no Play Store, or this build wasn't installed from Play" }})"
+                    when (result.responseCode) {
+                        BillingResponseCode.OK -> answer(Connection.READY, "")
+                        BillingResponseCode.BILLING_UNAVAILABLE, BillingResponseCode.FEATURE_NOT_SUPPORTED ->
+                            answer(Connection.NO_STORE, "Google Play Billing isn't available here (${result.debugMessage.ifEmpty { "no Play Store, or this build wasn't installed from Play" }})")
+                        else -> answer(Connection.FAILED, said(result))
                     }
-                    val all = waiting.toList()
-                    waiting.clear()
-                    all.forEach { it(ready) }
                 }
             }
 
-            // The next call connects again.
+            // Gone before it was ready: whoever waits hears it. The next question connects again.
             override fun onBillingServiceDisconnected() {
-                main.post { connecting = false }
+                main.post { answer(Connection.FAILED, "Google Play went away; try again") }
             }
         })
     }
 
-    // Every purchase Play lists, both types, then `then` with the owned ones by product.
-    private fun query(then: (Map<String, Purchase>) -> Unit) {
-        connect { ready ->
-            if (!ready) return@connect then(emptyMap())
-            val found = mutableMapOf<String, Purchase>()
-            fun ask(types: List<String>) {
-                if (types.isEmpty()) {
-                    found.values.filter { !it.isAcknowledged }.distinct().forEach { acknowledge(it) }
-                    purchases = found
-                    return then(found)
-                }
-                client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(types[0]).build()) { result, list ->
-                    main.post {
-                        if (result.responseCode == BillingResponseCode.OK) {
-                            for (purchase in list) {
-                                if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) continue
-                                for (id in purchase.products) if (id in productIds) found[id] = purchase
-                            }
-                        }
-                        ask(types.drop(1))
-                    }
-                }
-            }
-            ask(listOf(ProductType.SUBS, ProductType.INAPP))
+    override fun purchases(kind: ProductKind, then: (List<Bought>?) -> Unit) {
+        client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(type(kind)).build()) { result, rows ->
+            val list = if (result.responseCode == BillingResponseCode.OK) rows.map(::bought) else null
+            main.post { then(list) }
         }
     }
 
-    private fun acknowledge(purchase: Purchase) {
-        client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()) {}
-    }
-
-    private fun ownedList(): List<String> = purchases.keys.sorted()
-
-    // Told as the `owned` event when it differs from what the page was last given.
-    private fun tell() {
-        val now = ownedList()
-        if (reported != null && reported != now) emit("owned", JSONObject().put("owned", JSONArray(now)))
-        reported = now
-    }
-
-    fun owned(done: (JSONArray) -> Unit) = query {
-        reported = ownedList()
-        done(JSONArray(reported))
-    }
-
-    // Play keeps purchases on the account: asking again is restoring.
-    fun restore(done: (JSONArray) -> Unit) = owned(done)
-
-    // The app comes back to the front: what changed while it was away.
-    fun recheck() = query { tell() }
-
-    fun proofs(done: (JSONArray) -> Unit) = query { found ->
-        val list = JSONArray()
-        for ((id, purchase) in found.toSortedMap()) list.put(JSONObject().put("productId", id).put("proof", purchase.purchaseToken))
-        done(list)
-    }
-
-    // The products Play serves, both types, by id.
-    private fun fetch(then: (Map<String, ProductDetails>) -> Unit) {
-        connect { ready ->
-            if (!ready || productIds.isEmpty()) return@connect then(emptyMap())
-            val found = mutableMapOf<String, ProductDetails>()
-            fun ask(types: List<String>) {
-                if (types.isEmpty()) {
-                    details = found
-                    return then(found)
-                }
-                val products = productIds.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(types[0]).build() }
-                client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(products).build()) { result, got ->
-                    main.post {
-                        if (result.responseCode == BillingResponseCode.OK) for (product in got.productDetailsList) found[product.productId] = product
-                        ask(types.drop(1))
-                    }
-                }
-            }
-            ask(listOf(ProductType.SUBS, ProductType.INAPP))
+    override fun products(kind: ProductKind, ids: List<String>, then: (List<Served>?) -> Unit) {
+        val wanted = ids.map { QueryProductDetailsParams.Product.newBuilder().setProductId(it).setProductType(type(kind)).build() }
+        client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(wanted).build()) { result, got ->
+            val list = if (result.responseCode == BillingResponseCode.OK) got.productDetailsList.map { served(it, kind) } else null
+            main.post { then(list) }
         }
     }
 
@@ -186,96 +177,63 @@ class Billing(
         return offers.firstOrNull { it.offerId == null } ?: offers.firstOrNull()
     }
 
-    private fun period(iso: String): String? = when {
-        iso.endsWith("Y") -> "year"
-        iso.endsWith("M") -> "month"
-        iso.endsWith("W") -> "week"
-        iso.endsWith("D") -> "day"
-        else -> null
+    private fun served(product: ProductDetails, kind: ProductKind): Served {
+        if (kind == ProductKind.ONE_TIME) return Served(product.productId, kind, product.oneTimePurchaseOfferDetails?.formattedPrice, null, product)
+        // The price it renews at: the plan's last phase (a free trial or intro price comes first).
+        val phase = basePlan(product)?.pricingPhases?.pricingPhaseList?.lastOrNull()
+        return Served(product.productId, kind, phase?.formattedPrice, phase?.let { renewal(it.billingPeriod) }, product)
     }
 
-    fun prices(done: (JSONObject) -> Unit) = fetch { found ->
-        val prices = JSONObject()
-        for ((id, product) in found) {
-            if (product.productType == ProductType.SUBS) {
-                // The price it renews at: the plan's last phase (a free trial or intro price comes first).
-                val phase = basePlan(product)?.pricingPhases?.pricingPhaseList?.lastOrNull() ?: continue
-                prices.put(id, JSONObject().put("price", phase.formattedPrice).put("period", period(phase.billingPeriod) ?: JSONObject.NULL))
-            } else {
-                val offer = product.oneTimePurchaseOfferDetails ?: continue
-                prices.put(id, JSONObject().put("price", offer.formattedPrice).put("period", JSONObject.NULL))
-            }
-        }
-        done(prices)
-    }
-
-    private fun failed(reason: String) = JSONObject().put("status", "failed").put("owned", JSONArray(ownedList())).put("reason", reason)
-
-    /**
-     * Play's purchase sheet for one product, over `activity` (null: no window, a task run). The
-     * account has been checked as a UUID by the shell. `done` hears purchased (with the proof),
-     * pending, cancelled or failed (with a reason), and what is owned after it.
-     */
-    fun purchase(activity: Activity?, productId: String, account: String?, done: (JSONObject) -> Unit) {
-        if (activity == null) return done(failed("a purchase needs the app's window (this run has none)"))
-        if (buying != null) return done(failed("another purchase is already open"))
-        connect { ready ->
-            if (!ready) return@connect done(failed(unavailable.ifEmpty { "Google Play Billing couldn't connect; try again" }))
-            // Asked again when not served yet: a store unreachable for a moment then serves it.
-            val known = details[productId]
-            if (known != null) launch(activity, known, account, done)
-            else fetch { found ->
-                val product = found[productId] ?: return@fetch done(failed("Google Play doesn't serve $productId to this app (is the product active in Play Console, and was this build installed from Play?)"))
-                launch(activity, product, account, done)
-            }
+    override fun acknowledge(token: String, then: (Boolean) -> Unit) {
+        client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()) { result ->
+            main.post { then(result.responseCode == BillingResponseCode.OK) }
         }
     }
 
-    private fun launch(activity: Activity, product: ProductDetails, account: String?, done: (JSONObject) -> Unit) {
-        val params = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product)
-        if (product.productType == ProductType.SUBS) {
-            val offer = basePlan(product) ?: return done(failed("${product.productId} has no base plan in Play Console"))
+    override fun open(window: Any, product: Served, account: String?): String? {
+        val details = product.handle as ProductDetails
+        val params = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
+        if (product.kind == ProductKind.SUBSCRIPTION) {
+            val offer = basePlan(details) ?: return "${product.id} has no base plan in the Play Console"
             params.setOfferToken(offer.offerToken)
         }
         val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(params.build()))
         if (account != null) flow.setObfuscatedAccountId(account)
-        buying = product.productId to done
-        val result = client.launchBillingFlow(activity, flow.build())
-        if (result.responseCode != BillingResponseCode.OK) {
-            buying = null
-            done(ended(result, product.productId, emptyList()))
+        val result = client.launchBillingFlow(window as Activity, flow.build())
+        // Already owned (or cancelled) before the sheet opened: it ends as one that did.
+        if (result.responseCode == BillingResponseCode.OK) return null
+        if (end(result) == SheetEnd.FAILED) return said(result)
+        main.post { updated(end(result), emptyList(), said(result)) }
+        return null
+    }
+
+    override fun close() = client.endConnection()
+}
+
+// What Play last said is owned, for a launch where it is slow to say. In the folder Android never
+// backs up, so neither a restored backup nor adb restore can write it (the 0.8.0 review), and for
+// a month at most: Play is asked at every launch, and one that hasn't answered in that long has
+// nothing to vouch for it.
+private class LastOwned(context: Context) : OwnedMemory {
+    private val file = File(context.noBackupFilesDir, "tosijs-native.owned.json")
+
+    override fun read(): Set<String> = try {
+        val kept = JSONObject(file.readText())
+        val age = System.currentTimeMillis() - kept.getLong("at")
+        if (age !in 0..MONTH) emptySet() else kept.getJSONArray("owned").let { list -> (0 until list.length()).map { list.getString(it) }.toSet() }
+    } catch (e: Exception) {
+        emptySet()
+    }
+
+    override fun write(ids: Set<String>) {
+        try {
+            file.writeText(JSONObject().put("at", System.currentTimeMillis()).put("owned", JSONArray(ids.sorted())).toString())
+        } catch (e: IOException) {
+            // Only a faster answer next time is lost.
         }
     }
 
-    // How a purchase ended, from Play's answer.
-    private fun ended(result: BillingResult, productId: String, bought: List<Purchase>): JSONObject = when (result.responseCode) {
-        BillingResponseCode.OK -> {
-            val purchase = bought.firstOrNull { productId in it.products }
-            when (purchase?.purchaseState) {
-                Purchase.PurchaseState.PURCHASED -> JSONObject().put("status", "purchased").put("owned", JSONArray(ownedList())).put("proof", purchase.purchaseToken)
-                Purchase.PurchaseState.PENDING -> JSONObject().put("status", "pending").put("owned", JSONArray(ownedList()))
-                else -> failed("Google Play finished without a purchase of $productId")
-            }
-        }
-        BillingResponseCode.USER_CANCELED -> JSONObject().put("status", "cancelled").put("owned", JSONArray(ownedList()))
-        BillingResponseCode.ITEM_ALREADY_OWNED ->
-            purchases[productId]?.let { JSONObject().put("status", "purchased").put("owned", JSONArray(ownedList())).put("proof", it.purchaseToken) }
-                ?: failed("Google Play says $productId is already owned, but doesn't list it yet; restore purchases")
-        else -> failed("Google Play: ${result.debugMessage.ifEmpty { "response ${result.responseCode}" }}")
-    }
-
-    // Play's word on a purchase: the one in flight, or one finishing outside it (a pending
-    // purchase completing). Ownership is read again first, so what the page hears agrees with it.
-    private fun updated(result: BillingResult, bought: List<Purchase>) {
-        val open = buying
-        query {
-            if (open != null) {
-                buying = null
-                val (productId, done) = open
-                val answer = if (result.responseCode == BillingResponseCode.ITEM_ALREADY_OWNED || result.responseCode == BillingResponseCode.OK) ended(result, productId, bought.ifEmpty { listOfNotNull(purchases[productId]) }) else ended(result, productId, bought)
-                reported = ownedList()
-                done(answer)
-            } else tell()
-        }
+    private companion object {
+        const val MONTH = 30L * 24 * 60 * 60 * 1000
     }
 }
