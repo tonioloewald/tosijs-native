@@ -2,8 +2,9 @@
 # What can be played, by name
 
 An app that plays audio can be asked for something without being looked at: by voice (Siri), or
-from the car's screen (CarPlay, Android Auto). The page says what it has, and answers when
-something is asked for; the shell does the rest.
+from the car's screen (CarPlay). The page says what it has, and answers when something is asked
+for; the shell does the rest. On iPhone only so far: Android Auto isn't built, and there
+`native.can('library')` is false and nothing asks.
 
 ```typescript
 await native.library.set({
@@ -12,7 +13,7 @@ await native.library.set({
     { id: 'shows', title: 'Shows', icon: 'shows', items: [{ id: 'show:7', title: 'A Show', artwork }] },
   ],
   // What can be asked for by name, the likeliest first: more than the car's screen lists.
-  names: [{ id: 'show:7', title: 'A Show', kind: 'show' }],
+  names: [{ id: 'show:7', title: 'A Show' }],
 })
 
 native.library.onAsk(async ({ id, name, from }) => {
@@ -23,8 +24,10 @@ native.library.onAsk(async ({ id, name, from }) => {
 ```
 
 `onAsk`'s handler starts the audio and resolves `true` once it has, or `false` when there is
-nothing to play; Siri tells the player which. It has a few seconds: a phone in a pocket may have
-started the app just for this.
+nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;
+whichever way it fails, Siri says only that something went wrong. A phone in a pocket may have
+started the app just for this: its page is then the whole app with no window (`native.headless` is
+false, `document.visibilityState` is `hidden`), and opening the phone shows that same page.
 
 Matching a spoken name is done here, once, the same on every shell (`matchName`): whole titles
 before parts, ignoring case, accents, punctuation and a leading "the", and the page's own order
@@ -60,12 +63,16 @@ export function plainName(text: 'The Daily: Élan!'): 'daily elan' {
   return words.join(' ')
 }
 
+// Words said around a title that are no part of it ("play the Daily podcast").
+const FILLER = ['podcast', 'show', 'radio', 'episode', 'please']
+
 // How well a title answers what was asked for: 0 for not at all.
 function nameScore(asked: 'daily', title: 'the daily'):! 0 {
   if (asked == '' || title == '') return 0
   if (asked == title) return 100
   if (title.startsWith(`${asked} `)) return 80
-  if (asked.startsWith(`${title} `)) return 70
+  // The title and only words around it: a show called Up is not "up first".
+  if (asked.startsWith(`${title} `) && asked.slice(title.length + 1).split(' ').every((word) => FILLER.includes(word))) return 70
   const wanted = asked.split(' ')
   const has = new Set(title.split(' '))
   if (wanted.every((word) => has.has(word))) return 60
@@ -108,6 +115,8 @@ test 'a spoken name finds the title it means' {
   expect(matchName(names, 'Dans History')).toBe('e')
   expect(matchName(names, 'the daily podcast')).toBe('b')
   expect(matchName(names, 'something else')).toBe(null)
+  expect(matchName([{ id: 'up', title: 'Up' }], 'up first')).toBe(null)
+  expect(matchName([{ id: 'up', title: 'Up' }], 'up show')).toBe('up')
   expect(matchName(names, '')).toBe(null)
   expect(matchName([], 'the daily')).toBe(null)
 }
@@ -171,15 +180,19 @@ test 'a library that can’t be shown says what is wrong with it' {
 
 /#
 A checked library as the shell is given it: only the fields it has, no more tabs, rows or names
-than a car or Siri takes.
+than a car or Siri takes, and each picture as the address that was checked (`checked`).
 #/
 // `!`: checked by libraryProblems first.
-export function libraryArgs(! library = { tabs: [{ id: 'q', title: 'Up next', items: [{ id: '1', title: 'One' }] }], names: [] }) {
+export function libraryArgs(! library = { tabs: [{ id: 'q', title: 'Up next', items: [{ id: '1', title: 'One' }] }], names: [] }, checked = null) {
   const pick = (from, keys) => Object.fromEntries(keys.filter((key) => from[key] != null).map((key) => [key, from[key]]))
   return {
     tabs: (library.tabs ?? []).slice(0, LIBRARY_TABS).map((tab) => ({
       ...pick(tab, ['id', 'title', 'icon']),
-      items: tab.items.slice(0, LIBRARY_ITEMS).map((item) => pick(item, ['id', 'title', 'subtitle', 'artwork', 'playing', 'progress'])),
+      items: tab.items.slice(0, LIBRARY_ITEMS).map((item) => {
+        const row = pick(item, ['id', 'title', 'subtitle', 'artwork', 'playing', 'progress'])
+        if (row.artwork != null && checked != null) row.artwork = checked(row.artwork)
+        return row
+      }),
     })),
     // Titles only: what Siri is taught to hear. Which one was meant is worked out here.
     names: [...new Set((library.names ?? []).slice(0, LIBRARY_NAMES).map((name) => name.title.trim()))],

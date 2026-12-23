@@ -162,6 +162,26 @@ export async function boot(): Promise<boolean> {
   })
   // What the shell's player held when the page started: taken up rather than replaced.
   const held = await native.media.held()
+  await native.library.set({
+    tabs: [
+      {
+        id: 'queue',
+        title: 'Up next',
+        icon: 'queue',
+        items: [{ id: '1', title: 'One', subtitle: 'A Show', progress: 0.5 }],
+      },
+    ],
+    names: [{ id: 'show', title: 'A Show' }],
+  })
+  // @ts-expect-error: an icon no shell can draw
+  await native.library.set({
+    tabs: [{ id: 'a', title: 'A', icon: 'x', items: [] }],
+  })
+  const deaf: () => void = native.library.onAsk(({ id, name, from }) => {
+    const who: 'siri' | 'car' = from
+    return (id ?? name) != null && who === 'siri'
+  })
+  deaf()
   if (held != null) {
     const resumeAt: number = held.position
     const length: number | null = held.duration

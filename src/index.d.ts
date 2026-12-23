@@ -601,8 +601,8 @@ export interface Native {
   }
   /**
    * `account`: the app's account for the player, a UUID, handed to the store (StoreKit's
-   * appAccountToken). `proof`, with a purchase: the store's signed record of it, for the
-   * app's server to verify with the store. `reason`, when the purchase failed: why, for the
+   * appAccountToken). `proof`, with a purchase: for the app's server to check with the
+   * store (Apple's signed transaction; Google Play's token, which only Google can explain). `reason`, when the purchase failed: why, for the
    * developer (the store's own words where it gave some), not written for the player.
    */
   purchase(
@@ -614,8 +614,9 @@ export interface Native {
     proof?: string
     reason?: string
   }>
+  /** Rejects when the store couldn't be asked: that is not the same as nothing to restore. */
   restore(): Promise<{ entitlements: string[] }>
-  /** The store's signed record of each product owned now (none where there is no store). */
+  /** Each product owned now, for the app's server to check (none where there is no store). */
   proofs(): Promise<Array<{ productId: string; proof: string }>>
   /**
    * What the store asks for each of the config's products, to show before a purchase (App

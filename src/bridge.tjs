@@ -24,7 +24,7 @@ is the only place the protocol is written down.
 | `products.owned` | `{}` | `{ owned: [productId] }` |
 | `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof?, reason? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
-| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
+| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's record of each product owned now, or `[]` where there is no store. This and `products.restore` reject when the store couldn't be asked, which is not the same as nothing owned |
 | `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
 | `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
 | `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
@@ -85,8 +85,9 @@ A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or 
 A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
 shell hands it to the store (StoreKit's `appAccountToken`, Play's `obfuscatedAccountId`), so
 the store's notifications to the app's server name the account; a shell refuses one that is
-not a UUID. A `proof` is the store's signed record of the purchase, a string the app's server
-verifies with the store (StoreKit 2's JWS transaction, Play's purchase token), and is there
+not a UUID. A `proof` is a string the app's server checks with the store: StoreKit 2's signed
+transaction (a JWS), which says itself what was bought and for whom, or Play's purchase token,
+which says nothing by itself (the server asks Google what it is, and whose), and is there
 when the status is `purchased`. A `failed` purchase has a `reason`: a sentence for the app's
 developer saying why, in the store's own words where it gave some (a product the store did
 not serve, purchases turned off on the device, no store in this build). A shell asks the store

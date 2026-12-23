@@ -8,7 +8,7 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
-- **Siri and the car's screen can ask an audio app for something** (#5798). Three capabilities:
+- **Siri can ask an audio app for something, and a car's screen can** (#5798). Three capabilities:
   `library` (what the app holds: podcasts, music, audiobooks or radio; needs `backgroundAudio`),
   `siri` (the reason the player is shown; a permission) and `car`. The page gives
   `native.library.set({ tabs, names })` and answers in `native.library.onAsk(({ id, name, from })
@@ -16,33 +16,51 @@ All notable changes to tosijs-native. The format follows
   first, ignoring case, accents and punctuation), or neither, to carry on. On iOS: SiriKit's
   play-media intent handled in the app, and a CarPlay scene of lists. Either can start the app
   with the phone locked: the page starts with no window and can play, and the phone's own scene
-  takes that page over when it opens. Compiled in, with their entitlements, only for an app that
-  declares them. **Before you declare them for a phone:** turn on Siri for the App ID; CarPlay
-  audio needs Apple's grant first (developer.apple.com/contact/carplay), so declare `car` only
-  once you have it, or the build is refused. Android Auto isn't built yet: there and on Tauri the
-  calls are accepted and `can('library')` is false.
+  takes that page over when it opens. In a build with their entitlements only, and only for an app
+  that declares them. **Not yet seen:** Siri hearing a request, and CarPlay's own screen; what has
+  been, in the Simulator, is an ask reaching an app that isn't running, which plays 0.6 s later.
+  **Before you declare them for a phone:** turn on Siri for the App ID; CarPlay audio needs
+  Apple's grant first (BUILDING.md). Android Auto isn't built: there and on Tauri the calls are
+  accepted and `can('library')` is false.
 - **Purchases on Android: Google Play Billing in the Kotlin shell** (#4980). The same
   `products.*` contract as StoreKit's: a one-time product owned once bought, a subscription while
-  Play lists it; a purchase for the app's account (`obfuscatedAccountId`); `pending`, `cancelled`
-  and `failed` with Play's reason; every purchase acknowledged (Play refunds one left
-  unacknowledged for three days); proofs as Play's purchase token; prices from each
-  subscription's base plan (its renewal price and period) or a one-time product's offer; and the
-  `owned` event when the app returns to a purchase completed, refunded or lapsed while away.
-  Built only into an app whose config names products, with Play Billing Library 8 (which Play
-  requires of new apps and updates from 31 August 2026) and the billing permission it brings; an
-  app without products carries neither (`bun run examples` checks the permission). Without Google
-  Play there is no store: nothing owned or priced, and a purchase fails saying why.
-  **Security:** the Kotlin shell no longer reads `owned` from its save file (the 0.8.0 review: on
-  Android 7 to 11, adb restore could rewrite it); ownership is Play's alone, and the file keeps an
-  empty `owned` for its shape.
-- **`upload` sends only a tree a pre-release review covers** (#5682). An app's release is its
-  upload, not a tag, and one app's TestFlight build went up with a day of unreviewed work in it.
-  `tosijs-native reviewed --tier <always-on|pre-minor|store> --report <file>` records HEAD as
-  reviewed in `review-record.json`. `upload` refuses, before building anything, when no record
-  covers the tree: a tester upload needs always-on, a store build pre-minor. Reports, checklists
-  and root Markdown changing since the review don't count. `--unreviewed "<why>"` sends anyway
-  and logs why (BUILDING.md, "A review covers every upload"). **When you upgrade:** record a
-  review before your next upload, or it is refused.
+  Play lists it; a purchase for the app's account; `pending`, `cancelled` and `failed` with Play's
+  reason; every purchase acknowledged, and again if that fails (Play refunds one left
+  unacknowledged for three days); prices from each subscription's base plan. When Play can't be
+  asked, what it last said stands and it is asked again: `restore()` and `proofs()` reject rather
+  than answer that nothing is owned, and the page's first question is answered within a second. A
+  proof is Play's purchase token, which only Google can explain, not a signed record as Apple's
+  is. Built only into an app whose config names products, with Play Billing Library 8 (which Play
+  requires of new apps and updates from 31 August 2026). It brings two permissions,
+  `com.android.vending.BILLING` and `ACCESS_NETWORK_STATE`; the internet, which its library asks
+  for to report its use to Google, is refused and the sender taken out. **Not yet seen against
+  Google Play itself:** the rules are tested against a pretend one (`bun run test:android`). **If
+  your app already names products:** its next Android build sells. Make the products in the Play
+  Console first, or its Buy buttons fail saying Play doesn't serve them.
+
+### Changed
+
+- **Breaking for apps that upload: `upload` sends only a tree a pre-release review covers**
+  (#5682). An app's release is its upload, not a tag, and one app's TestFlight build went up with
+  a day of unreviewed work in it. `tosijs-native reviewed --tier <always-on|pre-minor|store>
+  --report <file>` records HEAD as reviewed in `review-record.json`. `upload` refuses, before
+  building anything, when no record covers the tree: a tester upload needs always-on, what a store
+  reviews pre-minor (Google Play's closed and open tracks too). Reports, checklists, tests and
+  root Markdown changing since the review don't count. A web build git ignores isn't checked,
+  except that it may not be older than the review. `--unreviewed "<why>"` sends anyway and logs
+  why. **When you upgrade:** record a review before your next upload, or it is refused
+  (BUILDING.md, "A review covers every upload").
+
+### Security
+
+- **The Kotlin shell no longer reads what is owned from its save file** (the 0.8.0 review). On
+  Android 7 to 11, `adb restore` could write one that said anything was bought. In 0.9.0 and
+  before; an app keeps the hole until it is built again. Ownership is Google Play's alone now, and
+  what it last said is kept where no backup or restore reaches.
+- **Now Playing's artwork is fetched under the config's network rules on Apple platforms**
+  (#5153): a redirect was followed wherever it led, and a picture of any size was read whole. Each
+  redirect is checked now, at most 10 MB is read, and one that fails isn't asked for again for
+  five minutes. Android's half is still to do.
 
 ### Fixed
 

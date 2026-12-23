@@ -1552,6 +1552,8 @@ export const contractCases = [
       await rejects(n.library.set({ tabs: [tab({ items: [{ id: 'one', title: 'One', artwork: 'https://elsewhere.invalid/a.png' }] })] }), /artwork/, 'artwork outside the network')
       await rejects(n.library.set({ names: [{ id: 'show' }] }), /names\[0\]/, 'a name with no title')
       await n.library.set({ tabs: [tab({ icon: 'queue' })], names: [{ id: 'show', title: 'A Show' }] })
+      // A bare host is an address too: the shell is given it as it was checked.
+      await n.library.set({ tabs: [tab({ items: [{ id: 'one', title: 'One', artwork: 'https://allowed.invalid' }] })] })
       await n.library.set({ tabs: [], names: [] })
       if (!n.can('library')) return
       // The shell fetches artwork, so it refuses an address the network does not allow itself.
