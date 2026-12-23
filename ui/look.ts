@@ -398,6 +398,9 @@ const RULES: TosiStyleSheet = {
     _menuItemActiveBg: 'color-mix(in srgb, var(--tosi-text) 18%, transparent)',
     _menuItemActiveColor: 'var(--tosi-text)',
   },
+  // A field is as wide as its text size makes it (some twenty characters), which at the largest was
+  // wider than a phone: its page slid sideways. Never wider than what holds it.
+  'input, select, textarea': { minWidth: '0', maxWidth: '100%' },
   // At the accessibility text sizes a menu's words wrap, where tosijs-ui cuts them off.
   ':root[data-large-text] .tosi-menu-item': {
     height: 'auto',

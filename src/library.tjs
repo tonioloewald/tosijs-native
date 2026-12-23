@@ -32,7 +32,7 @@ native.library.onAsk(async ({ id, name, latest, from }) => {
 
 Give a `look` and Siri names what it plays ("The Santa Suit, by Planet Money") and says when the app
 has no such thing; without one it repeats the words it heard, or the app's own name. It is asked
-first and has five seconds; what it finds comes to the handler by its `id`, with no `name`.
+first and has eight seconds; what it finds comes to the handler by its `id`, with no `name`.
 
 `onAsk`'s handler starts the audio and resolves `true` once it has, or `false` when there is
 nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;

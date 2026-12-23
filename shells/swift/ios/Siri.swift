@@ -58,7 +58,7 @@ final class PlayMedia: NSObject, INPlayMediaIntentHandling {
         let answer = UncheckedResolution(completion)
         Task { @MainActor in
             AppPage.needed()
-            let found = await Library.shared.ask(name: name, latest: latest, look: true, from: "siri", seconds: 5)
+            let found = await Library.shared.ask(name: name, latest: latest, look: true, from: "siri", seconds: 8)
             switch found.status {
             case "found": answer.send(.success(with: INMediaItem(identifier: found.id, title: found.title, type: type, artwork: nil, artist: found.subtitle)))
             case "notFound": answer.send(.unsupported())

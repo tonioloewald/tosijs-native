@@ -75,6 +75,11 @@ export const rowHeight = (subtitle = false, scale = textScale()): number =>
   HEIGHTS[navStyle(document.documentElement)][subtitle ? 1 : 0] *
   Math.max(1, scale)
 
+// A row with words at its end (a setting's value), at the accessibility text sizes; not one with a
+// switch, a field or an icon there. (No :has() inside another: CSS drops the whole rule.)
+const WORDED =
+  ':root[data-large-text] tosi-list .tosi-row:has(> .tosi-row-value):not(:has(> .tosi-row-value :is(input, svg, button, select)))'
+
 type Child = ElementPart
 
 export interface SwipeAction {
@@ -750,7 +755,19 @@ export class TosiList extends withAttributes({
     },
     ':root[data-large-text] tosi-list .tosi-row-title, :root[data-large-text] tosi-list .tosi-row-subtitle, :root[data-large-text] tosi-list .tosi-row-value':
       { whiteSpace: 'normal', overflowWrap: 'break-word' },
-    ':root[data-large-text] tosi-list .tosi-row-value': { textAlign: 'end' },
+    // Words at a row's end go under its title, as iOS puts them: beside it, each had half a line.
+    [WORDED]: { flexWrap: 'wrap' as const, paddingRight: '40px' },
+    [`${WORDED} > .tosi-row-text`]: { flex: '1 1 calc(100% - 60px)' },
+    [`${WORDED} > .tosi-row-value`]: {
+      flex: '1 0 100%',
+      maxWidth: '100%',
+      textAlign: 'start',
+    },
+    [`${WORDED} > .tosi-row-chevron`]: {
+      position: 'absolute',
+      right: '16px',
+      top: 'calc(50% - 16px)',
+    },
 
     // iOS separators: a hairline from the text to the trailing edge, none after the last.
     ':host[nav-style="ios"] .tosi-row::after': {

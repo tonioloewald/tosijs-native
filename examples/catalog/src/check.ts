@@ -134,6 +134,18 @@ export async function checkShell(
             throw new Error(`at twice the size it is cut off`)
           if (line.offsetHeight < rowHeight(false, 2) + 20)
             throw new Error(`the row did not grow: ${line.offsetHeight}px`)
+          // Its value is under it, each with the row's width (a rule with a mistake in it squeezed
+          // the title to nothing, and it was not cut off by the measure above).
+          const value = page.querySelector('.tosi-row-value') as HTMLElement
+          const [above, below] = [text, value].map((each) =>
+            each.getBoundingClientRect()
+          )
+          if (above.width < 200 || below.top < above.bottom - 1)
+            throw new Error(
+              `title ${Math.round(above.width)}px wide, its value ${Math.round(
+                below.top - above.bottom
+              )}px under it`
+            )
         } finally {
           if (before) root.style.setProperty('--tosi-text-scale', before)
           else root.style.removeProperty('--tosi-text-scale')
