@@ -35,6 +35,11 @@ export interface ContractHarness {
     unserved?(bridge: Bridge, seconds: number): Promise<void>
     /** the system wakes the app for a background run of its task, with that deadline */
     woken?(bridge: Bridge, deadline: number): Promise<void>
+    /** Siri or the car asks for something; resolves with the page's answer (`playing`, `notFound` or `failed`) */
+    asked?(
+      bridge: Bridge,
+      ask: { from: 'siri' | 'car'; id?: string; name?: string }
+    ): Promise<string>
     /** the player presses one of the system's media buttons (`seek` has a position in seconds) */
     media?(bridge: Bridge, command: string, position?: number): Promise<void>
     /** the device reports these positions to the watch, in order, as the system would */

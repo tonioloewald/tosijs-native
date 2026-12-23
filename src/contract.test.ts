@@ -49,6 +49,7 @@ function webHarness() {
       'backgroundAudio',
       'location',
       'appLinks',
+      'library',
     ],
     completes: ['links', 'share', 'prompts', 'reviews'],
     make: async (capabilities: unknown = CONTRACT_CONFIG.capabilities) =>
@@ -66,6 +67,7 @@ function webHarness() {
       woken: async (bridge: any, deadline: number) => {
         await bridge.wake(deadline)
       },
+      asked: async (bridge: any, ask: any) => bridge.ask(ask),
       // The player presses a system media button: the browser calls the page's handler.
       // The device reports positions, and the browser tells the page's watch.
       located: async (bridge: unknown, fixes: any[]) => {

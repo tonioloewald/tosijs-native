@@ -88,6 +88,12 @@ export interface Capabilities {
   reviews?: boolean
   /** `native.tasks`: the app's one background task, run at most once per interval */
   tasks?: boolean
+  /** `native.library`: what can be played, by name, for Siri and the car. Needs `backgroundAudio`. */
+  library?: LibraryKind | false
+  /** with `library`: Siri can be asked for something by name; the value is the reason the player is shown */
+  siri?: string | false
+  /** with `library`: the car's screen shows it (CarPlay, once Apple grants the app its entitlement) */
+  car?: boolean
   /**
    * `native.media`: audio the player started plays on in the background, with system controls.
    * `'speech'` (a podcast, an audiobook): paused for a short spoken prompt (Siri, directions)
@@ -124,6 +130,44 @@ export interface AppLinks {
   /** paths that start with `/` (`/play` claims `/play` and `/play/7`); `/` is the whole site */
   paths: string[]
 }
+/** What a library holds, which is what Siri listens for. */
+export type LibraryKind = 'podcasts' | 'music' | 'audiobooks' | 'radio'
+export type LibraryIcon =
+  | 'queue'
+  | 'shows'
+  | 'recent'
+  | 'downloads'
+  | 'favorites'
+  | 'search'
+export interface LibraryItem {
+  id: string
+  title: string
+  subtitle?: string
+  /** an https image the config's `network` allows */
+  artwork?: string
+  /** it is what is playing now */
+  playing?: boolean
+  /** how much has been heard, 0 to 1 */
+  progress?: number
+}
+export interface Library {
+  /** the car's tabs, at most four shown */
+  tabs?: {
+    id: string
+    title: string
+    icon?: LibraryIcon
+    items: LibraryItem[]
+  }[]
+  /** what can be asked for by name, the likeliest first */
+  names?: { id: string; title: string }[]
+}
+export interface LibraryAsk {
+  /** what was picked in the car, or the entry a spoken name means; null for neither */
+  id: string | null
+  /** the name as it was said; null to carry on with whatever was playing */
+  name: string | null
+  from: 'siri' | 'car'
+}
 export interface LocationDeclaration {
   /** the sentence the player is shown when asked */
   reason: string
@@ -140,6 +184,7 @@ export type Permission =
   | 'microphone'
   | 'motion'
   | 'notifications'
+  | 'siri'
 export type PermissionState = 'granted' | 'denied' | 'prompt' | 'unavailable'
 export type NotificationStatus = 'scheduled' | 'denied' | 'unavailable'
 
@@ -360,6 +405,9 @@ export type BridgeMethod =
   | 'downloads.list'
   | 'downloads.remove'
   | 'appLinks.initial'
+  | 'library.set'
+  | 'library.asked'
+  | 'library.answer'
 export type BridgeEvent =
   | 'pause'
   | 'resume'
@@ -377,6 +425,7 @@ export type BridgeEvent =
   | 'text.scale'
   | 'appLink'
   | 'playback'
+  | 'library'
 export type PurchaseStatus = 'purchased' | 'cancelled' | 'pending' | 'failed'
 export type ShareStatus = 'shared' | 'cancelled' | 'unavailable'
 /** What the app's folder is: its iCloud Drive folder, a plain folder, or private storage. */
@@ -738,6 +787,16 @@ export interface Native {
     info(): Promise<{ every: number | null; lastRun: number | null }>
     /** The one handler; giving another replaces it. Settle before `run.deadline`. */
     onRun(handler: (run: TaskRun) => Promise<void> | void): () => void
+  }
+  /** What can be played, by name: for Siri, and for the car's screen. */
+  library: {
+    /** The whole library, each time it changes. Rejects saying what is wrong with it. */
+    set(library: Library): Promise<void>
+    /**
+     * Something is asked for. Start it and resolve true once it plays, or false when there is
+     * nothing to play. Give it after the first `set`; one handler, a new one replaces it.
+     */
+    onAsk(handler: (ask: LibraryAsk) => Promise<boolean> | boolean): () => void
   }
   /** What the player has granted, for a permission the config declares. */
   permissions: {

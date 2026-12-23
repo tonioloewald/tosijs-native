@@ -75,6 +75,7 @@ const EXPECTS: Record<string, string[]> = {
     'backgroundAudio',
     'files',
     'keepAwake',
+    'library',
     'network',
     'openExternal',
     'settings',
@@ -83,8 +84,10 @@ const EXPECTS: Record<string, string[]> = {
   'swift/ios': [
     'appLinks',
     'backgroundAudio',
+    'car',
     'files',
     'keepAwake',
+    'library',
     'location',
     'microphone',
     'motion',
@@ -94,6 +97,7 @@ const EXPECTS: Record<string, string[]> = {
     'reviews',
     'settings',
     'share',
+    'siri',
   ],
   'kotlin/android': [
     'appLinks',
@@ -303,6 +307,10 @@ const report = release
               // The system wakes the app for a background run of its task.
               woken: (_: unknown, deadline: number) =>
                 bridge.call('debug.task', { deadline }),
+              asked: async (_: unknown, ask: unknown) =>
+                (
+                  await bridge.call('debug.library', ask as any)
+                ).status,
               // The shell takes the save as its cloud store would deliver it.
               saved: (_: unknown, key: string, value: string | null) =>
                 bridge.call('debug.external', { key, value }),

@@ -126,6 +126,7 @@ fn method_capability(method: &str) -> Option<&'static str> {
         "net.text" => Some("network"),
         "downloads.start" | "downloads.list" | "downloads.remove" => Some("downloads"),
         "appLinks.initial" => Some("appLinks"),
+        "library.set" | "library.asked" | "library.answer" => Some("library"),
         "notifications.schedule"
         | "notifications.cancel"
         | "notifications.pending"
@@ -646,6 +647,9 @@ fn bridge(
         // No links open this shell's app yet (a desktop app's URL scheme, Android's App Links):
         // none launched it, and `has` leaves appLinks out.
         "appLinks.initial" => Ok(json!({ "url": null })),
+        // Nothing here asks for what the page can play, and `has` says so.
+        "library.set" | "library.answer" => Ok(json!({})),
+        "library.asked" => Ok(json!({ "ask": null })),
         "share.open" => {
             check_share(&args)?;
             // No share sheet in this shell yet. Unattended, the checks are the answer.
@@ -657,7 +661,7 @@ fn bridge(
         // `unavailable`, and there are no notifications to schedule.
         "permissions.query" | "permissions.request" | "permissions.settings" => {
             let name = arg(&args, "name")?;
-            if !["camera", "location", "microphone", "motion", "notifications"].contains(&name) {
+            if !["camera", "location", "microphone", "motion", "notifications", "siri"].contains(&name) {
                 return Err(format!("{method}: \"{name}\" is not a permission"));
             }
             if !shell.declares(name) {

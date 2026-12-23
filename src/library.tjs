@@ -1,0 +1,197 @@
+/*#
+# What can be played, by name
+
+An app that plays audio can be asked for something without being looked at: by voice (Siri), or
+from the car's screen (CarPlay, Android Auto). The page says what it has, and answers when
+something is asked for; the shell does the rest.
+
+```typescript
+await native.library.set({
+  tabs: [
+    { id: 'queue', title: 'Up next', icon: 'queue', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
+    { id: 'shows', title: 'Shows', icon: 'shows', items: [{ id: 'show:7', title: 'A Show', artwork }] },
+  ],
+  // What can be asked for by name, the likeliest first: more than the car's screen lists.
+  names: [{ id: 'show:7', title: 'A Show', kind: 'show' }],
+})
+
+native.library.onAsk(async ({ id, name, from }) => {
+  if (id != null) return play(id)          // picked in the car, or a name that matched
+  if (name == null) return resume()        // "play <the app>": carry on
+  return playSearch(name)                  // asked for by a name that matched nothing here
+})
+```
+
+`onAsk`'s handler starts the audio and resolves `true` once it has, or `false` when there is
+nothing to play; Siri tells the player which. It has a few seconds: a phone in a pocket may have
+started the app just for this.
+
+Matching a spoken name is done here, once, the same on every shell (`matchName`): whole titles
+before parts, ignoring case, accents, punctuation and a leading "the", and the page's own order
+between equals.
+*/
+/*{ "parent": "index.tjs", "order": 11 }*/
+
+// What a library holds, which is what Siri is told to listen for (INSupportedMediaCategories).
+export const LIBRARY_KINDS = ['podcasts', 'music', 'audiobooks', 'radio']
+
+// The pictures a tab can have: each shell draws its platform's own.
+export const LIBRARY_ICONS = ['queue', 'shows', 'recent', 'downloads', 'favorites', 'search']
+
+// Who asked: Siri (or the phone's own search and suggestions), or the car's screen.
+export const LIBRARY_ASKERS = ['siri', 'car']
+
+// How an ask ended. The shell tells Siri; a car's list just stops its spinner.
+export const LIBRARY_ANSWERS = ['playing', 'notFound', 'failed']
+
+// CarPlay shows an audio app at most four tabs, and a car limits its lists while it moves; past
+// these the rest is left out, which is what the car would do.
+export const LIBRARY_TABS = 4
+export const LIBRARY_ITEMS = 100
+export const LIBRARY_NAMES = 1000
+
+/#
+A title as it is compared: lower case, no accents, words of letters and digits with one space
+between them, and no leading article.
+#/
+export function plainName(text: 'The Daily: Élan!'): 'daily elan' {
+  const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word != '')
+  if (words.length > 1 && ['the', 'a', 'an'].includes(words[0])) words.shift()
+  return words.join(' ')
+}
+
+// How well a title answers what was asked for: 0 for not at all.
+function nameScore(asked: 'daily', title: 'the daily'):! 0 {
+  if (asked == '' || title == '') return 0
+  if (asked == title) return 100
+  if (title.startsWith(`${asked} `)) return 80
+  if (asked.startsWith(`${title} `)) return 70
+  const wanted = asked.split(' ')
+  const has = new Set(title.split(' '))
+  if (wanted.every((word) => has.has(word))) return 60
+  // Said as one word and written as two, or the other way round ("Radio Lab").
+  if (asked.replaceAll(' ', '') == title.replaceAll(' ', '')) return 90
+  return 0
+}
+
+/#
+The id of the entry a spoken name means, or `null`. The best match wins, and the first given
+between equals, so the page puts the likeliest first.
+#/
+// `!`: a library's names are checked as they are given (libraryProblems).
+export function matchName(! names = [{ id: 'show:7', title: 'A Show' }], asked = 'a show') {
+  const wanted = plainName(asked)
+  let best = null
+  let score = 0
+  for (const entry of names) {
+    const here = nameScore(wanted, plainName(entry.title))
+    if (here > score) {
+      best = entry.id
+      score = here
+    }
+  }
+  return best
+}
+
+test 'a spoken name finds the title it means' {
+  const names = [
+    { id: 'a', title: 'The Daily Show' },
+    { id: 'b', title: 'The Daily' },
+    { id: 'c', title: 'Radiolab' },
+    { id: 'd', title: 'Élan Vital' },
+    { id: 'e', title: "Dan's History" },
+  ]
+  expect(matchName(names, 'the daily')).toBe('b')
+  expect(matchName(names, 'daily show')).toBe('a')
+  expect(matchName(names, 'Radio Lab')).toBe('c')
+  expect(matchName(names, 'elan')).toBe('d')
+  expect(matchName(names, 'Dans History')).toBe('e')
+  expect(matchName(names, 'the daily podcast')).toBe('b')
+  expect(matchName(names, 'something else')).toBe(null)
+  expect(matchName(names, '')).toBe(null)
+  expect(matchName([], 'the daily')).toBe(null)
+}
+
+test 'between equal matches the first given wins' {
+  expect(matchName([{ id: 'new', title: 'Morning News Two' }, { id: 'old', title: 'Morning News One' }], 'morning news')).toBe('new')
+}
+
+const isText = (value = null) => typeof value == 'string' && value.trim() != ''
+
+/#
+What is wrong with a library, as the page gives it: a sentence each, none when it is fine.
+`artwork` answers whether an image may be fetched (the config’s network).
+#/
+// `!`: whatever the page passed, so it may be anything.
+export function libraryProblems(! library = { tabs: [], names: [] }, artwork = null) {
+  if (library == null || typeof library != 'object' || Array.isArray(library)) return ['a library is { tabs, names }']
+  const problems = []
+  const lists = { tabs: library.tabs ?? [], names: library.names ?? [] }
+  for (const [name, list] of Object.entries(lists)) if (!Array.isArray(list)) problems.push(`${name} is a list`)
+  if (problems.length > 0) return problems
+  const entry = (at, item) => {
+    if (item == null || typeof item != 'object' || !isText(item.id) || !isText(item.title)) {
+      problems.push(`${at} has an id and a title`)
+      return false
+    }
+    return true
+  }
+  const seen = new Set()
+  lists.tabs.forEach((tab, index) => {
+    if (!entry(`tabs[${index}]`, tab)) return
+    if (seen.has(tab.id)) problems.push(`tabs[${index}]: "${tab.id}" is another tab's id`)
+    seen.add(tab.id)
+    if (tab.icon != null && !LIBRARY_ICONS.includes(tab.icon)) problems.push(`tabs[${index}].icon is one of: ${LIBRARY_ICONS.join(', ')}`)
+    if (!Array.isArray(tab.items)) return problems.push(`tabs[${index}].items is a list`)
+    tab.items.forEach((item, place) => {
+      const at = `tabs[${index}].items[${place}]`
+      if (!entry(at, item)) return
+      if (item.subtitle != null && typeof item.subtitle != 'string') problems.push(`${at}.subtitle is a string`)
+      if (item.playing != null && typeof item.playing != 'boolean') problems.push(`${at}.playing is true or false`)
+      if (item.progress != null && !(typeof item.progress == 'number' && item.progress >= 0 && item.progress <= 1)) problems.push(`${at}.progress is from 0 to 1`)
+      if (item.artwork != null && !(artwork?.(item.artwork) ?? true)) problems.push(`${at}.artwork is an https image the config's network allows`)
+    })
+  })
+  lists.names.forEach((name, index) => entry(`names[${index}]`, name))
+  return problems
+}
+
+test 'a library that can’t be shown says what is wrong with it' {
+  const good = { tabs: [{ id: 'q', title: 'Up next', icon: 'queue', items: [{ id: '1', title: 'One', progress: 0.5 }] }], names: [{ id: 's', title: 'A Show' }] }
+  expect(libraryProblems(good)).toEqual([])
+  expect(libraryProblems({})).toEqual([])
+  expect(libraryProblems(null).length).toBe(1)
+  expect(libraryProblems({ tabs: 'no' })).toEqual(['tabs is a list'])
+  expect(libraryProblems({ tabs: [{ id: 'q', title: 'Up next', icon: 'rocket', items: [] }] }).length).toBe(1)
+  expect(libraryProblems({ tabs: [{ id: 'q', title: '', items: [] }] })).toEqual(['tabs[0] has an id and a title'])
+  expect(libraryProblems({ tabs: [{ id: 'q', title: 'A', items: [] }, { id: 'q', title: 'B', items: [] }] }).length).toBe(1)
+  expect(libraryProblems({ tabs: [{ id: 'q', title: 'A', items: [{ id: '1', title: 'One', progress: 2 }] }] }).length).toBe(1)
+  expect(libraryProblems({ tabs: [{ id: 'q', title: 'A', items: [{ id: '1', title: 'One', artwork: 'http://x' }] }] }, () => false).length).toBe(1)
+}
+
+/#
+A checked library as the shell is given it: only the fields it has, no more tabs, rows or names
+than a car or Siri takes.
+#/
+// `!`: checked by libraryProblems first.
+export function libraryArgs(! library = { tabs: [{ id: 'q', title: 'Up next', items: [{ id: '1', title: 'One' }] }], names: [] }) {
+  const pick = (from, keys) => Object.fromEntries(keys.filter((key) => from[key] != null).map((key) => [key, from[key]]))
+  return {
+    tabs: (library.tabs ?? []).slice(0, LIBRARY_TABS).map((tab) => ({
+      ...pick(tab, ['id', 'title', 'icon']),
+      items: tab.items.slice(0, LIBRARY_ITEMS).map((item) => pick(item, ['id', 'title', 'subtitle', 'artwork', 'playing', 'progress'])),
+    })),
+    // Titles only: what Siri is taught to hear. Which one was meant is worked out here.
+    names: [...new Set((library.names ?? []).slice(0, LIBRARY_NAMES).map((name) => name.title.trim()))],
+  }
+}
+
+test 'the shell is given only what it can show' {
+  const many = { tabs: Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, title: `T${i}`, extra: 1, items: Array.from({ length: 150 }, (_, n) => ({ id: `${n}`, title: `${n}`, planted: true })) })), names: [{ id: 'a', title: ' A Show ' }, { id: 'b', title: 'A Show' }] }
+  const args = libraryArgs(many)
+  expect(args.tabs.length).toBe(LIBRARY_TABS)
+  expect(args.tabs[0].items.length).toBe(LIBRARY_ITEMS)
+  expect(Object.keys(args.tabs[0])).toEqual(['id', 'title', 'items'])
+  expect(Object.keys(args.tabs[0].items[0])).toEqual(['id', 'title'])
+  expect(args.names).toEqual(['A Show'])
+}

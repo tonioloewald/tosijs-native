@@ -65,6 +65,8 @@ function broken(
       woken: async (bridge: unknown, deadline: number) => {
         await made.get(bridge)!.real.wake(deadline)
       },
+      asked: async (bridge: unknown, ask: any) =>
+        (made.get(bridge)!.real as any).ask(ask),
       // The device reports positions, and the browser tells the page's watch.
       located: async (bridge: unknown, fixes: any[]) => {
         for (const fix of fixes)
@@ -1838,4 +1840,23 @@ test('prices: a shell that prices an unsold product, says nothing, gets a period
       PRICES
     )
   ).toContain(PRICES)
+})
+
+const ASKED =
+  'what Siri or a car asks for reaches the page once, listening yet or not, and the answer goes back'
+
+test('a shell that loses what was asked before the page listened fails', async () => {
+  const harness = broken((method) =>
+    method === 'library.asked' ? Promise.resolve({ ask: null }) : undefined
+  )
+  expect(await failures(harness, ASKED)).toContain(ASKED)
+})
+
+test('a shell that says everything asked for is playing fails', async () => {
+  const harness = broken((method, args, real) =>
+    method === 'library.answer'
+      ? real.call(method, { ...args, status: 'playing' })
+      : undefined
+  )
+  expect(await failures(harness, ASKED)).toContain(ASKED)
 })

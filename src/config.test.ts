@@ -123,10 +123,36 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, cleartextMedia, cloudFiles, cloudSaves, deviceBackup, downloads, files, keepAwake, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, tasks',
+    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, car, cleartextMedia, cloudFiles, cloudSaves, deviceBackup, downloads, files, keepAwake, library, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, siri, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
+})
+
+test('siri and car need a library, and a library needs background audio', () => {
+  const problems = (capabilities: Record<string, unknown>) =>
+    configProblems({ ...base, capabilities })
+  const siri = 'So you can ask for a show by name.'
+  expect(
+    problems({
+      backgroundAudio: 'speech',
+      library: 'podcasts',
+      siri,
+      car: true,
+    })
+  ).toEqual([])
+  expect(problems({ library: 'podcasts' })[0]).toContain('backgroundAudio')
+  expect(problems({ backgroundAudio: true, siri })[0]).toContain('"library"')
+  expect(problems({ backgroundAudio: true, car: true })[0]).toContain(
+    '"library"'
+  )
+  expect(problems({ backgroundAudio: true, library: 'films' })[0]).toContain(
+    'podcasts, music, audiobooks, radio'
+  )
+  // Siri shows the player the reason, so it can't be a bare true.
+  expect(
+    problems({ backgroundAudio: true, library: 'podcasts', siri: true })[0]
+  ).toContain('reason')
 })
 
 test('settings are a schema a settings page can show; anything else is refused, naming the setting', () => {
@@ -453,6 +479,9 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
       reviews: true,
       tasks: true,
       backgroundAudio: true,
+      library: 'podcasts',
+      siri: 'The contract suite asks, to check what is answered.',
+      car: true,
       location: {
         reason: 'The contract suite checks what is answered.',
         background: true,

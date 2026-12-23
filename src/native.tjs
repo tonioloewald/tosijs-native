@@ -394,6 +394,7 @@ import {
 import { toBase64, fromBase64, isBase64, utf8Bytes, toUtf8, fromUtf8, bytesOf } from './bytes.tjs'
 import { settingAllows, settingFields, settingsFrom, settingValue } from './settings.tjs'
 import { shellAudio } from './playback.tjs'
+import { LIBRARY_ASKERS, libraryArgs, libraryProblems, matchName } from './library.tjs'
 
 // The clock and a repeating timer, replaceable in tests (`options.clock`). The wall clock, on
 // purpose: it keeps counting while the process is frozen, which is the time `resume` reports.
@@ -951,6 +952,28 @@ export async function createNative(
   })
   listeners.resume.add(() => catchUp())
 
+  // What can be played, and what is asked for by voice or from a car (library.tjs).
+  let libraryNames = []
+  let askHandler = null
+  let lastAsk = null
+  // Runs the handler for one ask and says how it ended. An ask can reach a starting page twice
+  // (the event, and `library.asked`): its number says it is the same one.
+  const runAsk = async (ask) => {
+    if (askHandler == null || typeof ask?.seq != 'number' || ask.seq === lastAsk) return undefined
+    lastAsk = ask.seq
+    const from = LIBRARY_ASKERS.includes(ask.from) ? ask.from : 'siri'
+    const name = typeof ask.name == 'string' && ask.name.trim() != '' ? ask.name.trim() : null
+    const id = typeof ask.id == 'string' ? ask.id : name == null ? null : matchName(libraryNames, name)
+    let status = 'failed'
+    try {
+      status = (await askHandler({ id, name, from })) === true ? 'playing' : 'notFound'
+    } catch (e) {
+      logError(e)
+    }
+    await bridge.call('library.answer', { seq: ask.seq, status })
+  }
+  bridge.on('library', (payload) => runAsk(payload).catch((e) => logError(e)))
+
   // Background audio: the page plays; the shell tells the system and carries its buttons back.
   const mediaListeners = new Set()
   // A press can reach the page twice (the shell's command and WebKit's own media session, below):
@@ -1221,6 +1244,34 @@ export async function createNative(
         need('backgroundAudio')
         const audio = playerAudio()
         return audio?.native === true ? audio.held : null
+      },
+    },
+
+    library: {
+      set: async (library) => {
+        need('library')
+        const entries = declaredCapabilities(config).network ?? []
+        const reachable = (href) => typeof href == 'string' && href.startsWith('https://') && allowedLink(entries, withPath(href)) != null
+        const problems = libraryProblems(library, reachable)
+        if (problems.length > 0) throw Error(`tosijs-native: library.set(): ${problems.join('; ')}`)
+        libraryNames = [...(library.names ?? [])]
+        if (!has('library')) return
+        await bridge.call('library.set', libraryArgs(library))
+      },
+      onAsk: (handler) => {
+        need('library')
+        if (typeof handler != 'function') throw Error('tosijs-native: library.onAsk() takes a function')
+        askHandler = handler
+        // Asked before the page listened: the app may have been started for it.
+        if (has('library')) {
+          bridge.call('library.asked', {}).then(
+            ({ ask }) => (ask == null ? undefined : runAsk(ask)),
+            (e) => logError(e)
+          )
+        }
+        return () => {
+          if (askHandler === handler) askHandler = null
+        }
       },
     },
 

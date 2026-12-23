@@ -305,6 +305,30 @@ export function profileGrants(profile: string, entitlement: string): boolean {
 // what makes iOS open the app for a link to its site, once the site serves the file that names
 // the app (appSiteAssociation in src/config.tjs). null for an app that declares none.
 export const ASSOCIATED_DOMAINS = 'com.apple.developer.associated-domains'
+
+// Siri, which the App ID turns on for itself, and CarPlay's audio apps, which Apple grants on
+// request (developer.apple.com/contact/carplay) and is then turned on for the App ID. A
+// capability declared before its profile grants it can't be signed for a phone.
+const LIBRARY_ENTITLEMENTS: [string, string, string][] = [
+  [
+    'siri',
+    'com.apple.developer.siri',
+    "Turn on Siri for the App ID (Xcode's Signing & Capabilities, or the developer account's Identifiers)",
+  ],
+  [
+    'car',
+    'com.apple.developer.carplay-audio',
+    'Apple grants it on request (developer.apple.com/contact/carplay); then turn on CarPlay audio for the App ID, and declare `car` only from then',
+  ],
+]
+
+// What Siri is told the app plays (INSupportedMediaCategories), by the config's `library`.
+const MEDIA_CATEGORIES: Record<string, string> = {
+  podcasts: 'INMediaCategoryPodcasts',
+  music: 'INMediaCategoryMusic',
+  audiobooks: 'INMediaCategoryAudiobooks',
+  radio: 'INMediaCategoryRadio',
+}
 export function associatedDomains(
   appLinks: { domains: string[] } | null | undefined
 ): string | null {
@@ -510,6 +534,16 @@ export async function buildIosApp(
       )
     entitlements.push(cloudFilesEntitlements(app.id))
   }
+  // Siri and the car's screen: signed in as appLinks is, or carried in a debug Simulator build.
+  for (const [name, entitlement, how] of LIBRARY_ENTITLEMENTS) {
+    if (!declares(app, name) || !(device ? team != null : debug)) continue
+    if (sign && !profileGrants(sign.profile, entitlement))
+      throw new Error(
+        `the app declares ${name}, but the profile ${sign.profile} does not grant ${entitlement}, ` +
+          `so a phone would refuse to install it. ${how}, and make the profile again.`
+      )
+    entitlements.push(`<key>${entitlement}</key><true/>`)
+  }
   // The test store (see TEST STORE above): only a debug Simulator build of an app with
   // products. StoreKitTest does not exist on a device.
   const testStore: string[] = []
@@ -569,6 +603,7 @@ export async function buildIosApp(
     ...(declares(app, 'camera') || declares(app, 'microphone')
       ? []
       : ['TOSIJS_WITHOUT_CAPTURE']),
+    ...(declares(app, 'siri') ? ['TOSIJS_SIRI'] : []),
   ].flatMap((flag) => ['-D', flag])
   run([
     'xcrun',
@@ -589,6 +624,8 @@ export async function buildIosApp(
       .filter((file) => file.endsWith('.swift'))
       .map((file) => `${DIR}/Sources/TosijsNativeCore/${file}`),
     `${DIR}/ios/main.swift`,
+    ...(declares(app, 'siri') ? [`${DIR}/ios/Siri.swift`] : []),
+    ...(declares(app, 'car') ? [`${DIR}/ios/Car.swift`] : []),
     ...inBinary,
     '-o',
     `${bundle}/${executable}`,
@@ -745,6 +782,18 @@ export async function buildIosApp(
         : `
   <key>ITSAppUsesNonExemptEncryption</key><${app.usesNonExemptEncryption}/>`
     }
+${
+  declares(app, 'siri')
+    ? `
+  <key>NSSiriUsageDescription</key><string>${xml(
+    app.shell.capabilities.siri
+  )}</string>
+  <key>INIntentsSupported</key><array><string>INPlayMediaIntent</string></array>
+  <key>INSupportedMediaCategories</key><array><string>${
+    MEDIA_CATEGORIES[app.shell.capabilities.library]
+  }</string></array>`
+    : ''
+}
   <key>UIApplicationSceneManifest</key>
   <dict>
     <key>UIApplicationSupportsMultipleScenes</key><false/>
@@ -756,7 +805,19 @@ export async function buildIosApp(
           <key>UISceneConfigurationName</key><string>Default</string>
           <key>UISceneDelegateClassName</key><string>SceneDelegate</string>
         </dict>
-      </array>
+      </array>${
+        declares(app, 'car')
+          ? `
+      <key>CPTemplateApplicationSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+          <key>UISceneClassName</key><string>CPTemplateApplicationScene</string>
+          <key>UISceneConfigurationName</key><string>Car</string>
+          <key>UISceneDelegateClassName</key><string>CarSceneDelegate</string>
+        </dict>
+      </array>`
+          : ''
+      }
     </dict>
   </dict>
 </dict>

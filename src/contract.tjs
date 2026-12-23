@@ -112,6 +112,9 @@ export const CONTRACT_CONFIG = defineConfig({
     reviews: true,
     tasks: true,
     backgroundAudio: true,
+    library: 'podcasts',
+    siri: 'The contract suite asks, to check what is answered.',
+    car: true,
     location: { reason: 'The contract suite checks what is answered.', background: true },
     // Links to tosijs.net/hello open the app (Universal Links), and nothing else on the site.
     appLinks: { domains: ['tosijs.net'], paths: ['/hello'] },
@@ -251,6 +254,8 @@ export const contractCases = [
         'notifications.cancel': { id: 'contract-any' },
         'tasks.schedule': { every: TASK_MIN_INTERVAL, network: false },
         'tasks.done': { ok: true },
+        'library.set': { tabs: [], names: [] },
+        'library.answer': { seq: 0, status: 'notFound' },
         'media.update': { title: 'Contract', playing: false },
         // Allowed, and a host that cannot exist: loading, then an error event, nothing played.
         'playback.load': { src: 'https://allowed.invalid/contract.mp3', seq: 0 },
@@ -1140,6 +1145,9 @@ export const contractCases = [
         'settings.values': {},
         'settings.set': { key: 'volume', value: 1 },
         'appLinks.initial': {},
+        'library.set': { tabs: [], names: [] },
+        'library.asked': {},
+        'library.answer': { seq: 0, status: 'notFound' },
       }
       for (const method of Object.keys(METHOD_CAPABILITY)) {
         check(args[method] != null, `the contract has no arguments for ${method}`)
@@ -1518,6 +1526,77 @@ export const contractCases = [
       await harness.simulate.woken(live, Date.now() + 20000)
       await until(() => liveRuns.length > 1, 'a background run did not reach a live page')
       same(liveRuns[1].reason, 'background', 'why the second run ran')
+    },
+  },
+  {
+    name: 'a library is checked before the shell has it, and a good one is accepted, again and again',
+    run: async (harness) => {
+      const n = await native(harness)
+      const tab = (more = {}) => ({ id: 'queue', title: 'Up next', items: [{ id: 'one', title: 'One' }], ...more })
+      await rejects(n.library.set({ tabs: [tab({ title: '' })] }), /tabs\[0\]/, 'a tab with no title')
+      await rejects(n.library.set({ tabs: [tab(), tab()] }), /another tab/, 'two tabs with one id')
+      await rejects(n.library.set({ tabs: [tab({ items: [{ id: 'one', title: 'One', artwork: 'https://elsewhere.invalid/a.png' }] })] }), /artwork/, 'artwork outside the network')
+      await rejects(n.library.set({ names: [{ id: 'show' }] }), /names\[0\]/, 'a name with no title')
+      await n.library.set({ tabs: [tab({ icon: 'queue' })], names: [{ id: 'show', title: 'A Show' }] })
+      await n.library.set({ tabs: [], names: [] })
+      if (!n.can('library')) return
+      // The shell fetches artwork, so it refuses an address the network does not allow itself.
+      const bridge = await harness.make()
+      const planted = { tabs: [tab({ items: [{ id: 'one', title: 'One', artwork: 'https://elsewhere.invalid/a.png' }] })], names: [] }
+      if (n.can('car')) await rejects(bridge.call('library.set', planted), /./, 'the shell: artwork outside the network')
+    },
+  },
+  {
+    name: 'what Siri or a car asks for reaches the page once, listening yet or not, and the answer goes back',
+    run: async (harness) => {
+      if (!harness.simulate?.asked) return SKIP
+      const library = { tabs: [{ id: 'queue', title: 'Up next', items: [{ id: 'episode', title: 'Episode' }] }], names: [{ id: 'show', title: 'The Contract Show' }] }
+      // Asked before the page listens (the system started the app for it): it gets it when it does.
+      const cold = await harness.make()
+      const first = await createNative(CONTRACT_CONFIG, cold, { heartbeat: 0 })
+      if (!first.can('library')) return SKIP
+      await first.library.set(library)
+      const early = harness.simulate.asked(cold, { from: 'siri', name: 'contract show' })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      const heard = []
+      first.library.onAsk(async (ask) => {
+        heard.push(ask)
+        return true
+      })
+      // A shell that lost it never answers, so this waits only so long.
+      let answered = ''
+      early.then((status) => (answered = status))
+      await until(() => answered != '', 'an ask from before the page listened never got an answer', 600)
+      same(answered, 'playing', 'the answer to an ask from before the page listened')
+      same(heard, [{ id: 'show', name: 'contract show', from: 'siri' }], 'what the page was asked')
+      same((await cold.call('library.asked', {})).ask, null, 'an ask still waiting after the page answered it')
+      // And one that is listening: a row picked in the car, no name at all, a name it hasn't.
+      const live = await harness.make()
+      const second = await createNative(CONTRACT_CONFIG, live, { heartbeat: 0 })
+      await second.library.set(library)
+      const asks = []
+      let answer = 'yes'
+      second.library.onAsk(async (ask) => {
+        asks.push(ask)
+        if (answer == 'throw') throw Error('contract: a handler that fails')
+        return answer == 'yes'
+      })
+      same(await harness.simulate.asked(live, { from: 'car', id: 'episode' }), 'playing', 'the answer to a row picked in the car')
+      same(await harness.simulate.asked(live, { from: 'siri' }), 'playing', 'the answer to being asked to carry on')
+      answer = 'no'
+      same(await harness.simulate.asked(live, { from: 'siri', name: 'Something Else' }), 'notFound', 'the answer when there is nothing to play')
+      answer = 'throw'
+      same(await harness.simulate.asked(live, { from: 'car', id: 'episode' }), 'failed', 'the answer when the handler throws')
+      same(
+        asks,
+        [
+          { id: 'episode', name: null, from: 'car' },
+          { id: null, name: null, from: 'siri' },
+          { id: null, name: 'Something Else', from: 'siri' },
+          { id: 'episode', name: null, from: 'car' },
+        ],
+        'what the listening page was asked'
+      )
     },
   },
   {

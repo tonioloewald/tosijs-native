@@ -112,6 +112,9 @@ let methodCapability = [
     "downloads.list": "downloads",
     "downloads.remove": "downloads",
     "appLinks.initial": "appLinks",
+    "library.set": "library",
+    "library.asked": "library",
+    "library.answer": "library",
 ]
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -660,7 +663,7 @@ final class Shell {
     // store and a signed-in account; a capture permission needs its usage string in the
     // build (asking without one terminates the app); notifications need a bundle.
     var has: [String] {
-        var has = ["backgroundAudio", "downloads", "files", "keepAwake", "network", "openExternal", "settings", "share", "tasks"]
+        var has = ["backgroundAudio", "downloads", "files", "keepAwake", "library", "network", "openExternal", "settings", "share", "tasks"]
             .filter { capabilities[$0] != nil }
         if capabilities["cloudSaves"] != nil, cloudIsReal, store?.syncing == true { has.append("cloudSaves") }
         #if os(iOS)
@@ -678,6 +681,9 @@ final class Shell {
         // Time Machine may hold it, but it is off unless the user sets it up.
         if capabilities["deviceBackup"] != nil { has.append("deviceBackup") }
         if capabilities["motion"] != nil { has.append("motion") }
+        // Siri and the car's screen: only in a build made for them (ios/Siri.swift, ios/Car.swift).
+        if capabilities["siri"] != nil, Library.shared.siriPermission != nil, usage("NSSiriUsageDescription") { has.append("siri") }
+        if capabilities["car"] != nil, Library.hasCar { has.append("car") }
         // A build for the config's appLinks is given its domains (bin/ios.ts).
         if capabilities["appLinks"] != nil { has.append("appLinks") }
         #else
@@ -700,6 +706,8 @@ final class Shell {
         case "location":
             // Nobody is there to answer in a contract run: it answers what is already so.
             return ask && !unattended ? await Location.shared.request() : Location.shared.state()
+        case "siri":
+            return await Library.shared.siriPermission?(ask && !unattended) ?? "unavailable"
         case "camera", "microphone":
             #if TOSIJS_WITHOUT_CAPTURE
             // Built without either (bin/ios.ts): the App Store asks a binary that can request
@@ -908,6 +916,16 @@ final class Shell {
         case "media.stop":
             NowPlaying.shared.stop()
             return [:]
+        // What can be played, and what is asked for by voice or from a car (Library.swift).
+        case "library.set":
+            try Library.shared.set(args, entries: capabilities["network"] as? [String] ?? [])
+            return [:]
+        case "library.asked":
+            return ["ask": Library.shared.take() ?? NSNull()]
+        case "library.answer":
+            guard let seq = args["seq"] as? Int else { throw BridgeError(message: "library.answer: seq is the ask's number") }
+            try Library.shared.answer(seq, try arg("status"))
+            return [:]
         case "playback.load", "playback.play", "playback.pause", "playback.seek", "playback.rate",
              "playback.volume", "playback.unload":
             // A page with no window (a background task) has no player: the windowed page's is
@@ -1033,7 +1051,7 @@ final class Shell {
             return ["opened": await platform.open(page)]
         case "permissions.query", "permissions.request":
             let name = try arg("name")
-            guard ["camera", "location", "microphone", "motion", "notifications"].contains(name) else {
+            guard ["camera", "location", "microphone", "motion", "notifications", "siri"].contains(name) else {
                 throw BridgeError(message: "\(method): \"\(name)\" is not a permission")
             }
             guard capabilities[name] != nil else {
@@ -1124,6 +1142,7 @@ final class Shell {
             NowPlaying.shared.stop()
             Playback.shared.unload()
             Location.shared.reset()
+            Library.shared.reset()
             due = nil
             whenDone = nil
             platform?.cancelTask()
@@ -1287,6 +1306,10 @@ final class Shell {
             }
             Location.shared.keep(fixes)
             return [:]
+        case "debug.library":
+            // Siri or the car asks for something, and hears the page's answer.
+            return ["status": await Library.shared.ask(
+                id: args["id"] as? String, name: args["name"] as? String, from: args["from"] as? String ?? "siri", seconds: 5)]
         case "debug.task":
             // The system wakes the app for a background run, as the platform's scheduler does.
             guard let deadline = args["deadline"] as? Double else { throw BridgeError(message: "debug.task: deadline") }
@@ -1496,6 +1519,8 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             NowPlaying.shared.emitHeld = { [weak self] event, payload in self?.emitHeld(event, payload) }
             Playback.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
             Location.shared.emit = { [weak self] event, payload in self?.emit(event, payload) }
+            // Held, so a page in the background is awake to start what was asked for.
+            Library.shared.deliver = { [weak self] ask, seconds in self?.emitHeld("library", ask, seconds: min(seconds, 9)) }
         }
         shell.holding = { [weak self] in (self?.holds ?? 0) > 0 }
         guardian.declares = { [weak self] name in self?.shell.capabilities[name] != nil }
@@ -1819,6 +1844,11 @@ func bundledConfig(_ root: URL) -> [String: Any]? {
 /// Whether the app's config declares tasks: the app registers its background task only then.
 public func declaresTasks() -> Bool {
     (bundledConfig(webRoot())?["capabilities"] as? [String: Any])?["tasks"] != nil
+}
+
+/// The app declares `library`: Siri or a car may need its page with no window.
+public func declaresLibrary() -> Bool {
+    (bundledConfig(webRoot())?["capabilities"] as? [String: Any])?["library"] != nil
 }
 
 /// The app's name, as its config gives it: what a window is titled.

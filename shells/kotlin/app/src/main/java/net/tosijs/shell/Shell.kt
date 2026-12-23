@@ -129,6 +129,9 @@ val methodCapability = mapOf(
     "downloads.list" to "downloads",
     "downloads.remove" to "downloads",
     "appLinks.initial" to "appLinks",
+    "library.set" to "library",
+    "library.asked" to "library",
+    "library.answer" to "library",
 )
 
 // The settings a schema declares, by stored key, with the kind of each (src/settings.tjs):
@@ -155,7 +158,7 @@ fun declaredSettingKinds(schema: JSONObject?): Map<String, String> {
 }
 
 // The permissions `permissions.*` knows, each also the capability that gates it.
-val permissionNames = listOf("camera", "location", "microphone", "motion", "notifications")
+val permissionNames = listOf("camera", "location", "microphone", "motion", "notifications", "siri")
 
 // True if the config's openExternal entries allow the link. The page sends a link as a
 // browser writes it, so anything that would resolve somewhere other than it reads is
@@ -747,6 +750,10 @@ class Shell(
             }
             "share.open" -> share(args, answer)
             // The link that launched the app, asked once: the page has it now.
+            // Nothing here asks for what the page can play yet (Android Auto, #5798), and `has`
+            // says so: accepted, and never asked.
+            "library.set", "library.answer" -> answer(JSONObject())
+            "library.asked" -> answer(JSONObject().put("ask", JSONObject.NULL))
             "appLinks.initial" -> {
                 val link = launchLink
                 launchLink = null

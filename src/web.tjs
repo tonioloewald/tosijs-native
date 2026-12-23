@@ -57,6 +57,7 @@ records are kept apart from game saves, so `store.keys` lists only what the game
 
 import { ACCOUNT_TOKEN, Bridge, bridgeEvents, METHOD_CAPABILITY, NAMED_CAPABILITY } from './bridge.tjs'
 import { allowedAppLink, allowedLink, locationOptions, PERMISSIONS } from './config.tjs'
+import { LIBRARY_ANSWERS } from './library.tjs'
 import { toBase64, fromBase64, isBase64 } from './bytes.tjs'
 import { memoryFiles, privateFiles } from './web-files.tjs'
 import { settingFields } from './settings.tjs'
@@ -158,6 +159,10 @@ export function webBridge(
     settings: () => true,
     // The page's own address is the link that opened it.
     appLinks: () => true,
+    // Accepted, though nothing in a browser asks: `siri` and `car` say that something can.
+    library: () => true,
+    siri: () => false,
+    car: () => false,
   }
   const capabilities = () =>
     Object.keys(supported).filter((name) => declares(name) && supported[name]())
@@ -229,6 +234,11 @@ export function webBridge(
   const writeTasks = (record) => storage.setItem(recordKey('tasks'), JSON.stringify(record))
   // A run something woke the page for (`wake`), waiting for the page's handler.
   let dueRun: { deadline: 0 } | null = null
+  // What was asked for (library.tjs): the one waiting for a page that isn't listening, the one
+  // whose answer is awaited, and the count that names them.
+  let waitingAsk = null
+  let openAsk = null
+  let askSeq = 0
   // Until then the stand-in store ('approve') serves none of the app's products (`unserve`).
   let unservedUntil = 0
   // The system's media buttons are hooked up on the first update.
@@ -609,6 +619,20 @@ export function webBridge(
       writeTasks({ ...readTasks(), lastRun: Date.now() })
       return {}
     },
+    'library.set': ({ tabs, names }) => {
+      if (!Array.isArray(tabs) || !Array.isArray(names)) throw Error('webBridge: library.set: tabs and names are lists')
+      return {}
+    },
+    'library.asked': () => {
+      const ask = waitingAsk
+      waitingAsk = null
+      return { ask }
+    },
+    'library.answer': ({ seq, status }) => {
+      if (!LIBRARY_ANSWERS.includes(status)) throw Error(`webBridge: library.answer: "${status}" is not one of: ${LIBRARY_ANSWERS.join(', ')}`)
+      if (openAsk?.seq === seq) openAsk.done(status)
+      return {}
+    },
     'media.update': ({ title, artist, album, duration, position, playing, artwork, rate, skip }) => {
       // The artwork is loaded from the network: held to what the config allows, as everywhere.
       if (artwork != null) {
@@ -786,6 +810,18 @@ export function webBridge(
     wake: (deadline) => {
       dueRun = { deadline }
       return Promise.allSettled(emit('task', { deadline }))
+    },
+    // Not protocol: something asked for, as Siri or a car asks a shell (a test). Resolves with
+    // the page's answer. Delivered as a shell delivers one: the event, and the ask waiting in
+    // `library.asked` for a page that isn't listening yet.
+    ask: ({ id, name, from }) => {
+      const seq = ++askSeq
+      const ask = { seq, from, id: id ?? null, name: name ?? null }
+      waitingAsk = ask
+      return new Promise((resolve) => {
+        openAsk = { seq, done: resolve }
+        emit('library', ask)
+      })
     },
     // Not protocol either (the contract's `simulate.unserved`): the stand-in store serves none
     // of the app's products for `seconds` from now, as a store does when it is unreachable.

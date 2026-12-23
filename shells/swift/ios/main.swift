@@ -166,6 +166,31 @@ enum Tasks {
     }
 }
 
+// The app's page, when something other than the phone's screen may need it: Siri, or a car with
+// the phone locked (an app that declares `library`). It starts with no window if it isn't
+// running, a whole page that can play audio, unlike a task's headless one; the phone's scene
+// puts the same page in its window when it opens, so nothing loads twice and nothing stops
+// playing. In any other app the scene makes its own page, as before.
+@MainActor
+enum AppPage {
+    struct Page {
+        let platform: PhonePlatform
+        let bridge: Bridge
+        let view: WKWebView
+    }
+    static var live: Page?
+
+    static func needed() {
+        guard live == nil else { return }
+        // A page started headless for a task gives way: one page, and one shell, at a time.
+        Tasks.cutOff?()
+        let platform = PhonePlatform()
+        let bridge = Bridge(platform: platform)
+        Tasks.live = bridge
+        live = Page(platform: platform, bridge: bridge, view: makeWebView(bridge: bridge))
+    }
+}
+
 // What a page with no window can do: run, and nothing that needs the player.
 @MainActor
 final class HeadlessPlatform: Platform {
@@ -188,8 +213,9 @@ final class HeadlessPlatform: Platform {
 @objc(SceneDelegate)
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    let platform = PhonePlatform()
-    lazy var bridge = Bridge(platform: platform)
+    // This scene's own page, or the one Siri or a car started, taken over as it attaches.
+    private(set) var platform = AppPage.live?.platform ?? PhonePlatform()
+    private(set) lazy var bridge = AppPage.live?.bridge ?? Bridge(platform: platform)
     private var controller: UIViewController?
     private var attached = false
 
@@ -229,11 +255,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func attach() {
         guard !attached, let controller else { return }
         attached = true
+        if let page = AppPage.live {
+            platform = page.platform
+            bridge = page.bridge
+            platform.window = window
+        }
         Tasks.cutOff?()
         Tasks.live = bridge
         // The window's safe area, known once it is visible, for the page's first frame.
         let insets = window?.safeAreaInsets ?? .zero
-        let webView = makeWebView(bridge: bridge, safeArea: [insets.top, insets.right, insets.bottom, insets.left].map(Double.init))
+        let webView = AppPage.live?.view
+            ?? makeWebView(bridge: bridge, safeArea: [insets.top, insets.right, insets.bottom, insets.left].map(Double.init))
+        if declaresLibrary() { AppPage.live = .init(platform: platform, bridge: bridge, view: webView) }
         webView.frame = controller.view.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         controller.view.addSubview(webView)
@@ -259,6 +292,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         // Before the app finishes launching, so a notification that started it is not lost.
         installNotices()
+        #if TOSIJS_SIRI
+        Siri.install()
+        #endif
         if declaresTasks() {
             Tasks.register()
             #if DEBUG

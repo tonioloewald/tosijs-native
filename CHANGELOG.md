@@ -8,6 +8,19 @@ All notable changes to tosijs-native. The format follows
 
 ### Added
 
+- **Siri and the car's screen can ask an audio app for something** (#5798). Three capabilities:
+  `library` (what the app holds: podcasts, music, audiobooks or radio; needs `backgroundAudio`),
+  `siri` (the reason the player is shown; a permission) and `car`. The page gives
+  `native.library.set({ tabs, names })` and answers in `native.library.onAsk(({ id, name, from })
+  => …)`: a row picked in the car, a name said to Siri (matched to the names given, whole titles
+  first, ignoring case, accents and punctuation), or neither, to carry on. On iOS: SiriKit's
+  play-media intent handled in the app, and a CarPlay scene of lists. Either can start the app
+  with the phone locked: the page starts with no window and can play, and the phone's own scene
+  takes that page over when it opens. Compiled in, with their entitlements, only for an app that
+  declares them. **Before you declare them for a phone:** turn on Siri for the App ID; CarPlay
+  audio needs Apple's grant first (developer.apple.com/contact/carplay), so declare `car` only
+  once you have it, or the build is refused. Android Auto isn't built yet: there and on Tauri the
+  calls are accepted and `can('library')` is false.
 - **Purchases on Android: Google Play Billing in the Kotlin shell** (#4980). The same
   `products.*` contract as StoreKit's: a one-time product owned once bought, a subscription while
   Play lists it; a purchase for the app's account (`obfuscatedAccountId`); `pending`, `cancelled`
