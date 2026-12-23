@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Building an app — tosijs-native</title>
   <meta name="description" content="tosijs-native build makes an app&#39;s iOS, macOS and Android apps from its config and web build, and never edits either." />
@@ -38,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -203,7 +201,9 @@ provisioning profile this build does not have. On Android, a verified intent fil
 <code>assetLinks(config, fingerprints)</code> at <code>/.well-known/assetlinks.json</code>, with the fingerprint of
 the key that signs the app (Play&#39;s app signing key, from Play Console&#39;s App signing page, for
 an app from Google Play).</li>
-<li><strong>Android:</strong> Play&#39;s review library only with <code>reviews</code>; a manifest permission only for a declared capability (an app that declares
+<li><strong>Android:</strong> Play&#39;s review library only with <code>reviews</code>; Google Play Billing only with <code>products</code>, and with it two
+permissions, <code>com.android.vending.BILLING</code> and <code>ACCESS_NETWORK_STATE</code> (never the internet for it, and nothing in it
+reports to Google); a manifest permission only for a declared capability (an app that declares
 none has no permissions at all, not even the internet, which comes with <code>network</code>;
 location&#39;s fine permission only when it is not <code>approximate</code>, and its foreground service
 only for <code>background: true</code>), backup only with <code>cloudSaves</code>, and the gear on App info
@@ -270,10 +270,56 @@ A profile named for a device build must already grant it, or the build refuses (
 refuse the install). With <code>files: true</code> the build also writes <code>NSUbiquitousContainers</code>, which
 shows the folder in iCloud Drive under the app&#39;s name; with <code>files: &#39;private&#39;</code> it writes none,
 and the files sync in the container without being listed anywhere.</p>
+<p>An app that declares <code>siri</code> needs Siri on its App ID, and one that declares <code>car</code> CarPlay audio:</p>
+<ul>
+<li><strong>Siri</strong> is a switch: the account holder turns it on for the App ID (Certificates, Identifiers &amp;
+Profiles › Identifiers), or a store build&#39;s automatic signing does. Profiles made before then
+have to be made again.</li>
+<li><strong>CarPlay audio</strong> is Apple&#39;s to grant, on request (developer.apple.com/contact/carplay).
+Declare <code>car</code> only once it is granted and turned on for the App ID: until then a phone build is
+refused here and a store export by Xcode. In the Simulator a debug build has it at once
+(I/O › External Displays › CarPlay). A release build for the Simulator carries no entitlements,
+so neither is in it and <code>can(&#39;siri&#39;)</code> is false.</li>
+</ul>
+<p>An app that names <code>products</code> sells on Google Play once the product exists in the Play Console
+with the same id (a subscription needs a base plan, renewing every week, month or year: the page
+has no word for another period, and <code>prices()</code> leaves it out) and the app is installed from Play,
+a testing track included. Licence testers (Play Console › Setup › Licence testing) buy without
+being charged. Every Android build of that app has Billing in it.</p>
+<h2 id="a-review-covers-every-upload">A review covers every upload</h2>
+<p>An app has no npm version to key a pre-release review on: it uploads build numbers several times
+a day. So <code>upload</code> checks one covered the tree it is about to send, and refuses before building
+anything when none did, saying what to run:</p>
+<pre><code class="language-sh" data-highlighted><span class="token comment"># after the pre-release review (tosijs-coding-practices), once its majors are fixed:</span>
+bunx tosijs-native reviewed <span class="token parameter variable">--tier</span> always-on <span class="token parameter variable">--report</span> reviews/<span class="token operator">&lt;</span>name<span class="token operator">></span>.md   <span class="token comment"># then commit review-record.json</span>
+</code></pre>
+<ul>
+<li>The tiers are how much was looked at, in <a href="https://github.com/tonioloewald/tosijs-coding-practices/blob/main/practices/review.md">practices&#39; review.md</a>:
+<strong>always-on</strong> (correctness, security, what else it touches), <strong>pre-minor</strong> (those, with efficiency, docs and what a
+store&#39;s reviewer would cite) and <strong>store</strong> (that last alone). Any review will do that ends in a line <code>Verdict: GO</code>,
+<code>GO_WITH_FOLLOWUPS</code> or <code>BLOCK</code>, in a file in the app&#39;s git repository.</li>
+<li>A tester upload (iOS <code>--internal</code>, Google Play&#39;s internal track) needs an <strong>always-on</strong>
+review (or pre-minor).</li>
+<li>What a store reviews (iOS without <code>--internal</code>; Google Play&#39;s closed and open tracks, whose bundle
+can be promoted to production) needs a <strong>pre-minor</strong> review
+(or always-on and store, both recorded for one tree).</li>
+<li>Covered means HEAD is the recorded commit, or follows it with nothing that ships changed:
+review reports, <code>checks/</code> (device checklists and their answers), tests (<code>*.test.*</code>),
+<code>review-record.json</code> and Markdown at the repository&#39;s root don&#39;t ship. Uncommitted changes to anything that ships are
+refused, since an upload builds the working tree.</li>
+<li>The web build is not covered when git ignores it, as it usually does: one older than the reviewed
+commit is refused, and one made since from other source can&#39;t be told. Build it from the reviewed
+tree just before you upload.</li>
+<li><code>reviewed</code> refuses a report whose verdict is BLOCK or that states none. A second tier recorded
+for the same tree is added to the first, its record committed in between or not.</li>
+<li><code>upload --unreviewed &quot;&lt;why&gt;&quot;</code> sends anyway and appends why to <code>reviews/unreviewed-uploads.md</code>,
+to commit. It&#39;s for an emergency.</li>
+</ul>
 <h2 id="the-app-store-ios">The App Store (iOS)</h2>
 <pre><code class="language-sh" data-highlighted>bunx tosijs-native upload <span class="token parameter variable">--target</span> ios <span class="token parameter variable">--team</span> <span class="token operator">&lt;</span>id<span class="token operator">></span>              <span class="token comment"># for TestFlight and App Review</span>
 bunx tosijs-native upload <span class="token parameter variable">--target</span> ios <span class="token parameter variable">--team</span> <span class="token operator">&lt;</span>id<span class="token operator">></span> <span class="token parameter variable">--internal</span>   <span class="token comment"># internal TestFlight only</span>
 </code></pre>
+<p>Each needs a review covering the tree (above): pre-minor for the first, always-on for <code>--internal</code>.</p>
 <p><code>upload</code> makes a new store build (never one left from before, which could hold an older web
 build) and has Xcode export it: Xcode signs it with the team&#39;s Apple Distribution certificate
 and an App Store profile and sends it to App Store Connect. It is the one command that acts in
@@ -370,6 +416,7 @@ orientation on tablets by it; the Mac App Store needs one).</li>
       <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="../contract/">The contract suite</a></li>
       <li><a class="doc-link" href="../settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="../library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="../index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="../nav-style/">navStyle(): which platform a control follows</a></li>
@@ -386,6 +433,6 @@ orientation on tablets by it; the Mac App Store needs one).</li>
   </nav>
 
   </tosi-doc-system>
-  <script src="../iife.js?v=b8daff260540"></script>
+  <script src="../iife.js?v=783156b9aa55"></script>
 </body>
 </html>

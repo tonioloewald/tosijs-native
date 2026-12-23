@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>The API — tosijs-native</title>
   <meta name="description" content="CreateNative(config, bridge) is the one JS API a game uses on every target. It is the same code over every bridge; only the bridge changes." />
@@ -38,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="native.tjs">
 <h1 id="the-api">The API</h1>
 <p><code>createNative(config, bridge)</code> is the one JS API a game uses on every target. It is the same
@@ -77,8 +75,9 @@ on one platform is owned on the others:</p>
 native<span class="token punctuation">.</span>entitlements<span class="token punctuation">.</span><span class="token function">grant</span><span class="token punctuation">(</span><span class="token keyword">await</span> <span class="token function">entitlementsFromServer</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
 </code></pre>
 <p><code>account</code> reaches the store with the purchase (StoreKit&#39;s <code>appAccountToken</code>), so the store&#39;s
-own notifications to the server name the account. A <code>proof</code> is the store&#39;s signed record of a
-purchase, for the server to verify with the store; a web build&#39;s test purchases have
+own notifications to the server name the account. A <code>proof</code> is for the server to check with the
+store, never to take as it comes: Apple&#39;s is a signed record of the purchase, Google Play&#39;s only
+a token to ask Google about (is it real, for which product, and for this account?); a web build&#39;s test purchases have
 <code>web-test:</code> ones that no server should accept. <code>entitlements.grant(ids)</code> replaces the set the
 account holds: <code>has()</code> is true for those and for what this device&#39;s store says is owned, and
 an entitlement no product of this build grants is ignored. Grants are not kept: an app grants
@@ -352,6 +351,7 @@ player&#39;s device.</p>
       <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="contract/">The contract suite</a></li>
       <li><a class="doc-link" href="settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="nav-style/">navStyle(): which platform a control follows</a></li>
@@ -368,6 +368,6 @@ player&#39;s device.</p>
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=b8daff260540"></script>
+  <script src="iife.js?v=783156b9aa55"></script>
 </body>
 </html>

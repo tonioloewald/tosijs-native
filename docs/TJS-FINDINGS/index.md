@@ -29,7 +29,7 @@ metadata keeping it in the bundle (40); the four the app's split into modules fo
 (41 to 44: [below](#splitting-the-apps-one-closure-2026-12-12)), of which the first matters most:
 **only module-level functions are checked**; the three a walk through the app's web build found
 the day after (45 to 47), of which the second is the worst: **in a bundle, refusals leave no
-trace**; four things an app's author needs that the docs don't say (48); a dictionary default that refuses data keyed by outside text, and checks resting on a builtin a page can break (49); no way to conform a value to an example by TJS's own rules (50, a suggestion); and on tosijs-ui, an icon's style fill dropped silently (33).
+trace**; four things an app's author needs that the docs don't say (48); a dictionary default that refuses data keyed by outside text, and checks resting on a builtin a page can break (49); no way to conform a value to an example by TJS's own rules (50, a suggestion); an apostrophe in a doc block read as a quote (51); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -144,6 +144,13 @@ states in TJS, not perfect inference.
     app wrote its own, and had to list its integer members by hand: at runtime `{ appleId: 0 }`
     can't tell `0` from `0.0` as the source notation does, so a fraction passed its shaping and a
     checked function downstream refused it.
+
+51. **A doc block with an odd number of ASCII apostrophes breaks parsing when anything follows
+    it.** [#5793] Found 2026-12-22 on 0.14.5 in one app, bisected there to the doc's three
+    possessives ("a request's payee"): `/#` The seller's name. `#/` followed by any code fails
+    with `Unexpected character '`, and in a longer file as `Unterminated regular expression` at
+    the next block's `/#`. Two apostrophes parse, three fail, an odd count in the last block
+    parses: an apostrophe inside `/# … #/` is read as a string quote. Worked round with ’.
 
 37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
     tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata

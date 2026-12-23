@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>The bridge — tosijs-native</title>
   <meta name="description" content="The bridge is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri shell, and the web fallback in JS." />
@@ -38,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="bridge.tjs">
 <h1 id="the-bridge">The bridge</h1>
 <p>The <strong>bridge</strong> is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
@@ -86,7 +84,7 @@ is the only place the protocol is written down.</p>
 <tr>
 <td><code>products.proofs</code></td>
 <td><code>{}</code></td>
-<td><code>{ proofs: [{ productId, proof }] }</code>: the store&#39;s signed record of each product owned now, or <code>[]</code> where there is no store</td>
+<td><code>{ proofs: [{ productId, proof }] }</code>: the store&#39;s record of each product owned now, or <code>[]</code> where there is no store. This and <code>products.restore</code> reject when the store couldn&#39;t be asked, which is not the same as nothing owned</td>
 </tr>
 <tr>
 <td><code>products.prices</code></td>
@@ -348,13 +346,29 @@ is the only place the protocol is written down.</p>
 <td><code>{}</code></td>
 <td><code>{ url }</code>: the link that launched the app, once; <code>null</code> after that, and after a normal launch</td>
 </tr>
+<tr>
+<td><code>library.set</code></td>
+<td><code>{ tabs: [{ id, title, icon?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }</code></td>
+<td><code>{}</code>: the whole library, each time: what the car&#39;s screen shows, and the titles Siri is taught to hear</td>
+</tr>
+<tr>
+<td><code>library.asked</code></td>
+<td><code>{}</code></td>
+<td><code>{ ask }</code>: a <code>library</code> event&#39;s payload that came before the page listened, once; else <code>null</code></td>
+</tr>
+<tr>
+<td><code>library.answer</code></td>
+<td><code>{ seq, status }</code></td>
+<td><code>{}</code>: how an ask ended: <code>playing</code>, <code>notFound</code> or <code>failed</code></td>
+</tr>
 </tbody></table>
 <p>A purchase <code>status</code> is <code>purchased</code>, <code>cancelled</code>, <code>pending</code> (e.g. Ask to Buy) or <code>failed</code>.
 A purchase&#39;s <code>account</code> is the app&#39;s account for the player, as a UUID (<code>ACCOUNT_TOKEN</code>): the
 shell hands it to the store (StoreKit&#39;s <code>appAccountToken</code>, Play&#39;s <code>obfuscatedAccountId</code>), so
 the store&#39;s notifications to the app&#39;s server name the account; a shell refuses one that is
-not a UUID. A <code>proof</code> is the store&#39;s signed record of the purchase, a string the app&#39;s server
-verifies with the store (StoreKit 2&#39;s JWS transaction, Play&#39;s purchase token), and is there
+not a UUID. A <code>proof</code> is a string the app&#39;s server checks with the store: StoreKit 2&#39;s signed
+transaction (a JWS), which says itself what was bought and for whom, or Play&#39;s purchase token,
+which says nothing by itself (the server asks Google what it is, and whose), and is there
 when the status is <code>purchased</code>. A <code>failed</code> purchase has a <code>reason</code>: a sentence for the app&#39;s
 developer saying why, in the store&#39;s own words where it gave some (a product the store did
 not serve, purchases turned off on the device, no store in this build). A shell asks the store
@@ -547,6 +561,10 @@ backgrounded stops holding when it hears it; every other shell answers <code>{}<
 <td><code>playback</code></td>
 <td><code>{ events: [name], state }</code> (the shell&#39;s player: what happened, and where it is now)</td>
 </tr>
+<tr>
+<td><code>library</code></td>
+<td><code>{ seq, from, id?, name? }</code> (something is asked for: <code>from</code> is <code>siri</code> or <code>car</code>; an <code>id</code> from the car&#39;s list, or a <code>name</code> as it was said, or neither to carry on. The page answers with <code>library.answer</code> and the same <code>seq</code>)</td>
+</tr>
 </tbody></table>
 <p>After <code>store.changed</code>, <code>store.get</code> answers the new value for each key, or <code>null</code> for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -582,6 +600,7 @@ latitude and longitude in range, an accuracy, a time, and the rest numbers or <c
       <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="contract/">The contract suite</a></li>
       <li><a class="doc-link" href="settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="nav-style/">navStyle(): which platform a control follows</a></li>
@@ -598,6 +617,6 @@ latitude and longitude in range, an accuracy, a time, and the rest numbers or <c
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=b8daff260540"></script>
+  <script src="iife.js?v=783156b9aa55"></script>
 </body>
 </html>

@@ -4,7 +4,15 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-23
+
+Apps can sell on Google Play, and an audio app can be asked for something by name: Siri, and the
+car's screen. None of the three has been seen working for real yet; each entry says what has been.
+
+Sizes (gzip, from the build): shared 45.0 kb (+2.7: the library, its checks and the matching of a
+spoken name), contract 21.6 kb (+0.9: its cases), index 12.4 kb (+0.4), controls 15.6 kb (+0.1),
+and look 5.2 kb (+0.0), since 0.9.0. An Android app that sells carries Google's billing library,
+about 177 KB more; one that doesn't is unchanged.
 
 ### Added
 
@@ -54,13 +62,18 @@ All notable changes to tosijs-native. The format follows
 ### Security
 
 - **The Kotlin shell no longer reads what is owned from its save file** (the 0.8.0 review). On
-  Android 7 to 11, `adb restore` could write one that said anything was bought. In 0.9.0 and
-  before; an app keeps the hole until it is built again. Ownership is Google Play's alone now, and
-  what it last said is kept where no backup or restore reaches.
+  Android 7 to 11, `adb restore` could write one that said anything was bought, and so unlock
+  whatever the config grants for it. Affects Android apps built with 0.5.0-rc.0 to 0.9.0, until
+  they are built again; it needs the phone in hand, unlocked, with USB debugging on. No advisory or
+  deprecation: those versions couldn't sell on Android, so there was no purchase to get round.
+  Ownership is Google Play's alone now, and what it last said is kept where no backup or restore
+  reaches.
 - **Now Playing's artwork is fetched under the config's network rules on Apple platforms**
   (#5153): a redirect was followed wherever it led, and a picture of any size was read whole. Each
   redirect is checked now, at most 10 MB is read, and one that fails isn't asked for again for
-  five minutes. Android's half is still to do.
+  five minutes. Affects 0.5.0-rc.0 to 0.9.0 on iOS and the Mac, in apps that pass artwork to
+  `native.media.update`; on Android it is still so (#5153). No advisory: the address is one the
+  app's own page gave, and nothing of the answer but the picture is shown.
 
 ### Fixed
 

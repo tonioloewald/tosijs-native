@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>tosi-list and row() — tosijs-native</title>
   <meta name="description" content="&lt;tosi-list&gt; and its rows: lists in the platform&#39;s style, for tosijs list bindings, which virtualize them (only the rows on screen exist, so 10,000 rows…" />
@@ -38,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="list.ts">
 <h1 id="tosi-list-and-row">tosi-list and row()</h1>
 <p>  <code>&lt;tosi-list&gt;</code> and its rows: lists in the platform&#39;s style, for tosijs list bindings, which
@@ -93,6 +91,7 @@ as Settings has.</li>
       <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="contract/">The contract suite</a></li>
       <li><a class="doc-link" href="settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="nav-style/">navStyle(): which platform a control follows</a></li>
@@ -109,6 +108,6 @@ as Settings has.</li>
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=b8daff260540"></script>
+  <script src="iife.js?v=783156b9aa55"></script>
 </body>
 </html>

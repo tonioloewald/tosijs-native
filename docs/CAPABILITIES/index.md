@@ -25,6 +25,7 @@ citizen of its platform:
 | `reviews` | the store's own rating prompt, and its write-a-review page |
 | `tasks` | one background task (a mail check, a feed refresh), run at most once per interval: certainly when the app is next open, and in the background where the platform allows |
 | `backgroundAudio` | audio the player started plays on in the background, with the system's media controls (lock screen, notification, headset) |
+| `library`, with `siri` and `car` | the page says what it can play, by name, and answers when something is asked for: by voice (`siri`: SiriKit's play-media intent, iOS), or from the car's screen (`car`: CarPlay, which needs an entitlement Apple grants on request). Either can start the app with no screen: the page then runs with no window, and the phone takes the same page over when it opens |
 | `openExternal` | opening a link in the system browser or mail app |
 | `appLinks` | links to the app's own site (`{ domains, paths }`) open the app where it is installed, and the site where it is not: Universal Links on iOS. The page hears of the link that launched the app once (`appLinks.initial()`) and of each one opened while it runs (`onAppLink`), only a link the config claims, checked by the API and again in the shell (`allowedAppLink`). The iOS build gives the app its domains (Associated Domains, `applinks:<domain>`); the site serves the file `appSiteAssociation(config, team)` makes. The Android build gives its main activity a verified intent filter (`autoVerify`, https, each domain, each path and what is below it); the site serves `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the SHA-256 fingerprint of the key the app is signed with (Play's app signing key for an app from Google Play, the debug key for one installed from a computer). On the web, the page's own address |
 | `keepAwake` | the screen stays on while the player plays without touching it |
@@ -33,7 +34,7 @@ citizen of its platform:
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
 | `downloads` | files the shell fetches straight to disk (Application Support on Apple, the app's private files on Android, excluded from backup: never emptied by the system when space runs short, as the caches are) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
 | `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header |
-| purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell. Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`), the store's signed proof of each purchase for the app's server, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought) |
+| purchases (already in the contract) | made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn't sold anything through Play yet: "What needs the owner"). Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`, `obfuscatedAccountId`), a proof of each purchase for the app's server to check with the store, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought) |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
 | orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
@@ -109,7 +110,9 @@ served with every page. The policy is made from the config in one place
 three shells cannot hold three policies. `network` entries open data (`fetch`, WebSocket,
 images, media, fonts) and never code: scripts, stylesheets and frames are always the app's
 own, because a remote script would run with the bridge. Android adds a second lock: an app
-that declares no network is not given the `INTERNET` permission.
+that declares no network is not given the `INTERNET` permission. That holds for one that sells
+too: Google Play Billing's library asks for it, to report its use to Google, and the build
+refuses it and takes the sender out (purchases go through the Play Store app).
 
 ### 8. Reviews: the store's prompt, asked of everyone or no one
 
@@ -195,7 +198,15 @@ web, Tauri) it is an `Audio` element, so one player's code runs everywhere. A so
 address `network` allows (each redirect checked first where it allows less than all of https),
 the app's own files, or a download's `src`, played from the file; never `blob:`. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player's reports (its end, to start the next track) while the app plays on. iOS may still end the
+player's reports (its end, to start the next track) while the app plays on. **Its IndexedDB,
+`localStorage` writes and `fetch` are not served while the shell's player is quiet**, between two
+tracks included: they live in WebKit's network process, which iOS holds while the app is behind and
+not playing. A write made at a track's end completes once the next track plays, or once the app is
+in front. A player that waits on one before starting the next track never starts it, so nothing plays
+again and the write never lands (one app lost a night's listening that way, 2026-12-21). Start the
+next track first and write behind it. Keep what must survive the app being ended in the meantime in
+the shell's own storage (`native.saves`, `native.files`), which the shell writes while the page runs.
+iOS may still end the
 page for its memory; the shell loads it again while the player plays on, and
 `native.media.held()` tells the new page what plays, so it takes that up rather than giving a
 source (which would stop it).
@@ -409,6 +420,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
 | `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell's player (AVPlayer) passes the contract | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell's player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device | contract; a mediaPlayback service and a media notification; the shell's player (MediaPlayer, audio focus, a wake lock) passes the contract on the emulator; end to end on the emulator with it (`bin/media-android.ts`): 90 s after leaving the app the page still heard it, never frozen, a track played through and the next started, and the system's pause paused it and reached the page; the media card seen, and on a Galaxy A17 it pauses and skips the page (the owner, with page audio; the shell's player not yet seen on a phone) | unavailable | contract (`navigator.mediaSession`) |
+| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. **Not yet seen:** a spoken request, CarPlay's own screen | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
 | Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)`, and the window's insets as `--tosi-safe-*` from the page's first script until WebKit's arrive (about 0.4 s in, the page drew with none and jumped) | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136, from each page's first script (a document-start script) | not applicable | the browser's back; `env()` |
@@ -421,7 +433,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `deviceBackup` | Time Machine holds an app's storage where the user turns it on; not reported (`can` is false) | an app's storage is in iCloud and computer backups already; reported, durability `backup` | Auto Backup of the save file, the files folder and the settings (`res/xml/device_*.xml`), the rules read back from the build by `bun run examples`; durability `backup`, reported; a backup and a restore run on the emulator by `bun bin/backup-android.ts` | none | none |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
-| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase's account; no proofs; no prices | contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit's JWS), prices (`displayPrice`, the subscription's period), against a local test store | needs a Play Console app (Play Billing, #4980); checks a purchase's account; no proofs; no prices | no store; checks a purchase's account; no proofs; no prices | approve, cancel or fail; test proofs (`web-test:`); no prices |
+| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase's account; no proofs; no prices | contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit's JWS), prices (`displayPrice`, the subscription's period), against a local test store | Google Play Billing 8 (#4980), built only into an app that names products (`com.android.vending.BILLING` and `ACCESS_NETWORK_STATE` with it). Its rules (couldn't ask is not owns nothing, answered within a second, acknowledged, pending, already owned, proofs, prices) are tested against a pretend Play (`bun run test:android`); on the emulator, no store serves the contract's products, so the purchase cases skip. **Not yet seen against Google Play itself:** that needs an app on an internal track and a licence tester | no store; checks a purchase's account; no proofs; no prices | approve, cancel or fail; test proofs (`web-test:`); no prices |
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | `net.text` | contract; reads a page with no CORS header | contract; reads a page with no CORS header | contract; reads a page with no CORS header (off the main thread) | `unavailable`: no HTTP client yet | `fetch`, so only what CORS allows |
 | `downloads` | contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass) | contract; the same | contract on the emulator: whole and in part, in the app's private files (never backed up), served at an origin of their own (`https://downloads.tosijs.invalid`, answered by the shell) with byte ranges; the shell's player plays one from its file | `unavailable` | `unavailable` (the page keeps files itself) |
@@ -476,12 +488,20 @@ an account, a device or a decision:
    a few minutes: does the next track start (the page still running)? (The lock screen's
    buttons reach it, seen on an iPhone and on the A17's media card, 2026-12-03.) And on Android, a phone with sound and a Play Console declaration for
    the foreground service (Play asks for one, with a video).
-5. **The pause hold on an iPhone.** Background the app during a save and see that it
+5. **A purchase on Google Play.** With an app on an internal track and a licence tester: buy,
+   cancel, a pending purchase that completes (Play's test card for slow payments), a refund,
+   and restore on a second phone.
+6. **Siri, and the car.** On an iPhone, with an app that declares `siri`: ask for something by
+   name with the phone locked and the app closed, then open the phone. With CarPlay audio
+   granted by Apple: the same in a car, and the car's own screen (in the Simulator, I/O ›
+   External Displays › CarPlay). What is seen so far is the path from the ask on, in the
+   Simulator (`bun bin/library-ios.ts`): playing 0.6 s after, with no screen.
+7. **The pause hold on an iPhone.** Background the app during a save and see that it
    finishes. Every device claim about the hold rests on the Simulator and WebKit's source.
-6. **A real purchase.** An app record and one product in App Store Connect, a signed build on
+8. **A real purchase.** An app record and one product in App Store Connect, a signed build on
    a device and a sandbox account. For Android, a Play Console app and a licence tester.
-7. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
+9. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
    iCloud~net~tosijs~spike~files`, in the iCloud account: keep or remove.
-8. **Location on the Mac** has not been asked for (it prompts on this Mac), so whether an
+10. **Location on the Mac** has not been asked for (it prompts on this Mac), so whether an
    ad hoc build gets it is not seen. (The Mac files folder is decided: `~/Documents/<App
    name>/`, 2026-12-03.)

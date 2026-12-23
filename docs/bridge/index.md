@@ -23,7 +23,7 @@ is the only place the protocol is written down.
 | `products.owned` | `{}` | `{ owned: [productId] }` |
 | `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof?, reason? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
-| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
+| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's record of each product owned now, or `[]` where there is no store. This and `products.restore` reject when the store couldn't be asked, which is not the same as nothing owned |
 | `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
 | `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
 | `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
@@ -76,13 +76,17 @@ is the only place the protocol is written down.
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
 | `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
+| `library.set` | `{ tabs: [{ id, title, icon?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
+| `library.asked` | `{}` | `{ ask }`: a `library` event's payload that came before the page listened, once; else `null` |
+| `library.answer` | `{ seq, status }` | `{}`: how an ask ended: `playing`, `notFound` or `failed` |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
 shell hands it to the store (StoreKit's `appAccountToken`, Play's `obfuscatedAccountId`), so
 the store's notifications to the app's server name the account; a shell refuses one that is
-not a UUID. A `proof` is the store's signed record of the purchase, a string the app's server
-verifies with the store (StoreKit 2's JWS transaction, Play's purchase token), and is there
+not a UUID. A `proof` is a string the app's server checks with the store: StoreKit 2's signed
+transaction (a JWS), which says itself what was bought and for whom, or Play's purchase token,
+which says nothing by itself (the server asks Google what it is, and whose), and is there
 when the status is `purchased`. A `failed` purchase has a `reason`: a sentence for the app's
 developer saying why, in the store's own words where it gave some (a product the store did
 not serve, purchases turned off on the device, no store in this build). A shell asks the store
@@ -245,6 +249,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
 | `appLink` | `{ url }` (a link the config's `appLinks` claim was opened while the app runs) |
 | `playback` | `{ events: [name], state }` (the shell's player: what happened, and where it is now) |
+| `library` | `{ seq, from, id?, name? }` (something is asked for: `from` is `siri` or `car`; an `id` from the car's list, or a `name` as it was said, or neither to carry on. The page answers with `library.answer` and the same `seq`) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which

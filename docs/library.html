@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script>
+    document.documentElement.classList.add('tosi-js')
+    document.addEventListener('click', function (e) {
+      if (customElements.get('tosi-doc-system')) return
+      var b = e.target.closest && e.target.closest('.doc-nav .nav-toggle')
+      if (!b) return
+      var open = b.closest('.nav-branch').classList.toggle('-open')
+      b.setAttribute('aria-expanded', String(open))
+    })
+    try {
+      var p = JSON.parse(localStorage.getItem('tosi-doc-system-prefs') || '{}')
+      var t = p.theme || 'system'
+      if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.classList.add('darkmode')
+      if (p.highContrast) document.documentElement.classList.add('high-contrast')
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="doc-system.css?v=783156b9aa55" data-tosi-doc-system />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
+  <title>What can be played, by name — tosijs-native</title>
+  <meta name="description" content="An app that plays audio can be asked for something without being looked at: by voice (Siri), or from the car&#39;s screen (CarPlay)." />
+  <link rel="alternate" type="text/markdown" href="index.md" title="What can be played, by name — tosijs-native (markdown)" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="tosijs-native" />
+  <meta property="og:title" content="What can be played, by name — tosijs-native" />
+  <meta property="og:description" content="An app that plays audio can be asked for something without being looked at: by voice (Siri), or from the car&#39;s screen (CarPlay)." />
+  <meta name="twitter:card" content="summary" />
+  <link rel="icon" href="favicon.svg" />
+<script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
+</head>
+<body>
+  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <article class="doc-content" data-doc="library.tjs">
+<h1 id="what-can-be-played-by-name">What can be played, by name</h1>
+<p>An app that plays audio can be asked for something without being looked at: by voice (Siri), or
+from the car&#39;s screen (CarPlay). The page says what it has, and answers when something is asked
+for; the shell does the rest. On iPhone only so far: Android Auto isn&#39;t built, and there
+<code>native.can(&#39;library&#39;)</code> is false and nothing asks.</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">await</span> native<span class="token punctuation">.</span>library<span class="token punctuation">.</span><span class="token function">set</span><span class="token punctuation">(</span><span class="token punctuation">{</span>
+  tabs<span class="token operator">:</span> <span class="token punctuation">[</span>
+    <span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'queue'</span><span class="token punctuation">,</span> title<span class="token operator">:</span> <span class="token string">'Up next'</span><span class="token punctuation">,</span> icon<span class="token operator">:</span> <span class="token string">'queue'</span><span class="token punctuation">,</span> items<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'ep:42'</span><span class="token punctuation">,</span> title<span class="token operator">:</span> <span class="token string">'Episode 42'</span><span class="token punctuation">,</span> subtitle<span class="token operator">:</span> <span class="token string">'A Show'</span> <span class="token punctuation">}</span><span class="token punctuation">]</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+    <span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'shows'</span><span class="token punctuation">,</span> title<span class="token operator">:</span> <span class="token string">'Shows'</span><span class="token punctuation">,</span> icon<span class="token operator">:</span> <span class="token string">'shows'</span><span class="token punctuation">,</span> items<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'show:7'</span><span class="token punctuation">,</span> title<span class="token operator">:</span> <span class="token string">'A Show'</span><span class="token punctuation">,</span> artwork <span class="token punctuation">}</span><span class="token punctuation">]</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
+  <span class="token punctuation">]</span><span class="token punctuation">,</span>
+  <span class="token comment">// What can be asked for by name, the likeliest first: more than the car's screen lists.</span>
+  names<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'show:7'</span><span class="token punctuation">,</span> title<span class="token operator">:</span> <span class="token string">'A Show'</span> <span class="token punctuation">}</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+native<span class="token punctuation">.</span>library<span class="token punctuation">.</span><span class="token function">onAsk</span><span class="token punctuation">(</span><span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">{</span> id<span class="token punctuation">,</span> name<span class="token punctuation">,</span> from <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>id <span class="token operator">!=</span> <span class="token keyword">null</span><span class="token punctuation">)</span> <span class="token keyword">return</span> <span class="token function">play</span><span class="token punctuation">(</span>id<span class="token punctuation">)</span>          <span class="token comment">// picked in the car, or a name that matched</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>name <span class="token operator">==</span> <span class="token keyword">null</span><span class="token punctuation">)</span> <span class="token keyword">return</span> <span class="token function">resume</span><span class="token punctuation">(</span><span class="token punctuation">)</span>        <span class="token comment">// "play &lt;the app>": carry on</span>
+  <span class="token keyword">return</span> <span class="token function">playSearch</span><span class="token punctuation">(</span>name<span class="token punctuation">)</span>                  <span class="token comment">// asked for by a name that matched nothing here</span>
+<span class="token punctuation">}</span><span class="token punctuation">)</span>
+</code></pre>
+<p><code>onAsk</code>&#39;s handler starts the audio and resolves <code>true</code> once it has, or <code>false</code> when there is
+nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;
+whichever way it fails, Siri says only that something went wrong. A phone in a pocket may have
+started the app just for this: its page is then the whole app with no window (<code>native.headless</code> is
+false, <code>document.visibilityState</code> is <code>hidden</code>), and opening the phone shows that same page.</p>
+<p>Matching a spoken name is done here, once, the same on every shell (<code>matchName</code>): whole titles
+before parts, ignoring case, accents, punctuation and a leading &quot;the&quot;, and the page&#39;s own order
+between equals.</p>
+<p>A title as it is compared: lower case, no accents, words of letters and digits with one space
+between them, and no leading article.</p>
+<p>The id of the entry a spoken name means, or <code>null</code>. The best match wins, and the first given
+between equals, so the page puts the likeliest first.</p>
+<p>What is wrong with a library, as the page gives it: a sentence each, none when it is fine.
+<code>artwork</code> answers whether an image may be fetched (the config’s network).</p>
+<p>A checked library as the shell is given it: only the fields it has, no more tabs, rows or names
+than a car or Siri takes, and each picture as the address that was checked (<code>checked</code>).</p>
+
+  </article>
+  <nav class="doc-nav" aria-label="Documentation">
+  <ul>
+    <li><a class="doc-link" href="./">Overview</a></li>
+    <li><a class="doc-link" href="BUILDING/">Building an app</a></li>
+    <li><a class="doc-link" href="CAPABILITIES/">Capabilities: design and status</a></li>
+    <li><a class="doc-link" href="SHELLS/">Shells</a></li>
+    <li><a class="doc-link" href="DOWNLOADS/">Downloads</a></li>
+    <li class="nav-branch -open"><div class="nav-branch-head"><button type="button" class="nav-toggle" aria-expanded="true" aria-controls="tosi-nav-index-tjs" aria-label="Reference"></button><a class="doc-link" href="index-tjs/">Reference</a></div>
+    <ul id="tosi-nav-index-tjs">
+      <li><a class="doc-link" href="native/">The API</a></li>
+      <li><a class="doc-link" href="config/">Config</a></li>
+      <li><a class="doc-link" href="bridge/">The bridge</a></li>
+      <li><a class="doc-link" href="shells/">Picking a bridge</a></li>
+      <li><a class="doc-link" href="web/">The web fallback</a></li>
+      <li><a class="doc-link" href="web-files/">Files on the web</a></li>
+      <li><a class="doc-link" href="swift/">The Swift bridge</a></li>
+      <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
+      <li><a class="doc-link" href="contract/">The contract suite</a></li>
+      <li><a class="doc-link" href="settings-tjs/">Settings</a></li>
+      <li><a class="doc-link current" href="library/" aria-current="page">What can be played, by name</a></li>
+    </ul></li>
+    <li><a class="doc-link" href="index-ts/">Native controls (tosijs-native/controls)</a></li>
+    <li><a class="doc-link" href="nav-style/">navStyle(): which platform a control follows</a></li>
+    <li><a class="doc-link" href="playback/">Playback</a></li>
+    <li><a class="doc-link" href="settings-ts/">settingsPage()</a></li>
+    <li><a class="doc-link" href="look/">The look (tosijs-native/look)</a></li>
+    <li><a class="doc-link" href="list/">tosi-list and row()</a></li>
+    <li><a class="doc-link" href="nav-stack/">tosi-nav-stack and covers</a></li>
+    <li><a class="doc-link" href="page/">tosi-page</a></li>
+    <li><a class="doc-link" href="tab-bar/">tosi-tab-bar</a></li>
+    <li><a class="doc-link" href="PLAN/">Plan</a></li>
+    <li><a class="doc-link" href="TJS-FINDINGS/">TJS findings</a></li>
+  </ul>
+  </nav>
+
+  </tosi-doc-system>
+  <script src="iife.js?v=783156b9aa55"></script>
+</body>
+</html>

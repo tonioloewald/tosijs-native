@@ -7,7 +7,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.9.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.10.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -50,23 +50,25 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.9.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.10.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
 TestFlight and App Review, and an Android bundle to a Google Play testing track
-([BUILDING.md](BUILDING.md)); a podcast player built this way is in TestFlight, in Google Play's
-internal testing and in App Review. Its look and native controls are the package's own
+([BUILDING.md](BUILDING.md)); a podcast player built this way is on the App Store, and in
+Google Play's internal testing. Its look and native controls are the package's own
 (`tosijs-native/look`, `tosijs-native/controls`). It does not yet make Steam, Windows or Linux builds of your
 app, nor Mac builds signed for other people. A page follows the system's text size
 (`--tosi-text-scale`).
 The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
 and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository's
 Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17
-and the Mac, including a real one, a podcast player. Beyond purchases, achievements and saves,
+and the Mac, including a real one, a podcast player. Beyond purchases (the App Store's, and
+Google Play's, which no app has sold through yet), achievements and saves,
 it covers cloud saves, files, sharing, links, keeping the screen awake, notifications,
 permissions, reviews, a background task, background audio, location (including a route recorded
-in the background), the app's settings as a schema, reading text past CORS, and downloads:
+in the background), the app's settings as a schema, reading text past CORS, downloads, and being
+asked for something by name (Siri and CarPlay, neither seen working on a phone or in a car yet):
 [CAPABILITIES.md](CAPABILITIES.md) says how each is designed and where each stands. What is not
 fixed yet is listed in [CHANGELOG.md](CHANGELOG.md). The JS side is written in TJS;
 [TJS-FINDINGS.md](TJS-FINDINGS.md) records how that is going.

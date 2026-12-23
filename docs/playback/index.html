@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Playback — tosijs-native</title>
   <meta name="description" content="Native.media.audio() is the app&#39;s one audio player: an object shaped like an &lt;audio&gt; element (the part of HTMLMediaElement a player uses), played by the…" />
@@ -38,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="playback.tjs">
 <h1 id="playback">Playback</h1>
 <p><code>native.media.audio()</code> is the app&#39;s one audio player: an object shaped like an <code>&lt;audio&gt;</code>
@@ -116,6 +114,7 @@ shell&#39;s player reports reaches it at once: keep a player&#39;s account on it
       <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="../contract/">The contract suite</a></li>
       <li><a class="doc-link" href="../settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="../library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="../index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="../nav-style/">navStyle(): which platform a control follows</a></li>
@@ -132,6 +131,6 @@ shell&#39;s player reports reaches it at once: keep a player&#39;s account on it
   </nav>
 
   </tosi-doc-system>
-  <script src="../iife.js?v=b8daff260540"></script>
+  <script src="../iife.js?v=783156b9aa55"></script>
 </body>
 </html>

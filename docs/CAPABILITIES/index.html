@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Capabilities: design and status — tosijs-native</title>
   <meta name="description" content="What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." />
@@ -38,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -98,6 +96,10 @@ citizen of its platform:</p>
 <td>audio the player started plays on in the background, with the system&#39;s media controls (lock screen, notification, headset)</td>
 </tr>
 <tr>
+<td><code>library</code>, with <code>siri</code> and <code>car</code></td>
+<td>the page says what it can play, by name, and answers when something is asked for: by voice (<code>siri</code>: SiriKit&#39;s play-media intent, iOS), or from the car&#39;s screen (<code>car</code>: CarPlay, which needs an entitlement Apple grants on request). Either can start the app with no screen: the page then runs with no window, and the phone takes the same page over when it opens</td>
+</tr>
+<tr>
 <td><code>openExternal</code></td>
 <td>opening a link in the system browser or mail app</td>
 </tr>
@@ -131,7 +133,7 @@ citizen of its platform:</p>
 </tr>
 <tr>
 <td>purchases (already in the contract)</td>
-<td>made real on Apple platforms: StoreKit 2 in the Swift shell. Subscriptions (owned while active), a purchase for the app&#39;s own account (<code>appAccountToken</code>), the store&#39;s signed proof of each purchase for the app&#39;s server, and entitlements an account holds (<code>entitlements.grant</code>), so a purchase on one platform is owned on the others (#4724). <code>native.prices()</code>: each product&#39;s price in the store&#39;s own words and a subscription&#39;s period, for the app to show before it sells (App Review asks a subscription&#39;s price and period in the app before it is bought)</td>
+<td>made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn&#39;t sold anything through Play yet: &quot;What needs the owner&quot;). Subscriptions (owned while active), a purchase for the app&#39;s own account (<code>appAccountToken</code>, <code>obfuscatedAccountId</code>), a proof of each purchase for the app&#39;s server to check with the store, and entitlements an account holds (<code>entitlements.grant</code>), so a purchase on one platform is owned on the others (#4724). <code>native.prices()</code>: each product&#39;s price in the store&#39;s own words and a subscription&#39;s period, for the app to show before it sells (App Review asks a subscription&#39;s price and period in the app before it is bought)</td>
 </tr>
 <tr>
 <td>lifecycle (always on)</td>
@@ -204,7 +206,9 @@ served with every page. The policy is made from the config in one place
 three shells cannot hold three policies. <code>network</code> entries open data (<code>fetch</code>, WebSocket,
 images, media, fonts) and never code: scripts, stylesheets and frames are always the app&#39;s
 own, because a remote script would run with the bridge. Android adds a second lock: an app
-that declares no network is not given the <code>INTERNET</code> permission.</p>
+that declares no network is not given the <code>INTERNET</code> permission. That holds for one that sells
+too: Google Play Billing&#39;s library asks for it, to report its use to Google, and the build
+refuses it and takes the sender out (purchases go through the Play Store app).</p>
 <h3 id="8-reviews-the-stores-prompt-asked-of-everyone-or-no-one">8. Reviews: the store&#39;s prompt, asked of everyone or no one</h3>
 <p><code>native.reviews.request()</code> asks the store for its own rating prompt, and the store decides
 whether to show it and never says. There is no way to ask the player&#39;s opinion first and
@@ -279,7 +283,15 @@ web, Tauri) it is an <code>Audio</code> element, so one player&#39;s code runs e
 address <code>network</code> allows (each redirect checked first where it allows less than all of https),
 the app&#39;s own files, or a download&#39;s <code>src</code>, played from the file; never <code>blob:</code>. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player&#39;s reports (its end, to start the next track) while the app plays on. iOS may still end the
+player&#39;s reports (its end, to start the next track) while the app plays on. <strong>Its IndexedDB,
+<code>localStorage</code> writes and <code>fetch</code> are not served while the shell&#39;s player is quiet</strong>, between two
+tracks included: they live in WebKit&#39;s network process, which iOS holds while the app is behind and
+not playing. A write made at a track&#39;s end completes once the next track plays, or once the app is
+in front. A player that waits on one before starting the next track never starts it, so nothing plays
+again and the write never lands (one app lost a night&#39;s listening that way, 2026-12-21). Start the
+next track first and write behind it. Keep what must survive the app being ended in the meantime in
+the shell&#39;s own storage (<code>native.saves</code>, <code>native.files</code>), which the shell writes while the page runs.
+iOS may still end the
 page for its memory; the shell loads it again while the player plays on, and
 <code>native.media.held()</code> tells the new page what plays, so it takes that up rather than giving a
 source (which would stop it).</p>
@@ -620,6 +632,14 @@ and the Mac&#39;s Settings… menu.</li>
 <td>contract (<code>navigator.mediaSession</code>)</td>
 </tr>
 <tr>
+<td><code>library</code>, <code>siri</code>, <code>car</code></td>
+<td>contract (the library accepted; nothing asks)</td>
+<td>contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. <code>bun bin/library-ios.ts</code>: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. <strong>Not yet seen:</strong> a spoken request, CarPlay&#39;s own screen</td>
+<td>accepts the calls, reports none (Android Auto: #5798)</td>
+<td>accepts the calls, reports none</td>
+<td>contract (a test asks)</td>
+</tr>
+<tr>
 <td><code>tasks</code></td>
 <td>contract; <code>NSBackgroundActivityScheduler</code> while the app runs</td>
 <td>contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app&#39;s own page (<code>bin/tasks-ios.ts</code>)</td>
@@ -719,7 +739,7 @@ and the Mac&#39;s Settings… menu.</li>
 <td>purchases</td>
 <td>StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase&#39;s account; no proofs; no prices</td>
 <td>contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit&#39;s JWS), prices (<code>displayPrice</code>, the subscription&#39;s period), against a local test store</td>
-<td>needs a Play Console app (Play Billing, #4980); checks a purchase&#39;s account; no proofs; no prices</td>
+<td>Google Play Billing 8 (#4980), built only into an app that names products (<code>com.android.vending.BILLING</code> and <code>ACCESS_NETWORK_STATE</code> with it). Its rules (couldn&#39;t ask is not owns nothing, answered within a second, acknowledged, pending, already owned, proofs, prices) are tested against a pretend Play (<code>bun run test:android</code>); on the emulator, no store serves the contract&#39;s products, so the purchase cases skip. <strong>Not yet seen against Google Play itself:</strong> that needs an app on an internal track and a licence tester</td>
 <td>no store; checks a purchase&#39;s account; no proofs; no prices</td>
 <td>approve, cancel or fail; test proofs (<code>web-test:</code>); no prices</td>
 </tr>
@@ -809,13 +829,21 @@ video of the player starting it.</li>
 a few minutes: does the next track start (the page still running)? (The lock screen&#39;s
 buttons reach it, seen on an iPhone and on the A17&#39;s media card, 2026-12-03.) And on Android, a phone with sound and a Play Console declaration for
 the foreground service (Play asks for one, with a video).</li>
+<li><strong>A purchase on Google Play.</strong> With an app on an internal track and a licence tester: buy,
+cancel, a pending purchase that completes (Play&#39;s test card for slow payments), a refund,
+and restore on a second phone.</li>
+<li><strong>Siri, and the car.</strong> On an iPhone, with an app that declares <code>siri</code>: ask for something by
+name with the phone locked and the app closed, then open the phone. With CarPlay audio
+granted by Apple: the same in a car, and the car&#39;s own screen (in the Simulator, I/O ›
+External Displays › CarPlay). What is seen so far is the path from the ask on, in the
+Simulator (<code>bun bin/library-ios.ts</code>): playing 0.6 s after, with no screen.</li>
 <li><strong>The pause hold on an iPhone.</strong> Background the app during a save and see that it
 finishes. Every device claim about the hold rests on the Simulator and WebKit&#39;s source.</li>
 <li><strong>A real purchase.</strong> An app record and one product in App Store Connect, a signed build on
 a device and a sandbox account. For Android, a Play Console app and a licence tester.</li>
 <li><strong>What a spike left on this Mac.</strong> An empty <code>~/Library/Mobile Documents/ iCloud~net~tosijs~spike~files</code>, in the iCloud account: keep or remove.</li>
 <li><strong>Location on the Mac</strong> has not been asked for (it prompts on this Mac), so whether an
-ad hoc build gets it is not seen. (The Mac files folder is decided: <code>~/Documents/&lt;App name&gt;/</code>, 2026-12-03.)</li>
+   ad hoc build gets it is not seen. (The Mac files folder is decided: <code>~/Documents/&lt;App    name&gt;/</code>, 2026-12-03.)</li>
 </ol>
 
   </article>
@@ -838,6 +866,7 @@ ad hoc build gets it is not seen. (The Mac files folder is decided: <code>~/Docu
       <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="../contract/">The contract suite</a></li>
       <li><a class="doc-link" href="../settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="../library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="../index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="../nav-style/">navStyle(): which platform a control follows</a></li>
@@ -854,6 +883,6 @@ ad hoc build gets it is not seen. (The Mac files folder is decided: <code>~/Docu
   </nav>
 
   </tosi-doc-system>
-  <script src="../iife.js?v=b8daff260540"></script>
+  <script src="../iife.js?v=783156b9aa55"></script>
 </body>
 </html>

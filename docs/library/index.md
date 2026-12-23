@@ -1,0 +1,45 @@
+# What can be played, by name
+
+An app that plays audio can be asked for something without being looked at: by voice (Siri), or
+from the car's screen (CarPlay). The page says what it has, and answers when something is asked
+for; the shell does the rest. On iPhone only so far: Android Auto isn't built, and there
+`native.can('library')` is false and nothing asks.
+
+```typescript
+await native.library.set({
+  tabs: [
+    { id: 'queue', title: 'Up next', icon: 'queue', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
+    { id: 'shows', title: 'Shows', icon: 'shows', items: [{ id: 'show:7', title: 'A Show', artwork }] },
+  ],
+  // What can be asked for by name, the likeliest first: more than the car's screen lists.
+  names: [{ id: 'show:7', title: 'A Show' }],
+})
+
+native.library.onAsk(async ({ id, name, from }) => {
+  if (id != null) return play(id)          // picked in the car, or a name that matched
+  if (name == null) return resume()        // "play <the app>": carry on
+  return playSearch(name)                  // asked for by a name that matched nothing here
+})
+```
+
+`onAsk`'s handler starts the audio and resolves `true` once it has, or `false` when there is
+nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;
+whichever way it fails, Siri says only that something went wrong. A phone in a pocket may have
+started the app just for this: its page is then the whole app with no window (`native.headless` is
+false, `document.visibilityState` is `hidden`), and opening the phone shows that same page.
+
+Matching a spoken name is done here, once, the same on every shell (`matchName`): whole titles
+before parts, ignoring case, accents, punctuation and a leading "the", and the page's own order
+between equals.
+
+A title as it is compared: lower case, no accents, words of letters and digits with one space
+between them, and no leading article.
+
+The id of the entry a spoken name means, or `null`. The best match wins, and the first given
+between equals, so the page puts the likeliest first.
+
+What is wrong with a library, as the page gives it: a sentence each, none when it is fine.
+`artwork` answers whether an image may be fetched (the config’s network).
+
+A checked library as the shell is given it: only the fields it has, no more tabs, rows or names
+than a car or Siri takes, and each picture as the address that was checked (`checked`).

@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="../doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="../doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Config — tosijs-native</title>
   <meta name="description" content="defineConfig and what a tosijs-native config declares: products, achievements, capabilities, links (out of the app and into it), the network and the launch screen." />
@@ -38,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="config.tjs">
 <h1 id="config">Config</h1>
 <p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
@@ -155,6 +153,21 @@ permissions the config declares, and its bridge refuses the rest.</p>
 <td><code>tasks</code></td>
 <td><code>true</code></td>
 <td><code>native.tasks</code>: the app&#39;s one background task, run at most once per interval</td>
+</tr>
+<tr>
+<td><code>library</code></td>
+<td>what it holds: <code>&#39;podcasts&#39;</code>, <code>&#39;music&#39;</code>, <code>&#39;audiobooks&#39;</code> or <code>&#39;radio&#39;</code></td>
+<td><code>native.library</code>: the page says what can be played, by name, and answers when something is asked for. Needs <code>backgroundAudio</code></td>
+</tr>
+<tr>
+<td><code>siri</code></td>
+<td>the reason, as the player is shown it</td>
+<td>with <code>library</code>: the player can ask Siri for something by name (iOS; <code>permissions.request(&#39;siri&#39;)</code> asks them first)</td>
+</tr>
+<tr>
+<td><code>car</code></td>
+<td><code>true</code></td>
+<td>with <code>library</code>: the car&#39;s screen shows its tabs (CarPlay, once Apple has granted the app its CarPlay audio entitlement)</td>
 </tr>
 <tr>
 <td><code>backgroundAudio</code></td>
@@ -460,6 +473,7 @@ break the game.</p>
       <li><a class="doc-link" href="../tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="../contract/">The contract suite</a></li>
       <li><a class="doc-link" href="../settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="../library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="../index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="../nav-style/">navStyle(): which platform a control follows</a></li>
@@ -476,6 +490,6 @@ break the game.</p>
   </nav>
 
   </tosi-doc-system>
-  <script src="../iife.js?v=b8daff260540"></script>
+  <script src="../iife.js?v=783156b9aa55"></script>
 </body>
 </html>

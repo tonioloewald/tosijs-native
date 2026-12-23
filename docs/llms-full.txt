@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.9.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.10.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -54,23 +54,25 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.9.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.10.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
 TestFlight and App Review, and an Android bundle to a Google Play testing track
-([BUILDING.md](BUILDING.md)); a podcast player built this way is in TestFlight, in Google Play's
-internal testing and in App Review. Its look and native controls are the package's own
+([BUILDING.md](BUILDING.md)); a podcast player built this way is on the App Store, and in
+Google Play's internal testing. Its look and native controls are the package's own
 (`tosijs-native/look`, `tosijs-native/controls`). It does not yet make Steam, Windows or Linux builds of your
 app, nor Mac builds signed for other people. A page follows the system's text size
 (`--tosi-text-scale`).
 The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
 and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository's
 Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17
-and the Mac, including a real one, a podcast player. Beyond purchases, achievements and saves,
+and the Mac, including a real one, a podcast player. Beyond purchases (the App Store's, and
+Google Play's, which no app has sold through yet), achievements and saves,
 it covers cloud saves, files, sharing, links, keeping the screen awake, notifications,
 permissions, reviews, a background task, background audio, location (including a route recorded
-in the background), the app's settings as a schema, reading text past CORS, and downloads:
+in the background), the app's settings as a schema, reading text past CORS, downloads, and being
+asked for something by name (Siri and CarPlay, neither seen working on a phone or in a car yet):
 [CAPABILITIES.md](CAPABILITIES.md) says how each is designed and where each stands. What is not
 fixed yet is listed in [CHANGELOG.md](CHANGELOG.md). The JS side is written in TJS;
 [TJS-FINDINGS.md](TJS-FINDINGS.md) records how that is going.
@@ -250,7 +252,9 @@ the app with only what the config declares:
   `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the fingerprint of
   the key that signs the app (Play's app signing key, from Play Console's App signing page, for
   an app from Google Play).
-- **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
+- **Android:** Play's review library only with `reviews`; Google Play Billing only with `products`, and with it two
+  permissions, `com.android.vending.BILLING` and `ACCESS_NETWORK_STATE` (never the internet for it, and nothing in it
+  reports to Google); a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service
   only for `background: true`), backup only with `cloudSaves`, and the gear on App info
@@ -323,12 +327,63 @@ refuse the install). With `files: true` the build also writes `NSUbiquitousConta
 shows the folder in iCloud Drive under the app's name; with `files: 'private'` it writes none,
 and the files sync in the container without being listed anywhere.
 
+An app that declares `siri` needs Siri on its App ID, and one that declares `car` CarPlay audio:
+
+- **Siri** is a switch: the account holder turns it on for the App ID (Certificates, Identifiers &
+  Profiles › Identifiers), or a store build's automatic signing does. Profiles made before then
+  have to be made again.
+- **CarPlay audio** is Apple's to grant, on request (developer.apple.com/contact/carplay).
+  Declare `car` only once it is granted and turned on for the App ID: until then a phone build is
+  refused here and a store export by Xcode. In the Simulator a debug build has it at once
+  (I/O › External Displays › CarPlay). A release build for the Simulator carries no entitlements,
+  so neither is in it and `can('siri')` is false.
+
+An app that names `products` sells on Google Play once the product exists in the Play Console
+with the same id (a subscription needs a base plan, renewing every week, month or year: the page
+has no word for another period, and `prices()` leaves it out) and the app is installed from Play,
+a testing track included. Licence testers (Play Console › Setup › Licence testing) buy without
+being charged. Every Android build of that app has Billing in it.
+
+## A review covers every upload
+
+An app has no npm version to key a pre-release review on: it uploads build numbers several times
+a day. So `upload` checks one covered the tree it is about to send, and refuses before building
+anything when none did, saying what to run:
+
+```sh
+# after the pre-release review (tosijs-coding-practices), once its majors are fixed:
+bunx tosijs-native reviewed --tier always-on --report reviews/<name>.md   # then commit review-record.json
+```
+
+- The tiers are how much was looked at, in [practices' review.md](https://github.com/tonioloewald/tosijs-coding-practices/blob/main/practices/review.md):
+  **always-on** (correctness, security, what else it touches), **pre-minor** (those, with efficiency, docs and what a
+  store's reviewer would cite) and **store** (that last alone). Any review will do that ends in a line `Verdict: GO`,
+  `GO_WITH_FOLLOWUPS` or `BLOCK`, in a file in the app's git repository.
+- A tester upload (iOS `--internal`, Google Play's internal track) needs an **always-on**
+  review (or pre-minor).
+- What a store reviews (iOS without `--internal`; Google Play's closed and open tracks, whose bundle
+  can be promoted to production) needs a **pre-minor** review
+  (or always-on and store, both recorded for one tree).
+- Covered means HEAD is the recorded commit, or follows it with nothing that ships changed:
+  review reports, `checks/` (device checklists and their answers), tests (`*.test.*`),
+  `review-record.json` and Markdown at the repository's root don't ship. Uncommitted changes to anything that ships are
+  refused, since an upload builds the working tree.
+- The web build is not covered when git ignores it, as it usually does: one older than the reviewed
+  commit is refused, and one made since from other source can't be told. Build it from the reviewed
+  tree just before you upload.
+- `reviewed` refuses a report whose verdict is BLOCK or that states none. A second tier recorded
+  for the same tree is added to the first, its record committed in between or not.
+- `upload --unreviewed "<why>"` sends anyway and appends why to `reviews/unreviewed-uploads.md`,
+  to commit. It's for an emergency.
+
 ## The App Store (iOS)
 
 ```sh
 bunx tosijs-native upload --target ios --team <id>              # for TestFlight and App Review
 bunx tosijs-native upload --target ios --team <id> --internal   # internal TestFlight only
 ```
+
+Each needs a review covering the tree (above): pre-minor for the first, always-on for `--internal`.
 
 `upload` makes a new store build (never one left from before, which could hold an older web
 build) and has Xcode export it: Xcode signs it with the team's Apple Distribution certificate
@@ -446,6 +501,7 @@ citizen of its platform:
 | `reviews` | the store's own rating prompt, and its write-a-review page |
 | `tasks` | one background task (a mail check, a feed refresh), run at most once per interval: certainly when the app is next open, and in the background where the platform allows |
 | `backgroundAudio` | audio the player started plays on in the background, with the system's media controls (lock screen, notification, headset) |
+| `library`, with `siri` and `car` | the page says what it can play, by name, and answers when something is asked for: by voice (`siri`: SiriKit's play-media intent, iOS), or from the car's screen (`car`: CarPlay, which needs an entitlement Apple grants on request). Either can start the app with no screen: the page then runs with no window, and the phone takes the same page over when it opens |
 | `openExternal` | opening a link in the system browser or mail app |
 | `appLinks` | links to the app's own site (`{ domains, paths }`) open the app where it is installed, and the site where it is not: Universal Links on iOS. The page hears of the link that launched the app once (`appLinks.initial()`) and of each one opened while it runs (`onAppLink`), only a link the config claims, checked by the API and again in the shell (`allowedAppLink`). The iOS build gives the app its domains (Associated Domains, `applinks:<domain>`); the site serves the file `appSiteAssociation(config, team)` makes. The Android build gives its main activity a verified intent filter (`autoVerify`, https, each domain, each path and what is below it); the site serves `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the SHA-256 fingerprint of the key the app is signed with (Play's app signing key for an app from Google Play, the debug key for one installed from a computer). On the web, the page's own address |
 | `keepAwake` | the screen stays on while the player plays without touching it |
@@ -454,7 +510,7 @@ citizen of its platform:
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
 | `downloads` | files the shell fetches straight to disk (Application Support on Apple, the app's private files on Android, excluded from backup: never emptied by the system when space runs short, as the caches are) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
 | `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header |
-| purchases (already in the contract) | made real on Apple platforms: StoreKit 2 in the Swift shell. Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`), the store's signed proof of each purchase for the app's server, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought) |
+| purchases (already in the contract) | made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn't sold anything through Play yet: "What needs the owner"). Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`, `obfuscatedAccountId`), a proof of each purchase for the app's server to check with the store, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought) |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
 | orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
@@ -530,7 +586,9 @@ served with every page. The policy is made from the config in one place
 three shells cannot hold three policies. `network` entries open data (`fetch`, WebSocket,
 images, media, fonts) and never code: scripts, stylesheets and frames are always the app's
 own, because a remote script would run with the bridge. Android adds a second lock: an app
-that declares no network is not given the `INTERNET` permission.
+that declares no network is not given the `INTERNET` permission. That holds for one that sells
+too: Google Play Billing's library asks for it, to report its use to Google, and the build
+refuses it and takes the sender out (purchases go through the Play Store app).
 
 ### 8. Reviews: the store's prompt, asked of everyone or no one
 
@@ -616,7 +674,15 @@ web, Tauri) it is an `Audio` element, so one player's code runs everywhere. A so
 address `network` allows (each redirect checked first where it allows less than all of https),
 the app's own files, or a download's `src`, played from the file; never `blob:`. With background
 audio declared, an iOS page is throttled rather than suspended in the background, so it hears the
-player's reports (its end, to start the next track) while the app plays on. iOS may still end the
+player's reports (its end, to start the next track) while the app plays on. **Its IndexedDB,
+`localStorage` writes and `fetch` are not served while the shell's player is quiet**, between two
+tracks included: they live in WebKit's network process, which iOS holds while the app is behind and
+not playing. A write made at a track's end completes once the next track plays, or once the app is
+in front. A player that waits on one before starting the next track never starts it, so nothing plays
+again and the write never lands (one app lost a night's listening that way, 2026-12-21). Start the
+next track first and write behind it. Keep what must survive the app being ended in the meantime in
+the shell's own storage (`native.saves`, `native.files`), which the shell writes while the page runs.
+iOS may still end the
 page for its memory; the shell loads it again while the player plays on, and
 `native.media.held()` tells the new page what plays, so it takes that up rather than giving a
 source (which would stop it).
@@ -830,6 +896,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
 | `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell's player (AVPlayer) passes the contract | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell's player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device | contract; a mediaPlayback service and a media notification; the shell's player (MediaPlayer, audio focus, a wake lock) passes the contract on the emulator; end to end on the emulator with it (`bin/media-android.ts`): 90 s after leaving the app the page still heard it, never frozen, a track played through and the next started, and the system's pause paused it and reached the page; the media card seen, and on a Galaxy A17 it pauses and skips the page (the owner, with page audio; the shell's player not yet seen on a phone) | unavailable | contract (`navigator.mediaSession`) |
+| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. **Not yet seen:** a spoken request, CarPlay's own screen | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
 | Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)`, and the window's insets as `--tosi-safe-*` from the page's first script until WebKit's arrive (about 0.4 s in, the page drew with none and jumped) | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136, from each page's first script (a document-start script) | not applicable | the browser's back; `env()` |
@@ -842,7 +909,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `deviceBackup` | Time Machine holds an app's storage where the user turns it on; not reported (`can` is false) | an app's storage is in iCloud and computer backups already; reported, durability `backup` | Auto Backup of the save file, the files folder and the settings (`res/xml/device_*.xml`), the rules read back from the build by `bun run examples`; durability `backup`, reported; a backup and a restore run on the emulator by `bun bin/backup-android.ts` | none | none |
 | `notifications` | unavailable in the unbundled debug binary | contract, real scheduling | contract; one seen to fire with the process killed, and a tap on it to start the app | unavailable | contract (only while the page is open) |
 | `permissions` | contract | contract | contract; the system dialog seen | answers `unavailable` | contract |
-| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase's account; no proofs; no prices | contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit's JWS), prices (`displayPrice`, the subscription's period), against a local test store | needs a Play Console app (Play Billing, #4980); checks a purchase's account; no proofs; no prices | no store; checks a purchase's account; no proofs; no prices | approve, cancel or fail; test proofs (`web-test:`); no prices |
+| purchases | StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase's account; no proofs; no prices | contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit's JWS), prices (`displayPrice`, the subscription's period), against a local test store | Google Play Billing 8 (#4980), built only into an app that names products (`com.android.vending.BILLING` and `ACCESS_NETWORK_STATE` with it). Its rules (couldn't ask is not owns nothing, answered within a second, acknowledged, pending, already owned, proofs, prices) are tested against a pretend Play (`bun run test:android`); on the emulator, no store serves the contract's products, so the purchase cases skip. **Not yet seen against Google Play itself:** that needs an app on an internal track and a licence tester | no store; checks a purchase's account; no proofs; no prices | approve, cancel or fail; test proofs (`web-test:`); no prices |
 | `network` | contract; a real request seen to load | contract; a real request seen to load | contract; a real request seen to load | contract (also on Linux); no real request made | not applicable: a browser page reaches what it likes |
 | `net.text` | contract; reads a page with no CORS header | contract; reads a page with no CORS header | contract; reads a page with no CORS header (off the main thread) | `unavailable`: no HTTP client yet | `fetch`, so only what CORS allows |
 | `downloads` | contract; downloads whole and in part, serves byte ranges (debug builds answer 1 KB at a time, which the media checks pass) | contract; the same | contract on the emulator: whole and in part, in the app's private files (never backed up), served at an origin of their own (`https://downloads.tosijs.invalid`, answered by the shell) with byte ranges; the shell's player plays one from its file | `unavailable` | `unavailable` (the page keeps files itself) |
@@ -897,13 +964,21 @@ an account, a device or a decision:
    a few minutes: does the next track start (the page still running)? (The lock screen's
    buttons reach it, seen on an iPhone and on the A17's media card, 2026-12-03.) And on Android, a phone with sound and a Play Console declaration for
    the foreground service (Play asks for one, with a video).
-5. **The pause hold on an iPhone.** Background the app during a save and see that it
+5. **A purchase on Google Play.** With an app on an internal track and a licence tester: buy,
+   cancel, a pending purchase that completes (Play's test card for slow payments), a refund,
+   and restore on a second phone.
+6. **Siri, and the car.** On an iPhone, with an app that declares `siri`: ask for something by
+   name with the phone locked and the app closed, then open the phone. With CarPlay audio
+   granted by Apple: the same in a car, and the car's own screen (in the Simulator, I/O ›
+   External Displays › CarPlay). What is seen so far is the path from the ask on, in the
+   Simulator (`bun bin/library-ios.ts`): playing 0.6 s after, with no screen.
+7. **The pause hold on an iPhone.** Background the app during a save and see that it
    finishes. Every device claim about the hold rests on the Simulator and WebKit's source.
-6. **A real purchase.** An app record and one product in App Store Connect, a signed build on
+8. **A real purchase.** An app record and one product in App Store Connect, a signed build on
    a device and a sandbox account. For Android, a Play Console app and a licence tester.
-7. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
+9. **What a spike left on this Mac.** An empty `~/Library/Mobile Documents/
    iCloud~net~tosijs~spike~files`, in the iCloud account: keep or remove.
-8. **Location on the Mac** has not been asked for (it prompts on this Mac), so whether an
+10. **Location on the Mac** has not been asked for (it prompts on this Mac), so whether an
    ad hoc build gets it is not seen. (The Mac files folder is decided: `~/Documents/<App
    name>/`, 2026-12-03.)
 
@@ -1159,8 +1234,9 @@ native.entitlements.grant(await entitlementsFromServer())
 ```
 
 `account` reaches the store with the purchase (StoreKit's `appAccountToken`), so the store's
-own notifications to the server name the account. A `proof` is the store's signed record of a
-purchase, for the server to verify with the store; a web build's test purchases have
+own notifications to the server name the account. A `proof` is for the server to check with the
+store, never to take as it comes: Apple's is a signed record of the purchase, Google Play's only
+a token to ask Google about (is it real, for which product, and for this account?); a web build's test purchases have
 `web-test:` ones that no server should accept. `entitlements.grant(ids)` replaces the set the
 account holds: `has()` is true for those and for what this device's store says is owned, and
 an entitlement no product of this build grants is ignored. Grants are not kept: an app grants
@@ -1544,6 +1620,9 @@ capabilities: {
 | `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
 | `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
+| `library` | what it holds: `'podcasts'`, `'music'`, `'audiobooks'` or `'radio'` | `native.library`: the page says what can be played, by name, and answers when something is asked for. Needs `backgroundAudio` |
+| `siri` | the reason, as the player is shown it | with `library`: the player can ask Siri for something by name (iOS; `permissions.request('siri')` asks them first) |
+| `car` | `true` | with `library`: the car's screen shows its tabs (CarPlay, once Apple has granted the app its CarPlay audio entitlement) |
 | `backgroundAudio` | `true`, or `'speech'` | `native.media`: audio the player started keeps playing in the background, with the system's media controls. `'speech'` (a podcast, an audiobook): the system pauses it for a short spoken prompt (Siri, a navigation app's directions) instead of playing it on quieter, as it does music (iOS's spoken-audio mode; Android's speech content, paused where it would be ducked) |
 | `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
 | `appLinks` | `{ domains, paths }` | links to the app's own site open the app where it is installed (Universal Links on iOS, App Links on Android): `native.appLinks.initial()` and `native.onAppLink(listener)`; see Links that open the app |
@@ -1872,7 +1951,7 @@ is the only place the protocol is written down.
 | `products.owned` | `{}` | `{ owned: [productId] }` |
 | `products.purchase` | `{ productId, account? }` | `{ status, owned: [productId], proof?, reason? }` |
 | `products.restore` | `{}` | `{ owned: [productId] }` |
-| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's signed record of each product owned now, or `[]` where there is no store |
+| `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's record of each product owned now, or `[]` where there is no store. This and `products.restore` reject when the store couldn't be asked, which is not the same as nothing owned |
 | `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
 | `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
 | `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
@@ -1925,13 +2004,17 @@ is the only place the protocol is written down.
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
 | `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
+| `library.set` | `{ tabs: [{ id, title, icon?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
+| `library.asked` | `{}` | `{ ask }`: a `library` event's payload that came before the page listened, once; else `null` |
+| `library.answer` | `{ seq, status }` | `{}`: how an ask ended: `playing`, `notFound` or `failed` |
 
 A purchase `status` is `purchased`, `cancelled`, `pending` (e.g. Ask to Buy) or `failed`.
 A purchase's `account` is the app's account for the player, as a UUID (`ACCOUNT_TOKEN`): the
 shell hands it to the store (StoreKit's `appAccountToken`, Play's `obfuscatedAccountId`), so
 the store's notifications to the app's server name the account; a shell refuses one that is
-not a UUID. A `proof` is the store's signed record of the purchase, a string the app's server
-verifies with the store (StoreKit 2's JWS transaction, Play's purchase token), and is there
+not a UUID. A `proof` is a string the app's server checks with the store: StoreKit 2's signed
+transaction (a JWS), which says itself what was bought and for whom, or Play's purchase token,
+which says nothing by itself (the server asks Google what it is, and whose), and is there
 when the status is `purchased`. A `failed` purchase has a `reason`: a sentence for the app's
 developer saying why, in the store's own words where it gave some (a product the store did
 not serve, purchases turned off on the device, no store in this build). A shell asks the store
@@ -2094,6 +2177,7 @@ backgrounded stops holding when it hears it; every other shell answers `{}`.
 | `settings.show` | `{}` (the system asks the app to show its settings: Android's App info gear, the Mac's Settings…) |
 | `appLink` | `{ url }` (a link the config's `appLinks` claim was opened while the app runs) |
 | `playback` | `{ events: [name], state }` (the shell's player: what happened, and where it is now) |
+| `library` | `{ seq, from, id?, name? }` (something is asked for: `from` is `siri` or `car`; an `id` from the car's list, or a `name` as it was said, or neither to carry on. The page answers with `library.answer` and the same `seq`) |
 
 After `store.changed`, `store.get` answers the new value for each key, or `null` for one that
 was removed. When the same key was written here and elsewhere, the shell decides which
@@ -2405,6 +2489,56 @@ its schema. It is `{ value, valid }`, and the default when `raw` is missing or r
 object `values()` answers, every setting present: the default where nothing is stored.
 
 Source: /settings-tjs/
+
+---
+
+# What can be played, by name
+
+An app that plays audio can be asked for something without being looked at: by voice (Siri), or
+from the car's screen (CarPlay). The page says what it has, and answers when something is asked
+for; the shell does the rest. On iPhone only so far: Android Auto isn't built, and there
+`native.can('library')` is false and nothing asks.
+
+```typescript
+await native.library.set({
+  tabs: [
+    { id: 'queue', title: 'Up next', icon: 'queue', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
+    { id: 'shows', title: 'Shows', icon: 'shows', items: [{ id: 'show:7', title: 'A Show', artwork }] },
+  ],
+  // What can be asked for by name, the likeliest first: more than the car's screen lists.
+  names: [{ id: 'show:7', title: 'A Show' }],
+})
+
+native.library.onAsk(async ({ id, name, from }) => {
+  if (id != null) return play(id)          // picked in the car, or a name that matched
+  if (name == null) return resume()        // "play <the app>": carry on
+  return playSearch(name)                  // asked for by a name that matched nothing here
+})
+```
+
+`onAsk`'s handler starts the audio and resolves `true` once it has, or `false` when there is
+nothing to play. Siri waits 9 seconds and a car 20, and an answer after that counts as a failure;
+whichever way it fails, Siri says only that something went wrong. A phone in a pocket may have
+started the app just for this: its page is then the whole app with no window (`native.headless` is
+false, `document.visibilityState` is `hidden`), and opening the phone shows that same page.
+
+Matching a spoken name is done here, once, the same on every shell (`matchName`): whole titles
+before parts, ignoring case, accents, punctuation and a leading "the", and the page's own order
+between equals.
+
+A title as it is compared: lower case, no accents, words of letters and digits with one space
+between them, and no leading article.
+
+The id of the entry a spoken name means, or `null`. The best match wins, and the first given
+between equals, so the page puts the likeliest first.
+
+What is wrong with a library, as the page gives it: a sentence each, none when it is fine.
+`artwork` answers whether an image may be fetched (the config’s network).
+
+A checked library as the shell is given it: only the fields it has, no more tabs, rows or names
+than a car or Siri takes, and each picture as the address that was checked (`checked`).
+
+Source: /library/
 
 ---
 
@@ -2914,7 +3048,7 @@ metadata keeping it in the bundle (40); the four the app's split into modules fo
 (41 to 44: [below](#splitting-the-apps-one-closure-2026-12-12)), of which the first matters most:
 **only module-level functions are checked**; the three a walk through the app's web build found
 the day after (45 to 47), of which the second is the worst: **in a bundle, refusals leave no
-trace**; four things an app's author needs that the docs don't say (48); a dictionary default that refuses data keyed by outside text, and checks resting on a builtin a page can break (49); no way to conform a value to an example by TJS's own rules (50, a suggestion); and on tosijs-ui, an icon's style fill dropped silently (33).
+trace**; four things an app's author needs that the docs don't say (48); a dictionary default that refuses data keyed by outside text, and checks resting on a builtin a page can break (49); no way to conform a value to an example by TJS's own rules (50, a suggestion); an apostrophe in a doc block read as a quote (51); and on tosijs-ui, an icon's style fill dropped silently (33).
 
 What remains is the published types (28): **generated `.d.ts` is still too coarse to publish**,
 so `src/index.d.ts` stays hand-written, guarded by `src/exports.test.ts` and `bun run
@@ -3029,6 +3163,13 @@ states in TJS, not perfect inference.
     app wrote its own, and had to list its integer members by hand: at runtime `{ appleId: 0 }`
     can't tell `0` from `0.0` as the source notation does, so a fraction passed its shaping and a
     checked function downstream refused it.
+
+51. **A doc block with an odd number of ASCII apostrophes breaks parsing when anything follows
+    it.** [#5793] Found 2026-12-22 on 0.14.5 in one app, bisected there to the doc's three
+    possessives ("a request's payee"): `/#` The seller's name. `#/` followed by any code fails
+    with `Unexpected character '`, and in a longer file as `Unterminated regular expression` at
+    the next block's `/#`. Two apostrophes parse, three fail, an odd count in the last block
+    parses: an apostrophe inside `/# … #/` is read as a string quote. Worked round with ’.
 
 37 (the rest). **A module only a folded branch imports stays in the bundle.** [#4936, filed by
     tjs-lang from #4924] Every module TJS emits does work when it loads (the `__tjs` metadata

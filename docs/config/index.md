@@ -71,6 +71,9 @@ capabilities: {
 | `network` | a list of https prefixes | the page may load data from them: `fetch`, a WebSocket, images, media and fonts |
 | `reviews` | `true` | `native.reviews`: the store's own rating prompt, and its write-a-review page |
 | `tasks` | `true` | `native.tasks`: the app's one background task, run at most once per interval |
+| `library` | what it holds: `'podcasts'`, `'music'`, `'audiobooks'` or `'radio'` | `native.library`: the page says what can be played, by name, and answers when something is asked for. Needs `backgroundAudio` |
+| `siri` | the reason, as the player is shown it | with `library`: the player can ask Siri for something by name (iOS; `permissions.request('siri')` asks them first) |
+| `car` | `true` | with `library`: the car's screen shows its tabs (CarPlay, once Apple has granted the app its CarPlay audio entitlement) |
 | `backgroundAudio` | `true`, or `'speech'` | `native.media`: audio the player started keeps playing in the background, with the system's media controls. `'speech'` (a podcast, an audiobook): the system pauses it for a short spoken prompt (Siri, a navigation app's directions) instead of playing it on quieter, as it does music (iOS's spoken-audio mode; Android's speech content, paused where it would be ducked) |
 | `settings` | a schema (tosijs-schema) | `native.settings`: the app's settings, shown where the platform shows them (the iOS Settings app, Android's App info, the Mac's Settings…); see Settings |
 | `appLinks` | `{ domains, paths }` | links to the app's own site open the app where it is installed (Universal Links on iOS, App Links on Android): `native.appLinks.initial()` and `native.onAppLink(listener)`; see Links that open the app |

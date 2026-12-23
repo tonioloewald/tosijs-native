@@ -18,13 +18,11 @@
       if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches))
         document.documentElement.classList.add('darkmode')
       if (p.highContrast) document.documentElement.classList.add('high-contrast')
-      if (p.style && /^[a-z-]+$/.test(p.style))
-        document.documentElement.classList.add('tosi-style-' + p.style)
     } catch (e) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=b8daff260540" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=783156b9aa55" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Overview — tosijs-native</title>
   <meta name="description" content="GitHub and npm drop the unknown tag and show the static icon inside it. --&gt;" />
@@ -38,13 +36,13 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=86413becce06" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=b9aad6e305e8" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="README.md">
 <!--{ "title": "Overview", "pin": "top", "order": 1 }--><h1 id="tosijs-native">tosijs-native</h1>
 <!-- The doc site plays the animation (tosijs-ui's <tosi-lottie>, which hides what it wraps);
 GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p><p>Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download (<a href="PLAN.md">PLAN.md</a>); what 0.9.0
+aim is the App Store, Google Play, Steam and direct download (<a href="PLAN.md">PLAN.md</a>); what 0.10.0
 builds, and what it does not yet, is under Status below. The docs are at
 <a href="https://native.tosijs.net/">native.tosijs.net</a>.</p>
 <ul>
@@ -81,23 +79,25 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <img alt="On an iPad sideways, dark: the player card across the top, two columns, and the queue below it" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/screens/podcast/ipad-dark-landscape.jpg" width="499" style="max-width: 49%; height: auto;">
   <br>
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
-</p><p>Status (0.9.0): <code>tosijs-native build</code> makes iOS and iPadOS apps (the Simulator, or a phone
+</p><p>Status (0.10.0): <code>tosijs-native build</code> makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the <code>.aab</code> Google Play takes).
 For the App Store, <code>tosijs-native upload</code> sends an iOS store build to App Store Connect for
 TestFlight and App Review, and an Android bundle to a Google Play testing track
-(<a href="BUILDING.md">BUILDING.md</a>); a podcast player built this way is in TestFlight, in Google Play&#39;s
-internal testing and in App Review. Its look and native controls are the package&#39;s own
+(<a href="BUILDING.md">BUILDING.md</a>); a podcast player built this way is on the App Store, and in
+Google Play&#39;s internal testing. Its look and native controls are the package&#39;s own
 (<code>tosijs-native/look</code>, <code>tosijs-native/controls</code>). It does not yet make Steam, Windows or Linux builds of your
 app, nor Mac builds signed for other people. A page follows the system&#39;s text size
 (<code>--tosi-text-scale</code>).
 The contract passes in the Swift shell on the Mac and in the iOS Simulator (iPhone and iPad),
 and in the Kotlin shell on the Android emulator and a Samsung Galaxy A17; this repository&#39;s
 Tauri shell passes it on the Mac and on Linux. Apps built with it run on two iPhones, the A17
-and the Mac, including a real one, a podcast player. Beyond purchases, achievements and saves,
+and the Mac, including a real one, a podcast player. Beyond purchases (the App Store&#39;s, and
+Google Play&#39;s, which no app has sold through yet), achievements and saves,
 it covers cloud saves, files, sharing, links, keeping the screen awake, notifications,
 permissions, reviews, a background task, background audio, location (including a route recorded
-in the background), the app&#39;s settings as a schema, reading text past CORS, and downloads:
+in the background), the app&#39;s settings as a schema, reading text past CORS, downloads, and being
+asked for something by name (Siri and CarPlay, neither seen working on a phone or in a car yet):
 <a href="CAPABILITIES.md">CAPABILITIES.md</a> says how each is designed and where each stands. What is not
 fixed yet is listed in <a href="CHANGELOG.md">CHANGELOG.md</a>. The JS side is written in TJS;
 <a href="TJS-FINDINGS.md">TJS-FINDINGS.md</a> records how that is going.</p>
@@ -142,6 +142,7 @@ acknowledgements). What you make with it is yours.</p>
       <li><a class="doc-link" href="tauri/">The Tauri bridge</a></li>
       <li><a class="doc-link" href="contract/">The contract suite</a></li>
       <li><a class="doc-link" href="settings-tjs/">Settings</a></li>
+      <li><a class="doc-link" href="library/">What can be played, by name</a></li>
     </ul></li>
     <li><a class="doc-link" href="index-ts/">Native controls (tosijs-native/controls)</a></li>
     <li><a class="doc-link" href="nav-style/">navStyle(): which platform a control follows</a></li>
@@ -158,6 +159,6 @@ acknowledgements). What you make with it is yours.</p>
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=b8daff260540"></script>
+  <script src="iife.js?v=783156b9aa55"></script>
 </body>
 </html>

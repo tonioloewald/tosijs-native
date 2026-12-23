@@ -142,7 +142,9 @@ the app with only what the config declares:
   `assetLinks(config, fingerprints)` at `/.well-known/assetlinks.json`, with the fingerprint of
   the key that signs the app (Play's app signing key, from Play Console's App signing page, for
   an app from Google Play).
-- **Android:** Play's review library only with `reviews`; a manifest permission only for a declared capability (an app that declares
+- **Android:** Play's review library only with `reviews`; Google Play Billing only with `products`, and with it two
+  permissions, `com.android.vending.BILLING` and `ACCESS_NETWORK_STATE` (never the internet for it, and nothing in it
+  reports to Google); a manifest permission only for a declared capability (an app that declares
   none has no permissions at all, not even the internet, which comes with `network`;
   location's fine permission only when it is not `approximate`, and its foreground service
   only for `background: true`), backup only with `cloudSaves`, and the gear on App info
@@ -215,12 +217,63 @@ refuse the install). With `files: true` the build also writes `NSUbiquitousConta
 shows the folder in iCloud Drive under the app's name; with `files: 'private'` it writes none,
 and the files sync in the container without being listed anywhere.
 
+An app that declares `siri` needs Siri on its App ID, and one that declares `car` CarPlay audio:
+
+- **Siri** is a switch: the account holder turns it on for the App ID (Certificates, Identifiers &
+  Profiles › Identifiers), or a store build's automatic signing does. Profiles made before then
+  have to be made again.
+- **CarPlay audio** is Apple's to grant, on request (developer.apple.com/contact/carplay).
+  Declare `car` only once it is granted and turned on for the App ID: until then a phone build is
+  refused here and a store export by Xcode. In the Simulator a debug build has it at once
+  (I/O › External Displays › CarPlay). A release build for the Simulator carries no entitlements,
+  so neither is in it and `can('siri')` is false.
+
+An app that names `products` sells on Google Play once the product exists in the Play Console
+with the same id (a subscription needs a base plan, renewing every week, month or year: the page
+has no word for another period, and `prices()` leaves it out) and the app is installed from Play,
+a testing track included. Licence testers (Play Console › Setup › Licence testing) buy without
+being charged. Every Android build of that app has Billing in it.
+
+## A review covers every upload
+
+An app has no npm version to key a pre-release review on: it uploads build numbers several times
+a day. So `upload` checks one covered the tree it is about to send, and refuses before building
+anything when none did, saying what to run:
+
+```sh
+# after the pre-release review (tosijs-coding-practices), once its majors are fixed:
+bunx tosijs-native reviewed --tier always-on --report reviews/<name>.md   # then commit review-record.json
+```
+
+- The tiers are how much was looked at, in [practices' review.md](https://github.com/tonioloewald/tosijs-coding-practices/blob/main/practices/review.md):
+  **always-on** (correctness, security, what else it touches), **pre-minor** (those, with efficiency, docs and what a
+  store's reviewer would cite) and **store** (that last alone). Any review will do that ends in a line `Verdict: GO`,
+  `GO_WITH_FOLLOWUPS` or `BLOCK`, in a file in the app's git repository.
+- A tester upload (iOS `--internal`, Google Play's internal track) needs an **always-on**
+  review (or pre-minor).
+- What a store reviews (iOS without `--internal`; Google Play's closed and open tracks, whose bundle
+  can be promoted to production) needs a **pre-minor** review
+  (or always-on and store, both recorded for one tree).
+- Covered means HEAD is the recorded commit, or follows it with nothing that ships changed:
+  review reports, `checks/` (device checklists and their answers), tests (`*.test.*`),
+  `review-record.json` and Markdown at the repository's root don't ship. Uncommitted changes to anything that ships are
+  refused, since an upload builds the working tree.
+- The web build is not covered when git ignores it, as it usually does: one older than the reviewed
+  commit is refused, and one made since from other source can't be told. Build it from the reviewed
+  tree just before you upload.
+- `reviewed` refuses a report whose verdict is BLOCK or that states none. A second tier recorded
+  for the same tree is added to the first, its record committed in between or not.
+- `upload --unreviewed "<why>"` sends anyway and appends why to `reviews/unreviewed-uploads.md`,
+  to commit. It's for an emergency.
+
 ## The App Store (iOS)
 
 ```sh
 bunx tosijs-native upload --target ios --team <id>              # for TestFlight and App Review
 bunx tosijs-native upload --target ios --team <id> --internal   # internal TestFlight only
 ```
+
+Each needs a review covering the tree (above): pre-minor for the first, always-on for `--internal`.
 
 `upload` makes a new store build (never one left from before, which could hold an older web
 build) and has Xcode export it: Xcode signs it with the team's Apple Distribution certificate
