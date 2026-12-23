@@ -24,6 +24,7 @@ import { replaceStyleSheet } from 'tosijs-ui/theme'
 import { TosiNotification } from 'tosijs-ui/notifications'
 import { applyThemePreset, type ThemeData } from 'tosijs-ui/theme-data'
 import { glassTheme, materialTheme } from 'tosijs-ui/theme-presets'
+import { followTextSize } from './text-size'
 
 export type Look = 'material' | 'glass' | 'plain'
 
@@ -397,6 +398,17 @@ const RULES: TosiStyleSheet = {
     _menuItemActiveBg: 'color-mix(in srgb, var(--tosi-text) 18%, transparent)',
     _menuItemActiveColor: 'var(--tosi-text)',
   },
+  // At the accessibility text sizes a menu's words wrap, where tosijs-ui cuts them off.
+  ':root[data-large-text] .tosi-menu-item': {
+    height: 'auto',
+    minHeight: '48px',
+    lineHeight: '1.25',
+    padding: '10px 8px',
+  },
+  ':root[data-large-text] .tosi-menu-item > span:nth-child(2)': {
+    whiteSpace: 'normal',
+    overflow: 'visible',
+  },
   'input, textarea, [contenteditable], .selectable': {
     WebkitUserSelect: 'text',
     userSelect: 'text',
@@ -723,6 +735,7 @@ let applied: ThemeData | null = null
 export const appliedTheme = () => applied
 
 export function applyLook(target: string, accent: string): Look {
+  followTextSize()
   // On the web, ?look=glass (or material) previews another platform's look in a browser.
   const asked = new URLSearchParams(globalThis.location?.search).get('look')
   const look =

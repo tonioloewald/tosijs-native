@@ -48,6 +48,7 @@ import { icons } from 'tosijs-ui/icons'
 import { popMenu } from 'tosijs-ui/menu'
 import { navStyle, NavStyle, drawNow } from './nav-style'
 import { labelOf, localize } from './localized'
+import { followTextSize, textScale } from '../text-size'
 
 // An element's `bind` prop as tosijs types it: its props are the part with `onClick` (tosijs
 // exports the parts, not its inline binding by name).
@@ -62,16 +63,6 @@ const HEIGHTS: Record<NavStyle, [number, number]> = {
   plain: [48, 64],
 }
 
-// The text size in force (tosijs-native's --tosi-text-scale, on the root): 1 without one.
-export const textScale = (): number => {
-  const value = parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue(
-      '--tosi-text-scale'
-    )
-  )
-  return Number.isFinite(value) && value > 0 ? value : 1
-}
-
 /*
   A row's height in this look, with a subtitle or without, grown with larger text as the rows'
   styles grow it (never smaller than the look's, a finger's height); `scale` 1 for the look's
@@ -83,27 +74,6 @@ export const textScale = (): number => {
 export const rowHeight = (subtitle = false, scale = textScale()): number =>
   HEIGHTS[navStyle(document.documentElement)][subtitle ? 1 : 0] *
   Math.max(1, scale)
-
-/*
-  The system's accessibility text sizes (iOS's five start at 1.6; the largest ordinary one is
-  1.35): `data-large-text` on the root while one is in force, for the rows below, which wrap their
-  words and grow rather than cut them off, as iOS's lists do (#5790). The shells put the text size
-  on the root's style, so that is what is watched.
-*/
-const LARGE_TEXT = 1.5
-let followingTextSize = false
-const followTextSize = () => {
-  if (followingTextSize) return
-  followingTextSize = true
-  const root = document.documentElement
-  const draw = () =>
-    root.toggleAttribute('data-large-text', textScale() >= LARGE_TEXT)
-  draw()
-  new MutationObserver(draw).observe(root, {
-    attributes: true,
-    attributeFilter: ['style'],
-  })
-}
 
 type Child = ElementPart
 
@@ -766,7 +736,7 @@ export class TosiList extends withAttributes({
       _tosiIconStroke: 'currentColor',
     },
 
-    // The accessibility text sizes: words wrap, the row grows (followTextSize, above).
+    // The accessibility text sizes: words wrap, the row grows (../text-size.ts).
     ':root[data-large-text] tosi-list .tosi-row': {
       height: 'auto',
       minHeight: 'var(--tosi-row-height)',
