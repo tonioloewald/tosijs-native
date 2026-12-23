@@ -4,6 +4,38 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## [Unreleased]
+
+### Added
+
+- **Siri says what it plays** (#5798). `native.library.onAsk(handler, { look })`: `look` answers
+  what an ask would play (`{ id, title, subtitle }`, or null), without playing it. Siri asks it
+  first, names the episode and the show, and says so when the app has no such thing; what it found
+  comes to the handler by its `id`. Without a `look`, Siri repeats the words it heard, or the app's
+  own name. An ask also says whether the latest is wanted (`latest`: "play the latest podcast",
+  "play the latest Planet Money"). On an iPhone, with one app on 0.10.0 and then on this: asked with
+  the phone locked and the app closed, by a show's name, part of an episode's title, a show it
+  doesn't follow, the latest, and to carry on, it plays, and Siri names it.
+- **"What's playing?" is answered.** What the lock screen is told now says what sort of thing it
+  is, by the library's kind: a podcast (with its show), music or an audiobook. Seen on an iPhone.
+
+### Changed
+
+- **Glass's secondary text is darker in light mode**, to read at 4.5 to 1 on the backdrop's darkest
+  part as well as on cards (WCAG AA): it was 3.6 there. Headings and notes between cards show it most.
+- **At the system's accessibility text sizes, lists and menus wrap** (#5790). From 1.5 times the
+  ordinary size, a row's words wrap and the row grows, where they were cut off; a row's value goes
+  under its title, as iOS puts it; a menu's items wrap. `data-large-text` is on the root while one
+  is in force, for an app's own styles. Ordinary sizes are unchanged. An app that sets a row's
+  height itself should let it grow under that attribute.
+
+### Fixed
+
+- A field is never wider than what holds it: at the largest text size one was wider than a phone,
+  and its page slid sideways.
+- A page with no `heading` has no empty heading for a screen reader to stop at (#5790).
+- An ask that had been answered could be answered again if a newer one came at the wrong moment.
+
 ## [0.10.0] - 2026-12-23
 
 Apps can sell on Google Play, and an audio app can be asked for something by name: Siri, and the
