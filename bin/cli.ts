@@ -68,6 +68,7 @@ import {
   logUnreviewed,
   recordReview,
   reviewProblem,
+  WEB_BUILD_NOTE,
   type Upload,
 } from './reviewed'
 
@@ -342,14 +343,14 @@ export function checkUpload(flags: Flags): void {
 }
 
 /*
-  A review covers what goes up (./reviewed.ts, board #5682): a tester upload (iOS --internal, any
-  Play testing track) needs an always-on review, a store build (iOS without --internal, which can
-  go to App Review) a pre-minor one. Refused, before anything is built, unless --unreviewed says
+  A review covers what goes up (./reviewed.ts, board #5682): a tester upload (iOS --internal, Play's
+  internal track) needs an always-on review; what a store reviews (iOS without --internal, Play's
+  closed and open tracks, whose bundle can be promoted to production) a pre-minor one. Refused, before anything is built, unless --unreviewed says
   why, which is logged.
 */
 function requireReview(app: App, kind: Upload, flags: Flags): void {
-  const problem = reviewProblem(app.dir, kind)
-  if (problem == null) return
+  const problem = reviewProblem(app.dir, kind, app.web)
+  if (problem == null) return console.log(`✓ reviewed (${WEB_BUILD_NOTE})`)
   const reason = text(flags, 'unreviewed')
   if (!reason)
     throw new Error(
@@ -370,7 +371,10 @@ async function upload(app: App, flags: Flags) {
   const android = text(flags, 'target') === 'android'
   requireReview(
     app,
-    android || flags.internal === true ? 'tester' : 'store',
+    (android && (text(flags, 'track') ?? 'internal') === 'internal') ||
+      flags.internal === true
+      ? 'tester'
+      : 'store',
     flags
   )
   if (android) return uploadAndroid(app, flags)

@@ -6,7 +6,9 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,9 +29,14 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
 })
 
+// Never the repository a hook's environment names (GIT_DIR): these tests write.
+const env = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+)
 const git = (dir: string, ...args: string[]) => {
   const result = Bun.spawnSync(['git', ...args], {
     cwd: dir,
+    env,
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -132,6 +139,97 @@ describe('upload refuses a tree no review covers', () => {
     expect(recordReview(dir, 'always-on', 'reviews/1.0.md').tiers).toEqual([
       'always-on',
     ])
+  })
+
+  test('a tracked record or checklist that changed is no change to what ships', () => {
+    const dir = app()
+    write(dir, 'checks/1.0.json', '{}\n')
+    write(dir, 'checks/käynti.json', '{}\n')
+    commit(dir)
+    recordReview(dir, 'always-on', 'reviews/1.0.md')
+    commit(dir, 'record')
+    // Tracked now, and modified: git writes ` M …`, whose leading space must survive.
+    write(dir, 'checks/1.0.json', '{ "a": 1 }\n')
+    write(dir, 'checks/käynti.json', '{ "a": 1 }\n')
+    expect(reviewProblem(dir, 'tester')).toBe(null)
+    // The other tier, with the first one's record committed: both cover one tree.
+    const record = recordReview(dir, 'store', 'reviews/1.0.md')
+    expect(record.tiers).toEqual(['always-on', 'store'])
+    expect(reviewProblem(dir, 'store')).toBe(null)
+    // A second cycle, the record tracked and modified throughout.
+    commit(dir, 'both')
+    write(dir, 'src/main.js', 'console.log(2)\n')
+    commit(dir)
+    expect(recordReview(dir, 'always-on', 'reviews/1.0.md').tiers).toEqual([
+      'always-on',
+    ])
+    expect(recordReview(dir, 'store', 'reviews/1.0.md').tiers).toEqual([
+      'always-on',
+      'store',
+    ])
+  })
+
+  test('a folder whose name only ends like reviews still ships', () => {
+    const dir = app()
+    write(dir, 'previews/x.js', '1\n')
+    commit(dir)
+    recordReview(dir, 'pre-minor', 'reviews/1.0.md')
+    write(dir, 'previews/x.js', '2\n')
+    expect(reviewProblem(dir, 'tester')).toContain('previews/x.js')
+  })
+
+  test('renaming what ships to a name that does not is seen, committed or staged', () => {
+    for (const to of ['src/main.test.js', 'checks/main.js']) {
+      const dir = app()
+      recordReview(dir, 'pre-minor', 'reviews/1.0.md')
+      commit(dir, 'record')
+      mkdirSync(join(dir, to, '..'), { recursive: true })
+      renameSync(join(dir, 'src/main.js'), join(dir, to))
+      git(dir, 'add', '-A')
+      expect(reviewProblem(dir, 'tester')).toContain('src/main.js')
+      commit(dir)
+      expect(reviewProblem(dir, 'tester')).toContain('src/main.js')
+    }
+  })
+
+  test('a question git cannot answer is a refusal, not a clean tree', () => {
+    const dir = app()
+    recordReview(dir, 'pre-minor', 'reviews/1.0.md')
+    writeFileSync(join(dir, '.git/index'), 'not an index')
+    expect(() => reviewProblem(dir, 'tester')).toThrow('git could not say')
+  })
+
+  test('a web build git ignores is refused when it is older than what was reviewed', () => {
+    const dir = app()
+    write(dir, '.gitignore', 'dist/\n')
+    write(dir, 'dist/index.html', '<p>old</p>\n')
+    commit(dir)
+    recordReview(dir, 'pre-minor', 'reviews/1.0.md')
+    commit(dir, 'record')
+    const dist = join(dir, 'dist')
+    const old = new Date(Date.now() - 3600_000)
+    utimesSync(join(dist, 'index.html'), old, old)
+    expect(reviewProblem(dir, 'store', dist)).toContain('build it again')
+    write(dir, 'dist/index.html', '<p>new</p>\n')
+    expect(reviewProblem(dir, 'store', dist)).toBe(null)
+  })
+
+  test("a hook's GIT_DIR doesn't send the question to another repository", () => {
+    const dir = app()
+    recordReview(dir, 'pre-minor', 'reviews/1.0.md')
+    commit(dir, 'record')
+    // In a process of its own, started as a hook starts one.
+    const asked = Bun.spawnSync(
+      [
+        process.execPath,
+        '-e',
+        `const { reviewProblem } = await import(${JSON.stringify(
+          join(import.meta.dir, 'reviewed.ts')
+        )}); console.log(reviewProblem(${JSON.stringify(dir)}, 'store'))`,
+      ],
+      { env: { ...env, GIT_DIR: join(app(), '.git') } }
+    )
+    expect(asked.stdout.toString().trim()).toBe('null')
   })
 
   test('a report that says BLOCK, or states no verdict, is not recorded', () => {

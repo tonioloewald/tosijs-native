@@ -31,6 +31,8 @@ import {
   writeFileSync,
   appendFileSync,
   mkdirSync,
+  readdirSync,
+  statSync,
 } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 
@@ -51,13 +53,29 @@ export type ReviewRecord = {
   recorded: string
 }
 
+// Always the repository `dir` is in, whatever a hook's environment names (GIT_DIR and the rest
+// are set in a hook, and would send this to another repository). The output is as git wrote it:
+// trimming it ate the first line's leading space, so ` M review-record.json` read as
+// `eview-record.json`, a file that ships (the 0.10.0 review).
 function git(dir: string, ...args: string[]): { ok: boolean; out: string } {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+  )
   const result = Bun.spawnSync(['git', ...args], {
     cwd: dir,
+    env,
     stdout: 'pipe',
     stderr: 'pipe',
   })
-  return { ok: result.exitCode === 0, out: result.stdout.toString().trim() }
+  return { ok: result.exitCode === 0, out: result.stdout.toString() }
+}
+
+// git's list of paths (`-z`: separated by NUL, no quoting), or a refusal: a question git could
+// not answer is never read as "nothing changed".
+function paths(dir: string, what: string, ...args: string[]): string[] {
+  const { ok, out } = git(dir, ...args)
+  if (!ok) throw new Error(`git could not say ${what} in ${dir}`)
+  return out.split('\0').filter(Boolean)
 }
 
 // What never ships in a store build: the review's own record and reports, the device checklists
@@ -109,21 +127,69 @@ export function readRecord(dir: string): ReviewRecord | null {
 
 // The files that ship and differ from HEAD in the working tree (staged, unstaged or untracked),
 // as paths from the repository's root.
+// A rename counts as both its names, or moving a file into checks/ would hide it.
 function uncommitted(dir: string): string[] {
-  const { out } = git(
+  return paths(
     dir,
+    'what is uncommitted',
     'status',
     '--porcelain',
+    '-z',
+    '--no-renames',
     '--untracked-files=all',
     '--',
     '.'
   )
-  return out
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => line.slice(3).replace(/^.* -> /, ''))
+    .map((line) => line.slice(3))
     .filter(ships)
 }
+
+// The files that ship and differ between a commit and HEAD.
+const changedSince = (dir: string, commit: string): string[] =>
+  paths(
+    dir,
+    `what changed since ${commit.slice(0, 7)}`,
+    'diff',
+    '--name-only',
+    '-z',
+    '--no-renames',
+    commit,
+    'HEAD',
+    '--',
+    '.'
+  ).filter(ships)
+
+const follows = (dir: string, commit: string): boolean =>
+  git(dir, 'merge-base', '--is-ancestor', commit, 'HEAD').ok
+
+// When the newest file under a folder was written (ms), 0 for none.
+function newest(folder: string): number {
+  if (!existsSync(folder)) return 0
+  let latest = 0
+  for (const entry of readdirSync(folder, {
+    recursive: true,
+    withFileTypes: true,
+  }))
+    if (entry.isFile())
+      latest = Math.max(
+        latest,
+        statSync(join(entry.parentPath, entry.name)).mtimeMs
+      )
+  return latest
+}
+
+/*
+  A web build git ignores, as most are, is in no commit, so no review can be held against it. What
+  can be told is that it is older than what was reviewed, and that is refused. One made since,
+  from other source, can't be: `upload` says the build isn't checked (WEB_BUILD_NOTE).
+*/
+function staleWebBuild(dir: string, web: string, commit: string): boolean {
+  if (!git(dir, 'check-ignore', '-q', web).ok) return false
+  const reviewed = Number(git(dir, 'log', '-1', '--format=%ct', commit).out)
+  return newest(web) < reviewed * 1000
+}
+export const WEB_BUILD_NOTE =
+  "the review covers the source; the web build is ignored by git, so it isn't checked: build it from this tree just before you upload"
 
 const listed = (files: string[]) =>
   files.slice(0, 5).join(', ') +
@@ -133,7 +199,11 @@ const listed = (files: string[]) =>
   Why an upload of this kind can't go from `dir` as it is, or null when a review covers it.
   Every reason says what to do.
 */
-export function reviewProblem(dir: string, upload: Upload): string | null {
+export function reviewProblem(
+  dir: string,
+  upload: Upload,
+  web?: string
+): string | null {
   const record = `tosijs-native reviewed --tier <tier> --report <file>`
   if (!git(dir, 'rev-parse', '--is-inside-work-tree').ok)
     return 'the app is not in a git repository, and a review is recorded against a commit'
@@ -153,29 +223,25 @@ export function reviewProblem(dir: string, upload: Upload): string | null {
     }; ${
       upload === 'store' ? 'a store build' : 'a tester upload'
     } needs ${needed(upload)}`
-  if (!git(dir, 'merge-base', '--is-ancestor', found.commit, 'HEAD').ok)
+  if (!follows(dir, found.commit))
     return `the review recorded at ${found.commit.slice(
       0,
       7
     )} is not in this branch's history: review this tree and record it with \`${record}\``
-  const changed = git(
-    dir,
-    'diff',
-    '--name-only',
-    found.commit,
-    'HEAD',
-    '--',
-    '.'
-  )
-    .out.split('\n')
-    .filter(Boolean)
-    .filter(ships)
+  const changed = changedSince(dir, found.commit)
   if (changed.length > 0)
     return `changed since the review at ${found.commit.slice(0, 7)}: ${listed(
       changed
     )}. Review what changed (${needed(
       upload
     )}) and record it with \`${record}\``
+  if (web != null && staleWebBuild(dir, web, found.commit))
+    return `the web build in ${
+      relative(dir, web) || '.'
+    } is older than the reviewed commit ${found.commit.slice(
+      0,
+      7
+    )}: build it again, then upload`
   return null
 }
 
@@ -214,9 +280,15 @@ export function recordReview(
     throw new Error(
       `uncommitted changes to what ships (${listed(dirty)}): commit them first`
     )
-  const commit = git(dir, 'rev-parse', 'HEAD').out
+  const commit = git(dir, 'rev-parse', 'HEAD').out.trim()
   const before = readRecord(dir)
-  const same = before?.commit === commit
+  // A second tier for the same tree: at the same commit, or at one that follows it with nothing
+  // that ships changed (committing the first tier's record moves HEAD).
+  const same =
+    before != null &&
+    (before.commit === commit ||
+      (follows(dir, before.commit) &&
+        changedSince(dir, before.commit).length === 0))
   const record: ReviewRecord = {
     commit,
     tiers: [...new Set([...(same ? before.tiers : []), tier as Tier])],
@@ -245,7 +317,8 @@ export function logUnreviewed(
       file,
       '# Uploads no review covered\n\nWritten by `tosijs-native upload --unreviewed`.\n\n'
     )
-  const head = git(dir, 'rev-parse', '--short', 'HEAD').out || 'no commit'
+  const head =
+    git(dir, 'rev-parse', '--short', 'HEAD').out.trim() || 'no commit'
   appendFileSync(
     file,
     `- ${now.toISOString()} ${upload} upload at ${head}: ${reason} (refused because ${problem})\n`
