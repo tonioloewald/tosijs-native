@@ -37,11 +37,14 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         guard let car else { return }
         let tabs = Library.shared.tabs
         guard tabs != drawn else { return }
-        let sameTabs = drawn?.map(\.id) == tabs.map(\.id) && drawn?.map(\.title) == tabs.map(\.title)
+        let before = drawn ?? []
         drawn = tabs
-        // A list already on the car's screen is updated in place, so it keeps its scroll.
-        if sameTabs, !tabs.isEmpty {
-            for tab in tabs { lists[tab.id]?.updateSections([CPListSection(items: rows(tab))]) }
+        // A list already on the car's screen is updated in place, so it keeps its scroll, and one
+        // that didn't change is left alone.
+        if !tabs.isEmpty, before.map(\.id) == tabs.map(\.id), before.map(\.title) == tabs.map(\.title) {
+            for (was, tab) in zip(before, tabs) where was != tab {
+                lists[tab.id]?.updateSections([CPListSection(items: rows(tab))])
+            }
             return
         }
         lists = [:]
@@ -72,7 +75,7 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
                     done()
                 }
             }
-            if let artwork = item.artwork { Artwork.load(artwork) { [weak row] image in row?.setImage(image) } }
+            if let artwork = item.artwork { Artwork.load(artwork.absoluteString) { [weak row] image in row?.setImage(image) } }
             return row
         }
     }
@@ -96,20 +99,21 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     }
 }
 
-// Rows' pictures, each fetched once while the app runs, at the size a car draws.
+// Rows' pictures, at the size a car draws, each made once while the app runs. What may be
+// fetched, how much and how often is Pictures.swift's.
 @MainActor
 enum Artwork {
-    private static let kept = NSCache<NSURL, UIImage>()
+    private static let made = NSCache<NSString, UIImage>()
 
-    static func load(_ url: URL, _ done: @escaping @MainActor (UIImage) -> Void) {
-        if let image = kept.object(forKey: url as NSURL) { return done(image) }
+    static func load(_ link: String, _ done: @escaping @MainActor (UIImage) -> Void) {
+        if let image = made.object(forKey: link as NSString) { return done(image) }
         let size = CPListItem.maximumImageSize
+        let entries = Library.shared.entries
         Task {
-            guard let (data, response) = try? await URLSession.shared.data(from: url),
-                  (response as? HTTPURLResponse)?.statusCode == 200, data.count < 10_000_000,
-                  let image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: size)
-            else { return }
-            kept.setObject(image, forKey: url as NSURL)
+            guard let data = await Pictures.shared.data(link, entries: entries) else { return }
+            if let image = made.object(forKey: link as NSString) { return done(image) }
+            guard let image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: size) else { return }
+            made.setObject(image, forKey: link as NSString)
             done(image)
         }
     }

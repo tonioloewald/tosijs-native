@@ -329,6 +329,73 @@ const MEDIA_CATEGORIES: Record<string, string> = {
   audiobooks: 'INMediaCategoryAudiobooks',
   radio: 'INMediaCategoryRadio',
 }
+
+/*
+  What a build for `siri` and `car` carries: the entitlement, the source that uses it, and what
+  Info.plist says of it, all of them or none. `signed`: whether this build carries entitlements at
+  all (a phone or store build, or a debug Simulator one). A release Simulator build can't
+  (assertNoTestStore), and SiriKit ends an app that asks it anything without its entitlement (the
+  0.10.0 review, item 5), so there the app is built without either, and can('siri') is false.
+*/
+export function askable(
+  capabilities: Record<string, any>,
+  signed: boolean
+): {
+  names: string[]
+  entitlements: string[]
+  sources: string[]
+  plist: string
+  scene: string
+} {
+  const granted = LIBRARY_ENTITLEMENTS.filter(
+    ([name]) => signed && capabilities[name]
+  )
+  const names = granted.map(([name]) => name)
+  const siri = names.includes('siri')
+  const car = names.includes('car')
+  return {
+    names,
+    entitlements: granted.map(([, key]) => `<key>${key}</key><true/>`),
+    sources: [...(siri ? ['Siri.swift'] : []), ...(car ? ['Car.swift'] : [])],
+    plist: siri
+      ? `
+  <key>NSSiriUsageDescription</key><string>${xml(capabilities.siri)}</string>
+  <key>INIntentsSupported</key><array><string>INPlayMediaIntent</string></array>
+  <key>INSupportedMediaCategories</key><array><string>${
+    MEDIA_CATEGORIES[capabilities.library]
+  }</string></array>`
+      : '',
+    // One window on the phone still (UIApplicationSupportsMultipleScenes is false): the car's
+    // scene has a role of its own, and two phone windows would be two pages over one player.
+    scene: car
+      ? `
+      <key>CPTemplateApplicationSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+          <key>UISceneClassName</key><string>CPTemplateApplicationScene</string>
+          <key>UISceneConfigurationName</key><string>Car</string>
+          <key>UISceneDelegateClassName</key><string>CarSceneDelegate</string>
+        </dict>
+      </array>`
+      : '',
+  }
+}
+
+// Why a profile can't sign what the app declares, or null: a phone refuses to install an app
+// signed with an entitlement its profile lacks.
+export function askableProblem(
+  capabilities: Record<string, any>,
+  grants: (entitlement: string) => boolean,
+  profile: string
+): string | null {
+  for (const [name, entitlement, how] of LIBRARY_ENTITLEMENTS)
+    if (capabilities[name] && !grants(entitlement))
+      return (
+        `the app declares ${name}, but the profile ${profile} does not grant ${entitlement}, ` +
+        `so a phone would refuse to install it. ${how}, and make the profile again.`
+      )
+  return null
+}
 export function associatedDomains(
   appLinks: { domains: string[] } | null | undefined
 ): string | null {
@@ -535,15 +602,16 @@ export async function buildIosApp(
     entitlements.push(cloudFilesEntitlements(app.id))
   }
   // Siri and the car's screen: signed in as appLinks is, or carried in a debug Simulator build.
-  for (const [name, entitlement, how] of LIBRARY_ENTITLEMENTS) {
-    if (!declares(app, name) || !(device ? team != null : debug)) continue
-    if (sign && !profileGrants(sign.profile, entitlement))
-      throw new Error(
-        `the app declares ${name}, but the profile ${sign.profile} does not grant ${entitlement}, ` +
-          `so a phone would refuse to install it. ${how}, and make the profile again.`
+  const asked = askable(app.shell.capabilities, device ? team != null : debug)
+  const ungranted = sign
+    ? askableProblem(
+        app.shell.capabilities,
+        (entitlement) => profileGrants(sign.profile, entitlement),
+        sign.profile
       )
-    entitlements.push(`<key>${entitlement}</key><true/>`)
-  }
+    : null
+  if (ungranted) throw new Error(ungranted)
+  entitlements.push(...asked.entitlements)
   // The test store (see TEST STORE above): only a debug Simulator build of an app with
   // products. StoreKitTest does not exist on a device.
   const testStore: string[] = []
@@ -562,7 +630,9 @@ export async function buildIosApp(
   }
   // A debug Simulator build of an app with a task takes a silent push as a run, because the
   // Simulator cannot run a refresh task (bin/tasks-ios.ts); the push needs this entitlement.
-  const pushRuns = debug && !device && declares(app, 'tasks')
+  // An ask with no screen is sent the same way (bin/library-ios.ts).
+  const pushRuns =
+    debug && !device && (declares(app, 'tasks') || declares(app, 'library'))
   if (pushRuns)
     entitlements.push('<key>aps-environment</key><string>development</string>')
   // A debugger may attach to a debug build; the test store needs that too.
@@ -603,7 +673,7 @@ export async function buildIosApp(
     ...(declares(app, 'camera') || declares(app, 'microphone')
       ? []
       : ['TOSIJS_WITHOUT_CAPTURE']),
-    ...(declares(app, 'siri') ? ['TOSIJS_SIRI'] : []),
+    ...(asked.names.includes('siri') ? ['TOSIJS_SIRI'] : []),
   ].flatMap((flag) => ['-D', flag])
   run([
     'xcrun',
@@ -624,8 +694,7 @@ export async function buildIosApp(
       .filter((file) => file.endsWith('.swift'))
       .map((file) => `${DIR}/Sources/TosijsNativeCore/${file}`),
     `${DIR}/ios/main.swift`,
-    ...(declares(app, 'siri') ? [`${DIR}/ios/Siri.swift`] : []),
-    ...(declares(app, 'car') ? [`${DIR}/ios/Car.swift`] : []),
+    ...asked.sources.map((file) => `${DIR}/ios/${file}`),
     ...inBinary,
     '-o',
     `${bundle}/${executable}`,
@@ -726,7 +795,8 @@ export async function buildIosApp(
   // What the app may do in the background: fetch for its task, audio for background audio,
   // location for a route the player started.
   const backgroundModes = [
-    ...(declares(app, 'tasks') ? ['fetch'] : []),
+    // (The Simulator delivers a silent push as a background fetch: a debug build takes both.)
+    ...(declares(app, 'tasks') || pushRuns ? ['fetch'] : []),
     ...(pushRuns ? ['remote-notification'] : []),
     ...(declares(app, 'backgroundAudio') ? ['audio'] : []),
     ...(location?.background ? ['location'] : []),
@@ -782,18 +852,7 @@ export async function buildIosApp(
         : `
   <key>ITSAppUsesNonExemptEncryption</key><${app.usesNonExemptEncryption}/>`
     }
-${
-  declares(app, 'siri')
-    ? `
-  <key>NSSiriUsageDescription</key><string>${xml(
-    app.shell.capabilities.siri
-  )}</string>
-  <key>INIntentsSupported</key><array><string>INPlayMediaIntent</string></array>
-  <key>INSupportedMediaCategories</key><array><string>${
-    MEDIA_CATEGORIES[app.shell.capabilities.library]
-  }</string></array>`
-    : ''
-}
+${asked.plist}
   <key>UIApplicationSceneManifest</key>
   <dict>
     <key>UIApplicationSupportsMultipleScenes</key><false/>
@@ -805,19 +864,7 @@ ${
           <key>UISceneConfigurationName</key><string>Default</string>
           <key>UISceneDelegateClassName</key><string>SceneDelegate</string>
         </dict>
-      </array>${
-        declares(app, 'car')
-          ? `
-      <key>CPTemplateApplicationSceneSessionRoleApplication</key>
-      <array>
-        <dict>
-          <key>UISceneClassName</key><string>CPTemplateApplicationScene</string>
-          <key>UISceneConfigurationName</key><string>Car</string>
-          <key>UISceneDelegateClassName</key><string>CarSceneDelegate</string>
-        </dict>
-      </array>`
-          : ''
-      }
+      </array>${asked.scene}
     </dict>
   </dict>
 </dict>

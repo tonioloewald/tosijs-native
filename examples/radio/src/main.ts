@@ -14,6 +14,9 @@ const TRACKS = ['Silence One', 'Silence Two', 'Silence Three']
 const bridge = nativeBridge({ capabilities: config.capabilities })
 const native = await createNative(config, bridge)
 const store = native.saves.storage()
+// How many times the page has loaded since the app was installed (bin/library-ios.ts: opening the
+// phone on what Siri started must not load it again).
+store.setItem('loads', String(Number(store.getItem('loads') ?? 0) + 1))
 // The app's player: the shell's own where it has one (it plays on with the page asleep, and
 // the system's play and pause act on it at once), an audio element elsewhere. The silence is
 // long, and played track after track: Android's player stalls on `loop`.
@@ -174,6 +177,7 @@ const beat = () => {
   store.setItem('alive', String(Date.now()))
   store.setItem('position', String(audio.currentTime))
   store.setItem('track', String(app.index.value))
+  store.setItem('seen', `${document.visibilityState} ${innerWidth}`)
   store.setItem('player', 'native' in audio && audio.native ? 'shell' : 'page')
 }
 audio.addEventListener('timeupdate', beat)

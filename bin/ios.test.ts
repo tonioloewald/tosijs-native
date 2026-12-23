@@ -1,6 +1,8 @@
 // The iOS build's rules that need no Xcode.
 import { expect, test } from 'bun:test'
 import {
+  askable,
+  askableProblem,
   associatedDomains,
   cloudFilesEntitlements,
   exportOptions,
@@ -112,4 +114,47 @@ test('an iPhone held upright beside an iPad that turns: the iPad takes all four 
     '<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>'
   )
   expect(plist).not.toContain('UIRequiresFullScreen')
+})
+
+const RADIO = { backgroundAudio: true, library: 'podcasts' }
+
+test('Siri and the car: the entitlement, the source and Info.plist together, or none of them', () => {
+  const both = askable(
+    { ...RADIO, siri: 'Ask for a show & more', car: true },
+    true
+  )
+  expect(both.entitlements).toEqual([
+    '<key>com.apple.developer.siri</key><true/>',
+    '<key>com.apple.developer.carplay-audio</key><true/>',
+  ])
+  expect(both.sources).toEqual(['Siri.swift', 'Car.swift'])
+  expect(both.plist).toContain('<string>Ask for a show &amp; more</string>')
+  expect(both.plist).toContain('INPlayMediaIntent')
+  expect(both.plist).toContain('INMediaCategoryPodcasts')
+  expect(both.scene).toContain('CarSceneDelegate')
+  // A build that carries no entitlements (a release one for the Simulator) has none of it: SiriKit
+  // ends an app that asks it anything without its own.
+  const nothing = {
+    names: [],
+    entitlements: [],
+    sources: [],
+    plist: '',
+    scene: '',
+  }
+  expect(askable({ ...RADIO, siri: 'x', car: true }, false)).toEqual(nothing)
+  expect(askable(RADIO, true)).toEqual(nothing)
+  const siri = askable({ ...RADIO, siri: 'x' }, true)
+  expect([siri.sources, siri.scene]).toEqual([['Siri.swift'], ''])
+})
+
+test('a profile that grants neither Siri nor CarPlay is refused, saying how to get each', () => {
+  const declares = { ...RADIO, siri: 'x', car: true }
+  const none = askableProblem(declares, () => false, 'app.mobileprovision')
+  expect(none).toContain('Turn on Siri for the App ID')
+  const siri = (entitlement: string) => entitlement.endsWith('.siri')
+  expect(askableProblem(declares, siri, 'app.mobileprovision')).toContain(
+    'developer.apple.com/contact/carplay'
+  )
+  expect(askableProblem(declares, () => true, 'app.mobileprovision')).toBe(null)
+  expect(askableProblem(RADIO, () => false, 'app.mobileprovision')).toBe(null)
 })

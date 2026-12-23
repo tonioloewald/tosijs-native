@@ -33,7 +33,7 @@ final class NowPlaying {
     private var artworkURL: String?
     private var artwork: MPMediaItemArtwork?
 
-    func update(_ args: [String: Any]) {
+    func update(_ args: [String: Any], entries: [String]) {
         hook()
         let native = Playback.shared.loaded
         playing = native ? Playback.shared.wanted : args["playing"] as? Bool ?? false
@@ -56,7 +56,7 @@ final class NowPlaying {
         MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
         #endif
         skips(args["skip"] as? [String: Any])
-        if let wanted, wanted != artworkURL { fetchArtwork(wanted) }
+        if let wanted, wanted != artworkURL { fetchArtwork(wanted, entries: entries) }
         if wanted == nil { artworkURL = nil; artwork = nil }
     }
 
@@ -73,14 +73,13 @@ final class NowPlaying {
         center.nextTrackCommand.isEnabled = forward == nil
     }
 
-    // The artwork, fetched by the shell (the page checked it is in the config's network, and
-    // Core checks again), then put in what is playing if it is still what is playing.
-    private func fetchArtwork(_ address: String) {
+    // The artwork, fetched by the shell under the rules every picture is (Pictures.swift), then
+    // put in what is playing if it is still what is playing.
+    private func fetchArtwork(_ address: String, entries: [String]) {
         artworkURL = address
         artwork = nil
-        guard let url = URL(string: address) else { return }
         Task.detached {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
+            guard let data = await Pictures.shared.data(address, entries: entries),
                   let image = ArtworkImage(data: data) else { return }
             let item = nowPlayingArtwork(image)
             await MainActor.run {

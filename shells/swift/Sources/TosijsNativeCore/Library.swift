@@ -31,6 +31,8 @@ final class Library {
     private(set) var tabs: [LibraryTab] = []
     /// The titles Siri is taught to hear.
     private(set) var names: [String] = []
+    /// Where the config lets its pictures come from.
+    private(set) var entries: [String] = []
     /// The page gave a library: the car's screen draws it, Siri learns its names.
     var changed: [() -> Void] = []
     /// Sends an ask to the page and keeps it awake to act on it (the bridge's, while there is one).
@@ -75,6 +77,7 @@ final class Library {
                         playing: item["playing"] as? Bool ?? false, progress: item["progress"] as? Double)
                 })
         }
+        self.entries = entries
         guard tabs != self.tabs || names != self.names else { return }
         self.tabs = tabs
         self.names = Array(names.prefix(1000))

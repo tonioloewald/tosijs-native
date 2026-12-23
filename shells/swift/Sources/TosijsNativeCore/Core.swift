@@ -911,7 +911,7 @@ final class Shell {
                     throw BridgeError(message: "media.update: artwork \"\(artwork)\" is not an https address the config's network allows")
                 }
             }
-            NowPlaying.shared.update(args)
+            NowPlaying.shared.update(args, entries: capabilities["network"] as? [String] ?? [])
             return ["status": mediaStatus()]
         case "media.stop":
             NowPlaying.shared.stop()

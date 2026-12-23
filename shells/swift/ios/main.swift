@@ -187,7 +187,11 @@ enum AppPage {
         let platform = PhonePlatform()
         let bridge = Bridge(platform: platform)
         Tasks.live = bridge
-        live = Page(platform: platform, bridge: bridge, view: makeWebView(bridge: bridge))
+        let view = makeWebView(bridge: bridge)
+        // Laid out as the phone's screen will have it, so opening the phone shows a page, not one
+        // being laid out from nothing.
+        view.frame = UIScreen.main.bounds
+        live = Page(platform: platform, bridge: bridge, view: view)
     }
 }
 
@@ -232,8 +236,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         platform.window = window
         // A scene can connect while the app is in the background (the system launched it for
-        // a task run): a page in a window there would only be suspended, so the scene's page
-        // waits for the player, and a run meanwhile gets a headless page.
+        // a task run, or for Siri or a car): the scene's page waits for the player to open the
+        // app, a task's run meanwhile gets a headless page (one in a window would be suspended,
+        // in an app without background audio), and Siri or a car the app's own (AppPage).
         if UIApplication.shared.applicationState != .background { attach() }
         // A Universal Link that launched the app: kept for the page to ask for once.
         for activity in connectionOptions.userActivities { openLink(activity) }
@@ -295,8 +300,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         #if TOSIJS_SIRI
         Siri.install()
         #endif
-        if declaresTasks() {
-            Tasks.register()
+        if declaresTasks() { Tasks.register() }
+        if declaresTasks() || declaresLibrary() {
             #if DEBUG
             // The Simulator cannot run a refresh task. A silent push (`simctl push`) launches
             // the app in the background the same way, so a debug build takes one as a run
@@ -324,7 +329,30 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         debugRun(completionHandler)
     }
 
+    // Something asked for with no screen, as Siri or a car asks it (bin/library-ios.ts, which
+    // leaves it in a file: a push delivered as a fetch carries nothing): how it ended, and how long
+    // the answer took, for the script to read.
+    private static var asked: [String: Any]? {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("library-ask.json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        return (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    private func debugAsk(_ ask: [String: Any], _ completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        let began = Date()
+        let cold = AppPage.live == nil
+        AppPage.needed()
+        Task {
+            let status = await Library.shared.ask(id: ask["id"] as? String, name: ask["name"] as? String, from: "siri", seconds: 9)
+            let said: [String: Any] = ["status": status, "ms": Int(Date().timeIntervalSince(began) * 1000), "cold": cold]
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("library-asked.json")
+            try? JSONSerialization.data(withJSONObject: said).write(to: file)
+            completionHandler(.newData)
+        }
+    }
+
     private func debugRun(_ completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        if declaresLibrary(), let ask = Self.asked { return debugAsk(ask, completionHandler) }
         guard declaresTasks() else { return completionHandler(.noData) }
         Tasks.start(seconds: Tasks.live == nil ? 20 : 12) { ok in completionHandler(ok ? .newData : .failed) }
     }
