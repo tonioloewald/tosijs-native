@@ -177,10 +177,19 @@ export async function boot(): Promise<boolean> {
     // @ts-expect-error: an icon no shell can draw
     tabs: [{ id: 'a', title: 'A', icon: 'x', items: [] }],
   })
-  const deaf: () => void = native.library.onAsk(({ id, name, from }) => {
-    const who: 'siri' | 'car' = from
-    return (id ?? name) != null && who === 'siri'
-  })
+  const deaf: () => void = native.library.onAsk(
+    ({ id, name, latest, from }) => {
+      const who: 'siri' | 'car' = from
+      const newest: boolean = latest
+      return ((id ?? name) != null || newest) && who === 'siri'
+    },
+    {
+      look: async ({ name }) =>
+        name == null ? null : { id: 'show', title: name, subtitle: 'A Show' },
+    }
+  )
+  // @ts-expect-error: what a look found has a title
+  native.library.onAsk(() => true, { look: () => ({ id: 'show' }) })
   deaf()
   if (held != null) {
     const resumeAt: number = held.position

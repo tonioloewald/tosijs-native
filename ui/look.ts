@@ -399,8 +399,12 @@ const RULES: TosiStyleSheet = {
     _menuItemActiveColor: 'var(--tosi-text)',
   },
   // A field is as wide as its text size makes it (some twenty characters), which at the largest was
-  // wider than a phone: its page slid sideways. Never wider than what holds it.
-  'input, select, textarea': { minWidth: '0', maxWidth: '100%' },
+  // wider than a phone: its page slid sideways. Never wider than what holds it; and beside other
+  // things it may be narrower than its characters ask at the accessibility sizes only: at the
+  // ordinary ones a control keeps its width beside a long line (the 0.11.0 review).
+  'input, select, textarea': { maxWidth: '100%' },
+  ':root[data-large-text] :is(input:not([type="checkbox"], [type="radio"]), select, textarea)':
+    { minWidth: '0' },
   // At the accessibility text sizes a menu's words wrap, where tosijs-ui cuts them off.
   ':root[data-large-text] .tosi-menu-item': {
     height: 'auto',

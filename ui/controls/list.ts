@@ -4,7 +4,8 @@
   `<tosi-list>` and its rows: lists in the platform's style, for tosijs list bindings, which
   virtualize them (only the rows on screen exist, so 10,000 rows cost what 15 do).
 
-  Rows have a fixed height, which is what lets a binding virtualize: `rowHeight()` gives it,
+  Rows are of one height at the ordinary text sizes, and grow with their words at the accessibility
+  ones. `rowHeight()` gives it, which is what lets a binding virtualize,
   for the look and for rows with a subtitle or without, grown with the system's text size
   (tosijs-native's --tosi-text-scale). In a page (./page.ts) the list scrolls with the page, and
   the text size can change while it is up, so bind it with `virtual: { height: rowHeight(),
@@ -75,10 +76,15 @@ export const rowHeight = (subtitle = false, scale = textScale()): number =>
   HEIGHTS[navStyle(document.documentElement)][subtitle ? 1 : 0] *
   Math.max(1, scale)
 
-// A row with words at its end (a setting's value), at the accessibility text sizes; not one with a
-// switch, a field or an icon there. (No :has() inside another: CSS drops the whole rule.)
-const WORDED =
-  ':root[data-large-text] tosi-list .tosi-row:has(> .tosi-row-value):not(:has(> .tosi-row-value :is(input, svg, button, select)))'
+// What holds a row's parts, where there are words at its end (a setting's value) and the text size
+// is an accessibility one: the row itself, or its own button in a row with swipe actions. Not one
+// with a switch, a field or an icon there, or nothing. (No :has() inside another: CSS drops the
+// whole rule.)
+const worded = (holder: string) =>
+  `:root[data-large-text] tosi-list ${holder}:has(> .tosi-row-value):not(:has(> .tosi-row-value:empty)):not(:has(> .tosi-row-value :is(input, svg, button, select)))`
+const WORDED = worded('.tosi-row')
+const WORDED_MAIN = worded('.tosi-row-main')
+const WORDED_ANY = worded(':is(.tosi-row, .tosi-row-main)')
 
 type Child = ElementPart
 
@@ -503,6 +509,9 @@ export class TosiList extends withAttributes({
       display: 'block',
       margin: '0',
       padding: '0',
+      // How far a row's end is from the list's: the safe area, or the look's own.
+      _tosiRowEnd:
+        'max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px))))',
       _tosiRowHeight: 'calc(48px * max(1, var(--tosi-text-scale, 1)))',
       _tosiRowHeightTwo: 'calc(64px * max(1, var(--tosi-text-scale, 1)))',
     },
@@ -515,6 +524,7 @@ export class TosiList extends withAttributes({
       _tosiRowHeightTwo: 'calc(72px * max(1, var(--tosi-text-scale, 1)))',
     },
     ':host([inset])': {
+      _tosiRowEnd: '16px',
       margin:
         '0 max(16px, var(--tosi-inset-right, max(env(safe-area-inset-right), var(--tosi-safe-right, 0px)))) 24px max(16px, var(--tosi-inset-left, max(env(safe-area-inset-left), var(--tosi-safe-left, 0px))))',
       borderRadius: '12px',
@@ -756,18 +766,24 @@ export class TosiList extends withAttributes({
     ':root[data-large-text] tosi-list .tosi-row-title, :root[data-large-text] tosi-list .tosi-row-subtitle, :root[data-large-text] tosi-list .tosi-row-value':
       { whiteSpace: 'normal', overflowWrap: 'break-word' },
     // Words at a row's end go under its title, as iOS puts them: beside it, each had half a line.
-    [WORDED]: { flexWrap: 'wrap' as const, paddingRight: '40px' },
-    [`${WORDED} > .tosi-row-text`]: { flex: '1 1 calc(100% - 60px)' },
-    [`${WORDED} > .tosi-row-value`]: {
+    // The chevron keeps the row's end, inside the same inset as the words (a phone held sideways).
+    [WORDED_ANY]: { flexWrap: 'wrap' as const },
+    [WORDED]: { paddingRight: 'calc(var(--tosi-row-end) + 24px)' },
+    [WORDED_MAIN]: { paddingRight: '24px' },
+    [`${WORDED_ANY} > .tosi-row-text`]: { flex: '1 1 calc(100% - 60px)' },
+    [`${WORDED_ANY} > .tosi-row-value`]: {
       flex: '1 0 100%',
       maxWidth: '100%',
       textAlign: 'start',
     },
-    [`${WORDED} > .tosi-row-chevron`]: {
+    [`${WORDED_ANY} > .tosi-row-chevron`]: {
       position: 'absolute',
-      right: '16px',
-      top: 'calc(50% - 16px)',
+      right: 'calc(var(--tosi-row-end) - 4px)',
+      top: 'calc(50% - 8px)',
+      marginRight: '0',
     },
+    // Its button is what a swipe slides, so its end is the button's.
+    [`${WORDED_MAIN} > .tosi-row-chevron`]: { right: '-4px' },
 
     // iOS separators: a hairline from the text to the trailing edge, none after the last.
     ':host[nav-style="ios"] .tosi-row::after': {

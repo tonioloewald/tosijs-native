@@ -1883,3 +1883,42 @@ test('a shell that holds the app up until its store answers fails', async () => 
   harness.simulate = { ...harness.simulate, slowStore: async () => {} } as any
   expect(await failures(harness, DRAWS)).toContain(DRAWS)
 })
+
+// What was asked before the page listened comes by `library.asked` as well as by the event, and
+// that answer can come after a newer ask's event: the older one is over, and must not start its
+// episode over the newer's (the 0.11.0 review: nothing failed without this).
+test('an ask that comes again after a newer one is not run again', async () => {
+  const real: any = webBridge({
+    capabilities: CONTRACT_CONFIG.capabilities,
+    storage: memoryStorage(),
+    files: memoryFiles(),
+    document: fakeDocument(),
+    navigator: fakeNavigator(),
+    window: fakeWindow(),
+  } as any)
+  let letGo = () => {}
+  const held = new Promise<void>((resolve) => (letGo = resolve))
+  const bridge: any = {
+    ...real,
+    on: (event: string, listener: any) => real.on(event, listener),
+    call: async (method: string, args: any) => {
+      if (method !== 'library.asked') return real.call(method, args)
+      // As the shell had it when the page asked, and slow to arrive.
+      await held
+      return { ask: { seq: 1, from: 'siri', id: 'old', name: null } }
+    },
+  }
+  const native: any = await createNative(CONTRACT_CONFIG, bridge, {
+    heartbeat: 0,
+  })
+  const ran: string[] = []
+  native.library.onAsk(async ({ id }: { id: string }) => {
+    ran.push(id)
+    return true
+  })
+  await real.ask({ from: 'siri', id: 'old' })
+  await real.ask({ from: 'siri', id: 'new' })
+  letGo()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(ran).toEqual(['old', 'new'])
+})

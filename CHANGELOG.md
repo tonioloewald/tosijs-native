@@ -4,7 +4,12 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## [Unreleased]
+## [0.11.0] - 2026-12-23
+
+Siri says what it is about to play, plays the latest, and answers "what's playing?"; and lists and
+menus read whole at an iPhone's largest text.
+
+Sizes (gzip, from the build): SIZES
 
 ### Added
 
@@ -12,7 +17,7 @@ All notable changes to tosijs-native. The format follows
   what an ask would play (`{ id, title, subtitle }`, or null), without playing it. Siri asks it
   first, names the episode and the show, and says so when the app has no such thing; what it found
   comes to the handler by its `id`. Without a `look`, Siri repeats the words it heard, or the app's
-  own name. An ask also says whether the latest is wanted (`latest`: "play the latest podcast",
+  own name. What a look answers is spoken aloud, on a locked phone too. An ask also says whether the latest is wanted (`latest`: "play the latest podcast",
   "play the latest Planet Money"). On an iPhone, with one app on 0.10.0 and then on this: asked with
   the phone locked and the app closed, by a show's name, part of an episode's title, a show it
   doesn't follow, the latest, and to carry on, it plays, and Siri names it.
@@ -21,18 +26,22 @@ All notable changes to tosijs-native. The format follows
 
 ### Changed
 
-- **Glass's secondary text is darker in light mode**, to read at 4.5 to 1 on the backdrop's darkest
-  part as well as on cards (WCAG AA): it was 3.6 there. Headings and notes between cards show it most.
+- **Glass's secondary text is darker in light mode.** Between cards, on the darkest part of the
+  backdrop, it read at 3.6 to 1 with one app's accent, where WCAG AA asks 4.5; it is 4.5 or more
+  now with most accents (the backdrop is a tint of yours), and a little less with a very dark or a
+  pure blue one (4.3 with `#0000ff`, 3.8 with black).
 - **At the system's accessibility text sizes, lists and menus wrap** (#5790). From 1.5 times the
   ordinary size, a row's words wrap and the row grows, where they were cut off; a row's value goes
   under its title, as iOS puts it; a menu's items wrap. `data-large-text` is on the root while one
-  is in force, for an app's own styles. Ordinary sizes are unchanged. An app that sets a row's
-  height itself should let it grow under that attribute.
+  is in force, for an app's own styles. Ordinary sizes are unchanged. Rows can be
+  taller than `rowHeight()` then: a bound list needs tosijs's variable-height mode, as the docs have
+  it (`virtual: { height, minHeight }`), and an app that sets a row's height itself should let it grow.
 
 ### Fixed
 
 - A field is never wider than what holds it: at the largest text size one was wider than a phone,
-  and its page slid sideways.
+  and its page slid sideways. At the accessibility text sizes a field may also be narrower than its
+  own width, beside other things; at the ordinary ones every control keeps the width it had.
 - A page with no `heading` has no empty heading for a screen reader to stop at (#5790).
 - An ask that had been answered could be answered again if a newer one came at the wrong moment.
 

@@ -154,6 +154,126 @@ export async function checkShell(
       },
     ],
     [
+      // Every shape row() makes, at the largest text an iPhone has: words at its end go under its
+      // title, with a swipe or without; a switch, or nothing there, leaves the row as it was (the
+      // 0.11.0 review: a swiping row kept its value beside the title, and an empty value pushed
+      // the title off centre).
+      "at the largest text each row's value is under its title, and one with no words there is not",
+      async () => {
+        const root = document.documentElement
+        const before = root.style.getPropertyValue('--tosi-text-scale')
+        const on = document.createElement('input')
+        Object.assign(on, { type: 'checkbox', className: 'tosi-switch' })
+        const nothing = () => undefined
+        const swipe = { trailing: [{ label: 'Remove', run: nothing }] }
+        const title = 'How much of each'
+        const shapes: [string, HTMLElement, boolean][] = [
+          ['plain', row({ title, value: '1 hour' }), true],
+          [
+            'opening a page',
+            row({ title, value: '1 hour', opens: true, onClick: nothing }),
+            true,
+          ],
+          [
+            'swiping',
+            row({ title, value: '1 hour', swipe, onClick: nothing }),
+            true,
+          ],
+          ['with a switch', row({ title, value: on }), false],
+          ['with an empty value', row({ title, value: '' }), false],
+        ]
+        const { holder } = holdPage(
+          tosiList({}, ...shapes.map(([, each]) => each))
+        )
+        try {
+          root.style.setProperty('--tosi-text-scale', '3.12')
+          await Promise.resolve()
+          for (const [shape, line, under] of shapes) {
+            const box = (part: string) =>
+              (
+                line.querySelector(`.tosi-row-${part}`) as HTMLElement
+              ).getBoundingClientRect()
+            const [text, value, all] = [
+              box('text'),
+              box('value'),
+              line.getBoundingClientRect(),
+            ]
+            const is = value.top >= text.bottom - 1 && value.height > 0
+            if (is !== under)
+              throw new Error(
+                `a row ${shape}: its value is ${
+                  is ? '' : 'not '
+                }under its title`
+              )
+            if (text.width < 120)
+              throw new Error(`a row ${shape}: its title is ${text.width}px`)
+            const middle = (text.top + text.bottom - all.top - all.bottom) / 2
+            if (!under && Math.abs(middle) > 2)
+              throw new Error(
+                `a row ${shape}: its title is ${middle}px off its middle`
+              )
+          }
+        } finally {
+          if (before) root.style.setProperty('--tosi-text-scale', before)
+          else root.style.removeProperty('--tosi-text-scale')
+          holder.remove()
+        }
+      },
+    ],
+    [
+      // The look keeps a field from being wider than a phone; it may not squeeze a control beside
+      // a long line at the ordinary sizes, nor a checkbox at any (the 0.11.0 review: a field of
+      // 90px was 58).
+      'a control beside a long line keeps its width, and a page never slides sideways for a field',
+      async () => {
+        const root = document.documentElement
+        const before = root.style.getPropertyValue('--tosi-text-scale')
+        const line = (control: HTMLElement) => {
+          const said = document.createElement('label')
+          said.textContent =
+            'A long sentence beside it, long enough that it has to wrap onto a second line'
+          const held = document.createElement('div')
+          held.style.display = 'flex'
+          held.append(said, control)
+          return held
+        }
+        const field = document.createElement('input')
+        field.style.width = '90px'
+        const tick = document.createElement('input')
+        tick.type = 'checkbox'
+        Object.assign(tick.style, { width: '22px', height: '22px' })
+        const alone = document.createElement('input')
+        alone.style.width = 'auto'
+        const { page, holder } = holdPage(
+          (() => {
+            const body = document.createElement('div')
+            body.append(line(field), line(tick), alone)
+            return body
+          })()
+        )
+        try {
+          for (const scale of ['1', '3.12']) {
+            root.style.setProperty('--tosi-text-scale', scale)
+            await Promise.resolve()
+            if (scale === '1' && Math.round(field.offsetWidth) !== 90)
+              throw new Error(`a field of 90px is ${field.offsetWidth}px`)
+            if (Math.round(tick.offsetWidth) !== 22)
+              throw new Error(
+                `at ${scale} a checkbox of 22px is ${tick.offsetWidth}px`
+              )
+            const { scroller } = page as unknown as { scroller: HTMLElement }
+            const over = scroller.scrollWidth - scroller.clientWidth
+            if (over > 1)
+              throw new Error(`at ${scale} the page slides ${over}px sideways`)
+          }
+        } finally {
+          if (before) root.style.setProperty('--tosi-text-scale', before)
+          else root.style.removeProperty('--tosi-text-scale')
+          holder.remove()
+        }
+      },
+    ],
+    [
       // tosijs-ui puts its select's own padding (8px a side, on its :host) in a stylesheet when the
       // first select connects, after the look's: a rule as specific as it lost on order, and the
       // select's text sat against a pill's curve (the 0.9.0 review). The look's must win whatever
