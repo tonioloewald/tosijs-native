@@ -19,6 +19,11 @@ All notable changes to tosijs-native. The format follows
 - **Artwork that arrives after `media.stop()` is left out.** It put the app back in Now Playing.
 - **Now Playing's artwork is given at the size asked for** on iOS, not always whole: a podcast's can
   be 3000 pixels across.
+- **On the web, `native.files` keeps what is written when it is first used twice at once.** The
+  browser's private folder was opened once for each call, and the ones that found another's probe
+  gone fell back to memory, so files were lost on reload; two pages of an app opening together did
+  the same. `files.list()` no longer fails when a file is removed while it lists, and leaves out the
+  one Chromium writes beside a file being replaced.
 
 ## [0.11.0] - 2026-12-23
 

@@ -249,13 +249,15 @@ export function webBridge(
   const { emit, on } = bridgeEvents('webBridge', doc)
 
   // The file store: the one passed in, else the browser's private file system, else memory.
-  // Chosen on first use, because finding the private file system is asynchronous.
-  let fileStore: {} | null = null
-  const files = async () => {
-    if (fileStore == null) {
-      fileStore = options.files ?? (await privateFiles(nav, namespace)) ?? memoryFiles()
-      fileStore.watch?.(() => emit('files.changed', {}))
-    }
+  // Chosen on first use, because finding the private file system is asynchronous; and once,
+  // for calls made while it is being found too.
+  let fileStore = null
+  const files = () => {
+    fileStore ??= (async () => {
+      const store = options.files ?? (await privateFiles(nav, namespace)) ?? memoryFiles()
+      store.watch?.(() => emit('files.changed', {}))
+      return store
+    })()
     return fileStore
   }
   // The same refusals as a native shell: one plain name, never a path.

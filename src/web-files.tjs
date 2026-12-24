@@ -41,27 +41,38 @@ export function memoryFiles():! {} {
 }
 
 // The origin private file system, one folder per namespace; null where the browser cannot
-// write to it from a page.
+// write to it from a page. Another page of the app may be opening it too, and finds and
+// removes the same probe: a probe already gone is no reason to keep files in memory.
 export async function privateFiles(nav, namespace) {
   if (typeof nav?.storage?.getDirectory != 'function') return null
+  const missing = (e) => e?.name == 'NotFoundError'
   let folder: {} | null = null
   try {
     const root = await nav.storage.getDirectory()
     folder = await root.getDirectoryHandle(namespace, { create: true })
     const probe = await folder.getFileHandle('.probe', { create: true })
     if (typeof probe.createWritable != 'function') return null
-    await folder.removeEntry('.probe')
+    try {
+      await folder.removeEntry('.probe')
+    } catch (e) {
+      if (!missing(e)) throw e
+    }
   } catch (e) {
     return null
   }
-  const missing = (e) => e?.name == 'NotFoundError'
   return {
     list: async () => {
       const files = []
       for await (const [name, handle] of folder.entries()) {
-        if (handle.kind != 'file') continue
-        const file = await handle.getFile()
-        files.push({ name, size: file.size, modified: file.lastModified })
+        // Not the app's: a probe, or the file Chromium writes beside one being replaced.
+        if (handle.kind != 'file' || name.startsWith('.') || name.endsWith('.crswap')) continue
+        try {
+          const file = await handle.getFile()
+          files.push({ name, size: file.size, modified: file.lastModified })
+        } catch (e) {
+          // Removed since the folder named it.
+          if (!missing(e)) throw e
+        }
       }
       return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     },
