@@ -8,6 +8,8 @@ All notable changes to tosijs-native. The format follows
 
 ### Fixed
 
+- **The glass look's dark tab bar is a little more solid**, and the chosen tab's background fainter: with
+  bright pictures scrolled under it, that tab's name stood out by only 3.6 to 1, and now by 4.5 or more.
 - **The car's screen can be seen in the iOS Simulator** (I/O › External Displays › CarPlay). CarPlay
   draws nothing for an app with no application-identifier, which a Simulator build lacked: the app
   opened to an empty screen. A debug Simulator build that declares `car` now has one. Builds for a

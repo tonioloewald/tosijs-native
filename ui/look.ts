@@ -195,8 +195,10 @@ function glass(accent: string): { light: Vars; dark: Vars } {
       'bar-bottom': '#0b0f1a',
       solid: '#000000',
       'bar-scrolled': '#1c1c1e99',
-      'tab-bar-bg': '#1c1c1e8c',
-      'tab-indicator': '#ffffff1f',
+      // As solid as this, and the indicator as faint: over bright pictures the chosen tab's name fell
+      // to 3.6 to 1 (24 December, measured with the bar's own blur drawn).
+      'tab-bar-bg': '#1c1c1ebf',
+      'tab-indicator': '#ffffff12',
       separator: '#54545899',
       'row-pressed': '#ffffff1f',
       text: '#f5f5f7',
