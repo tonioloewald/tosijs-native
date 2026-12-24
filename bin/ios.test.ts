@@ -145,6 +145,16 @@ test('Siri and the car: the entitlement, the source and Info.plist together, or 
   expect(askable(RADIO, true)).toEqual(nothing)
   const siri = askable({ ...RADIO, siri: 'x' }, true)
   expect([siri.sources, siri.scene]).toEqual([['Siri.swift'], ''])
+  // In the Simulator CarPlay draws nothing for an app with no application-identifier.
+  const identifier =
+    '<key>application-identifier</key><string>SIMULATOR0.net.example.radio</string>'
+  const inSimulator = (capabilities: object) =>
+    askable({ ...RADIO, ...capabilities }, true, 'net.example.radio')
+      .entitlements
+  expect(inSimulator({ car: true })).toContain(identifier)
+  expect(identifier).toMatch(/<string>[A-Z0-9]{10}\./)
+  expect(inSimulator({ siri: 'x' })).not.toContain(identifier)
+  expect(both.entitlements.join()).not.toContain('application-identifier')
 })
 
 test('a profile that grants neither Siri nor CarPlay is refused, saying how to get each', () => {

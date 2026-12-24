@@ -4,6 +4,22 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## [Unreleased]
+
+### Fixed
+
+- **The car's screen can be seen in the iOS Simulator** (I/O › External Displays › CarPlay). CarPlay
+  draws nothing for an app with no application-identifier, which a Simulator build lacked: the app
+  opened to an empty screen. A debug Simulator build that declares `car` now has one. Builds for a
+  phone always had theirs, from the profile.
+- **In the Simulator, Now Playing says playing.** An iPhone works out whether an app plays from its
+  sound; the Simulator can't, and showed every app paused. There the shell now says it.
+- **The lock screen's clock no longer slips back when the artwork arrives**: the position told with
+  the picture was the one from before it was fetched.
+- **Artwork that arrives after `media.stop()` is left out.** It put the app back in Now Playing.
+- **Now Playing's artwork is given at the size asked for** on iOS, not always whole: a podcast's can
+  be 3000 pixels across.
+
 ## [0.11.0] - 2026-12-23
 
 Siri says what it is about to play, plays the latest, and answers "what's playing?"; and lists and

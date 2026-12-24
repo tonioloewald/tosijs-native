@@ -62,13 +62,25 @@ final class NowPlaying {
         if native { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Playback.shared.position() }
         let wanted = args["artwork"] as? String
         if wanted == artworkURL, let artwork { info[MPMediaItemPropertyArtwork] = artwork }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        #if os(macOS)
-        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
-        #endif
+        tell(info)
         skips(args["skip"] as? [String: Any])
         if let wanted, wanted != artworkURL { fetchArtwork(wanted, entries: entries) }
         if wanted == nil { artworkURL = nil; artwork = nil }
+    }
+
+    /*
+      What is playing, and on the Mac whether it plays, which there an app says itself. An iPhone
+      works it out from the sound; its Simulator can't, and called everything paused (the car's Now
+      Playing showed play, its clock still, while the episode played on: 2026-12-24), so there it is
+      said too.
+    */
+    private var told: Date?
+    private func tell(_ info: [String: Any]) {
+        told = Date()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        #if os(macOS) || targetEnvironment(simulator)
+        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
+        #endif
     }
 
     // Skip buttons (a podcast's, with their seconds) in place of next and previous, or not.
@@ -97,8 +109,18 @@ final class NowPlaying {
                 let shared = NowPlaying.shared
                 guard shared.artworkURL == address else { return }
                 shared.artwork = item
-                var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+                // Stopped meanwhile: a picture alone would put the app back in Now Playing, paused, and
+                // the Mac then paused what the page played next.
+                guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
                 info[MPMediaItemPropertyArtwork] = item
+                // The position is read from the moment it is told: told again with the picture, the
+                // old one put the clock back by as long as the picture took.
+                if let was = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double, let told = shared.told {
+                    let rate = info[MPNowPlayingInfoPropertyPlaybackRate] as? Double ?? 0
+                    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = was + Date().timeIntervalSince(told) * rate
+                }
+                // A picture says nothing of whether it plays: that is left as it was told.
+                shared.told = Date()
                 MPNowPlayingInfoCenter.default().nowPlayingInfo = info
             }
         }
@@ -113,16 +135,15 @@ final class NowPlaying {
         info[MPNowPlayingInfoPropertyPlaybackRate] = playing ? rate : 0.0
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate
         if let duration { info[MPMediaItemPropertyPlaybackDuration] = duration }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        #if os(macOS)
-        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
-        #endif
+        tell(info)
     }
 
     func stop() {
         playing = false
+        artworkURL = nil
+        artwork = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        #if os(macOS)
+        #if os(macOS) || targetEnvironment(simulator)
         MPNowPlayingInfoCenter.default().playbackState = .stopped
         #endif
     }
@@ -226,7 +247,17 @@ final class NowPlaying {
 // in a plain function, it belongs to no actor.
 func nowPlayingArtwork(_ image: ArtworkImage) -> MPMediaItemArtwork {
     nonisolated(unsafe) let image = image
-    return MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
+    // At the size asked for: a feed's picture can be 3000 pixels across, and what asks is a lock
+    // screen, a watch, or a car over Bluetooth, on the radio the sound is on.
+    return MPMediaItemArtwork(boundsSize: image.size) { @Sendable size in
+        #if os(iOS)
+        let scale = min(size.width / image.size.width, size.height / image.size.height)
+        guard scale > 0, scale < 1 else { return image }
+        return image.preparingThumbnail(of: CGSize(width: image.size.width * scale, height: image.size.height * scale)) ?? image
+        #else
+        return image
+        #endif
+    }
 }
 
 // Where audio the player started can play: iOS keeps it on in the background only with the

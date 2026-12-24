@@ -336,10 +336,15 @@ const MEDIA_CATEGORIES: Record<string, string> = {
   all (a phone or store build, or a debug Simulator one). A release Simulator build can't
   (assertNoTestStore), and SiriKit ends an app that asks it anything without its entitlement (the
   0.10.0 review, item 5), so there the app is built without either, and can('siri') is false.
+  `simulated`: the app's id, in a Simulator build. CarPlay's template host turns away an app with no
+  application-identifier, and the car's screen stays empty with nothing said (its log has "Unable to
+  locate an application-identifier for the client app"); its prefix must be a team's 10 characters.
+  A phone build has its own from its profile.
 */
 export function askable(
   capabilities: Record<string, any>,
-  signed: boolean
+  signed: boolean,
+  simulated = ''
 ): {
   names: string[]
   entitlements: string[]
@@ -355,7 +360,14 @@ export function askable(
   const car = names.includes('car')
   return {
     names,
-    entitlements: granted.map(([, key]) => `<key>${key}</key><true/>`),
+    entitlements: [
+      ...(car && simulated
+        ? [
+            `<key>application-identifier</key><string>SIMULATOR0.${simulated}</string>`,
+          ]
+        : []),
+      ...granted.map(([, key]) => `<key>${key}</key><true/>`),
+    ],
     sources: [...(siri ? ['Siri.swift'] : []), ...(car ? ['Car.swift'] : [])],
     plist: siri
       ? `
@@ -602,7 +614,11 @@ export async function buildIosApp(
     entitlements.push(cloudFilesEntitlements(app.id))
   }
   // Siri and the car's screen: signed in as appLinks is, or carried in a debug Simulator build.
-  const asked = askable(app.shell.capabilities, device ? team != null : debug)
+  const asked = askable(
+    app.shell.capabilities,
+    device ? team != null : debug,
+    device ? '' : app.id
+  )
   const ungranted = sign
     ? askableProblem(
         app.shell.capabilities,
