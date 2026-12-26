@@ -6,6 +6,13 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-26
+
+Fixes: files on the web, Now Playing's clock and artwork, and the car's screen in the Simulator.
+
+Sizes (gzip, from the build): index 12.6 kb (+0.1: the web's files); shared 45.3 kb,
+contract 21.9 kb, controls 16.0 kb, look 5.3 kb, and ui 0.4 kb, all as in 0.11.0.
+
 ### Fixed
 
 - **The glass look's dark tab bar is a little more solid**, and the chosen tab's background fainter, so

@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=b227f2a227fa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=49988b693c2c" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="TJS-FINDINGS.md">
 <!--{ "pin": "bottom", "order": 2 }--><h1 id="tjs-findings">TJS findings</h1>
 <p>tosijs-native is the first project written natively in <code>.tjs</code> from scratch (tjs-lang 0.14.5
@@ -241,6 +241,11 @@ or not: tosijs-native&#39;s build-time helpers (<code>assetLinks</code>, <code>a
 ride along into app pages. Suggested upstream: emit the metadata through a <code>/* @__PURE__ */</code>
 helper, or attach it lazily. Worked round here by moving build-only helpers to their own
 entry point (#5163, to do).</p>
+</li>
+<li><p><strong>A key written twice in an object literal passes silently.</strong> [#5848] Found 2026-12-23 on 0.14.5
+in an app: <code>{ a: 1, a: 2 }</code> is <code>✓</code> to <code>tjs check --max-warnings 0</code>, and JavaScript keeps only the
+last value, at the first one&#39;s place. The app&#39;s stylesheet had its <code>prefers-reduced-motion</code> rule
+twice, 180 lines apart, and neither half worked. <code>tsc</code> refuses it (TS1117).</p>
 </li>
 </ol>
 <h2 id="fixed-in-0143-2026-12-04">Fixed in 0.14.3 (2026-12-04)</h2>

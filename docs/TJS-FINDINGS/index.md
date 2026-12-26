@@ -217,6 +217,10 @@ Each verified on 0.14.4 with its original repro and a control that should still 
     ride along into app pages. Suggested upstream: emit the metadata through a `/* @__PURE__ */`
     helper, or attach it lazily. Worked round here by moving build-only helpers to their own
     entry point (#5163, to do).
+41. **A key written twice in an object literal passes silently.** [#5848] Found 2026-12-23 on 0.14.5
+    in an app: `{ a: 1, a: 2 }` is `✓` to `tjs check --max-warnings 0`, and JavaScript keeps only the
+    last value, at the first one's place. The app's stylesheet had its `prefers-reduced-motion` rule
+    twice, 180 lines apart, and neither half worked. `tsc` refuses it (TS1117).
 
 ## Fixed in 0.14.3 (2026-12-04)
 
