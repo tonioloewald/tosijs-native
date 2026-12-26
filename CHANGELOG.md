@@ -8,8 +8,9 @@ All notable changes to tosijs-native. The format follows
 
 ### Fixed
 
-- **The glass look's dark tab bar is a little more solid**, and the chosen tab's background fainter: with
-  bright pictures scrolled under it, that tab's name stood out by only 3.6 to 1, and now by 4.5 or more.
+- **The glass look's dark tab bar is a little more solid**, and the chosen tab's background fainter, so
+  that tab's name stands out more with bright pictures scrolled under it: over a page of emoji, with one
+  app's accent, by 4.5 to 1 where it was 3.6. Over plain white, or with another accent, it is less.
 - **The car's screen can be seen in the iOS Simulator** (I/O › External Displays › CarPlay). CarPlay
   draws nothing for an app with no application-identifier, which a Simulator build lacked: the app
   opened to an empty screen. A debug Simulator build that declares `car` now has one. Builds for a
@@ -21,10 +22,12 @@ All notable changes to tosijs-native. The format follows
 - **Artwork that arrives after `media.stop()` is left out.** It put the app back in Now Playing.
 - **Now Playing's artwork is given at the size asked for** on iOS, not always whole: a podcast's can
   be 3000 pixels across.
+- **A picture that says it is over 5000 by 5000 pixels is not opened** (Now Playing's artwork, a car's
+  rows): a few hundred kilobytes could say 12000 square, and take 700 MB.
 - **On the web, `native.files` keeps what is written when it is first used twice at once.** The
   browser's private folder was opened once for each call, and the ones that found another's probe
   gone fell back to memory, so files were lost on reload; two pages of an app opening together did
-  the same. `files.list()` no longer fails when a file is removed while it lists, and leaves out the
+  the same, in Chromium too. `files.list()` no longer fails when a file is removed while it lists, and leaves out the
   one Chromium writes beside a file being replaced.
 
 ## [0.11.0] - 2026-12-23

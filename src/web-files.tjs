@@ -42,7 +42,9 @@ export function memoryFiles():! {} {
 
 // The origin private file system, one folder per namespace; null where the browser cannot
 // write to it from a page. Another page of the app may be opening it too, and finds and
-// removes the same probe: a probe already gone is no reason to keep files in memory.
+// removes the same probe: one already gone (Firefox, WebKit) or being removed (Chromium, whose
+// error is another) is no reason to keep files in memory. By then the folder is open and can be
+// written to, and a probe left behind is in no listing.
 export async function privateFiles(nav, namespace) {
   if (typeof nav?.storage?.getDirectory != 'function') return null
   const missing = (e) => e?.name == 'NotFoundError'
@@ -55,7 +57,7 @@ export async function privateFiles(nav, namespace) {
     try {
       await folder.removeEntry('.probe')
     } catch (e) {
-      if (!missing(e)) throw e
+      // Whatever it is.
     }
   } catch (e) {
     return null
@@ -64,8 +66,7 @@ export async function privateFiles(nav, namespace) {
     list: async () => {
       const files = []
       for await (const [name, handle] of folder.entries()) {
-        // Not the app's: a probe, or the file Chromium writes beside one being replaced.
-        if (handle.kind != 'file' || name.startsWith('.') || name.endsWith('.crswap')) continue
+        if (handle.kind != 'file' || name.startsWith('.')) continue
         try {
           const file = await handle.getFile()
           files.push({ name, size: file.size, modified: file.lastModified })
@@ -74,7 +75,11 @@ export async function privateFiles(nav, namespace) {
           if (!missing(e)) throw e
         }
       }
-      return files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      // Nor the one Chromium writes beside a file it is replacing; alone, a file of that name is the app's.
+      const names = new Set(files.map((file) => file.name))
+      return files
+        .filter(({ name }) => !(name.endsWith('.crswap') && names.has(name.slice(0, -'.crswap'.length))))
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     },
     read: async (name) => {
       try {

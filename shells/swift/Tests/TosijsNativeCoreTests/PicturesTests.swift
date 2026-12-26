@@ -1,6 +1,7 @@
 // Pictures the shell fetches (Pictures.swift): never past the config's network by a redirect,
 // never more than the limit, and one request however many rows show it.
 import Foundation
+import ImageIO
 import XCTest
 @testable import TosijsNativeCore
 
@@ -94,5 +95,24 @@ final class PicturesTests: XCTestCase {
         // One that isn't there isn't asked for at every redraw either.
         for _ in 0 ..< 5 { _ = await pictures.data("https://pictures.example/missing", entries: network) }
         XCTAssertEqual(pictures.requests, 2)
+    }
+
+    // A black PNG this many pixels square: a few kilobytes.
+    private func square(_ side: Int) -> Data {
+        let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+        let data = NSMutableData()
+        let file = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(file, context.makeImage()!, nil)
+        CGImageDestinationFinalize(file)
+        return data as Data
+    }
+
+    func testAPictureTooBigToOpenIsRefusedByWhatItSays() {
+        let big = square(5001)
+        XCTAssertLessThan(big.count, pictureLimit)
+        XCTAssertTrue(tooManyPixels(big))
+        // A podcast's cover at its largest, and what is no picture (its reader refuses that).
+        XCTAssertFalse(tooManyPixels(square(3000)))
+        XCTAssertFalse(tooManyPixels(Data("picture".utf8)))
     }
 }

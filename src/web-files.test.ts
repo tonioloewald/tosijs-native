@@ -6,12 +6,16 @@ import { privateFiles } from './web-files.tjs'
 
 const step = () => new Promise((done) => setTimeout(done, 1))
 const gone = () => Object.assign(Error('not found'), { name: 'NotFoundError' })
+// What Chromium says of a file another page is removing at that moment.
+const busy = () =>
+  Object.assign(Error('no'), { name: 'NoModificationAllowedError' })
 
 // `held`: what is on its disk, by name. Every page of one browser shares it.
 function browserFiles() {
   const held = new Map<string, Uint8Array>()
   // Named by the folder, and gone by the time it is asked for.
   const vanished = new Set<string>()
+  const removing = new Set<string>()
   const folder = {
     async getFileHandle(name: string, options: { create?: boolean } = {}) {
       await step()
@@ -47,7 +51,10 @@ function browserFiles() {
       }
     },
     async removeEntry(name: string) {
+      if (removing.has(name)) throw busy()
+      removing.add(name)
       await step()
+      removing.delete(name)
       if (!held.delete(name)) throw gone()
     },
     async *entries() {
@@ -99,8 +106,25 @@ test('a file removed while they are listed is left out, not an error', async () 
   // Another page's probe, and what Chromium writes beside a file being replaced.
   held.set('.probe', new Uint8Array())
   held.set('a.txt.crswap', new Uint8Array())
+  // The app's own, though it is called that.
+  held.set('mine.crswap', new Uint8Array())
   expect((await store.list()).map((file: any) => file.name)).toEqual([
     'a.txt',
     'b.txt',
+    'mine.crswap',
   ])
+})
+
+test('with nowhere private to write, files used at once from the start share one store', async () => {
+  const bridge = webBridge({
+    capabilities: { files: true },
+    navigator: {},
+  } as any)
+  await Promise.all([
+    bridge.call('files.write', { name: 'a.txt', base64: 'aGVq' }),
+    bridge.call('files.list', {}),
+    bridge.call('files.write', { name: 'b.txt', base64: 'aGVq' }),
+  ])
+  const { files } = (await bridge.call('files.list', {})) as any
+  expect(files.map((file: any) => file.name)).toEqual(['a.txt', 'b.txt'])
 })

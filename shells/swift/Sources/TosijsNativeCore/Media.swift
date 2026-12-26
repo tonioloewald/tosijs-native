@@ -114,8 +114,11 @@ final class NowPlaying {
                 guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
                 info[MPMediaItemPropertyArtwork] = item
                 // The position is read from the moment it is told: told again with the picture, the
-                // old one put the clock back by as long as the picture took.
-                if let was = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double, let told = shared.told {
+                // old one put the clock back by as long as the picture took. The shell's player knows
+                // where it is, and may be waiting for its sound, where counting on ran ahead of it.
+                if Playback.shared.loaded {
+                    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Playback.shared.position()
+                } else if let was = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double, let told = shared.told {
                     let rate = info[MPNowPlayingInfoPropertyPlaybackRate] as? Double ?? 0
                     info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = was + Date().timeIntervalSince(told) * rate
                 }
@@ -247,7 +250,7 @@ final class NowPlaying {
 // in a plain function, it belongs to no actor.
 func nowPlayingArtwork(_ image: ArtworkImage) -> MPMediaItemArtwork {
     nonisolated(unsafe) let image = image
-    // At the size asked for: a feed's picture can be 3000 pixels across, and what asks is a lock
+    // At the size asked for, in pixels: a feed's picture can be 3000 pixels across, and what asks is a lock
     // screen, a watch, or a car over Bluetooth, on the radio the sound is on.
     return MPMediaItemArtwork(boundsSize: image.size) { @Sendable size in
         #if os(iOS)
