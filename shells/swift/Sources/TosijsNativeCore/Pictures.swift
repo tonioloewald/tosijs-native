@@ -1,8 +1,8 @@
 // Pictures the shell fetches for the system to draw: Now Playing's artwork (Media.swift) and the
 // car's rows (ios/Car.swift). One place, so each is held to the same rules: an https address the
 // config's network allows and every redirect on the way (Hops), at most 10 MB read as it arrives and
-// 5000 by 5000 pixels once open, 20 seconds in all, and one request however many ask for it. One that fails isn't asked for
-// again for a while. A copy of this in Media.swift followed any redirect (#5153, the 0.10.0
+// 5000 by 5000 pixels once open, of a kind hosts send, 20 seconds in all, and one request however many
+// ask for it. One that fails isn't asked for again for a while. A copy of this in Media.swift followed any redirect (#5153, the 0.10.0
 // review's item 6).
 //
 // Each is fetched once and kept on disk, made small first: a car asked for every cover again on
@@ -18,13 +18,23 @@ let pictureLimit = 10 * 1024 * 1024
 // cover could end the app that plays it. Covers are 3000 at most.
 let pixelLimit = 5000 * 5000
 
-/// Whether a picture is too big to open, by what its header says, before it is opened.
-func tooManyPixels(_ data: Data) -> Bool {
+/// The kinds opened: what hosts send as pictures. The system reads many more, and a PDF is drawn by
+/// running it: one of 2 KB took 16 seconds, with every other picture waiting behind it (the 0.11.2
+/// review).
+let pictureKinds: Set<String> = [
+    "public.jpeg", "public.png", "org.webmproject.webp", "com.compuserve.gif", "public.heic", "public.avif",
+    "com.microsoft.ico", "com.microsoft.bmp",
+]
+
+/// Whether a picture may be opened, by what its header says: a kind above, of a size it gives, and not
+/// too many pixels.
+func mayOpen(_ data: Data) -> Bool {
     guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+          let kind = CGImageSourceGetType(source), pictureKinds.contains(kind as String),
           let said = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
           let width = said[kCGImagePropertyPixelWidth] as? Double, let height = said[kCGImagePropertyPixelHeight] as? Double
     else { return false }
-    return width * height > Double(pixelLimit)
+    return width * height <= Double(pixelLimit)
 }
 
 /// The longest side a picture is kept at: a phone's lock screen, the largest thing that draws one.
@@ -41,10 +51,10 @@ func smallPicture(_ data: Data, side: Int) -> CGImage? {
     ] as CFDictionary)
 }
 
-/// A picture as it is kept: small, a JPEG, or a PNG where it can be seen through. Nil for what is no
-/// picture.
+/// A picture as it is kept: small, a JPEG, or a PNG where it can be seen through. Nil for what may not
+/// be opened. The one place that opens what a host sent: everything else opens what this made.
 func keptPicture(_ data: Data) -> Data? {
-    guard let image = smallPicture(data, side: keptSide) else { return nil }
+    guard mayOpen(data), let image = smallPicture(data, side: keptSide) else { return nil }
     let solid = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
     let made = NSMutableData()
     guard let file = CGImageDestinationCreateWithData(made, (solid ? "public.jpeg" : "public.png") as CFString, 1, nil) else { return nil }
@@ -166,13 +176,15 @@ final class Pictures {
         requests += 1
         let session = session, folder = folder
         // Made small here, off the main actor.
-        let data = await Task.detached { () -> Data? in
-            guard let data = await Pictures.fetch(url, entries: entries, session: session), let small = await Shrinker.shared.keep(data) else { return nil }
+        let (came, data) = await Task.detached { () -> (Bool, Data?) in
+            guard let data = await Pictures.fetch(url, entries: entries, session: session) else { return (false, nil) }
+            guard let small = await Shrinker.shared.keep(data) else { return (true, nil) }
             folder.write(link, small)
-            return small
+            return (true, small)
         }.value
         next()
-        if let data { remember(link, data) } else { refusedUntil[link] = Date().addingTimeInterval(5 * 60) }
+        // One that came and can't be opened won't be any better soon, and may be 10 MB of the phone's data.
+        if let data { remember(link, data) } else { refusedUntil[link] = Date().addingTimeInterval(came ? 24 * 60 * 60 : 5 * 60) }
         return data
     }
 
@@ -196,7 +208,6 @@ final class Pictures {
               hops.refused == nil, let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.expectedContentLength <= Int64(pictureLimit)
         else { return nil }
-        guard let data = (try? await readCapped(bytes, limit: pictureLimit)) ?? nil, !tooManyPixels(data) else { return nil }
-        return data
+        return (try? await readCapped(bytes, limit: pictureLimit)) ?? nil
     }
 }

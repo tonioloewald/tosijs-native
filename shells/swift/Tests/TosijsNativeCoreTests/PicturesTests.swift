@@ -193,22 +193,56 @@ final class PicturesTests: XCTestCase {
         XCTAssertNotNil(folder.read("c"))
     }
 
-    // A black PNG this many pixels square: a few kilobytes.
-    private func square(_ side: Int) -> Data {
+    // A black picture this many pixels square: as a PNG, a few kilobytes.
+    private func square(_ side: Int, _ kind: String = "public.png") -> Data {
         let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
         let data = NSMutableData()
-        let file = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+        let file = CGImageDestinationCreateWithData(data, kind as CFString, 1, nil)!
         CGImageDestinationAddImage(file, context.makeImage()!, nil)
         CGImageDestinationFinalize(file)
         return data as Data
     }
 
-    func testAPictureTooBigToOpenIsRefusedByWhatItSays() {
-        let big = square(5001)
-        XCTAssertLessThan(big.count, pictureLimit)
-        XCTAssertTrue(tooManyPixels(big))
-        // A podcast's cover at its largest, and what is no picture (its reader refuses that).
-        XCTAssertFalse(tooManyPixels(square(3000)))
-        XCTAssertFalse(tooManyPixels(Data("picture".utf8)))
+    // A page that draws a square: a document, which is drawn by running it, for as long as it says.
+    private func document() -> Data {
+        let data = NSMutableData()
+        var page = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let context = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &page, nil)!
+        context.beginPDFPage(nil)
+        context.fill(page)
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
+    // A PDF of 2 KB took 16 s to draw, ten times that for each 222 bytes more, with every other picture
+    // waiting behind it (the 0.11.2 review). And the limit on pixels is asked of what is fetched.
+    func testOnlyAPictureOfAKnownKindAndSizeIsOpened() async {
+        let pictures = pictures()
+        // The TIFF says its size: its kind is all that keeps it out.
+        for (name, data) in [("document", document()), ("other", square(40, "public.tiff")), ("big", square(5001))] {
+            XCTAssertLessThan(data.count, pictureLimit)
+            FakeWeb.picture = data
+            let refused = await pictures.data("https://pictures.example/\(name)", entries: network)
+            XCTAssertNil(refused, name)
+            XCTAssertNil(folder.read("https://pictures.example/\(name)"), name)
+        }
+        FakeWeb.picture = square(40)
+        let good = await pictures.data("https://pictures.example/good", entries: network)
+        XCTAssertEqual(size(good), 40)
+    }
+
+    func testEveryKindOfPictureAHostSendsIsOpened() throws {
+        let image = try XCTUnwrap(smallPicture(square(64), side: 64))
+        for kind in ["public.jpeg", "public.png", "com.compuserve.gif", "com.microsoft.ico", "com.microsoft.bmp", "public.heic"] {
+            let data = NSMutableData()
+            let file = try XCTUnwrap(CGImageDestinationCreateWithData(data, kind as CFString, 1, nil), kind)
+            CGImageDestinationAddImage(file, image, nil)
+            XCTAssertTrue(CGImageDestinationFinalize(file), kind)
+            XCTAssertEqual(size(keptPicture(data as Data)), 64, kind)
+        }
+        // This system writes no WebP: 1 by 1, as a host sent it.
+        let webp = try XCTUnwrap(Data(base64Encoded: "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"))
+        XCTAssertEqual(size(keptPicture(webp)), 1)
     }
 }
