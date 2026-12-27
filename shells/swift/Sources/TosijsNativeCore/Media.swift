@@ -29,9 +29,13 @@ final class NowPlaying {
     var emitHeld: (String, [String: Any]) -> Void = { _, _ in }
     private var hooked = false
     private var playing = false
-    // The artwork drawn last, and its address: fetched once, not on every update.
+    // The artwork asked for last (fetched once, not on every update), and the one drawn, with its
+    // address and what it was drawn for. A picture stays while the same thing is given another (an
+    // episode's own, once there, for its show's), rather than the lock screen going blank between
+    // them; never for anything else.
     private var artworkURL: String?
-    private var artwork: MPMediaItemArtwork?
+    private var artwork: (address: String, of: [String], item: MPMediaItemArtwork)?
+    private var described: [String] = []
 
     // `kind`: what the app's library holds (podcasts, say), when it declares one.
     func update(_ args: [String: Any], entries: [String], kind: String? = nil) {
@@ -61,11 +65,14 @@ final class NowPlaying {
         // The shell's player knows where it is better than the page's last word.
         if native { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Playback.shared.position() }
         let wanted = args["artwork"] as? String
-        if wanted == artworkURL, let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        described = ["title", "artist", "album"].map { args[$0] as? String ?? "" }
+        if artwork?.address == wanted { artwork?.of = described }
+        if wanted == nil || artwork?.of != described { artwork = nil }
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork.item }
         tell(info)
         skips(args["skip"] as? [String: Any])
         if let wanted, wanted != artworkURL { fetchArtwork(wanted, entries: entries) }
-        if wanted == nil { artworkURL = nil; artwork = nil }
+        if wanted == nil { artworkURL = nil }
     }
 
     /*
@@ -100,15 +107,18 @@ final class NowPlaying {
     // put in what is playing if it is still what is playing.
     private func fetchArtwork(_ address: String, entries: [String]) {
         artworkURL = address
-        artwork = nil
         Task.detached {
             guard let data = await Pictures.shared.data(address, entries: entries),
-                  let image = ArtworkImage(data: data) else { return }
+                  let image = ArtworkImage(data: data) else {
+                // Asked for again by a later update (Pictures says when it may be).
+                await MainActor.run { if NowPlaying.shared.artworkURL == address { NowPlaying.shared.artworkURL = nil } }
+                return
+            }
             let item = nowPlayingArtwork(image)
             await MainActor.run {
                 let shared = NowPlaying.shared
                 guard shared.artworkURL == address else { return }
-                shared.artwork = item
+                shared.artwork = (address, shared.described, item)
                 // Stopped meanwhile: a picture alone would put the app back in Now Playing, paused, and
                 // the Mac then paused what the page played next.
                 guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }

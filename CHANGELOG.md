@@ -6,6 +6,22 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A picture the shell fetches on iOS and the Mac is fetched once and kept** (Now Playing's artwork, a
+  car's rows), made small: at most 1024 pixels on its longer side, in the system's caches, 60 MB in all,
+  fetched again behind what is drawn after 30 days. A car asked for every row's full-size picture on each
+  connection, on the phone's own data: 45 podcasts' covers are 37 MB as published and 8 MB kept. Four
+  are fetched at a time, what is playing first, then the tab a car opens on. No API changes.
+
+### Fixed
+
+- **A car's row pictures are made for its screen's own density.** They were made at one pixel to a
+  point, so could be soft on most cars' screens.
+- **Now Playing keeps its picture while the same thing is given another**, until the new one is there: the
+  lock screen went blank between them. One that couldn't be fetched is asked for again at a later
+  `media.update`; it was not until the address changed.
+
 ## [0.11.1] - 2026-12-26
 
 Fixes: files on the web, Now Playing's clock and artwork, and the car's screen in the Simulator.

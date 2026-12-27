@@ -42,14 +42,14 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         // A list already on the car's screen is updated in place, so it keeps its scroll, and one
         // that didn't change is left alone.
         if !tabs.isEmpty, before.map(\.id) == tabs.map(\.id), before.map(\.title) == tabs.map(\.title) {
-            for (was, tab) in zip(before, tabs) where was != tab {
-                lists[tab.id]?.updateSections([CPListSection(items: rows(tab))])
+            for (place, (was, tab)) in zip(before, tabs).enumerated() where was != tab {
+                lists[tab.id]?.updateSections([CPListSection(items: rows(tab, place))])
             }
             return
         }
         lists = [:]
-        let templates = tabs.prefix(CPTabBarTemplate.maximumTabCount).map { tab in
-            let list = CPListTemplate(title: tab.title, sections: [CPListSection(items: rows(tab))])
+        let templates = tabs.prefix(CPTabBarTemplate.maximumTabCount).enumerated().map { place, tab in
+            let list = CPListTemplate(title: tab.title, sections: [CPListSection(items: rows(tab, place))])
             list.tabTitle = tab.title
             list.tabImage = UIImage(systemName: Self.symbol(tab.icon))
             lists[tab.id] = list
@@ -62,8 +62,10 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         car.setRootTemplate(root, animated: false, completion: nil)
     }
 
-    private func rows(_ tab: LibraryTab) -> [CPListItem] {
-        tab.items.prefix(CPListTemplate.maximumItemCount).map { item in
+    // `place`: which tab it is. The first is what a car opens on, so its pictures are fetched first.
+    private func rows(_ tab: LibraryTab, _ place: Int) -> [CPListItem] {
+        let scale = max(1, car?.carTraitCollection.displayScale ?? 2)
+        return tab.items.prefix(CPListTemplate.maximumItemCount).map { item in
             let row = CPListItem(text: item.title, detailText: item.subtitle)
             row.isPlaying = item.playing
             if let progress = item.progress { row.playbackProgress = progress }
@@ -75,7 +77,9 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
                     done()
                 }
             }
-            if let artwork = item.artwork { Artwork.load(artwork.absoluteString) { [weak row] image in row?.setImage(image) } }
+            if let artwork = item.artwork {
+                Artwork.load(artwork.absoluteString, scale: scale, order: place + 1) { [weak row] image in row?.setImage(image) }
+            }
             return row
         }
     }
@@ -99,21 +103,24 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     }
 }
 
-// Rows' pictures, at the size a car draws, each made once while the app runs. What may be
-// fetched, how much and how often is Pictures.swift's.
+// Rows' pictures, at the size a car draws and its screen's own density, each made once while the app
+// runs. What may be fetched, how much, how often, and what is kept is Pictures.swift's.
 @MainActor
 enum Artwork {
     private static let made = NSCache<NSString, UIImage>()
 
-    static func load(_ link: String, _ done: @escaping @MainActor (UIImage) -> Void) {
-        if let image = made.object(forKey: link as NSString) { return done(image) }
+    static func load(_ link: String, scale: CGFloat, order: Int, _ done: @escaping @MainActor (UIImage) -> Void) {
         let size = CPListItem.maximumImageSize
+        let side = Int((max(size.width, size.height) * scale).rounded(.up))
+        let key = "\(side) \(link)" as NSString
+        if let image = made.object(forKey: key) { return done(image) }
         let entries = Library.shared.entries
         Task {
-            guard let data = await Pictures.shared.data(link, entries: entries) else { return }
-            if let image = made.object(forKey: link as NSString) { return done(image) }
-            guard let image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: size) else { return }
-            made.setObject(image, forKey: link as NSString)
+            guard let data = await Pictures.shared.data(link, entries: entries, order: order) else { return }
+            if let image = made.object(forKey: key) { return done(image) }
+            guard let small = await Task.detached(operation: { smallPicture(data, side: side) }).value else { return }
+            let image = UIImage(cgImage: small, scale: scale, orientation: .up)
+            made.setObject(image, forKey: key)
             done(image)
         }
     }
