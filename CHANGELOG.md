@@ -6,6 +6,13 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-28
+
+On iOS and the Mac, pictures the shell fetches are kept, small, and only a picture is opened as one.
+
+Sizes (gzip, from the build): index 12.6 kb, shared 45.3 kb, contract 21.9 kb, controls 16.0 kb,
+look 5.3 kb, and ui 0.4 kb, all as in 0.11.1.
+
 ### Changed
 
 - **A picture the shell fetches on iOS and the Mac is fetched once and kept** (Now Playing's artwork, a
