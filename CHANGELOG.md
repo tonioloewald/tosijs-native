@@ -6,6 +6,16 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **On Android, the artwork given to `media.update` is fetched as every other address is**: each redirect is
+  held to the config's `network`, at most 10 MB is read, in 20 seconds, and only a picture of at most 5000 by
+  5000 pixels is opened. From 0.5.0 to 0.11.2 any redirect was followed and any size read, so a picture's
+  host could end the app that showed it. iOS and the Mac have had this since 0.10.0 (#5153).
+- **On Android, artwork is fetched once and kept**, small, in the app's cache; it stays on the lock screen while
+  the same thing is given another picture, goes when something else plays, and one that couldn't be fetched is
+  asked for again at a later `media.update`. It is up to 512 pixels wide, where it was often 375.
+
 ## [0.11.2] - 2026-12-28
 
 On iOS and the Mac, pictures the shell fetches are kept, small, and only a picture is opened as one.

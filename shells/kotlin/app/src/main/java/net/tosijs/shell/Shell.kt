@@ -811,13 +811,11 @@ class Shell(
                 // The shell fetches the artwork, so it is held to the config's network, as net.text is.
                 if (args.has("artwork")) {
                     val link = args.opt("artwork") as? String ?: ""
-                    val list = capabilities.optJSONArray("network") ?: JSONArray()
-                    val entries = (0 until list.length()).mapNotNull { list.opt(it) as? String }
-                    if (!link.startsWith("https://") || !allowedLink(link, entries)) {
+                    if (!link.startsWith("https://") || !allowedLink(link, networkEntries())) {
                         throw BridgeError("media.update: artwork \"$link\" is not an https address the config's network allows")
                     }
                 }
-                answer(JSONObject().put("status", Media.update(context, args, emit)))
+                answer(JSONObject().put("status", Media.update(context, args, networkEntries(), emit)))
             }
             "media.stop" -> {
                 Media.stop(context)

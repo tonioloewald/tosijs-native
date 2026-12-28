@@ -195,13 +195,15 @@ object Downloads {
   Opens an address the network allows, following each redirect only after checking it
   (allowedMediaLink: https the network allows, plain http too with cleartextMedia): the
   connection and its status, or null if a hop went somewhere the network does not allow.
-  Blocking. `range` is a Range header to send. Shared by downloads and the shell's player.
+  Blocking. `range` is a Range header to send. Shared by downloads, the shell's player, and Pictures.kt.
 */
 internal fun openChecked(
     link: String,
     entries: List<String>,
     cleartext: Boolean,
     range: String?,
+    // How long a silence may be.
+    patience: Int = 60_000,
     // Told each address it asks, the first and every redirect's (a download notes a plain one).
     onHop: (String) -> Unit = {},
 ): Pair<java.net.HttpURLConnection, Int>? {
@@ -210,8 +212,8 @@ internal fun openChecked(
     while (true) {
         onHop(current)
         val connection = java.net.URL(current).openConnection() as java.net.HttpURLConnection
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 60_000
+        connection.connectTimeout = minOf(30_000, patience)
+        connection.readTimeout = patience
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         if (range != null) connection.setRequestProperty("Range", range)

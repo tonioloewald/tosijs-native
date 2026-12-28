@@ -25,7 +25,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -57,11 +56,17 @@ object Media {
     private var title = ""
     private var artist = ""
     private var playing = false
-    // The skips' seconds (null: next and previous instead), and the artwork shown, by address.
+    // The skips' seconds (null: next and previous instead).
     private var skipBack: Double? = null
     private var skipForward: Double? = null
-    private var artworkUrl: String? = null
+    // The artwork asked for last (fetched once, not on every update), and the one drawn, with its address
+    // and what it was drawn for. A picture stays while the same thing is given another (an episode's own
+    // after its show's), and goes with the thing it was drawn for. As NowPlaying in the Swift shell.
+    @Volatile private var artworkUrl: String? = null
     private var artwork: Bitmap? = null
+    private var artworkShown: String? = null
+    private var artworkFor = emptyList<String>()
+    private var described = emptyList<String>()
     private var lastArgs = JSONObject()
     private val main = Handler(Looper.getMainLooper())
 
@@ -109,7 +114,7 @@ object Media {
     }
 
     /** What is playing. Answers "background" while the service keeps it playing on. */
-    fun update(context: Context, args: JSONObject, tellPage: (String, JSONObject) -> Unit): String {
+    fun update(context: Context, args: JSONObject, entries: List<String>, tellPage: (String, JSONObject) -> Unit): String {
         val app = context.applicationContext
         emit = tellPage
         val held = session ?: MediaSession(app, "tosijs-native").apply {
@@ -139,6 +144,13 @@ object Media {
         val skip = args.optJSONObject("skip")
         skipBack = skip?.optDouble("back")?.takeIf { !it.isNaN() }
         skipForward = skip?.optDouble("forward")?.takeIf { !it.isNaN() }
+        val wanted = args.optString("artwork", "").ifEmpty { null }
+        described = listOf("title", "artist", "album").map { args.optString(it, "") }
+        if (wanted != null && artworkShown == wanted) artworkFor = described
+        if (wanted == null || artworkFor != described) {
+            artwork = null
+            artworkShown = null
+        }
         held.setMetadata(metadata(args))
         // Since Android 13 the system draws the buttons from these actions, and from the custom
         // actions where next and previous are not offered: a podcast's skips.
@@ -154,13 +166,7 @@ object Media {
         rate = args.optDouble("rate", 1.0).toFloat()
         position = ((if (native) Playback.position() else args.optDouble("position", 0.0)) * 1000).toLong()
         publish()
-        val wanted = args.optString("artwork", "").ifEmpty { null }
-        if (wanted == null) {
-            artworkUrl = null
-            artwork = null
-        } else if (wanted != artworkUrl) {
-            fetchArtwork(app, wanted)
-        }
+        if (wanted == null) artworkUrl = null else if (wanted != artworkUrl) fetchArtwork(app, wanted, entries)
         keepPlaying(app)
         return if (running) "background" else "foreground"
     }
@@ -227,33 +233,25 @@ object Media {
         return metadata.build()
     }
 
-    // The artwork, fetched off the main thread (the page and the shell both checked the
-    // address is in the config's network), scaled down, then shown if still what is playing.
-    private fun fetchArtwork(context: Context, address: String) {
+    // The artwork, fetched by the shell under the rules every picture is (Pictures.kt), then shown if it is
+    // still what is wanted.
+    private fun fetchArtwork(context: Context, address: String, entries: List<String>) {
         artworkUrl = address
-        artwork = null
-        Thread {
-            val image = try {
-                val connection = java.net.URL(address).openConnection() as javax.net.ssl.HttpsURLConnection
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
-                val bytes = connection.inputStream.use { it.readBytes() }
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                var sample = 1
-                // Small: the session's metadata crosses processes, where a big bitmap is refused.
-                while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            } catch (e: Exception) {
-                null
-            }
+        Pictures.get(context, address, entries, wanted = { artworkUrl == address }) { image ->
             main.post {
-                if (image == null || artworkUrl != address) return@post
+                if (artworkUrl != address) return@post
+                if (image == null) {
+                    // Asked for again by a later update (Pictures says when it may be).
+                    artworkUrl = null
+                    return@post
+                }
                 artwork = image
+                artworkShown = address
+                artworkFor = described
                 session?.setMetadata(metadata(lastArgs))
                 if (running) context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(context))
             }
-        }.start()
+        }
     }
 
     fun stop(context: Context) {
@@ -264,6 +262,9 @@ object Media {
         session = null
         running = false
         playing = false
+        artworkUrl = null
+        artwork = null
+        artworkShown = null
     }
 
     internal fun notification(context: Context): Notification {
