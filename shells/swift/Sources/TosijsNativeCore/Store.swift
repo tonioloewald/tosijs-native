@@ -219,6 +219,20 @@ final class Store {
         return await owned()
     }
 
+    /// `products.manage`: the App Store's page for the player's subscriptions, where the store serves this
+    /// app's products (in a build that isn't the store's, it would be a page with nothing of the app's on it).
+    func manage(_ productId: String) async throws -> Bool {
+        guard productIds.contains(productId), let platform, await served() else { return false }
+        // Nobody is there to close it (a contract run).
+        if quiet { return true }
+        let shown: Bool
+        do { shown = try await platform.manageSubscriptions() } catch {
+            throw BridgeError(message: "products.manage: the App Store did not show its page: \(error.localizedDescription)")
+        }
+        await recheck()
+        return shown
+    }
+
     /// The app is in front again: catch up with anything that changed while it was not.
     func recheck() async {
         guard enabled, ownedIds != nil else { return }

@@ -6,6 +6,13 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`native.manageSubscriptions()`** shows the store's own page for the player's subscriptions to the app, to
+  change or cancel (#5791): Apple's sheet over the app on iOS, which lists what was bought in TestFlight too
+  (the Apple Account's page an app could link to does not), and Google Play's page on Android. `false` where
+  there is none (the web, a direct download).
+
 ### Fixed
 
 - **On Android, the artwork given to `media.update` is fetched as every other address is**: each redirect is

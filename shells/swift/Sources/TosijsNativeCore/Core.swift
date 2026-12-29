@@ -41,6 +41,9 @@ public protocol Platform: AnyObject {
     /// Buys a product, with the system's payment sheet over the app's scene or window.
     /// `options` carries the player's account (`appAccountToken`), when the page gave one.
     func purchase(_ product: Product, options: Set<Product.PurchaseOption>) async throws -> Product.PurchaseResult
+    /// Shows the store's page for the player's subscriptions to this app. True once it was shown (and, where
+    /// it is a sheet over the app, closed).
+    func manageSubscriptions() async throws -> Bool
     /// Whether this install came from a store that takes reviews in the app.
     var reviewable: Bool { get }
     /// Asks the store for its rating prompt. True when the store was asked (it decides
@@ -804,6 +807,8 @@ final class Shell {
             return ["proofs": appStore.enabled ? await appStore.proofs() : []]
         case "products.prices":
             return ["prices": appStore.enabled ? await appStore.prices() : [:]]
+        case "products.manage":
+            return ["opened": try await appStore.manage(try arg("productId"))]
         case "achievements.unlocked":
             return ["unlocked": data.achievements]
         case "achievements.unlock":

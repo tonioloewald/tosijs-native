@@ -361,6 +361,7 @@ export type BridgeMethod =
   | 'products.owned'
   | 'products.purchase'
   | 'products.restore'
+  | 'products.manage'
   | 'products.proofs'
   | 'products.prices'
   | 'achievements.unlocked'
@@ -637,6 +638,13 @@ export interface Native {
   prices(): Promise<
     Record<string, { price: string; period: PricePeriod | null }>
   >
+  /**
+   * Shows the store's own page for the player's subscriptions to this app, to change or cancel:
+   * Apple's sheet over the app on iOS (resolving when it closes), Google Play's page on Android.
+   * `false` where there is none to show (a web build, a direct download). Rejects when none of
+   * the config's products is a subscription.
+   */
+  manageSubscriptions(): Promise<boolean>
   achievements: {
     unlock(achievementId: string): Promise<void>
     unlocked(): Promise<string[]>

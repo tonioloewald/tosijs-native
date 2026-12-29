@@ -65,6 +65,18 @@ const { status, reason } = await native.purchase('cloud_yearly')
 if (status == 'failed') console.warn('purchase failed:', reason)
 ```
 
+A subscription is changed or cancelled with its store, and an app that sells one needs a way there
+(App Review and Google Play both look for it): `manageSubscriptions()` shows the store's own page for
+this app's subscriptions and resolves `true`, or `false` where there is none to show (a web build, a
+direct download). On an iPhone or iPad it is Apple's sheet over the app, which also lists what was
+bought in TestFlight; the link to the Apple Account's subscriptions does not.
+
+```typescript
+manageButton.onclick = async () => {
+  if (!(await native.manageSubscriptions())) showHowToCancel()
+}
+```
+
 ## Saves have a synchronous face too
 
 `saves.storage()` is a localStorage-shaped store (`getItem`, `setItem`, `removeItem`,
@@ -1459,6 +1471,20 @@ export async function createNative(
       const result = await bridge.call('products.restore', {})
       setOwned(result.owned)
       return { entitlements: [...entitlements] }
+    },
+
+    /*
+      The store's own page for the player's subscriptions to this app, to change or cancel. Cancelling is the
+      store's alone, and an app that sells a subscription has to say where it is done. Resolves whether it was
+      shown; what the player did there arrives as any change of ownership does.
+    */
+    manageSubscriptions: async () => {
+      const subscriptions = productIds.filter((id) => config.products.find((product) => product.id == id)?.subscription != null)
+      if (subscriptions.length == 0) throw Error("tosijs-native: manageSubscriptions(): none of the config's products is a subscription")
+      // Google Play's page is one product's: the one the player has, or the first.
+      const productId = subscriptions.find((id) => owned.includes(id)) ?? subscriptions[0]
+      const result = await bridge.call('products.manage', { productId })
+      return result?.opened === true
     },
 
     achievements: {

@@ -66,6 +66,14 @@ final class PhonePlatform: Platform {
         return try await product.purchase(confirmIn: scene, options: options)
     }
 
+    // Apple's sheet over the app: this app's subscriptions, those bought in TestFlight too, which the Apple
+    // Account's own page leaves out.
+    func manageSubscriptions() async throws -> Bool {
+        guard let scene = window?.windowScene else { return false }
+        try await AppStore.showManageSubscriptions(in: scene)
+        return true
+    }
+
     // Every iOS app comes from the App Store, TestFlight or a developer's own build. The
     // prompt shows every time in a developer's build, never in TestFlight, and in the App
     // Store as Apple decides (at most three times a year).
@@ -205,6 +213,7 @@ final class HeadlessPlatform: Platform {
     func purchase(_ product: Product, options: Set<Product.PurchaseOption>) async throws -> Product.PurchaseResult {
         try await product.purchase(options: options)
     }
+    func manageSubscriptions() async throws -> Bool { false }
     var reviewable: Bool { false }
     func requestReview() -> Bool { false }
     func scheduleTask(every: TimeInterval, network: Bool) -> String {

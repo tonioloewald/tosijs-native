@@ -1842,6 +1842,42 @@ test('prices: a shell that prices an unsold product, says nothing, gets a period
   ).toContain(PRICES)
 })
 
+test('manageSubscriptions: a shell that shows no page at a store, or one for a product nobody sells, or says neither, fails', async () => {
+  const MANAGE =
+    "manageSubscriptions says whether the store's page was shown: at a store it is, never for a product the config does not sell, and an app with no subscription may not ask"
+  const shell = (answer: (productId: string) => unknown, store = true) => {
+    const harness: any = broken((method, args: any) =>
+      method === 'products.manage'
+        ? Promise.resolve({ opened: answer(args.productId) })
+        : undefined
+    )
+    harness.store = store
+    return harness
+  }
+  const sold = (id: string) => id === 'contract_monthly'
+  expect(await failures(shell(sold), MANAGE)).toEqual([])
+  expect(
+    await failures(
+      shell(() => false, false),
+      MANAGE
+    )
+  ).toEqual([])
+  expect(await failures(shell(() => false), MANAGE)).toContain(MANAGE)
+  expect(await failures(shell(() => true), MANAGE)).toContain(MANAGE)
+  expect(
+    await failures(
+      shell((id) => id.startsWith('contract_monthly')),
+      MANAGE
+    )
+  ).toContain(MANAGE)
+  expect(
+    await failures(
+      shell(() => undefined, false),
+      MANAGE
+    )
+  ).toContain(MANAGE)
+})
+
 const ASKED =
   'what Siri or a car asks for reaches the page once, listening yet or not, and the answer goes back'
 

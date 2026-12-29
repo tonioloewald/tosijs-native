@@ -237,6 +237,7 @@ export const contractCases = [
       const bridge = await harness.make()
       const args = {
         'products.purchase': { productId: 'contract_unlock' },
+        'products.manage': { productId: 'contract_monthly' },
         'achievements.unlock': { achievementId: 'contract_first' },
         'store.get': { key: 'k' },
         'store.set': { key: 'k', value: 'v' },
@@ -484,6 +485,23 @@ export const contractCases = [
       if (harness.store === true) same(priced, Object.keys(periods).sort(), 'the products the store priced')
       else same(priced, [], 'the products priced with no store')
       same(await n.prices(), raw.prices, 'native.prices()')
+    },
+  },
+  {
+    name: "manageSubscriptions says whether the store's page was shown: at a store it is, never for a product the config does not sell, and an app with no subscription may not ask",
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const { opened } = await bridge.call('products.manage', { productId: 'contract_monthly' })
+      check(typeof opened == 'boolean', `products.manage answered ${JSON.stringify(opened)}`)
+      if (harness.store === true) same(opened, true, "the store's page")
+      same(await n.manageSubscriptions(), opened, 'native.manageSubscriptions()')
+      // What is planted here would be more of the address Google Play's page is opened by.
+      for (const productId of ['contract_gold', 'contract_monthly&package=net.elsewhere', ''])
+        same((await bridge.call('products.manage', { productId })).opened, false, `a page for "${productId}"`)
+      const once = { ...CONTRACT_CONFIG, products: CONTRACT_CONFIG.products.filter((product) => product.subscription == null) }
+      const none = await createNative(once, await harness.make(), { heartbeat: 0 })
+      await rejects(none.manageSubscriptions(), /subscription/, 'manageSubscriptions with no subscription to manage')
     },
   },
   {

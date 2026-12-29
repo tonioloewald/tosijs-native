@@ -66,6 +66,11 @@ final class MacPlatform: NSObject, Platform, @MainActor NSSharingServicePickerDe
         NSWorkspace.shared.open(url)
     }
 
+    // The Mac has no sheet for them: the Apple Account's own page, in the App Store app.
+    func manageSubscriptions() async throws -> Bool {
+        NSWorkspace.shared.open(URL(string: "https://apps.apple.com/account/subscriptions")!)
+    }
+
     func share(title: String?, items: [Any]) async -> String {
         guard let view, sharing == nil else { return "unavailable" }
         return await withCheckedContinuation { continuation in

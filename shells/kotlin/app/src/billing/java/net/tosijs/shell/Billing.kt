@@ -1,5 +1,5 @@
 // Google Play Billing behind `products.owned`, `products.purchase`, `products.restore`,
-// `products.proofs`, `products.prices` and the `owned` event of src/bridge.tjs, in an app whose
+// `products.proofs`, `products.prices`, `products.manage` and the `owned` event of src/bridge.tjs, in an app whose
 // config names products (only such an app is built with this file and the library behind it:
 // app/build.gradle.kts; src/nobilling has the other). The Android side of the Swift shell's
 // Store.swift (#4980).
@@ -19,6 +19,7 @@ package net.tosijs.shell
 
 import android.app.Activity
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.android.billingclient.api.AcknowledgePurchaseParams
@@ -44,6 +45,8 @@ class Billing(context: Context, productIds: List<String>, emit: (String, JSONObj
         const val BUILT = true
     }
 
+    private val sold = productIds.toSet()
+    private val packageName = context.packageName
     private val main = Handler(Looper.getMainLooper())
     private val play = GooglePlay(context.applicationContext, main) { end, rows, why -> purchases.updated(end, rows, why) }
     private val purchases: Purchases = Purchases(
@@ -69,6 +72,11 @@ class Billing(context: Context, productIds: List<String>, emit: (String, JSONObj
         for (product in served) prices.put(product.id, JSONObject().put("price", product.price).put("period", product.period ?: JSONObject.NULL))
         done(prices)
     }
+
+    /** Play's own page for a subscription of this app's, to change or cancel; null for one it doesn't sell. */
+    fun managePage(productId: String): String? =
+        if (productId !in sold) null
+        else "https://play.google.com/store/account/subscriptions?sku=${Uri.encode(productId)}&package=${Uri.encode(packageName)}"
 
     /** Play's purchase sheet for one product, over `activity` (null: no window, a task run). */
     fun purchase(activity: Activity?, productId: String, account: String?, done: (JSONObject) -> Unit) =
