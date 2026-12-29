@@ -21,6 +21,11 @@ All notable changes to tosijs-native. The format follows
   each time, on the phone's own data), as on Android since 0.12.0 (#6108).
 - **The look leaves a checkbox and a radio their own size**, where each was as wide as its line and pushed the
   words beside it off the page; a radio takes the accent colour, as a checkbox does. Switches look as they did.
+- **`settingsPage()` leaves what is in use alone.** Every row was written again on any setting's change, so a
+  slider being dragged jumped back as another setting changed. Each row now follows its own setting. A text
+  its schema refuses is taken back at once, where it stayed until the field was left and something else
+  changed; the names a screen reader says follow the language; and a page made again and again leaves no
+  listeners behind (#5805).
 - A `tosi-page`'s bar is no landmark for a screen reader: a list beside its page had two banners, with no names.
 - `tosijs-native upload --unreviewed` is logged once the build has gone, not before it is made.
 - A signed iOS build leaves none of the provisioning profile in the temporary folder.

@@ -9,8 +9,8 @@
 
   Each setting is a row for its kind: a switch; a choice, which opens a page of its choices;
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
-  its own rows, with its description under them. The rows follow native.settings: a change
-  made elsewhere (the iOS Settings app, another window) shows here.
+  its own rows, with its description under them. Each row is bound to its own setting: a change
+  made elsewhere (the iOS Settings app, another window) shows here, in that row and no other.
 
   Each group is a block in `page.blocks`, where an app adds its own (its cards, a group of its
   own), drawn as the groups are: flat on the backdrop, the same corners and margins (the owner,
@@ -18,7 +18,7 @@
   centred; two, side by side, where the page is 900px wide or more (an iPad held sideways),
   where one column of settings across the whole width looked absurd.
 */
-import { elements } from 'tosijs'
+import { bind, elements, tosi } from 'tosijs'
 import { icons } from 'tosijs-ui/icons'
 import {
   settingChoices,
@@ -28,12 +28,52 @@ import {
   type SettingsSchema,
 } from 'tosijs-native'
 import { tosiPage } from './page'
-import { labelOf, localize, textOf } from './localized'
-import { TosiLocalized } from 'tosijs-ui/localize'
+import { attributesOf, labelOf } from './localized'
 import { row, tosiList } from './list'
 import type { TosiNavStack } from './nav-stack'
 
 type Value = boolean | number | string
+
+/*
+  An app's settings as tosijs state: one for each `native`, so one listener, however many pages show
+  them and however often one is made. A row bound to its setting hears of that one alone: in 0.12.0
+  every row was written again on any change, and a slider in use jumped back as another setting
+  changed. Flat, each under a name of its own ($display$size), since a state's own words (value, path)
+  are names a setting may have.
+*/
+const states = new WeakMap<
+  Native,
+  { pathOf: (key: string) => string; read: () => void }
+>()
+let made = 0
+const nameOf = (key: string) => `$${key.replace('.', '$')}`
+function stateOf(native: Native) {
+  const known = states.get(native)
+  if (known) return known
+  const path = `tosijsNativeSettings${made++}`
+  const values = () =>
+    Object.fromEntries(
+      Object.entries(native.settings.values()).flatMap(([key, value]) =>
+        typeof value === 'object'
+          ? Object.entries(value as Record<string, Value>).map(
+              ([inner, each]) => [nameOf(`${key}.${inner}`), each]
+            )
+          : [[nameOf(key), value as Value]]
+      )
+    )
+  const kept = (tosi({ [path]: values() }) as any)[path]
+  const state = {
+    pathOf: (key: string) => `${path}.${nameOf(key)}`,
+    // A value written as it was tells nobody.
+    read: () => {
+      for (const [name, value] of Object.entries(values()))
+        kept[name].value = value
+    },
+  }
+  states.set(native, state)
+  native.settings.onChange(state.read)
+  return state
+}
 
 export function settingsPage({
   native,
@@ -84,23 +124,48 @@ export function settingsPage({
     picked(field)
       ? settingChoices(field.schema).find((choice) => choice.value === value)
       : undefined
-  const shown = (field: SettingField, value: Value) =>
-    choiceOf(field, value)?.title ?? String(value)
 
-  // Each row's way of showing the current value, run now and on every change.
-  const updates: (() => void)[] = []
-  const refresh = () => updates.forEach((update) => update())
+  const state = stateOf(native)
+  // An element saying a setting's value: now, and whenever that setting changes.
+  const says = <T extends HTMLElement>(
+    element: T,
+    field: SettingField,
+    put: (value: Value) => void
+  ): T => {
+    put(valueOf(field.key))
+    return bind(element, state.pathOf(field.key), {
+      toDOM: (_element, value) => put(value),
+    })
+  }
   const set = async (field: SettingField, value: Value) => {
     try {
-      await native.settings.set(field.key, value)
+      const stored = native.settings.set(field.key, value)
+      // It is the value from here on: said now, not once the shell has answered, when a slider may
+      // have been picked up again.
+      state.read()
+      await stored
       onSet?.(field.key, value)
     } catch (e) {
-      // A value the schema refuses (text over its maximum length): the row shows what is
-      // kept instead.
       console.warn((e as Error).message)
     }
-    refresh()
+    state.read()
   }
+  // What a field was changed to, stored; then the field says what is kept, which is what it was
+  // before where the schema refuses the change (text over its maximum length). Unless it has been
+  // changed again meanwhile: a slider picked up again stays under the finger.
+  const setFrom = async (
+    field: SettingField,
+    said: () => Value,
+    value: Value,
+    put: (value: Value) => void
+  ) => {
+    const asked = said()
+    await set(field, value)
+    if (said() === asked) put(valueOf(field.key))
+  }
+  // A field's name for a screen reader: its row's title.
+  const named = (title: string, own = {}) =>
+    attributesOf(localized, { 'aria-label': title }, own)
 
   const choicesPage = (field: SettingField) =>
     tosiPage(
@@ -129,20 +194,19 @@ export function settingsPage({
     const icon = iconsByKey[field.key]?.()
     if (setting.readOnly || picked(field)) {
       const value = span()
-      // Each update writes only what changed: they all run again on any setting's change and
-      // on a change of language, and a line written with what it already says is drawn again,
-      // a flicker in a page someone is reading (one app's Settings, 2026-12-21).
-      updates.push(() => {
-        const lang = choiceOf(field, valueOf(field.key))?.lang
+      // Written only when it changed: a line written with what it already says is drawn again, a
+      // flicker in a page someone is reading (one app's Settings, 2026-12-21).
+      let saying: Value | null = null
+      says(value, field, (now) => {
+        if (now === saying) return
+        saying = now
+        const choice = choiceOf(field, now)
         // No lang at all otherwise: lang="" would say "unknown", over the page's own.
-        if (lang) {
-          if (value.lang !== lang) value.lang = lang
-        } else if (value.hasAttribute('lang')) value.removeAttribute('lang')
-        const text = textOf(
-          localized && !lang,
-          shown(field, valueOf(field.key))
+        if (choice?.lang) value.lang = choice.lang
+        else value.removeAttribute('lang')
+        value.replaceChildren(
+          labelOf(localized && !choice?.lang, choice?.title ?? String(now))
         )
-        if (value.textContent !== text) value.textContent = text
       })
       return setting.readOnly
         ? row({ icon, title, value, localized })
@@ -159,13 +223,15 @@ export function settingsPage({
       const toggle = input({
         type: 'checkbox',
         class: 'tosi-switch',
-        'aria-label': textOf(localized, title),
-        onChange: () => set(field, toggle.checked),
+        ...named(title),
+        onChange: () =>
+          setFrom(field, () => toggle.checked, toggle.checked, put),
       }) as HTMLInputElement
-      updates.push(() => {
-        const on = valueOf(field.key) === true
+      const put = (value: Value) => {
+        const on = value === true
         if (toggle.checked !== on) toggle.checked = on
-      })
+      }
+      says(toggle, field, put)
       return row({ icon, title, value: toggle, localized })
     }
     if (
@@ -184,15 +250,17 @@ export function settingsPage({
         min: setting.minimum,
         max: setting.maximum,
         step: setting.multipleOf ?? (setting.type === 'integer' ? 1 : 'any'),
-        'aria-label': textOf(localized, title),
+        ...named(title),
         onInput: say,
-        onChange: () => set(field, Number(slider.value)),
+        onChange: () =>
+          setFrom(field, () => slider.value, Number(slider.value), put),
       }) as HTMLInputElement
-      updates.push(() => {
-        const at = String(valueOf(field.key))
+      const put = (value: Value) => {
+        const at = String(value)
         if (slider.value !== at) slider.value = at
         say()
-      })
+      }
+      says(slider, field, put)
       return row({ icon, title, subtitle: said, value: slider, localized })
     }
     // Text, or a number with no bounds to slide between.
@@ -210,14 +278,25 @@ export function settingsPage({
           ? 'numeric'
           : 'decimal'
         : undefined,
-      placeholder: String(setting.default) || localize('Not set'),
-      'aria-label': textOf(localized, title),
-      onChange: () => set(field, number ? Number(text.value) : text.value),
+      ...(String(setting.default) === ''
+        ? named(title, { placeholder: 'Not set' })
+        : { ...named(title), placeholder: String(setting.default) }),
+      onChange: () =>
+        setFrom(
+          field,
+          () => text.value,
+          number ? Number(text.value) : text.value,
+          put
+        ),
+      // What changed elsewhere while it was being typed in.
+      onBlur: () => put(valueOf(field.key)),
     }) as HTMLInputElement
-    updates.push(() => {
-      const now = String(valueOf(field.key))
-      if (document.activeElement !== text && text.value !== now)
-        text.value = now
+    const put = (value: Value) => {
+      const now = String(value)
+      if (text.value !== now) text.value = now
+    }
+    says(text, field, (value) => {
+      if (document.activeElement !== text) put(value)
     })
     return row({ icon, title, value: text, localized })
   }
@@ -253,15 +332,6 @@ export function settingsPage({
     )
   }
 
-  refresh()
-  native.settings.onChange(refresh)
-  // The values shown follow the language too.
-  if (localized)
-    TosiLocalized.allInstances.add({
-      localeChanged: refresh,
-      connectedCallback() {},
-      disconnectedCallback() {},
-    })
   const page = tosiPage(
     { heading, large, localized },
     div({ class: 'tosi-settings' }, blocks)

@@ -11,59 +11,13 @@
 
     bun ui/controls/nav-stack.model.ts [runs] [steps] [seed]
 */
-import { Window } from 'happy-dom'
+import { NativeEvent } from './test-page'
 
 const runs = Number(process.argv[2] ?? 300)
 const steps = Number(process.argv[3] ?? 40)
 const firstSeed = Number(process.argv[4] ?? 1)
 
-// popstate goes to Bun's own global, as the module listens there: with Bun's own Event.
-const NativeEvent = globalThis.Event
-
-// ---- a page, without layout or animation ----
-const page = new Window({ url: 'https://app.test/', width: 390, height: 844 })
 const g = globalThis as any
-for (const key of Object.getOwnPropertyNames(page)) {
-  if (key in g) continue
-  try {
-    g[key] = (page as any)[key]
-  } catch {}
-}
-for (const key of [
-  'window',
-  'document',
-  'navigator',
-  'location',
-  'HTMLElement',
-  'customElements',
-  'getComputedStyle',
-  'requestAnimationFrame',
-  'cancelAnimationFrame',
-  'matchMedia',
-  'Event',
-  'CustomEvent',
-  'Node',
-  'Element',
-  'MutationObserver',
-])
-  if ((page as any)[key] != null) g[key] = (page as any)[key]
-g.ResizeObserver ??= class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-// Shown means in the page and not inert (no layout here); every animation ends at once.
-g.HTMLElement.prototype.getClientRects = function (this: Element) {
-  return this.isConnected ? [{}] : []
-}
-g.HTMLElement.prototype.animate = function () {
-  return {
-    finished: Promise.resolve(),
-    cancel() {},
-    finish() {},
-    onfinish: null,
-  }
-}
 
 // ---- a History that lands each traversal in a later task, as a browser does ----
 type Entry = { state: any }
@@ -94,6 +48,7 @@ class FakeHistory {
     setTimeout(() => {
       this.inFlight--
       this.index = to
+      // To Bun's own global, as the module listens there.
       const event = new NativeEvent('popstate')
       Object.defineProperty(event, 'state', {
         value: structuredClone(this.state),

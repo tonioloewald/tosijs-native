@@ -16,6 +16,25 @@ export const labelOf = (localized: boolean, ref: unknown): any =>
   localized && typeof ref === 'string' && ref !== '' ? tosiLocalized(ref) : ref
 
 /**
+ * Attributes given by the app (`given`, translated when `localized`) and a control's own words
+ * (`own`, always looked up). They follow the language: tosijs-ui applies the map in
+ * `data-tosi-localized` again when it changes, with nothing here to listen or let go.
+ */
+export const attributesOf = (
+  localized: boolean,
+  given: Record<string, string>,
+  own: Record<string, string> = {}
+): Record<string, string> => {
+  const refs = Object.entries(localized ? { ...given, ...own } : own)
+  if (refs.length === 0) return given
+  return {
+    ...given,
+    ...Object.fromEntries(refs.map(([name, ref]) => [name, localize(ref)])),
+    'data-tosi-localized': JSON.stringify(Object.fromEntries(refs)),
+  }
+}
+
+/**
  * Has `render` called again whenever the language changes, while connected: tosijs-ui's
  * documented protocol ("Leveraging TosiLocalized Automatic Updates"), an instance with
  * `localeChanged` in TosiLocalized.allInstances. A component calls `start()` when connected and

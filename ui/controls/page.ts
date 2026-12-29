@@ -206,15 +206,12 @@ export class TosiPage extends withAttributes({
     if (this.navStyle !== style) this.navStyle = style
     const { title, largeTitle, sideTitle, back, backLabel } = this.parts
     const heading = textOf(this.localized, this.heading)
-    title.textContent = heading
-    largeTitle.textContent = heading
-    sideTitle.textContent = heading
-    // A page with no heading has no empty one for a screen reader to stop at. Its room stays: the
-    // bar's columns are laid out round it.
+    // Only what changed: the same text written again is a new node, drawn again.
     for (const each of [title, largeTitle, sideTitle])
-      each.style.visibility = heading === '' ? 'hidden' : ''
+      if (each.textContent !== heading) each.textContent = heading
     back.hidden = !this.hasBack
-    backLabel.textContent = textOf(this.localized, this.back)
+    const before = textOf(this.localized, this.back)
+    if (backLabel.textContent !== before) backLabel.textContent = before
     back.setAttribute('aria-label', localize('Back'))
     const bare =
       !this.hasBack &&
@@ -310,6 +307,9 @@ export class TosiPage extends withAttributes({
     },
     '[part="actions"]': { justifyContent: 'flex-end' },
 
+    // A page with no heading has no empty one for a screen reader to stop at. Its room stays: the
+    // bar's columns are laid out round it.
+    'h1:empty': { visibility: 'hidden' },
     '[part="title"]': {
       margin: '0',
       minWidth: '0',
