@@ -65,13 +65,19 @@ export const LIBRARY_ANSWERS = ['playing', 'notFound', 'failed', 'found', 'unkno
 export const LIBRARY_TABS = 4
 export const LIBRARY_ITEMS = 100
 export const LIBRARY_NAMES = 1000
+// Of a title, what is compared and what Siri is taught: no name is said for longer than this. A title
+// is whatever its publisher wrote, and one of 64,000 accents took 2 seconds to compare, at every ask.
+export const LIBRARY_TITLE = 200
+
+// Never half of a character that takes two.
+const cut = (text: 'A Show'):! '' => text.slice(0, LIBRARY_TITLE).replace(/[\uD800-\uDBFF]$/, '')
 
 /#
 A title as it is compared: lower case, no accents, words of letters and digits with one space
-between them, and no leading article.
+between them, no leading article, and no more than its first 200 characters.
 #/
 export function plainName(text: 'The Daily: Élan!'): 'daily elan' {
-  const words = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word != '')
+  const words = cut(text).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word != '')
   if (words.length > 1 && ['the', 'a', 'an'].includes(words[0])) words.shift()
   return words.join(' ')
 }
@@ -132,6 +138,19 @@ test 'a spoken name finds the title it means' {
   expect(matchName([{ id: 'up', title: 'Up' }], 'up show')).toBe('up')
   expect(matchName(names, '')).toBe(null)
   expect(matchName([], 'the daily')).toBe(null)
+}
+
+test 'a title of any length is compared at once, and taught to Siri by its start' {
+  // Accents out of their order, which normalizing has to sort: with twice as many, four times as long.
+  const hostile = 'a' + '\u0300\u0316'.repeat(100000)
+  const names = [{ id: 'long', title: hostile }, { id: 'b', title: 'The Daily' }]
+  const start = Date.now()
+  expect(matchName(names, 'the daily')).toBe('b')
+  expect(matchName(names, hostile)).toBe('long')
+  expect(Date.now() - start < 200).toBe(true)
+  const wordy = 'word '.repeat(1000)
+  expect(matchName([{ id: 'w', title: wordy }], libraryArgs({ names: [{ id: 'w', title: wordy }] }).names[0])).toBe('w')
+  expect(libraryArgs({ names: [{ id: 'e', title: 'x'.repeat(199) + '😀' }] }).names[0]).toBe('x'.repeat(199))
 }
 
 test 'between equal matches the first given wins' {
@@ -208,7 +227,7 @@ export function libraryArgs(! library = { tabs: [{ id: 'q', title: 'Up next', it
       }),
     })),
     // Titles only: what Siri is taught to hear. Which one was meant is worked out here.
-    names: [...new Set((library.names ?? []).slice(0, LIBRARY_NAMES).map((name) => name.title.trim()))],
+    names: [...new Set((library.names ?? []).slice(0, LIBRARY_NAMES).map((name) => cut(name.title.trim())))],
   }
 }
 

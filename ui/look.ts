@@ -569,7 +569,9 @@ const RULES: TosiStyleSheet = {
     color: 'var(--app-on-accent)',
     _tosiIconSize: '36px',
   },
-  'input, textarea': {
+  // Not a checkbox or a radio, which would be as wide as its line and push the words beside it off the
+  // page. By :where, so the rule is no more specific than it looks, and an app's own still wins.
+  'input:where(:not([type="checkbox"], [type="radio"])), textarea': {
     font: 'inherit',
     color: 'inherit',
     width: '100%',
@@ -618,9 +620,12 @@ const RULES: TosiStyleSheet = {
     _tosiSelectPadding: '0 var(--app-button-padding)',
     _tosiSelectIconPaddingStart: 'var(--app-button-padding)',
   },
-  'input[type="range"], progress, input[type="checkbox"]': {
-    accentColor: 'var(--app-accent)',
-  },
+  'input[type="range"], progress, input[type="checkbox"], input[type="radio"]':
+    {
+      accentColor: 'var(--app-accent)',
+    },
+  // A field's faint edge, so an off switch's track shows over any background.
+  '.tosi-switch': { boxShadow: 'var(--app-field-border)' },
   'input[type="range"], progress': {
     width: '100%',
     padding: 0,

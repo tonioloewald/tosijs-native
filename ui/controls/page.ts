@@ -147,8 +147,9 @@ export class TosiPage extends withAttributes({
   }
 
   content = ({ header, div, h1, button, span, slot }: ElementsProxy) => [
+    // Not a banner: a list beside its page would make two of them, neither named, for a screen reader.
     header(
-      { part: 'bar', onClick: this.toTop },
+      { part: 'bar', role: 'presentation', onClick: this.toTop },
       div(
         { part: 'leading' },
         button(

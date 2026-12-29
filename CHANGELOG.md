@@ -6,6 +6,17 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A name of any length is matched at once.** `native.library` compared whole titles, and one its publisher had
+  filled with accents held every ask by voice: 24 seconds for 200,000 of them. The first 200 characters are
+  compared now, and taught to Siri (#5805). Since 0.10.0.
+- **The look leaves a checkbox and a radio their own size**, where each was as wide as its line and pushed the
+  words beside it off the page; a radio takes the accent colour, as a checkbox does. Switches look as they did.
+- A `tosi-page`'s bar is no landmark for a screen reader: a list beside its page had two banners, with no names.
+- `tosijs-native upload --unreviewed` is logged once the build has gone, not before it is made.
+- A signed iOS build leaves none of the provisioning profile in the temporary folder.
+
 ## [0.12.0] - 2026-12-29
 
 A way to the store's own page for a subscription, and artwork on Android fetched by the rules, once, and kept.

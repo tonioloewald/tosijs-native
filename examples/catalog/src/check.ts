@@ -241,8 +241,6 @@ export async function checkShell(
         field.style.width = '90px'
         const tick = document.createElement('input')
         tick.type = 'checkbox'
-        // Sized, as an app's is: the look gives a bare one a text field's width (#5805).
-        tick.style.width = '22px'
         const alone = document.createElement('input')
         alone.style.width = 'auto'
         const { page, holder } = holdPage(
@@ -262,6 +260,11 @@ export async function checkShell(
             // shrink to nothing was a least width of 0.
             if (getComputedStyle(tick).minWidth === '0px')
               throw new Error(`at ${scale} a checkbox may shrink to nothing`)
+            // Nor may it be as wide as its line, as a text field is (#5805).
+            if (tick.offsetWidth > 60)
+              throw new Error(
+                `at ${scale} a checkbox is ${tick.offsetWidth}px wide`
+              )
             const { scroller } = page as unknown as { scroller: HTMLElement }
             const over = scroller.scrollWidth - scroller.clientWidth
             if (over > 1)

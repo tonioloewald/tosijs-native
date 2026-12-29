@@ -25,7 +25,7 @@
   permission the config does not declare, and a build number of its own.
 */
 import { mkdir, rm, writeFile } from 'node:fs/promises'
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -258,22 +258,33 @@ export function testStoreEnvironment(): Record<string, string> {
   }
 }
 
+// A provisioning profile's entitlements, one (`raw`) or all of them (`xml1`), with nothing of it left
+// in the temporary folder.
+function entitlementsIn(
+  profile: string,
+  key: string,
+  as: 'raw' | 'xml1'
+): string {
+  const folder = mkdtempSync(join(tmpdir(), 'tosijs-profile-'))
+  try {
+    const plist = join(folder, 'p.plist')
+    run(['security', 'cms', '-D', '-i', profile, '-o', plist])
+    return run(['plutil', '-extract', key, as, '-o', '-', plist])
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
 // The App ID prefix the named profile grants this app. The app's application-identifier
 // must carry it or a phone refuses the install, and it is not always the team's id: a
 // team's wildcard profile can carry an older prefix (`E5ZY5BQFN8.*` on a team whose id is
 // TSAD7CQ4HH). Read from the profile the caller named, never looked for.
 export function profilePrefix(profile: string, id: string): string {
-  const plist = join(mkdtempSync(join(tmpdir(), 'tosijs-profile-')), 'p.plist')
-  run(['security', 'cms', '-D', '-i', profile, '-o', plist])
-  const granted = run([
-    'plutil',
-    '-extract',
+  const granted = entitlementsIn(
+    profile,
     'Entitlements.application-identifier',
-    'raw',
-    '-o',
-    '-',
-    plist,
-  ]).trim()
+    'raw'
+  ).trim()
   const prefix = granted.slice(0, granted.indexOf('.'))
   const pattern = granted.slice(prefix.length + 1)
   const covers = pattern.endsWith('*')
@@ -287,18 +298,9 @@ export function profilePrefix(profile: string, id: string): string {
 // Whether the named profile grants an entitlement. A phone refuses to install an app signed
 // with one its profile lacks ("invalid entitlements"), so a build checks before it signs.
 export function profileGrants(profile: string, entitlement: string): boolean {
-  const plist = join(mkdtempSync(join(tmpdir(), 'tosijs-profile-')), 'p.plist')
-  run(['security', 'cms', '-D', '-i', profile, '-o', plist])
-  const granted = run([
-    'plutil',
-    '-extract',
-    'Entitlements',
-    'xml1',
-    '-o',
-    '-',
-    plist,
-  ])
-  return granted.includes(`<key>${entitlement}</key>`)
+  return entitlementsIn(profile, 'Entitlements', 'xml1').includes(
+    `<key>${entitlement}</key>`
+  )
 }
 
 // The Associated Domains entitlement for the config's appLinks, `applinks:<domain>` for each:

@@ -348,20 +348,27 @@ export function checkUpload(flags: Flags): void {
   closed and open tracks, whose bundle can be promoted to production) a pre-minor one. Refused, before anything is built, unless --unreviewed says
   why, which is logged.
 */
-function requireReview(app: App, kind: Upload, flags: Flags): void {
+function requireReview(app: App, kind: Upload, flags: Flags): () => void {
   const problem = reviewProblem(app.dir, kind, app.web)
-  if (problem == null) return console.log(`✓ reviewed (${WEB_BUILD_NOTE})`)
+  if (problem == null) {
+    console.log(`✓ reviewed (${WEB_BUILD_NOTE})`)
+    return () => {}
+  }
   const reason = text(flags, 'unreviewed')
   if (!reason)
     throw new Error(
       `upload refused: ${problem}. To send it anyway: --unreviewed "<why>", logged in ${UNREVIEWED_LOG}`
     )
-  const file = logUnreviewed(app.dir, kind, reason, problem)
-  console.warn(
-    `⚠ sending with no review covering it: ${reason} (logged in ${
-      relative(process.cwd(), file) || file
-    }: commit it)`
-  )
+  console.warn(`⚠ sending with no review covering it: ${reason}`)
+  // Logged once it has gone: one refused or failed sent nothing.
+  return () => {
+    const file = logUnreviewed(app.dir, kind, reason, problem)
+    console.warn(
+      `⚠ sent with no review covering it: logged in ${
+        relative(process.cwd(), file) || file
+      } (commit it)`
+    )
+  }
 }
 
 // A new store build, uploaded in the developer's account: to App Store Connect by Xcode, or
@@ -369,7 +376,7 @@ function requireReview(app: App, kind: Upload, flags: Flags): void {
 async function upload(app: App, flags: Flags) {
   checkUpload(flags)
   const android = text(flags, 'target') === 'android'
-  requireReview(
+  const sent = requireReview(
     app,
     (android && (text(flags, 'track') ?? 'internal') === 'internal') ||
       flags.internal === true
@@ -377,7 +384,11 @@ async function upload(app: App, flags: Flags) {
       : 'store',
     flags
   )
-  if (android) return uploadAndroid(app, flags)
+  await (android ? uploadAndroid(app, flags) : uploadApple(app, flags))
+  sent()
+}
+
+async function uploadApple(app: App, flags: Flags) {
   const team = text(flags, 'team', 'APPLE_TEAM_ID')
   if (!team)
     throw new Error(
