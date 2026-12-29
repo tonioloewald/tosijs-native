@@ -204,6 +204,8 @@ internal fun openChecked(
     range: String?,
     // How long a silence may be.
     patience: Int = 60_000,
+    // Given each connection before it is asked for anything, to close if it takes too long (Pictures.kt).
+    opened: (java.net.HttpURLConnection) -> Unit = {},
     // Told each address it asks, the first and every redirect's (a download notes a plain one).
     onHop: (String) -> Unit = {},
 ): Pair<java.net.HttpURLConnection, Int>? {
@@ -217,6 +219,7 @@ internal fun openChecked(
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         if (range != null) connection.setRequestProperty("Range", range)
+        opened(connection)
         val code = connection.responseCode
         if (code !in 300..399) return connection to code
         val location = connection.getHeaderField("Location")

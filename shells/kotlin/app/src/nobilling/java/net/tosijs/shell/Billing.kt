@@ -20,7 +20,7 @@ class Billing(context: Context, productIds: List<String>, emit: (String, JSONObj
     fun recheck() {}
     fun proofs(done: (JSONArray) -> Unit, failed: (String) -> Unit) = done(JSONArray())
     fun close() {}
-    fun managePage(productId: String): String? = null
+    fun managePage(productId: String, done: (String?) -> Unit) = done(null)
     internal fun slow(seconds: Double) {}
     fun prices(done: (JSONObject) -> Unit) = done(JSONObject())
     fun purchase(activity: Activity?, productId: String, account: String?, done: (JSONObject) -> Unit) =

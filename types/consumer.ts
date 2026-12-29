@@ -78,6 +78,8 @@ export async function boot(): Promise<boolean> {
     await native.prices()
   const shown: string = prices.full_game?.price ?? ''
   void shown
+  const managed: boolean = await native.manageSubscriptions()
+  void managed
   const { status }: { status: PurchaseStatus } = await native.purchase(
     'full_game'
   )

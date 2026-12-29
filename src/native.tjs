@@ -66,14 +66,18 @@ if (status == 'failed') console.warn('purchase failed:', reason)
 ```
 
 A subscription is changed or cancelled with its store, and an app that sells one needs a way there
-(App Review and Google Play both look for it): `manageSubscriptions()` shows the store's own page for
-this app's subscriptions and resolves `true`, or `false` where there is none to show (a web build, a
-direct download). On an iPhone or iPad it is Apple's sheet over the app, which also lists what was
-bought in TestFlight; the link to the Apple Account's subscriptions does not.
+(App Review and Google Play both look for it). `manageSubscriptions()` shows the store's own page for
+this app's subscriptions: on an iPhone or iPad Apple's sheet over the app (resolving once it closes), on
+Android Google Play's page, and on the Mac the Apple Account's page, which leaves out what was bought in
+TestFlight. It resolves `true` when that was shown, which doesn't say the player has a subscription there:
+one bought on another platform is on that one's page. It resolves `false` where the store doesn't serve
+the app's subscription (a web build, a direct download) or can't be reached just now, and rejects when
+the store fails to show its page, or when none of the config's products is a subscription.
 
 ```typescript
 manageButton.onclick = async () => {
-  if (!(await native.manageSubscriptions())) showHowToCancel()
+  const shown = await native.manageSubscriptions().catch(() => false)
+  if (!shown) showHowToCancel()
 }
 ```
 

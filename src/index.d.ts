@@ -640,9 +640,10 @@ export interface Native {
   >
   /**
    * Shows the store's own page for the player's subscriptions to this app, to change or cancel:
-   * Apple's sheet over the app on iOS (resolving when it closes), Google Play's page on Android.
-   * `false` where there is none to show (a web build, a direct download). Rejects when none of
-   * the config's products is a subscription.
+   * Apple's sheet over the app on iOS (resolving when it closes), Google Play's page on Android,
+   * the Apple Account's page on the Mac. `false` where the store doesn't serve the app's
+   * subscription (a web build, a direct download) or can't be reached now. Rejects when the store
+   * fails to show it, and when none of the config's products is a subscription.
    */
   manageSubscriptions(): Promise<boolean>
   achievements: {

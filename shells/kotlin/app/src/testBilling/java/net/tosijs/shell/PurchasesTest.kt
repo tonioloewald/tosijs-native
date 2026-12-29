@@ -268,6 +268,25 @@ class PurchasesTest {
         assertTrue(end!!.reason!!.contains("window"))
     }
 
+    @Test fun thePageToManageASubscriptionIsOnlyForOneThatIsServedHere() {
+        fun serves(bench: Bench, id: String): Boolean? {
+            var said: Boolean? = null
+            bench.purchases.serves(id) { said = it }
+            bench.pass(60_000)
+            return said
+        }
+        val b = Bench()
+        assertEquals(true, serves(b, SUB))
+        assertEquals(false, serves(b, "somebody_elses"))
+        val none = Bench()
+        none.play.connection = Connection.NO_STORE
+        assertEquals(false, serves(none, SUB))
+        // It never answers: no, rather than never.
+        val silent = Bench()
+        silent.play.connection = null
+        assertEquals(false, serves(silent, SUB))
+    }
+
     @Test fun onlyRenewalsThePageHasAWordForArePriced() {
         val words = mapOf("P1D" to "day", "P1W" to "week", "P7D" to "week", "P1M" to "month", "P1Y" to "year", "P12M" to "year")
         for ((iso, word) in words) assertEquals(iso, word, renewal(iso))

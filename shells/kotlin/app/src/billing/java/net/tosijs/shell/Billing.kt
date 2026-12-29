@@ -45,7 +45,6 @@ class Billing(context: Context, productIds: List<String>, emit: (String, JSONObj
         const val BUILT = true
     }
 
-    private val sold = productIds.toSet()
     private val packageName = context.packageName
     private val main = Handler(Looper.getMainLooper())
     private val play = GooglePlay(context.applicationContext, main) { end, rows, why -> purchases.updated(end, rows, why) }
@@ -73,10 +72,13 @@ class Billing(context: Context, productIds: List<String>, emit: (String, JSONObj
         done(prices)
     }
 
-    /** Play's own page for a subscription of this app's, to change or cancel; null for one it doesn't sell. */
-    fun managePage(productId: String): String? =
-        if (productId !in sold) null
-        else "https://play.google.com/store/account/subscriptions?sku=${Uri.encode(productId)}&package=${Uri.encode(packageName)}"
+    /** Play's own page for a subscription of this app's, to change or cancel; null for one it doesn't serve here. */
+    fun managePage(productId: String, done: (String?) -> Unit) = purchases.serves(productId) { served ->
+        done(
+            if (!served) null
+            else "https://play.google.com/store/account/subscriptions?sku=${Uri.encode(productId)}&package=${Uri.encode(packageName)}",
+        )
+    }
 
     /** Play's purchase sheet for one product, over `activity` (null: no window, a task run). */
     fun purchase(activity: Activity?, productId: String, account: String?, done: (JSONObject) -> Unit) =

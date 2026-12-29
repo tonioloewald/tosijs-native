@@ -710,8 +710,7 @@ class Shell(
             }
             "products.proofs" -> billing.proofs({ answer(JSONObject().put("proofs", it)) }, fail)
             "products.prices" -> billing.prices { answer(JSONObject().put("prices", it)) }
-            "products.manage" -> {
-                val page = billing.managePage(arg("productId"))
+            "products.manage" -> billing.managePage(arg("productId")) { page ->
                 answer(JSONObject().put("opened", page != null && (Debug.unattended(context) || platform.open(page))))
             }
             "achievements.unlocked" -> answer(JSONObject().put("unlocked", achievements))

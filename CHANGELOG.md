@@ -9,16 +9,23 @@ All notable changes to tosijs-native. The format follows
 ### Added
 
 - **`native.manageSubscriptions()`** shows the store's own page for the player's subscriptions to the app, to
-  change or cancel (#5791): Apple's sheet over the app on iOS, which lists what was bought in TestFlight too
-  (the Apple Account's page an app could link to does not), and Google Play's page on Android. `false` where
-  there is none (the web, a direct download).
+  change or cancel (#5791): Apple's sheet over the app on iOS, Google Play's page on Android, and the Apple
+  Account's page on the Mac. `false` where the store doesn't serve the app's subscription (the web, a direct
+  download) or can't be reached. The Apple Account's page, all an app could link to, leaves out what was
+  bought in TestFlight. Seen in the Simulator with a test subscription, and not yet on a device.
 
-### Fixed
+### Security
 
-- **On Android, the artwork given to `media.update` is fetched as every other address is**: each redirect is
-  held to the config's `network`, at most 10 MB is read, in 20 seconds, and only a picture of at most 5000 by
-  5000 pixels is opened. From 0.5.0 to 0.11.2 any redirect was followed and any size read, so a picture's
-  host could end the app that showed it. iOS and the Mac have had this since 0.10.0 (#5153).
+- **On Android, Now Playing's artwork is fetched under the config's network rules** (#5153), as on Apple
+  platforms since 0.10.0: a redirect was followed wherever it led, and a picture of any size was read and
+  opened, so its host could end the app that showed it. Each redirect is checked now, at most 10 MB is read,
+  in 20 seconds however slow the host, and only a picture of a kind hosts send, of at most 5000 by 5000
+  pixels, is opened. Affects 0.5.0-rc.0 to 0.11.2 on Android, in apps that pass artwork to
+  `native.media.update`, until they are built again. No advisory: the address is one the app's own page
+  gave, and nothing of the answer but the picture is shown.
+
+### Changed
+
 - **On Android, artwork is fetched once and kept**, small, in the app's cache; it stays on the lock screen while
   the same thing is given another picture, goes when something else plays, and one that couldn't be fetched is
   asked for again at a later `media.update`. It is up to 512 pixels wide, where it was often 375.

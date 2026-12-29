@@ -488,13 +488,15 @@ export const contractCases = [
     },
   },
   {
-    name: "manageSubscriptions says whether the store's page was shown: at a store it is, never for a product the config does not sell, and an app with no subscription may not ask",
+    name: "manageSubscriptions says whether the store's page was shown: it is where the store serves the subscription, and only there, and an app with no subscription may not ask",
     run: async (harness) => {
       const bridge = await harness.make()
       const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
       const { opened } = await bridge.call('products.manage', { productId: 'contract_monthly' })
       check(typeof opened == 'boolean', `products.manage answered ${JSON.stringify(opened)}`)
-      if (harness.store === true) same(opened, true, "the store's page")
+      // Where the store serves the subscription, and nowhere else: a direct download has no page of its own there.
+      const { prices } = await bridge.call('products.prices', {})
+      same(opened, prices?.contract_monthly != null, "the store's page")
       same(await n.manageSubscriptions(), opened, 'native.manageSubscriptions()')
       // What is planted here would be more of the address Google Play's page is opened by.
       for (const productId of ['contract_gold', 'contract_monthly&package=net.elsewhere', ''])

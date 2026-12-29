@@ -222,7 +222,7 @@ final class Store {
     /// `products.manage`: the App Store's page for the player's subscriptions, where the store serves this
     /// app's products (in a build that isn't the store's, it would be a page with nothing of the app's on it).
     func manage(_ productId: String) async throws -> Bool {
-        guard productIds.contains(productId), let platform, await served() else { return false }
+        guard let platform, await served(), products[productId] != nil else { return false }
         // Nobody is there to close it (a contract run).
         if quiet { return true }
         let shown: Bool

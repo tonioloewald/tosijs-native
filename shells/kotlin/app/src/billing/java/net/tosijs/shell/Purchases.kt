@@ -216,6 +216,9 @@ class Purchases(
         done(found.values.filter { it.price != null && (it.kind == ProductKind.ONE_TIME || it.period != null) })
     }
 
+    /** Whether the store serves a product here: Play's page for one it doesn't has nothing of the app's on it. */
+    fun serves(id: String, done: (Boolean) -> Unit) = fetch { done(id in it) }
+
     private fun failed(why: String) = PurchaseEnd("failed", ownedNow(), reason = why)
 
     private fun settle(end: PurchaseEnd) {
