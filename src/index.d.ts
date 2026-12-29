@@ -158,8 +158,11 @@ export interface Library {
     icon?: LibraryIcon
     items: LibraryItem[]
   }[]
-  /** what can be asked for by name, the likeliest first */
-  names?: { id: string; title: string }[]
+  /**
+   * what can be asked for by name, the likeliest first; one that is `untaught` is matched here and
+   * never given to the system (Siri), such as a private feed's
+   */
+  names?: { id: string; title: string; untaught?: boolean }[]
 }
 /** What an ask would play; its `id` is what the handler is then given. */
 export interface LibraryFound {

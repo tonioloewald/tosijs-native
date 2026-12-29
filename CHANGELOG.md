@@ -6,6 +6,12 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`library.set`'s names take `untaught: true`** (#5846): matched like any other when somebody asks, and never
+  given to the system. A private feed's titles don't belong in Siri's vocabulary, so an app kept them back and
+  needed a matcher of its own to find them.
+
 ### Fixed
 
 - **A name of any length is matched at once.** `native.library` compared whole titles, and one its publisher had

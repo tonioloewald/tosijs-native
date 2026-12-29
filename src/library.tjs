@@ -41,6 +41,9 @@ whichever way it fails, Siri says only that something went wrong. A phone in a p
 started the app just for this: its page is then the whole app with no window (`native.headless` is
 false, `document.visibilityState` is `hidden`), and opening the phone shows that same page.
 
+A name marked `untaught: true` is matched like any other and never leaves the page: for one that
+isn't to be given to the system, such as a private feed's.
+
 Matching a spoken name is done here, once, the same on every shell (`matchName`): whole titles
 before parts, ignoring case, accents, punctuation and a leading "the", and the page's own order
 between equals.
@@ -153,6 +156,17 @@ test 'a title of any length is compared at once, and taught to Siri by its start
   expect(libraryArgs({ names: [{ id: 'e', title: 'x'.repeat(199) + '😀' }] }).names[0]).toBe('x'.repeat(199))
 }
 
+test 'an untaught name is matched, and never given to the shell' {
+  const names = [{ id: 'mine', title: 'Members Only', untaught: true }, { id: 'show', title: 'A Show', untaught: false }]
+  expect(libraryProblems({ names })).toEqual([])
+  expect(matchName(names, 'members only')).toBe('mine')
+  expect(JSON.stringify(libraryArgs({ names }))).toBe('{"tabs":[],"names":["A Show"]}')
+  expect(libraryProblems({ names: [{ id: 'mine', title: 'Members Only', untaught: 'yes' }] })).toEqual(['names[0].untaught is true or false'])
+  // They take no taught name's place.
+  const many = Array.from({ length: LIBRARY_NAMES }, (_, i) => ({ id: `${i}`, title: `Mine ${i}`, untaught: true }))
+  expect(libraryArgs({ names: [...many, { id: 'show', title: 'A Show' }] }).names).toEqual(['A Show'])
+}
+
 test 'between equal matches the first given wins' {
   expect(matchName([{ id: 'new', title: 'Morning News Two' }, { id: 'old', title: 'Morning News One' }], 'morning news')).toBe('new')
 }
@@ -193,7 +207,11 @@ export function libraryProblems(! library = { tabs: [], names: [] }, artwork = n
       if (item.artwork != null && !(artwork?.(item.artwork) ?? true)) problems.push(`${at}.artwork is an https image the config's network allows`)
     })
   })
-  lists.names.forEach((name, index) => entry(`names[${index}]`, name))
+  lists.names.forEach((name, index) => {
+    if (!entry(`names[${index}]`, name)) return
+    // Anything else would be taught, which is what it was marked to prevent.
+    if (name.untaught != null && typeof name.untaught != 'boolean') problems.push(`names[${index}].untaught is true or false`)
+  })
   return problems
 }
 
@@ -227,7 +245,7 @@ export function libraryArgs(! library = { tabs: [{ id: 'q', title: 'Up next', it
       }),
     })),
     // Titles only: what Siri is taught to hear. Which one was meant is worked out here.
-    names: [...new Set((library.names ?? []).slice(0, LIBRARY_NAMES).map((name) => cut(name.title.trim())))],
+    names: [...new Set((library.names ?? []).filter((name) => name.untaught !== true).slice(0, LIBRARY_NAMES).map((name) => cut(name.title.trim())))],
   }
 }
 

@@ -1571,6 +1571,7 @@ export const contractCases = [
       await rejects(n.library.set({ tabs: [tab(), tab()] }), /another tab/, 'two tabs with one id')
       await rejects(n.library.set({ tabs: [tab({ items: [{ id: 'one', title: 'One', artwork: 'https://elsewhere.invalid/a.png' }] })] }), /artwork/, 'artwork outside the network')
       await rejects(n.library.set({ names: [{ id: 'show' }] }), /names\[0\]/, 'a name with no title')
+      await rejects(n.library.set({ names: [{ id: 'show', title: 'A Show', untaught: 'yes' }] }), /untaught/, 'a name that may or may not be taught')
       await n.library.set({ tabs: [tab({ icon: 'queue' })], names: [{ id: 'show', title: 'A Show' }] })
       // A bare host is an address too: the shell is given it as it was checked.
       await n.library.set({ tabs: [tab({ items: [{ id: 'one', title: 'One', artwork: 'https://allowed.invalid' }] })] })
@@ -1673,6 +1674,9 @@ export const contractCases = [
       })
       same(await look({ name: 'contract show' }), { status: 'found', id: 'episode', title: 'An Episode', subtitle: 'The Contract Show' }, 'what a look found')
       same(looked, [{ id: 'show', name: 'contract show', latest: false, from: 'siri' }], 'what the look was asked')
+      await n.library.set({ names: [{ id: 'mine', title: 'Members Only', untaught: true }] })
+      await look({ name: 'members only' })
+      same(looked.at(-1)?.id, 'mine', 'a name the system was not taught, asked for')
       found = null
       same((await look({ name: 'Something Else' })).status, 'notFound', 'a look that finds nothing')
       found = { id: 'episode' }
