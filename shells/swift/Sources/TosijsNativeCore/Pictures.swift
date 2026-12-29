@@ -119,7 +119,7 @@ final class Pictures {
     private let folder: PictureFolder
     private let kept = NSCache<NSString, NSData>()
     private var asking: [String: Task<Data?, Never>] = [:]
-    private var refusedUntil: [String: Date] = [:]
+    private(set) var refusedUntil: [String: Date] = [:]
     private var fetching = 0
     private var waiting: [(link: String, go: CheckedContinuation<Void, Never>)] = []
     /// How soon each is wanted: by whoever asked for it that wants it soonest, whenever they asked.
@@ -183,7 +183,8 @@ final class Pictures {
             return (true, small)
         }.value
         next()
-        // One that came and can't be opened won't be any better soon, and may be 10 MB of the phone's data.
+        // One that came and can't be opened, or is too large, won't be any better soon, and may be 10 MB of
+        // the phone's data.
         if let data { remember(link, data) } else { refusedUntil[link] = Date().addingTimeInterval(came ? 24 * 60 * 60 : 5 * 60) }
         return data
     }
@@ -202,12 +203,15 @@ final class Pictures {
         waiting.remove(at: first).go.resume()
     }
 
+    /// What a picture's host sent: nil if it didn't come, and empty if there is more of it than the limit
+    /// (as there will be the next time).
     private nonisolated static func fetch(_ url: URL, entries: [String], session: URLSession) async -> Data? {
         let hops = Hops(entries: entries)
         guard let (bytes, response) = try? await session.bytes(for: URLRequest(url: url), delegate: hops),
-              hops.refused == nil, let http = response as? HTTPURLResponse, http.statusCode == 200,
-              http.expectedContentLength <= Int64(pictureLimit)
+              hops.refused == nil, let http = response as? HTTPURLResponse, http.statusCode == 200
         else { return nil }
-        return (try? await readCapped(bytes, limit: pictureLimit)) ?? nil
+        if http.expectedContentLength > Int64(pictureLimit) { bytes.task.cancel(); return Data() }
+        // `try?` would make one nil of the two.
+        do { return try await readCapped(bytes, limit: pictureLimit) ?? Data() } catch { return nil }
     }
 }

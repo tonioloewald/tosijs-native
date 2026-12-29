@@ -17,6 +17,8 @@ All notable changes to tosijs-native. The format follows
 - **A name of any length is matched at once.** `native.library` compared whole titles, and one its publisher had
   filled with accents held every ask by voice: 24 seconds for 200,000 of them. The first 200 characters are
   compared now, and taught to Siri (#5805). Since 0.10.0.
+- On iOS and the Mac, a picture over 10 MB is asked for again after a day, not every five minutes (up to 10 MB
+  each time, on the phone's own data), as on Android since 0.12.0 (#6108).
 - **The look leaves a checkbox and a radio their own size**, where each was as wide as its line and pushed the
   words beside it off the page; a radio takes the accent colour, as a checkbox does. Switches look as they did.
 - A `tosi-page`'s bar is no landmark for a screen reader: a list beside its page had two banners, with no names.

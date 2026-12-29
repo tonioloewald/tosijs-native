@@ -108,6 +108,12 @@ final class PicturesTests: XCTestCase {
         let data = await pictures.data("https://pictures.example/endless", entries: network)
         XCTAssertNil(data)
         XCTAssertLessThan(FakeWeb.sent, 40 * 1024 * 1024, "it went on being read well past the limit")
+        // Not all of it again in five minutes, as one that didn't come is.
+        _ = await pictures.data("https://pictures.example/missing", entries: network)
+        let wait = { (path: String) in pictures.refusedUntil["https://pictures.example/\(path)"]?.timeIntervalSinceNow ?? 0 }
+        let (large, missing) = await MainActor.run { (wait("endless"), wait("missing")) }
+        XCTAssertGreaterThan(large, 23 * 60 * 60)
+        XCTAssertLessThan(missing, 6 * 60)
     }
 
     func testAHundredRowsWithOnePictureAskOnce() async {

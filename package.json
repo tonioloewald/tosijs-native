@@ -216,7 +216,8 @@
     ],
     "securityGuards": [
       "src/contract-teeth.test.ts",
-      "src/config.test.ts"
+      "src/config.test.ts",
+      "bin/network.test.ts"
     ]
   },
   "peerDependencies": {
