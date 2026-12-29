@@ -8,7 +8,8 @@ import XCTest
 // A web of its own: no request leaves the test.
 private final class FakeWeb: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var asked: [String] = []
-    nonisolated(unsafe) static var sent = 0
+    /// Whether the endless picture was let go before its end; nil while it is still being sent.
+    nonisolated(unsafe) static var gaveUp: Bool?
     /// What every other address answers, and how long it takes to.
     nonisolated(unsafe) static var picture = Data()
     nonisolated(unsafe) static var slow = false
@@ -32,12 +33,14 @@ private final class FakeWeb: URLProtocol, @unchecked Sendable {
         case "/endless":
             client?.urlProtocol(self, didReceive: answer(200), cacheStoragePolicy: .notAllowed)
             let piece = Data(count: 1024 * 1024)
+            // Until it is told to stop, ten seconds at most: how much it gets rid of meanwhile says only how
+            // fast this Mac reads (a debug build, a byte at a time), since nothing holds it back.
             DispatchQueue.global().async {
-                for _ in 0 ..< 60 where !self.stopped {
-                    FakeWeb.sent += piece.count
+                for _ in 0 ..< 200 where !self.stopped {
                     self.client?.urlProtocol(self, didLoad: piece)
-                    Thread.sleep(forTimeInterval: 0.02)
+                    Thread.sleep(forTimeInterval: 0.05)
                 }
+                FakeWeb.gaveUp = self.stopped
                 if !self.stopped { self.client?.urlProtocolDidFinishLoading(self) }
             }
         case "/missing":
@@ -76,7 +79,7 @@ final class PicturesTests: XCTestCase {
     /// The app started again is another of these, over the same folder.
     private func pictures() -> Pictures {
         FakeWeb.asked = []
-        FakeWeb.sent = 0
+        FakeWeb.gaveUp = nil
         FakeWeb.most = 0
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeWeb.self]
@@ -107,7 +110,8 @@ final class PicturesTests: XCTestCase {
         let pictures = pictures()
         let data = await pictures.data("https://pictures.example/endless", entries: network)
         XCTAssertNil(data)
-        XCTAssertLessThan(FakeWeb.sent, 40 * 1024 * 1024, "it went on being read well past the limit")
+        for _ in 0 ..< 50 where FakeWeb.gaveUp == nil { try? await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(FakeWeb.gaveUp, true, "it was read to its end, past the limit")
         // Not all of it again in five minutes, as one that didn't come is.
         _ = await pictures.data("https://pictures.example/missing", entries: network)
         let wait = { (path: String) in pictures.refusedUntil["https://pictures.example/\(path)"]?.timeIntervalSinceNow ?? 0 }

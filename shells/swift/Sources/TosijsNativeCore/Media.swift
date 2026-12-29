@@ -51,15 +51,7 @@ final class NowPlaying {
         if let artist = args["artist"] as? String { info[MPMediaItemPropertyArtist] = artist }
         if let album = args["album"] as? String { info[MPMediaItemPropertyAlbumTitle] = album }
         info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
-        // What sort of thing it is, for Siri asked what's playing: a podcast says its show too.
-        switch kind {
-        case "podcasts":
-            info[MPMediaItemPropertyMediaType] = MPMediaType.podcast.rawValue
-            info[MPMediaItemPropertyPodcastTitle] = args["album"] as? String ?? args["artist"] as? String
-        case "audiobooks": info[MPMediaItemPropertyMediaType] = MPMediaType.audioBook.rawValue
-        case "music": info[MPMediaItemPropertyMediaType] = MPMediaType.music.rawValue
-        default: break
-        }
+        info.merge(Self.sort(kind, args)) { $1 }
         if let duration = args["duration"] as? Double { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let position = args["position"] as? Double { info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position }
         // The shell's player knows where it is better than the page's last word.
@@ -73,6 +65,20 @@ final class NowPlaying {
         skips(args["skip"] as? [String: Any])
         if let wanted, wanted != artworkURL { fetchArtwork(wanted, entries: entries) }
         if wanted == nil { artworkURL = nil }
+    }
+
+    /// What sort of thing it is, for Siri asked what's playing: a podcast says its show too. Nothing for
+    /// a library of a kind the system has no word for (radio), or none declared.
+    nonisolated static func sort(_ kind: String?, _ args: [String: Any]) -> [String: Any] {
+        switch kind {
+        case "podcasts":
+            var info: [String: Any] = [MPMediaItemPropertyMediaType: MPMediaType.podcast.rawValue]
+            info[MPMediaItemPropertyPodcastTitle] = args["album"] as? String ?? args["artist"] as? String
+            return info
+        case "audiobooks": return [MPMediaItemPropertyMediaType: MPMediaType.audioBook.rawValue]
+        case "music": return [MPMediaItemPropertyMediaType: MPMediaType.music.rawValue]
+        default: return [:]
+        }
     }
 
     /*
