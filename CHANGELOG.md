@@ -29,6 +29,9 @@ All notable changes to tosijs-native. The format follows
   its schema refuses is taken back at once, where it stayed until the field was left and something else
   changed; the names a screen reader says follow the language; and a page made again and again leaves no
   listeners behind (#5805).
+- **Glass's words can be read whatever an app's accent is**: its muted text fell to 3.75 to 1 with a black accent,
+  and in dark mode a yellow one left even the titles at 2.8. The muted text is as strong as it has to be, and a
+  bright accent's dark backdrop is darker. An app whose words could be read looks as it did (#5805).
 - A `tosi-page`'s bar is no landmark for a screen reader: a list beside its page had two banners, with no names.
 - A store upload Xcode couldn't sign for an app that declares `siri` or `car` says what to turn on for its App ID,
   as it did for `cloudFiles`.

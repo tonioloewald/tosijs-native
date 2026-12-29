@@ -25,6 +25,7 @@ import { TosiNotification } from 'tosijs-ui/notifications'
 import { applyThemePreset, type ThemeData } from 'tosijs-ui/theme-data'
 import { glassTheme, materialTheme } from 'tosijs-ui/theme-presets'
 import { followTextSize } from './text-size'
+import { glassTones, mix } from './tones'
 
 export type Look = 'material' | 'glass' | 'plain'
 
@@ -36,28 +37,6 @@ export const lookFor = (target: string): Look =>
     : 'plain'
 
 type Vars = Record<string, string>
-
-/*
-  Two colours mixed in sRGB, as CSS's color-mix(in srgb, a w%, b) does, as #rrggbb: what a browser
-  takes where a CSS function isn't (a theme-color meta). A colour that isn't #rrggbb comes back as
-  the CSS expression.
-*/
-const mix = (a: string, b: string, weight: number): string => {
-  const hex = /^#[0-9a-f]{6}$/i
-  if (!hex.test(a) || !hex.test(b))
-    return `color-mix(in srgb, ${a} ${Math.round(weight * 100)}%, ${b})`
-  const channel = (c: string, i: number) =>
-    parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
-  return (
-    '#' +
-    [0, 1, 2]
-      .map((i) =>
-        Math.round(channel(a, i) * weight + channel(b, i) * (1 - weight))
-      )
-      .map((v) => v.toString(16).padStart(2, '0'))
-      .join('')
-  )
-}
 
 // A tone of the accent for dark mode: lighter, so it reads on a dark backdrop.
 const lighter = (accent: string, by = 55) =>
@@ -141,10 +120,11 @@ function material(accent: string): { light: Vars; dark: Vars } {
 function glass(accent: string): { light: Vars; dark: Vars } {
   const highlights = (top: string, bottom: string, drop: string) =>
     `inset 1px 1.5px 1px 0 ${top}, inset -1px -1.5px 1px 0 ${bottom}, 0 2px 6px ${drop}`
+  const tones = glassTones(accent)
   return {
     light: {
       backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 45%, white), color-mix(in srgb, ${accent} 10%, white))`,
-      'bar-top': mix(accent, '#ffffff', 0.45),
+      'bar-top': tones.light,
       'bar-bottom': mix(accent, '#ffffff', 0.1),
       solid: '#f2f2f7',
       'nav-style': 'ios',
@@ -156,8 +136,8 @@ function glass(accent: string): { light: Vars; dark: Vars } {
       'bar-bg': 'transparent',
       'bar-filter': 'none',
       text: '#1d1d1f',
-      // 4.5 to 1 on the backdrop too, whose top is the accent's own tint (WCAG AA; it was 3.6).
-      muted: '#1d1d1fcc',
+      // 4.5 to 1 on the backdrop too, whose top is the accent's own tint (WCAG AA: tones.ts).
+      muted: tones.mutedLight,
       accent,
       'on-accent': '#ffffff',
       danger: '#d70015',
@@ -190,8 +170,10 @@ function glass(accent: string): { light: Vars; dark: Vars } {
       easing: 'cubic-bezier(0.2, 0, 0, 1)',
     },
     dark: {
-      backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} 70%, black), #0b0f1a)`,
-      'bar-top': mix(accent, '#000000', 0.7),
+      backdrop: `linear-gradient(160deg, color-mix(in srgb, ${accent} ${Math.round(
+        tones.share * 100
+      )}%, black), #0b0f1a)`,
+      'bar-top': tones.dark,
       'bar-bottom': '#0b0f1a',
       solid: '#000000',
       'bar-scrolled': '#1c1c1e99',
@@ -202,7 +184,7 @@ function glass(accent: string): { light: Vars; dark: Vars } {
       separator: '#54545899',
       'row-pressed': '#ffffff1f',
       text: '#f5f5f7',
-      muted: '#f5f5f7a6',
+      muted: tones.mutedDark,
       accent: lighter(accent),
       'on-accent': '#000000',
       danger: '#ff6961',
