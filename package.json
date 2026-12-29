@@ -95,6 +95,7 @@
     "bin/reviewed.ts",
     "bin/app.ts",
     "bin/ios.ts",
+    "bin/simulator.ts",
     "bin/play.ts",
     "bin/mac.ts",
     "bin/android-kotlin.ts",

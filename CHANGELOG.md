@@ -12,6 +12,9 @@ All notable changes to tosijs-native. The format follows
   given to the system. A private feed's titles don't belong in Siri's vocabulary, so an app kept them back and
   needed a matcher of its own to find them.
 
+- `tosijs-native/build` has the Simulator's helpers: `simulatorTarget()`, `simctl`, `cues()`, `silentPush()`,
+  and `askLibrary()` (#5847). Each app's check scripts had a copy of its own.
+
 ### Fixed
 
 - **A name of any length is matched at once.** `native.library` compared whole titles, and one its publisher had

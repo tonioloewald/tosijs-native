@@ -40,6 +40,7 @@ import {
   xml,
   type App,
 } from './app'
+import { simulatorTarget } from './simulator'
 import { appIcons } from './icons'
 import { iosLaunch, launchColours } from './launch'
 import { iosSettingsBundle } from './settings-bundle'
@@ -1030,27 +1031,8 @@ export function uploadIosArchive(
   ).exitCode
 }
 
-// A booted simulator's UDID whose name starts with SIMULATOR (default iPhone; e.g. iPad),
-// booting the newest such device if none is. SIMULATOR_UDID names one exactly, for when
-// several are booted.
-export function simulator(kind = process.env.SIMULATOR ?? 'iPhone'): string {
-  if (process.env.SIMULATOR_UDID) return process.env.SIMULATOR_UDID
-  const { devices } = JSON.parse(
-    run(['xcrun', 'simctl', 'list', 'devices', 'available', '-j'])
-  )
-  const all = Object.entries(devices)
-    .filter(([runtime]) => runtime.includes('iOS'))
-    .flatMap(([, list]) => list as any[])
-  const matching = all.filter((d) => d.name.startsWith(kind))
-  const booted = matching.find((d) => d.state === 'Booted')
-  if (booted) return booted.udid
-  const device = matching.at(-1)
-  if (!device)
-    throw new Error(`no ${kind} simulator: install an iOS runtime in Xcode`)
-  run(['xcrun', 'simctl', 'boot', device.udid])
-  run(['xcrun', 'simctl', 'bootstatus', device.udid, '-b'])
-  return device.udid
-}
+// The Simulator this repo's own checks run on, by its UDID (./simulator.ts).
+export const simulator = (): string => simulatorTarget().udid
 
 // Installs an app on a simulator and opens it there.
 export function launchInSimulator(

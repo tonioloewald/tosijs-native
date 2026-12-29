@@ -12,11 +12,10 @@
   iOS would run the task by itself on a device, or whether a page on a device is held for it
   as the Simulator's RunningBoard log says (spikes/background-apple.md).
 */
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PKG, loadApp, run, buildExample } from './app'
 import { buildIosApp, simulator } from './ios'
+import { silentPush, simctl } from './simulator'
 
 const dir = join(PKG, 'examples/feed')
 await buildExample(dir)
@@ -28,7 +27,6 @@ const fail = (message: string) => {
   console.error(`✗ ${message}`)
   process.exit(1)
 }
-const simctl = (...args: string[]) => run(['xcrun', 'simctl', ...args])
 
 simctl('install', udid, bundle)
 Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])
@@ -62,9 +60,7 @@ console.log('✓ opened: the page scheduled its task and ran it as catch-up')
 
 Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])
 await pause(1000)
-const payload = join(mkdtempSync(join(tmpdir(), 'push-')), 'push.json')
-writeFileSync(payload, JSON.stringify({ aps: { 'content-available': 1 } }))
-simctl('push', udid, app.id, payload)
+silentPush(udid, app.id)
 let background = null
 for (let i = 0; i < 80 && !background; i++) {
   await pause(250)
@@ -93,7 +89,7 @@ await pause(3000)
 simctl('launch', udid, 'com.apple.Preferences')
 await pause(2000)
 const before = lastRun()?.at ?? 0
-simctl('push', udid, app.id, payload)
+silentPush(udid, app.id)
 let warm = null
 for (let i = 0; i < 80 && !warm; i++) {
   await pause(250)

@@ -15,11 +15,10 @@
   the same path through the shell from there (AppPage, Library.ask). What it cannot show: Siri
   hearing the words, or CarPlay's own screen.
 */
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PKG, loadApp, run, buildExample } from './app'
 import { buildIosApp, simulator } from './ios'
+import { askLibrary, simctl } from './simulator'
 
 const SIRI_WAITS = 9000
 
@@ -28,11 +27,10 @@ await buildExample(dir)
 const app = await loadApp(dir)
 const udid = simulator()
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
-const fail = (message: string) => {
+const fail = (message: string): never => {
   console.error(`✗ ${message}`)
   process.exit(1)
 }
-const simctl = (...args: string[]) => run(['xcrun', 'simctl', ...args])
 const quietly = (...args: string[]) =>
   Bun.spawnSync(['xcrun', 'simctl', ...args])
 
@@ -42,7 +40,6 @@ simctl('install', udid, bundle)
 // Where the app's files are: installing it again moves them.
 const container = () => simctl('get_app_container', udid, app.id, 'data').trim()
 let data = container()
-const answered = () => join(data, 'tmp/library-asked.json')
 const read = (file: string) => {
   try {
     return JSON.parse(run(['cat', file]))
@@ -58,26 +55,12 @@ const running = () =>
     .stdout.toString()
     .includes(app.id)
 
-const payload = join(mkdtempSync(join(tmpdir(), 'push-')), 'push.json')
-writeFileSync(payload, JSON.stringify({ aps: { 'content-available': 1 } }))
-async function ask(
+const ask = async (
   name: string | null,
   more: { look?: boolean; latest?: boolean } = {}
-) {
-  Bun.spawnSync(['rm', '-f', answered()])
-  // The app's own container, so written as its files are read (run).
-  writeFileSync(
-    join(data, 'tmp/library-ask.json'),
-    JSON.stringify({ name, ...more })
-  )
-  simctl('push', udid, app.id, payload)
-  for (let i = 0; i < 80; i++) {
-    await pause(250)
-    const said = read(answered())
-    if (said) return said
-  }
-  return fail(`nothing came of asking for ${name}`)
-}
+) =>
+  (await askLibrary(udid, app.id, name, more)) ??
+  fail(`nothing came of asking for ${name}`)
 
 // Opened once and closed, as an app someone asks for has been (and a silent push only reaches an
 // app that has run).
