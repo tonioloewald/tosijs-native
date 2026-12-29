@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=9550110d264f" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=117d3259d332" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="native.tjs">
 <h1 id="the-api">The API</h1>
 <p><code>createNative(config, bridge)</code> is the one JS API a game uses on every target. It is the same
@@ -89,6 +89,19 @@ be told apart from another. The shell asks the store again for a product it has 
 before the purchase fails.</p>
 <pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> <span class="token punctuation">{</span> status<span class="token punctuation">,</span> reason <span class="token punctuation">}</span> <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">purchase</span><span class="token punctuation">(</span><span class="token string">'cloud_yearly'</span><span class="token punctuation">)</span>
 <span class="token keyword">if</span> <span class="token punctuation">(</span>status <span class="token operator">==</span> <span class="token string">'failed'</span><span class="token punctuation">)</span> <span class="token builtin">console</span><span class="token punctuation">.</span><span class="token function">warn</span><span class="token punctuation">(</span><span class="token string">'purchase failed:'</span><span class="token punctuation">,</span> reason<span class="token punctuation">)</span>
+</code></pre>
+<p>A subscription is changed or cancelled with its store, and an app that sells one needs a way there
+(App Review and Google Play both look for it). <code>manageSubscriptions()</code> shows the store&#39;s own page for
+this app&#39;s subscriptions: on an iPhone or iPad Apple&#39;s sheet over the app (resolving once it closes), on
+Android Google Play&#39;s page, and on the Mac the Apple Account&#39;s page, which leaves out what was bought in
+TestFlight. It resolves <code>true</code> when that was shown, which doesn&#39;t say the player has a subscription there:
+one bought on another platform is on that one&#39;s page. It resolves <code>false</code> where the store doesn&#39;t serve
+the app&#39;s subscription (a web build, a direct download) or can&#39;t be reached just now, and rejects when
+the store fails to show its page, or when none of the config&#39;s products is a subscription.</p>
+<pre><code class="language-typescript" data-highlighted>manageButton<span class="token punctuation">.</span><span class="token function-variable function">onclick</span> <span class="token operator">=</span> <span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token punctuation">{</span>
+  <span class="token keyword">const</span> shown <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span><span class="token function">manageSubscriptions</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">.</span><span class="token function">catch</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token boolean">false</span><span class="token punctuation">)</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span><span class="token operator">!</span>shown<span class="token punctuation">)</span> <span class="token function">showHowToCancel</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
+<span class="token punctuation">}</span>
 </code></pre>
 <h2 id="saves-have-a-synchronous-face-too">Saves have a synchronous face too</h2>
 <p><code>saves.storage()</code> is a localStorage-shaped store (<code>getItem</code>, <code>setItem</code>, <code>removeItem</code>,

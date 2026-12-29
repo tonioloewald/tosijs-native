@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=9550110d264f" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=117d3259d332" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -133,7 +133,7 @@ citizen of its platform:</p>
 </tr>
 <tr>
 <td>purchases (already in the contract)</td>
-<td>made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn&#39;t sold anything through Play yet: &quot;What needs the owner&quot;). Subscriptions (owned while active), a purchase for the app&#39;s own account (<code>appAccountToken</code>, <code>obfuscatedAccountId</code>), a proof of each purchase for the app&#39;s server to check with the store, and entitlements an account holds (<code>entitlements.grant</code>), so a purchase on one platform is owned on the others (#4724). <code>native.prices()</code>: each product&#39;s price in the store&#39;s own words and a subscription&#39;s period, for the app to show before it sells (App Review asks a subscription&#39;s price and period in the app before it is bought)</td>
+<td>made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn&#39;t sold anything through Play yet: &quot;What needs the owner&quot;). Subscriptions (owned while active), a purchase for the app&#39;s own account (<code>appAccountToken</code>, <code>obfuscatedAccountId</code>), a proof of each purchase for the app&#39;s server to check with the store, and entitlements an account holds (<code>entitlements.grant</code>), so a purchase on one platform is owned on the others (#4724). <code>native.prices()</code>: each product&#39;s price in the store&#39;s own words and a subscription&#39;s period, for the app to show before it sells (App Review asks a subscription&#39;s price and period in the app before it is bought). <code>native.manageSubscriptions()</code>: the store&#39;s own page to change or cancel a subscription, Apple&#39;s sheet over the app on iOS, Google Play&#39;s page on Android, the Apple Account&#39;s on the Mac, and <code>false</code> where the store doesn&#39;t serve it</td>
 </tr>
 <tr>
 <td>lifecycle (always on)</td>
@@ -738,8 +738,8 @@ and the Mac&#39;s Settings… menu.</li>
 <tr>
 <td>purchases</td>
 <td>StoreKit 2, compiled but not run (the debug binary has no bundle, so no store); checks a purchase&#39;s account; no proofs; no prices</td>
-<td>contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit&#39;s JWS), prices (<code>displayPrice</code>, the subscription&#39;s period), against a local test store</td>
-<td>Google Play Billing 8 (#4980), built only into an app that names products (<code>com.android.vending.BILLING</code> and <code>ACCESS_NETWORK_STATE</code> with it). Its rules (couldn&#39;t ask is not owns nothing, answered within a second, acknowledged, pending, already owned, proofs, prices) are tested against a pretend Play (<code>bun run test:android</code>); on the emulator, no store serves the contract&#39;s products, so the purchase cases skip. <strong>Not yet seen against Google Play itself:</strong> that needs an app on an internal track and a licence tester</td>
+<td>contract: buy, restore, refund, a subscription lapsing, a purchase for an account, proofs (StoreKit&#39;s JWS), prices (<code>displayPrice</code>, the subscription&#39;s period), against a local test store; Apple&#39;s sheet to manage a subscription, seen in the Simulator with a test one (not yet with a real one, nor that it answers once closed)</td>
+<td>Google Play Billing 8 (#4980), built only into an app that names products (<code>com.android.vending.BILLING</code> and <code>ACCESS_NETWORK_STATE</code> with it). Its rules (couldn&#39;t ask is not owns nothing, answered within a second, acknowledged, pending, already owned, proofs, prices) are tested against a pretend Play (<code>bun run test:android</code>); on the emulator, no store serves the contract&#39;s products, so the purchase cases skip. <strong>Not yet seen against Google Play itself</strong>, its page to manage a subscription included: that needs an app on an internal track and a licence tester</td>
 <td>no store; checks a purchase&#39;s account; no proofs; no prices</td>
 <td>approve, cancel or fail; test proofs (<code>web-test:</code>); no prices</td>
 </tr>
@@ -784,9 +784,7 @@ and the Mac&#39;s Settings… menu.</li>
 <td>not applicable</td>
 </tr>
 </tbody></table>
-<p>The numbers, on the final tree: Swift on iOS 69 passed and none skipped; Swift on macOS 60
-passed, 9 skipped; Kotlin on Android 62 passed, 7 skipped; Tauri on macOS 58 passed, 11
-skipped; none failed. Linux was last run before location (53 passed, 12 skipped). Each run is two launches of the
+<p>Each shell&#39;s run of the contract is two launches of the
 app: the second checks that a save, a file and an achievement the first left are still
 there, so a shell that kept them only in memory would fail. A skip is a case the shell cannot
 run (no store, no bundle, nothing to hold), never a pass. One iOS run in sixteen failed a

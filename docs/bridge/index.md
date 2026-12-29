@@ -25,6 +25,7 @@ is the only place the protocol is written down.
 | `products.restore` | `{}` | `{ owned: [productId] }` |
 | `products.proofs` | `{}` | `{ proofs: [{ productId, proof }] }`: the store's record of each product owned now, or `[]` where there is no store. This and `products.restore` reject when the store couldn't be asked, which is not the same as nothing owned |
 | `products.prices` | `{}` | `{ prices: { [productId]: { price, period } } }`: each configured product the store serves, `price` the store's own words for it (localized, with its currency), `period` how often a subscription renews (`day`, `week`, `month`, `year`) or `null` for a one-time product; `{}` where there is no store, and a product the store does not know is left out |
+| `products.manage` | `{ productId }` | `{ opened }`: whether the store's page for the player's subscriptions to this app was shown (over the app on iOS, where the answer comes when it closes; Google Play's own page on Android). `false` where no store serves the product |
 | `achievements.unlocked` | `{}` | `{ unlocked: [achievementId] }` |
 | `achievements.unlock` | `{ achievementId }` | `{ unlocked: [achievementId] }` |
 | `store.get` | `{ key }` | `{ value }`, where `value` is a string or `null` |

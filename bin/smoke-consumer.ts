@@ -148,7 +148,12 @@ try {
         symlinkSync(join(sdk, name), join(bare, name))
   }
   const envFor: Record<string, Record<string, string>> = {
-    android: { ANDROID_HOME: bare },
+    // With no Gradle daemon: one left running remembers this SDK, and broke this repo's own next
+    // build once the folder had gone (2026-12-29).
+    android: {
+      ANDROID_HOME: bare,
+      GRADLE_OPTS: '-Dorg.gradle.daemon=false',
+    },
   }
   let skipped = 0
   for (const [target, file, unavailable] of made) {

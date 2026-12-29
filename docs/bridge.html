@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=9550110d264f" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=117d3259d332" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="bridge.tjs">
 <h1 id="the-bridge">The bridge</h1>
 <p>The <strong>bridge</strong> is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
@@ -90,6 +90,11 @@ is the only place the protocol is written down.</p>
 <td><code>products.prices</code></td>
 <td><code>{}</code></td>
 <td><code>{ prices: { [productId]: { price, period } } }</code>: each configured product the store serves, <code>price</code> the store&#39;s own words for it (localized, with its currency), <code>period</code> how often a subscription renews (<code>day</code>, <code>week</code>, <code>month</code>, <code>year</code>) or <code>null</code> for a one-time product; <code>{}</code> where there is no store, and a product the store does not know is left out</td>
+</tr>
+<tr>
+<td><code>products.manage</code></td>
+<td><code>{ productId }</code></td>
+<td><code>{ opened }</code>: whether the store&#39;s page for the player&#39;s subscriptions to this app was shown (over the app on iOS, where the answer comes when it closes; Google Play&#39;s own page on Android). <code>false</code> where no store serves the product</td>
 </tr>
 <tr>
 <td><code>achievements.unlocked</code></td>

@@ -6,6 +6,14 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
+A way to the store's own page for a subscription, and artwork on Android fetched by the rules, once, and kept.
+Apps with artwork on Android should be built again with this one (Security, below).
+
+Sizes (gzip, from the build): index 12.6 kb, shared 45.4 kb, contract 22.2 kb, controls 16.0 kb,
+look 5.3 kb, and ui 0.4 kb; 0.1 kb more than 0.11.2 in shared, and 0.3 kb in contract.
+
 ### Added
 
 - **`native.manageSubscriptions()`** shows the store's own page for the player's subscriptions to the app, to
