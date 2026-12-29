@@ -4,6 +4,7 @@ import {
   askable,
   askableHint,
   askableProblem,
+  storeKitConfiguration,
   associatedDomains,
   cloudFilesEntitlements,
   exportOptions,
@@ -173,4 +174,32 @@ test('a profile that grants neither Siri nor CarPlay is refused, saying how to g
   for (const each of ['siri', 'car', 'com.apple.developer.carplay-audio'])
     expect(hint).toContain(each)
   expect(askableHint(RADIO)).toBe('')
+})
+
+test("the test store's prices, country and language, and 0.99 in the US where none is given", () => {
+  const products = [
+    { id: 'unlimited' },
+    { id: 'pro_yearly', subscription: { group: 'Pro', period: 'year' } },
+  ]
+  const plain = JSON.parse(storeKitConfiguration(products))
+  expect(plain.settings).toEqual({})
+  expect(plain.products[0].displayPrice).toBe('0.99')
+  const finnish = JSON.parse(
+    storeKitConfiguration(products, {
+      prices: { pro_yearly: '14.99' },
+      storefront: 'FIN',
+      locale: 'fi_FI',
+    })
+  )
+  expect(finnish.settings).toEqual({ _storefront: 'FIN', _locale: 'fi_FI' })
+  expect(finnish.products[0].displayPrice).toBe('0.99')
+  expect(finnish.subscriptionGroups[0].subscriptions[0].displayPrice).toBe(
+    '14.99'
+  )
+  for (const wrong of [
+    { prices: { pro: '14.99' } },
+    { prices: { pro_yearly: '14,99 €' } },
+    { storefront: 'FI' },
+  ])
+    expect(() => storeKitConfiguration(products, wrong)).toThrow('testStore')
 })

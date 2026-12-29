@@ -14,6 +14,8 @@ All notable changes to tosijs-native. The format follows
 
 - `tosijs-native/build` has the Simulator's helpers: `simulatorTarget()`, `simctl`, `cues()`, `silentPush()`,
   and `askLibrary()` (#5847). Each app's check scripts had a copy of its own.
+- `buildIosApp`'s `testStore` sets a debug build's prices, country, and language, for a picture of an app's
+  prices as its buyers see them; every product was $0.99, in the US (#5788).
 
 ### Fixed
 

@@ -93,7 +93,10 @@ device a script that changes things may use (the one `ANDROID_SERIAL` names, els
 never a phone unless it is named). For the Simulator there are `simulatorTarget()` (the one
 `SIMULATOR` or `SIMULATOR_UDID` names, booted if it isn't, and shut down by its `close()` only then),
 `simctl`, `cues()` (a debug build launched, and each cue its page makes until `done`), `silentPush()`
-(a background run), and `askLibrary()` (something asked for by name, as Siri asks). It is TypeScript that runs under Bun only, and its shape may
+(a background run), and `askLibrary()` (something asked for by name, as Siri asks). A debug Simulator
+build sells from a test store: `buildIosApp`'s `testStore` gives it prices, a country and a language
+(`{ prices: { pro_yearly: '14.99' }, storefront: 'FIN', locale: 'fi_FI' }`), and `cues()`'s `testStore`
+makes it buy with nobody there. It is TypeScript that runs under Bun only, and its shape may
 still change in a minor version before 1.0. A debug build an app's own check runs inside (its
 pages reporting through `debug.*`) is still this package's alone (Not built yet, below).
 

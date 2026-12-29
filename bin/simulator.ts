@@ -86,6 +86,18 @@ export function simulatorTarget(
   }
 }
 
+/**
+ * What a launch must set for a debug build's test store to start. StoreKitTest loads XCTest by a path
+ * only Xcode has, and stops the app when it is missing; simctl hands SIMCTL_CHILD_* variables to the
+ * app without the prefix. Launched without this (a tap on the icon), the app runs with no test session.
+ */
+export function testStoreEnvironment(): Record<string, string> {
+  const developer = run(['xcode-select', '-p']).trim()
+  return {
+    SIMCTL_CHILD_DYLD_FRAMEWORK_PATH: `${developer}/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks`,
+  }
+}
+
 /** The cues in what `command` prints, until `done`, or an error once `seconds` are up. */
 export async function* cuesOf(
   command: string[],
@@ -129,7 +141,8 @@ export async function* cuesOf(
 /**
  * Launches a debug build and gives each cue its page makes (`debug.cue`) as it comes, until `done`.
  * `attempt` is what the page is asked to try (`debug.mode`'s `try`); `env` is the app's own
- * environment. Throws if the app ends, or takes longer than `seconds`, first.
+ * environment. `testStore`: its test store sells, and answers its own sheets, so a purchase goes
+ * through with nobody there. Throws if the app ends, or takes longer than `seconds`, first.
  */
 export const cues = (
   udid: string,
@@ -137,8 +150,14 @@ export const cues = (
   {
     attempt = '',
     env = {},
+    testStore = false,
     seconds = 240,
-  }: { attempt?: string; env?: Record<string, string>; seconds?: number } = {}
+  }: {
+    attempt?: string
+    env?: Record<string, string>
+    testStore?: boolean
+    seconds?: number
+  } = {}
 ): AsyncGenerator<string, void> =>
   cuesOf(
     [
@@ -151,12 +170,16 @@ export const cues = (
       appId,
     ],
     // simctl hands the app what starts so, without the start.
-    Object.fromEntries(
-      Object.entries({
-        ...env,
-        ...(attempt ? { TOSIJS_NATIVE_TRY: attempt } : {}),
-      }).map(([name, value]) => [`SIMCTL_CHILD_${name}`, value])
-    ),
+    {
+      ...(testStore ? testStoreEnvironment() : {}),
+      ...Object.fromEntries(
+        Object.entries({
+          ...env,
+          ...(testStore ? { TOSIJS_NATIVE_CONTRACT: '1' } : {}),
+          ...(attempt ? { TOSIJS_NATIVE_TRY: attempt } : {}),
+        }).map(([name, value]) => [`SIMCTL_CHILD_${name}`, value])
+      ),
+    },
     seconds
   )
 

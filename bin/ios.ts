@@ -41,6 +41,8 @@ import {
   type App,
 } from './app'
 import { simulatorTarget } from './simulator'
+
+export { testStoreEnvironment } from './simulator'
 import { appIcons } from './icons'
 import { iosLaunch, launchColours } from './launch'
 import { iosSettingsBundle } from './settings-bundle'
@@ -62,6 +64,18 @@ export type IosOptions = {
   }
   /** an archive for App Store Connect, for this team: a release device build, signed ad hoc */
   store?: { team: string }
+  /** what the test store of a debug Simulator build says, for a picture of the app's prices */
+  testStore?: TestStore
+}
+
+/**
+ * The debug test store as it should look: each product's price, 0.99 where none is given, in the
+ * store of a country (`FIN`, three letters) and its language (`fi_FI`), the US's otherwise.
+ */
+export type TestStore = {
+  prices?: Record<string, string>
+  storefront?: string
+  locale?: string
 }
 
 // What Xcode writes into every app's Info.plist about the tools that built it. App Store
@@ -148,7 +162,26 @@ const PERIODS: Record<string, string> = {
   month: 'P1M',
   year: 'P1Y',
 }
-const storeKitConfiguration = (products: TestProduct[]) => {
+export const storeKitConfiguration = (
+  products: TestProduct[],
+  { prices = {}, storefront, locale }: TestStore = {}
+) => {
+  const unknown = Object.keys(prices).filter(
+    (id) => !products.some((product) => product.id === id)
+  )
+  if (unknown.length > 0)
+    throw new Error(`testStore.prices: no product is ${unknown.join(' or ')}`)
+  // StoreKit reads a number here, and writes it as the storefront does: "14.99" is 14,99 € in Finland.
+  for (const [id, price] of Object.entries(prices))
+    if (!/^\d+(\.\d+)?$/.test(price))
+      throw new Error(
+        `testStore.prices.${id} is "${price}": a number, as 14.99, without its currency`
+      )
+  if (storefront != null && !/^[A-Z]{3}$/.test(storefront))
+    throw new Error(
+      `testStore.storefront is "${storefront}": a country's three letters, as FIN`
+    )
+  const priceOf = (id: string) => prices[id] ?? '0.99'
   const internalID = (index: number) =>
     `TOSIJS${String(index + 1).padStart(2, '0')}`
   const localizations = (id: string) => [
@@ -169,7 +202,7 @@ const storeKitConfiguration = (products: TestProduct[]) => {
             ? []
             : [
                 {
-                  displayPrice: '0.99',
+                  displayPrice: priceOf(product.id),
                   familyShareable: false,
                   internalID: internalID(index),
                   localizations: localizations(product.id),
@@ -179,7 +212,10 @@ const storeKitConfiguration = (products: TestProduct[]) => {
                 },
               ]
         ),
-        settings: {},
+        settings: {
+          ...(storefront ? { _storefront: storefront } : {}),
+          ...(locale ? { _locale: locale } : {}),
+        },
         subscriptionGroups: groups.map((group, g) => ({
           id: `TOSIJSG${g + 1}`,
           localizations: [],
@@ -190,7 +226,7 @@ const storeKitConfiguration = (products: TestProduct[]) => {
                   {
                     adHocOffers: [],
                     codeOffers: [],
-                    displayPrice: '0.99',
+                    displayPrice: priceOf(product.id),
                     familyShareable: false,
                     groupNumber: 1,
                     internalID: internalID(index),
@@ -246,17 +282,6 @@ export function assertNoTestStore(app: string, binary: string) {
         ', '
       )}: the test store is for debug builds only (bin/ios.ts)`
     )
-}
-
-// What a launch must set for the test store to start. StoreKitTest loads XCTest by a path
-// only Xcode has, and stops the app when it is missing; simctl hands SIMCTL_CHILD_*
-// variables to the app without the prefix. Launched without this (a tap on the icon), the
-// app runs with no test session.
-export function testStoreEnvironment(): Record<string, string> {
-  const developer = run(['xcode-select', '-p']).trim()
-  return {
-    SIMCTL_CHILD_DYLD_FRAMEWORK_PATH: `${developer}/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks`,
-  }
 }
 
 // A provisioning profile's entitlements, one (`raw`) or all of them (`xml1`), with nothing of it left
@@ -544,13 +569,23 @@ export function prefixProblem(
 // Builds the app and returns the .app's path, or for a store build the archive's.
 export async function buildIosApp(
   app: App,
-  { debug = false, device: forDevice = false, sign, store }: IosOptions = {}
+  {
+    debug = false,
+    device: forDevice = false,
+    sign,
+    store,
+    testStore,
+  }: IosOptions = {}
 ): Promise<string> {
   if (store && (debug || sign))
     throw new Error(
       'a store build is a release build, signed by Xcode as it uploads: leave out --debug and the signing identity'
     )
   const device = forDevice || store != null
+  if (testStore && (!debug || device))
+    throw new Error(
+      'testStore is for a debug build for the Simulator: nowhere else has a test store'
+    )
   const staged = await stage(app)
   const archive = join(app.out, 'ios-store', `${fileName(app.name)}.xcarchive`)
   const bundle = store
@@ -644,10 +679,10 @@ export async function buildIosApp(
   entitlements.push(...asked.entitlements)
   // The test store (see TEST STORE above): only a debug Simulator build of an app with
   // products. StoreKitTest does not exist on a device.
-  const testStore: string[] = []
+  const storeFlags: string[] = []
   if (debug && !device && app.shell.products.length > 0) {
     const sdkPath = run(['xcrun', '--sdk', sdk, '--show-sdk-path'])
-    testStore.push(
+    storeFlags.push(
       '-D',
       'STOREKIT_TEST',
       '-F',
@@ -655,7 +690,7 @@ export async function buildIosApp(
     )
     await writeFile(
       `${bundle}/Products.storekit`,
-      storeKitConfiguration(app.config.products)
+      storeKitConfiguration(app.config.products, testStore)
     )
   }
   // A debug Simulator build of an app with a task takes a silent push as a run, because the
@@ -666,7 +701,7 @@ export async function buildIosApp(
   if (pushRuns)
     entitlements.push('<key>aps-environment</key><string>development</string>')
   // A debugger may attach to a debug build; the test store needs that too.
-  if (debug && (testStore.length > 0 || sign))
+  if (debug && (storeFlags.length > 0 || sign))
     entitlements.push('<key>get-task-allow</key><true/>')
   const entitlementsFile = join(
     mkdtempSync(join(tmpdir(), 'entitlements-')),
@@ -717,7 +752,7 @@ export async function buildIosApp(
     '-parse-as-library',
     ...(debug ? ['-D', 'DEBUG', '-Onone'] : ['-O']),
     ...without,
-    ...testStore,
+    ...storeFlags,
     '-module-name',
     'TosijsNativeApp',
     ...readdirSync(`${DIR}/Sources/TosijsNativeCore`)

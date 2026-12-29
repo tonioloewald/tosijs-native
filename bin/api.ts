@@ -7,7 +7,7 @@
   TypeScript, run by Bun from the package: nothing here needs the tjs plugin.
 */
 export { loadApp, type App } from './app'
-export { buildIosApp } from './ios'
+export { buildIosApp, type TestStore } from './ios'
 export { buildKotlinApk, launch } from './android-kotlin'
 export { adb, adbPath, emulatorTarget } from './android'
 export {
