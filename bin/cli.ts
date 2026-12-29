@@ -415,9 +415,8 @@ async function uploadApple(app: App, flags: Flags) {
     keyFile && keyId && issuer
       ? { file: resolve(keyFile), id: keyId, issuer }
       : undefined
-  const { buildIosApp, iCloudContainer, uploadIosArchive } = await import(
-    './ios'
-  )
+  const { askableHint, buildIosApp, iCloudContainer, uploadIosArchive } =
+    await import('./ios')
   // Always a new build: never an archive left from before, which could hold an older web build.
   console.log(`ios: ${app.name} ${app.version}, a store build…`)
   const archive = await buildIosApp(app, { store: { team } })
@@ -447,8 +446,9 @@ async function uploadApple(app: App, flags: Flags) {
               app.id
             )}), then turns on iCloud for the ` +
             `App ID ${app.id} with that container (CloudKit, which includes iCloud Documents), and uploads again. ` +
-            `Signing with an API key cannot make the container itself.`
-          : '')
+            `Signing with an API key cannot make the container itself`
+          : '') +
+        askableHint(app.shell.capabilities)
     )
   console.log(
     `✓ uploaded ${app.name} ${app.version} (${build}). App Store Connect processes it before TestFlight offers it (minutes; an email says when).`

@@ -27,6 +27,8 @@ All notable changes to tosijs-native. The format follows
   changed; the names a screen reader says follow the language; and a page made again and again leaves no
   listeners behind (#5805).
 - A `tosi-page`'s bar is no landmark for a screen reader: a list beside its page had two banners, with no names.
+- A store upload Xcode couldn't sign for an app that declares `siri` or `car` says what to turn on for its App ID,
+  as it did for `cloudFiles`.
 - `tosijs-native upload --unreviewed` is logged once the build has gone, not before it is made.
 - A signed iOS build leaves none of the provisioning profile in the temporary folder.
 

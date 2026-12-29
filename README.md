@@ -20,7 +20,8 @@ builds, and what it does not yet, is under Status below. The docs are at
 - **Lightweight.** No browser engine is bundled: each app uses the platform's own web view.
   Zipped (an `.ipa` and an `.apk` are zip files), the examples are 0.32 to 0.36 MB on iOS,
   0.44 to 0.47 MB on macOS and about 0.25 MB on Android (measured 2026-12-14; the radio
-  example's own tracks make its Android build 0.7 MB). Beyond that, most of an app's size is its own, and
+  example's own tracks make its Android build 0.7 MB, and an app that sells carries Google Play's
+  billing library, about 0.18 MB more). Beyond that, most of an app's size is its own, and
   on Apple platforms mostly its icon: Apple's icon is drawn at every size it asks for, so a
   podcast player built on this, with detailed artwork, is 4.3 MB on iOS, 2 MB of it the icon.
 

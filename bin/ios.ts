@@ -410,6 +410,17 @@ export function askableProblem(
       )
   return null
 }
+
+// What to do where Xcode wouldn't sign a store build for one of them: '' for an app that declares
+// neither.
+export const askableHint = (capabilities: Record<string, any>): string =>
+  LIBRARY_ENTITLEMENTS.filter(([name]) => capabilities[name])
+    .map(
+      ([name, entitlement, how]) =>
+        `. The app declares ${name}: if Xcode said the profile lacks ${entitlement}: ${how}, and upload again`
+    )
+    .join('')
+
 export function associatedDomains(
   appLinks: { domains: string[] } | null | undefined
 ): string | null {

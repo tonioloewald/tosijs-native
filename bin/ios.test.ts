@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import {
   askable,
+  askableHint,
   askableProblem,
   associatedDomains,
   cloudFilesEntitlements,
@@ -167,4 +168,9 @@ test('a profile that grants neither Siri nor CarPlay is refused, saying how to g
   )
   expect(askableProblem(declares, () => true, 'app.mobileprovision')).toBe(null)
   expect(askableProblem(RADIO, () => false, 'app.mobileprovision')).toBe(null)
+  // The same where only Xcode, signing for the store, can say it.
+  const hint = askableHint(declares)
+  for (const each of ['siri', 'car', 'com.apple.developer.carplay-audio'])
+    expect(hint).toContain(each)
+  expect(askableHint(RADIO)).toBe('')
 })
