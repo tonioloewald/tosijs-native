@@ -25,3 +25,18 @@ One short entry per release: what happened, facts only. The quarterly pass reads
 - **Adoption:** the podcast app moved to `^0.7.0` the same day (package imports, its own device
   picker replaced by `emulatorTarget()`, a test against backhand dependencies); Viivat and
   manta-recon have cards (#5337, #5338).
+
+## 0.13.0 (2026-12-30)
+
+- **What shipped:** the settings page's rows each bound to their own setting, Glass's contrast from the
+  accent, `untaught` names, and the Simulator's helpers in `tosijs-native/build`.
+- **Review:** pre-minor, full depth, 16 agents: BLOCK on one line, one major in the same file, both new in
+  this release and both in the rewritten settings page. The re-review found a third of the same kind (another
+  page made took a dragged slider back). All three fixed, each with a case in `settings.model.ts` that fails
+  without its fix. The rewrite's own test had none of the three: it never changed a setting from the app, never
+  left the window, and never made a second page on show.
+- **What slipped:** `untaught` doesn't let the app that asked for it drop its matcher (#5846): it was built from
+  the request, and not tried in that app first.
+- **Adoption:** both apps the same day. Their scripts lost 230 lines for the new helpers; one app's own
+  purchase check ran on the packed tarball before the tag, and was the first real use of `cues()` and
+  `testStore`.
