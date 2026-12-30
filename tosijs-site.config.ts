@@ -63,10 +63,9 @@ export default defineSiteConfig({
   },
   generateCssPreload: 'tjs-lang/bun-plugin',
   port: 8046,
-  // The live workspace over the tunnel (`bunx tosijs-tunnel`; a session is required even to
-  // view it, from `bunx tosijs-tunnel --link`). Its local port defaults to port + 1, which is
-  // another project's dev port on this machine (pod-3d on 8047), so ours never bound and the
-  // tunnel had nothing to forward: away from the run of 80xx dev ports.
+  // The live workspace at an address of its own: `bun run start` opens the tunnel by itself on a machine
+  // set up for it (PREVIEW_TUNNEL=auto), locked. Signed in to virta, its owner gets in with no link. The
+  // local port is away from the run of 80xx dev ports, where the default was another project's.
   preview: {
     tunnel: { url: 'https://native.edit.dev.tosijs.net', localPort: 8146 },
   },
