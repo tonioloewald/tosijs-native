@@ -508,6 +508,8 @@ if (inShell && phase !== 'second') {
           'error',
           'stalled',
           'waiting',
+          'playing',
+          'pause',
         ])
           sound.addEventListener(event, () => seen.push(event))
         // A refused play() rejects; a play() that waits for something that never comes would
@@ -534,15 +536,17 @@ if (inShell && phase !== 'second') {
           if (sound.currentTime < last) rounds++
           last = sound.currentTime
         }
+        // As it was, before it is stopped here: paused was always true in this until 0.13.1 (#4731).
+        const was = `currentTime ${sound.currentTime}, paused ${
+          sound.paused
+        }, readyState ${sound.readyState}, page ${
+          document.visibilityState
+        }, seekable ${
+          sound.seekable.length ? sound.seekable.end(0) : 'none'
+        }, events ${seen.join(' ') || 'none'}`
         sound.pause()
         if (rounds < 2)
-          throw new Error(
-            `it came round ${rounds} times in 6 s (currentTime ${
-              sound.currentTime
-            }, paused ${sound.paused}, seekable ${
-              sound.seekable.length ? sound.seekable.end(0) : 'none'
-            }, events ${seen.join(' ') || 'none'})`
-          )
+          throw new Error(`it came round ${rounds} times in 6 s (${was})`)
       },
     ],
     [
