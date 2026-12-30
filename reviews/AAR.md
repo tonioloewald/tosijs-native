@@ -40,3 +40,14 @@ One short entry per release: what happened, facts only. The quarterly pass reads
 - **Adoption:** both apps the same day. Their scripts lost 230 lines for the new helpers; one app's own
   purchase check ran on the packed tarball before the tag, and was the first real use of `cues()` and
   `testStore`.
+
+## 0.13.1 (2026-12-30)
+
+- **What shipped:** `native.settings.onChange(listener, { own: true })`, and `settingsPage()` using it, the same
+  evening as 0.13.0.
+- **Why so soon:** the review of the first app to move to 0.13.0 found that its settings page still showed an old
+  value. 0.13.0's blocker had been the same fault seen from one side (a page made again), and was fixed there
+  and not at its cause: nothing told the page what the app itself sets.
+- **Review:** always-on, 6 agents: GO, 5 minors and 2 nits; all but one nit fixed before the tag.
+- **What slipped:** the Android contract's first launch ended with no report, once, on a freshly started
+  emulator (#4256), and passed when run again.
