@@ -88,9 +88,7 @@ export function ships(path: string, folder = ''): boolean {
   // Tests never ship: a test added after the review (one that pins a fix) doesn't make it stale.
   if (/\.(test|spec)\.[a-z]+$/.test(path)) return false
   if (path === RECORD_FILE || path.endsWith(`/${RECORD_FILE}`)) return false
-  return !['', folder].some((from) =>
-    ['reviews/', 'checks/'].some((kept) => path.startsWith(from + kept))
-  )
+  return !['reviews/', 'checks/'].some((kept) => path.startsWith(folder + kept))
 }
 
 // Whether the tiers recorded cover an upload of this kind.

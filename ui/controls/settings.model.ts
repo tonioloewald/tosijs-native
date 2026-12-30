@@ -158,6 +158,12 @@ const elsewhereWrites = writes.filter(
 )
 assert.equal(elsewhereWrites.length, 0, 'another row was written')
 observer.disconnect()
+// Nor as another page is made, which tosijs tells every row of.
+const beside = make()
+document.body.append(beside)
+await settled()
+assert.equal(slider.value, '70', 'another page made took the slider back')
+beside.remove()
 
 // Let go, it is stored; picked up again before the store has answered, it stays under the finger.
 let answer = () => {}

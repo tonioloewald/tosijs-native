@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.12.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.13.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -22,9 +22,10 @@ builds, and what it does not yet, is under Status below. The docs are at
 - **Native features.** Purchases, notifications, location, background audio and the rest,
   through one API that behaves the same in every shell and falls back to the browser on the web.
 - **Lightweight.** No browser engine is bundled: each app uses the platform's own web view.
-  Zipped (an `.ipa` and an `.apk` are zip files), the examples are 0.32 to 0.36 MB on iOS,
-  0.44 to 0.47 MB on macOS and about 0.25 MB on Android (measured 2026-12-14; the radio
-  example's own tracks make its Android build 0.7 MB). Beyond that, most of an app's size is its own, and
+  Zipped (an `.ipa` and an `.apk` are zip files), the examples are 0.52 to 0.58 MB on iOS and
+  macOS, and 0.26 to 0.29 MB on Android (measured 2026-12-30; the radio
+  example's own tracks make its Android build 1.1 MB, and an app that sells carries Google Play's
+  billing library, about 0.18 MB more). Beyond that, most of an app's size is its own, and
   on Apple platforms mostly its icon: Apple's icon is drawn at every size it asks for, so a
   podcast player built on this, with detailed artwork, is 4.3 MB on iOS, 2 MB of it the icon.
 
@@ -54,7 +55,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.12.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.13.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -200,9 +201,19 @@ An app's own scripts (one that builds the app and launches it on a device or in 
 check it, say) get the helpers this package's commands use from `tosijs-native/build`: `loadApp`,
 `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and `emulatorTarget()`, the Android
 device a script that changes things may use (the one `ANDROID_SERIAL` names, else an emulator,
-never a phone unless it is named). It is TypeScript that runs under Bun only, and its shape may
-still change in a minor version before 1.0. A debug build an app's own check runs inside (its
-pages reporting through `debug.*`) is still this package's alone (Not built yet, below).
+never a phone unless it is named). For the Simulator there are `simulatorTarget()` (the one
+`SIMULATOR` or `SIMULATOR_UDID` names, booted if it isn't, and shut down by its `close()` only then),
+`simctl`, `cues()` (a debug build launched, and each cue its page makes until `done`), `silentPush()`
+(a background run), and `askLibrary()` (something asked for by name, as Siri asks). A page makes a cue
+with `nativeBridge().call('debug.cue', { cue: 'ok it plays' })`, which only a debug build takes, and
+reads what `cues()` asked it to try from `debug.mode`'s `try`. A debug Simulator
+build sells from a test store: `buildIosApp`'s `testStore` gives it prices, a country and a language
+(`{ prices: { pro_yearly: '14.99' }, storefront: 'FIN', locale: 'fi_FI' }`), which you type, so they are
+for a check or App Review's screenshot and not the store's own pictures. The store starts only in an app
+launched by `cues()` with `testStore: true`, where it buys with nobody there (and `debug.mode` says it is a
+contract run). It is TypeScript that runs under Bun only, and its shape may
+still change in a minor version before 1.0. The report a contract run hands back (`debug.report`) is
+still this package's alone (Not built yet, below).
 
 ## What it makes
 
@@ -868,7 +879,9 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. Real devices so far (2026-12-03): the Kotlin shell passes
+watched it work in a screenshot. At 0.13.0 (2026-12-30) 108 cases pass on the iOS Simulator, 91 on
+the Android emulator, 88 in the Mac's Swift shell and 76 in Tauri's, and none fail; a case a shell
+can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
 checks only a person can make; the contract has not run on an iPhone (a contract run reads
@@ -2547,12 +2560,17 @@ whichever way it fails, Siri says only that something went wrong. A phone in a p
 started the app just for this: its page is then the whole app with no window (`native.headless` is
 false, `document.visibilityState` is `hidden`), and opening the phone shows that same page.
 
+A name marked `untaught: true` is matched like any other and left out of what Siri is taught to
+hear: for one that isn't to be handed over beforehand, such as a private feed's. Asked for, it is
+like any other: what your `look` answers is given to Siri, which says it aloud, so leave the `title`
+out there if it is private.
+
 Matching a spoken name is done here, once, the same on every shell (`matchName`): whole titles
 before parts, ignoring case, accents, punctuation and a leading "the", and the page's own order
 between equals.
 
 A title as it is compared: lower case, no accents, words of letters and digits with one space
-between them, and no leading article.
+between them, no leading article, and no more than its first 200 characters.
 
 The id of the entry a spoken name means, or `null`. The best match wins, and the first given
 between equals, so the page puts the likeliest first.
@@ -2694,8 +2712,11 @@ Source: /playback/
 
   Each setting is a row for its kind: a switch; a choice, which opens a page of its choices;
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
-  its own rows, with its description under them. The rows follow native.settings: a change
-  made elsewhere (the iOS Settings app, another window) shows here.
+  its own rows, with its description under them. Each row is bound to its own setting: a change
+  made elsewhere (the iOS Settings app, another window) shows here, in that row and no other.
+  native.settings.onChange isn't told of what the app sets itself, so a page already made follows that
+  at the next change; one made after has it. It belongs in the document, not in a shadow root of your own, where
+  its rows would follow nothing (tosijs binds what is in the document).
 
   Each group is a block in `page.blocks`, where an app adds its own (its cards, a group of its
   own), drawn as the groups are: flat on the backdrop, the same corners and margins (the owner,

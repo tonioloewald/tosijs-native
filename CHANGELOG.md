@@ -11,7 +11,9 @@ All notable changes to tosijs-native. The format follows
 `settingsPage()` leaves what is in use alone, Glass's words can be read over any accent, a name can be kept out
 of what Siri is taught, and an app's own scripts have the Simulator's helpers.
 
-SIZES
+Sizes (gzip, from the build): index 12.6 kb, shared 45.5 kb, contract 22.3 kb, controls 16.5 kb,
+look 5.9 kb, and ui 0.4 kb; 0.5 kb more than 0.12.0 in controls and in look (each row's own state, and
+the arithmetic of contrast), and 0.1 kb in shared and in contract.
 
 ### Added
 
@@ -50,8 +52,8 @@ SIZES
   as it did for `cloudFiles`.
 - `tosijs-native upload --unreviewed` is logged as the build goes, not before it is made, and names the commit it
   was built from.
-- **The upload gate sees source in a folder called `reviews` or `checks`**: only those beside the app's config or
-  at the repository's root are taken for reports and checklists. One anywhere (`src/reviews/`) could change after
+- **The upload gate sees source in a folder called `reviews` or `checks`**: only those beside the app's
+  config are taken for reports and checklists. One anywhere (`src/reviews/`) could change after
   its review and still be sent as reviewed.
 - A signed iOS build leaves none of the provisioning profile in the temporary folder.
 

@@ -238,16 +238,19 @@ export async function askLibrary(
   const question = join(tmp, 'library-ask.json')
   rmSync(answer, { force: true })
   writeFileSync(question, JSON.stringify({ name, ...more }))
-  silentPush(udid, appId)
-  for (let i = 0; i < 80; i++) {
-    await Bun.sleep(250)
-    try {
-      return JSON.parse(readFileSync(answer, 'utf8'))
-    } catch {
-      // Not answered yet.
+  try {
+    silentPush(udid, appId)
+    for (let i = 0; i < 80; i++) {
+      await Bun.sleep(250)
+      try {
+        return JSON.parse(readFileSync(answer, 'utf8'))
+      } catch {
+        // Not answered yet.
+      }
     }
+    return null
+  } finally {
+    // One nothing took isn't to be taken for the next push's.
+    rmSync(question, { force: true })
   }
-  // Nor is it to be taken for the next push's.
-  rmSync(question, { force: true })
-  return null
 }

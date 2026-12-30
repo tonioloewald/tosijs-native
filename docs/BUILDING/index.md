@@ -90,9 +90,19 @@ An app's own scripts (one that builds the app and launches it on a device or in 
 check it, say) get the helpers this package's commands use from `tosijs-native/build`: `loadApp`,
 `buildIosApp`, `buildKotlinApk`, `launch`, `adb`, `adbPath`, and `emulatorTarget()`, the Android
 device a script that changes things may use (the one `ANDROID_SERIAL` names, else an emulator,
-never a phone unless it is named). It is TypeScript that runs under Bun only, and its shape may
-still change in a minor version before 1.0. A debug build an app's own check runs inside (its
-pages reporting through `debug.*`) is still this package's alone (Not built yet, below).
+never a phone unless it is named). For the Simulator there are `simulatorTarget()` (the one
+`SIMULATOR` or `SIMULATOR_UDID` names, booted if it isn't, and shut down by its `close()` only then),
+`simctl`, `cues()` (a debug build launched, and each cue its page makes until `done`), `silentPush()`
+(a background run), and `askLibrary()` (something asked for by name, as Siri asks). A page makes a cue
+with `nativeBridge().call('debug.cue', { cue: 'ok it plays' })`, which only a debug build takes, and
+reads what `cues()` asked it to try from `debug.mode`'s `try`. A debug Simulator
+build sells from a test store: `buildIosApp`'s `testStore` gives it prices, a country and a language
+(`{ prices: { pro_yearly: '14.99' }, storefront: 'FIN', locale: 'fi_FI' }`), which you type, so they are
+for a check or App Review's screenshot and not the store's own pictures. The store starts only in an app
+launched by `cues()` with `testStore: true`, where it buys with nobody there (and `debug.mode` says it is a
+contract run). It is TypeScript that runs under Bun only, and its shape may
+still change in a minor version before 1.0. The report a contract run hands back (`debug.report`) is
+still this package's alone (Not built yet, below).
 
 ## What it makes
 

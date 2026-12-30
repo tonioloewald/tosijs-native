@@ -11,8 +11,8 @@
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
   its own rows, with its description under them. Each row is bound to its own setting: a change
   made elsewhere (the iOS Settings app, another window) shows here, in that row and no other.
-  native.settings.onChange isn't told of what the app sets itself, so a page on show follows that at
-  the next change, or made again. It belongs in the document, not in a shadow root of your own, where
+  native.settings.onChange isn't told of what the app sets itself, so a page already made follows that
+  at the next change; one made after has it. It belongs in the document, not in a shadow root of your own, where
   its rows would follow nothing (tosijs binds what is in the document).
 
   Each group is a block in `page.blocks`, where an app adds its own (its cards, a group of its
@@ -134,15 +134,22 @@ export function settingsPage({
       : undefined
 
   const state = stateOf(native)
-  // An element saying a setting's value: now, and whenever that setting changes.
+  // An element saying a setting's value: now, and whenever that setting changes. Not again when it
+  // hasn't: tosijs tells everything on a path as another element is bound to it (another page made),
+  // and a slider being dragged went back to what was stored (the 0.13.0 re-review).
   const says = <T extends HTMLElement>(
     element: T,
     field: SettingField,
     put: (value: Value) => void
   ): T => {
-    put(valueOf(field.key))
+    let saying = valueOf(field.key)
+    put(saying)
     return bind(element, state.pathOf(field.key), {
-      toDOM: (_element, value) => put(value),
+      toDOM: (_element, value) => {
+        if (value === saying) return
+        saying = value
+        put(value)
+      },
     })
   }
   const set = async (field: SettingField, value: Value) => {
@@ -202,12 +209,9 @@ export function settingsPage({
     const icon = iconsByKey[field.key]?.()
     if (setting.readOnly || picked(field)) {
       const value = span()
-      // Written only when it changed: a line written with what it already says is drawn again, a
-      // flicker in a page someone is reading (one app's Settings, 2026-12-21).
-      let saying: Value | null = null
+      // Written only when it changed (says): a line written with what it already says is drawn again,
+      // a flicker in a page someone is reading (one app's Settings, 2026-12-21).
       says(value, field, (now) => {
-        if (now === saying) return
-        saying = now
         const choice = choiceOf(field, now)
         // No lang at all otherwise: lang="" would say "unknown", over the page's own.
         if (choice?.lang) value.lang = choice.lang

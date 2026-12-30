@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=117d3259d332" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=398af56c3238" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -113,9 +113,19 @@ and what a reload or Forward does to covers.</p>
 check it, say) get the helpers this package&#39;s commands use from <code>tosijs-native/build</code>: <code>loadApp</code>,
 <code>buildIosApp</code>, <code>buildKotlinApk</code>, <code>launch</code>, <code>adb</code>, <code>adbPath</code>, and <code>emulatorTarget()</code>, the Android
 device a script that changes things may use (the one <code>ANDROID_SERIAL</code> names, else an emulator,
-never a phone unless it is named). It is TypeScript that runs under Bun only, and its shape may
-still change in a minor version before 1.0. A debug build an app&#39;s own check runs inside (its
-pages reporting through <code>debug.*</code>) is still this package&#39;s alone (Not built yet, below).</p>
+never a phone unless it is named). For the Simulator there are <code>simulatorTarget()</code> (the one
+<code>SIMULATOR</code> or <code>SIMULATOR_UDID</code> names, booted if it isn&#39;t, and shut down by its <code>close()</code> only then),
+<code>simctl</code>, <code>cues()</code> (a debug build launched, and each cue its page makes until <code>done</code>), <code>silentPush()</code>
+(a background run), and <code>askLibrary()</code> (something asked for by name, as Siri asks). A page makes a cue
+with <code>nativeBridge().call(&#39;debug.cue&#39;, { cue: &#39;ok it plays&#39; })</code>, which only a debug build takes, and
+reads what <code>cues()</code> asked it to try from <code>debug.mode</code>&#39;s <code>try</code>. A debug Simulator
+build sells from a test store: <code>buildIosApp</code>&#39;s <code>testStore</code> gives it prices, a country and a language
+(<code>{ prices: { pro_yearly: &#39;14.99&#39; }, storefront: &#39;FIN&#39;, locale: &#39;fi_FI&#39; }</code>), which you type, so they are
+for a check or App Review&#39;s screenshot and not the store&#39;s own pictures. The store starts only in an app
+launched by <code>cues()</code> with <code>testStore: true</code>, where it buys with nobody there (and <code>debug.mode</code> says it is a
+contract run). It is TypeScript that runs under Bun only, and its shape may
+still change in a minor version before 1.0. The report a contract run hands back (<code>debug.report</code>) is
+still this package&#39;s alone (Not built yet, below).</p>
 <h2 id="what-it-makes">What it makes</h2>
 <p>Builds go to <code>native/</code> beside the config. The folder ignores itself in git.</p>
 <table>

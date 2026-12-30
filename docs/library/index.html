@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=117d3259d332" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=398af56c3238" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="library.tjs">
 <h1 id="what-can-be-played-by-name">What can be played, by name</h1>
 <p>An app that plays audio can be asked for something without being looked at: by voice (Siri), or
@@ -74,11 +74,15 @@ nothing to play. Siri waits 9 seconds and a car 20, and an answer after that cou
 whichever way it fails, Siri says only that something went wrong. A phone in a pocket may have
 started the app just for this: its page is then the whole app with no window (<code>native.headless</code> is
 false, <code>document.visibilityState</code> is <code>hidden</code>), and opening the phone shows that same page.</p>
+<p>A name marked <code>untaught: true</code> is matched like any other and left out of what Siri is taught to
+hear: for one that isn&#39;t to be handed over beforehand, such as a private feed&#39;s. Asked for, it is
+like any other: what your <code>look</code> answers is given to Siri, which says it aloud, so leave the <code>title</code>
+out there if it is private.</p>
 <p>Matching a spoken name is done here, once, the same on every shell (<code>matchName</code>): whole titles
 before parts, ignoring case, accents, punctuation and a leading &quot;the&quot;, and the page&#39;s own order
 between equals.</p>
 <p>A title as it is compared: lower case, no accents, words of letters and digits with one space
-between them, and no leading article.</p>
+between them, no leading article, and no more than its first 200 characters.</p>
 <p>The id of the entry a spoken name means, or <code>null</code>. The best match wins, and the first given
 between equals, so the page puts the likeliest first.</p>
 <p>What is wrong with a library, as the page gives it: a sentence each, none when it is fine.
