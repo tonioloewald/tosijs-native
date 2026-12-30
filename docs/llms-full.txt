@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.13.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.13.1
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -55,7 +55,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.13.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.13.1): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -879,8 +879,8 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.13.0 (2026-12-30) 108 cases pass on the iOS Simulator, 91 on
-the Android emulator, 88 in the Mac's Swift shell and 76 in Tauri's, and none fail; a case a shell
+watched it work in a screenshot. At 0.13.1 (2026-12-30) 109 cases pass on the iOS Simulator, 92 on
+the Android emulator, 89 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
@@ -2487,6 +2487,9 @@ native.settings.onChange((keys) => apply(native.settings.values()))  // changed 
 native.settings.onShow(() => openSettingsPage())  // Android's App info gear, the Mac's ⌘,
 ```
 
+`onChange` isn't told of what the app sets itself, which it knows, unless it asks with
+`{ own: true }`: what shows the settings wants both.
+
 `values()` is synchronous, filled before `createNative` resolves, and always complete: a
 setting never changed is its default. A value the platform hands back that the schema would
 refuse (a text field in the Settings app holds whatever was typed into it) is read as the
@@ -2712,10 +2715,9 @@ Source: /playback/
 
   Each setting is a row for its kind: a switch; a choice, which opens a page of its choices;
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
-  its own rows, with its description under them. Each row is bound to its own setting: a change
-  made elsewhere (the iOS Settings app, another window) shows here, in that row and no other.
-  native.settings.onChange isn't told of what the app sets itself, so a page already made follows that
-  at the next change; one made after has it. It belongs in the document, not in a shadow root of your own, where
+  its own rows, with its description under them. Each row is bound to its own setting: a change,
+  made here, by the app itself or elsewhere (the iOS Settings app, another window), shows in that
+  row and no other. It belongs in the document, not in a shadow root of your own, where
   its rows would follow nothing (tosijs binds what is in the document).
 
   Each group is a block in `page.blocks`, where an app adds its own (its cards, a group of its

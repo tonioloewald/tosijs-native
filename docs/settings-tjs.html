@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=398af56c3238" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=1f69704cdad5" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="settings.tjs">
 <h1 id="settings">Settings</h1>
 <p>An app&#39;s settings are declared once, as a schema, and shown where each platform shows an
@@ -124,6 +124,8 @@ under: in a group, <code>display.size</code>.</p>
 native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">onChange</span><span class="token punctuation">(</span><span class="token punctuation">(</span>keys<span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">apply</span><span class="token punctuation">(</span>native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">values</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">)</span>  <span class="token comment">// changed in the Settings app too</span>
 native<span class="token punctuation">.</span>settings<span class="token punctuation">.</span><span class="token function">onShow</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">openSettingsPage</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>  <span class="token comment">// Android's App info gear, the Mac's ⌘,</span>
 </code></pre>
+<p><code>onChange</code> isn&#39;t told of what the app sets itself, which it knows, unless it asks with
+<code>{ own: true }</code>: what shows the settings wants both.</p>
 <p><code>values()</code> is synchronous, filled before <code>createNative</code> resolves, and always complete: a
 setting never changed is its default. A value the platform hands back that the schema would
 refuse (a text field in the Settings app holds whatever was typed into it) is read as the

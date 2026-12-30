@@ -10,7 +10,8 @@ All notable changes to tosijs-native. The format follows
 
 `settingsPage()` shows what the app itself sets.
 
-SIZES
+Sizes (gzip, from the build): index 12.6 kb, shared 45.8 kb, contract 22.6 kb, controls 16.5 kb,
+look 5.9 kb, and ui 0.4 kb; 0.3 kb more than 0.13.0 in shared and in contract.
 
 ### Added
 

@@ -55,6 +55,9 @@ native.settings.onChange((keys) => apply(native.settings.values()))  // changed 
 native.settings.onShow(() => openSettingsPage())  // Android's App info gear, the Mac's ⌘,
 ```
 
+`onChange` isn't told of what the app sets itself, which it knows, unless it asks with
+`{ own: true }`: what shows the settings wants both.
+
 `values()` is synchronous, filled before `createNative` resolves, and always complete: a
 setting never changed is its default. A value the platform hands back that the schema would
 refuse (a text field in the Settings app holds whatever was typed into it) is read as the

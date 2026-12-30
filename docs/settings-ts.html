@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=398af56c3238" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=1f69704cdad5" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="settings.ts">
 <h1 id="settingspage">settingsPage()</h1>
 <p>  settingsPage(): the app&#39;s settings page, drawn from the same schema the system&#39;s settings
@@ -46,10 +46,9 @@
   wherever else it likes.</p>
 <p>  Each setting is a row for its kind: a switch; a choice, which opens a page of its choices;
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
-  its own rows, with its description under them. Each row is bound to its own setting: a change
-  made elsewhere (the iOS Settings app, another window) shows here, in that row and no other.
-  native.settings.onChange isn&#39;t told of what the app sets itself, so a page already made follows that
-  at the next change; one made after has it. It belongs in the document, not in a shadow root of your own, where
+  its own rows, with its description under them. Each row is bound to its own setting: a change,
+  made here, by the app itself or elsewhere (the iOS Settings app, another window), shows in that
+  row and no other. It belongs in the document, not in a shadow root of your own, where
   its rows would follow nothing (tosijs binds what is in the document).</p>
 <p>  Each group is a block in <code>page.blocks</code>, where an app adds its own (its cards, a group of its
   own), drawn as the groups are: flat on the backdrop, the same corners and margins (the owner,
