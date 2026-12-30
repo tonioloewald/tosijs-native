@@ -5,9 +5,15 @@
   `tosijs-native/build`:
 
     const phone = simulatorTarget()
-    simctl('install', phone.udid, await buildIosApp(app, { debug: true }))
-    for await (const cue of cues(phone.udid, app.id, { attempt: 'playback' })) console.log(cue)
-    phone.close()
+    try {
+      simctl('install', phone.udid, await buildIosApp(app, { debug: true }))
+      for await (const cue of cues(phone.udid, app.id, { attempt: 'playback' })) console.log(cue)
+    } finally {
+      phone.close()
+    }
+
+  A cue is a line the page has the debug shell print:
+  `nativeBridge().call('debug.cue', { cue: 'ok it plays' })`, and `done` once there is no more.
 */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -35,8 +41,10 @@ export function pickSimulator(
   devices: Record<string, Device[]>,
   kind: string
 ): Device | null {
+  // simctl lists the runtimes in no order.
   const all = Object.entries(devices)
     .filter(([runtime]) => runtime.includes('iOS'))
+    .sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
     .flatMap(([, list]) => list)
   const named = all.filter((device) => device.name === kind)
   const matching = named.length
@@ -227,11 +235,9 @@ export async function askLibrary(
     'tmp'
   )
   const answer = join(tmp, 'library-asked.json')
+  const question = join(tmp, 'library-ask.json')
   rmSync(answer, { force: true })
-  writeFileSync(
-    join(tmp, 'library-ask.json'),
-    JSON.stringify({ name, ...more })
-  )
+  writeFileSync(question, JSON.stringify({ name, ...more }))
   silentPush(udid, appId)
   for (let i = 0; i < 80; i++) {
     await Bun.sleep(250)
@@ -241,5 +247,7 @@ export async function askLibrary(
       // Not answered yet.
     }
   }
+  // Nor is it to be taken for the next push's.
+  rmSync(question, { force: true })
   return null
 }

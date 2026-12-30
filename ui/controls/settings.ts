@@ -11,6 +11,9 @@
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
   its own rows, with its description under them. Each row is bound to its own setting: a change
   made elsewhere (the iOS Settings app, another window) shows here, in that row and no other.
+  native.settings.onChange isn't told of what the app sets itself, so a page on show follows that at
+  the next change, or made again. It belongs in the document, not in a shadow root of your own, where
+  its rows would follow nothing (tosijs binds what is in the document).
 
   Each group is a block in `page.blocks`, where an app adds its own (its cards, a group of its
   own), drawn as the groups are: flat on the backdrop, the same corners and margins (the owner,
@@ -49,7 +52,12 @@ let made = 0
 const nameOf = (key: string) => `$${key.replace('.', '$')}`
 function stateOf(native: Native) {
   const known = states.get(native)
-  if (known) return known
+  if (known) {
+    // What the app has set itself since: onChange isn't told of it, and a page made again showed
+    // what was so when the one before it was made (the 0.13.0 review).
+    known.read()
+    return known
+  }
   const path = `tosijsNativeSettings${made++}`
   const values = () =>
     Object.fromEntries(
@@ -288,8 +296,12 @@ export function settingsPage({
           number ? Number(text.value) : text.value,
           put
         ),
-      // What changed elsewhere while it was being typed in.
-      onBlur: () => put(valueOf(field.key)),
+      // What changed elsewhere while it was being typed in. Only once it is left: as the window
+      // loses focus WebKit blurs the field in it, half typed, and says of no change (the 0.13.0
+      // review).
+      onBlur: () => {
+        if (document.activeElement !== text) put(valueOf(field.key))
+      },
     }) as HTMLInputElement
     const put = (value: Value) => {
       const now = String(value)

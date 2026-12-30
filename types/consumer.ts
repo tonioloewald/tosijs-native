@@ -173,7 +173,14 @@ export async function boot(): Promise<boolean> {
         items: [{ id: '1', title: 'One', subtitle: 'A Show', progress: 0.5 }],
       },
     ],
-    names: [{ id: 'show', title: 'A Show' }],
+    names: [
+      { id: 'show', title: 'A Show' },
+      { id: 'mine', title: 'Members Only', untaught: true },
+    ],
+  })
+  await native.library.set({
+    // @ts-expect-error: it is or it isn't
+    names: [{ id: 'mine', title: 'Members Only', untaught: 'yes' }],
   })
   await native.library.set({
     // @ts-expect-error: an icon no shell can draw

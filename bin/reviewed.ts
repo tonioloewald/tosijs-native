@@ -80,13 +80,17 @@ function paths(dir: string, what: string, ...args: string[]): string[] {
 
 // What never ships in a store build: the review's own record and reports, the device checklists
 // and their answers, tests, and the repository's own Markdown at its root (README, CHANGELOG, notes).
-// Markdown further in may be content an app bundles (its support pages), so it counts.
-export function ships(path: string): boolean {
+// Markdown further in may be content an app bundles (its support pages), so it counts; and so does a
+// folder further in called reviews or checks, which may be source (the 0.13.0 review). `folder` is the
+// app's own, from the repository's root ('' or `apps/one/`): paths here are git's, from the root.
+export function ships(path: string, folder = ''): boolean {
   if (path.endsWith('.md') && !path.includes('/')) return false
   // Tests never ship: a test added after the review (one that pins a fix) doesn't make it stale.
   if (/\.(test|spec)\.[a-z]+$/.test(path)) return false
   if (path === RECORD_FILE || path.endsWith(`/${RECORD_FILE}`)) return false
-  return !/(^|\/)(reviews|checks)\//.test(path)
+  return !['', folder].some((from) =>
+    ['reviews/', 'checks/'].some((kept) => path.startsWith(from + kept))
+  )
 }
 
 // Whether the tiers recorded cover an upload of this kind.
@@ -125,10 +129,15 @@ export function readRecord(dir: string): ReviewRecord | null {
   }
 }
 
+// The app's folder from the repository's root, with its slash; '' at the root.
+const folderOf = (dir: string): string =>
+  git(dir, 'rev-parse', '--show-prefix').out.replace(/\n$/, '')
+
 // The files that ship and differ from HEAD in the working tree (staged, unstaged or untracked),
 // as paths from the repository's root.
 // A rename counts as both its names, or moving a file into checks/ would hide it.
 function uncommitted(dir: string): string[] {
+  const folder = folderOf(dir)
   return paths(
     dir,
     'what is uncommitted',
@@ -141,12 +150,13 @@ function uncommitted(dir: string): string[] {
     '.'
   )
     .map((line) => line.slice(3))
-    .filter(ships)
+    .filter((path) => ships(path, folder))
 }
 
 // The files that ship and differ between a commit and HEAD.
-const changedSince = (dir: string, commit: string): string[] =>
-  paths(
+const changedSince = (dir: string, commit: string): string[] => {
+  const folder = folderOf(dir)
+  return paths(
     dir,
     `what changed since ${commit.slice(0, 7)}`,
     'diff',
@@ -157,7 +167,8 @@ const changedSince = (dir: string, commit: string): string[] =>
     'HEAD',
     '--',
     '.'
-  ).filter(ships)
+  ).filter((path) => ships(path, folder))
+}
 
 const follows = (dir: string, commit: string): boolean =>
   git(dir, 'merge-base', '--is-ancestor', commit, 'HEAD').ok
@@ -302,13 +313,19 @@ export function recordReview(
   return record
 }
 
-// An upload sent without a review covering it, and why: appended for the record.
+/** The commit HEAD is at, short: what an upload that starts now is built from. */
+export const headOf = (dir: string): string =>
+  git(dir, 'rev-parse', '--short', 'HEAD').out.trim() || 'no commit'
+
+// An upload sent without a review covering it, and why: appended for the record. `head`: the commit
+// it was built from, which may not be where HEAD is once it goes.
 export function logUnreviewed(
   dir: string,
   upload: Upload,
   reason: string,
   problem: string,
-  now = new Date()
+  now = new Date(),
+  head = headOf(dir)
 ): string {
   const file = join(dir, UNREVIEWED_LOG)
   mkdirSync(dirname(file), { recursive: true })
@@ -317,8 +334,6 @@ export function logUnreviewed(
       file,
       '# Uploads no review covered\n\nWritten by `tosijs-native upload --unreviewed`.\n\n'
     )
-  const head =
-    git(dir, 'rev-parse', '--short', 'HEAD').out.trim() || 'no commit'
   appendFileSync(
     file,
     `- ${now.toISOString()} ${upload} upload at ${head}: ${reason} (refused because ${problem})\n`

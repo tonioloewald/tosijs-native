@@ -65,6 +65,7 @@ import { loadApp, type App } from './app'
 import {
   RECORD_FILE,
   UNREVIEWED_LOG,
+  headOf,
   logUnreviewed,
   recordReview,
   reviewProblem,
@@ -346,7 +347,7 @@ export function checkUpload(flags: Flags): void {
   A review covers what goes up (./reviewed.ts, board #5682): a tester upload (iOS --internal, Play's
   internal track) needs an always-on review; what a store reviews (iOS without --internal, Play's
   closed and open tracks, whose bundle can be promoted to production) a pre-minor one. Refused, before anything is built, unless --unreviewed says
-  why, which is logged.
+  why, which is logged. Answers what to call as the build is about to go.
 */
 function requireReview(app: App, kind: Upload, flags: Flags): () => void {
   const problem = reviewProblem(app.dir, kind, app.web)
@@ -359,12 +360,16 @@ function requireReview(app: App, kind: Upload, flags: Flags): () => void {
     throw new Error(
       `upload refused: ${problem}. To send it anyway: --unreviewed "<why>", logged in ${UNREVIEWED_LOG}`
     )
-  console.warn(`⚠ sending with no review covering it: ${reason}`)
-  // Logged once it has gone: one refused or failed sent nothing.
+  console.warn(
+    `⚠ no review covers it, and it will be sent all the same: ${reason}`
+  )
+  const head = headOf(app.dir)
+  // Logged just before it goes: a build that failed sent nothing, and one whose answer was lost on the
+  // way back may have gone (the 0.13.0 review).
   return () => {
-    const file = logUnreviewed(app.dir, kind, reason, problem)
+    const file = logUnreviewed(app.dir, kind, reason, problem, new Date(), head)
     console.warn(
-      `⚠ sent with no review covering it: logged in ${
+      `⚠ sending it with no review covering it: logged in ${
         relative(process.cwd(), file) || file
       } (commit it)`
     )
@@ -376,7 +381,7 @@ function requireReview(app: App, kind: Upload, flags: Flags): () => void {
 async function upload(app: App, flags: Flags) {
   checkUpload(flags)
   const android = text(flags, 'target') === 'android'
-  const sent = requireReview(
+  const sending = requireReview(
     app,
     (android && (text(flags, 'track') ?? 'internal') === 'internal') ||
       flags.internal === true
@@ -384,11 +389,12 @@ async function upload(app: App, flags: Flags) {
       : 'store',
     flags
   )
-  await (android ? uploadAndroid(app, flags) : uploadApple(app, flags))
-  sent()
+  await (android
+    ? uploadAndroid(app, flags, sending)
+    : uploadApple(app, flags, sending))
 }
 
-async function uploadApple(app: App, flags: Flags) {
+async function uploadApple(app: App, flags: Flags, sending: () => void) {
   const team = text(flags, 'team', 'APPLE_TEAM_ID')
   if (!team)
     throw new Error(
@@ -433,6 +439,7 @@ async function uploadApple(app: App, flags: Flags) {
       internal ? 'yes' : 'no'
     }\nXcode signs it for the App Store and uploads it…`
   )
+  sending()
   const status = uploadIosArchive(archive, team, { internal, key })
   if (status !== 0)
     throw new Error(
@@ -474,7 +481,7 @@ function playKeyFile(flags: Flags, verb: string) {
   return resolve(file)
 }
 
-async function uploadAndroid(app: App, flags: Flags) {
+async function uploadAndroid(app: App, flags: Flags, sending: () => void) {
   // Its flags were checked by checkUpload, before the app was loaded.
   const track = TRACK_NAMES[text(flags, 'track') ?? 'internal']
   const keystoreFile = text(flags, 'keystore', 'TOSIJS_KEYSTORE')
@@ -532,6 +539,8 @@ async function uploadAndroid(app: App, flags: Flags) {
       await edit.setTrack(track, { ...release, status: 'draft' })
     }
     let held = false
+    // The commit is what sends it: what went before is dropped with the edit.
+    sending()
     try {
       await edit.commit()
     } catch (error) {

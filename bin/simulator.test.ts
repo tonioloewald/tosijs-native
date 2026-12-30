@@ -10,14 +10,16 @@ const device = (name: string, udid: string, state = 'Shutdown') => ({
 })
 
 test('the device named exactly, else by its start; a booted one first, then the newest iOS', () => {
+  // In no order, as simctl lists them, and 10 after 5.
   const devices = {
-    'com.apple.CoreSimulator.SimRuntime.iOS-26-2': [
-      device('iPhone 17 Pro', 'a'),
-      device('iPhone 17 Pro Max', 'b', 'Booted'),
-    ],
-    'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [
+    'com.apple.CoreSimulator.SimRuntime.iOS-26-10': [
       device('iPhone 17 Pro', 'c'),
       device('iPad Air', 'd'),
+    ],
+    'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [
+      device('iPhone 17 Pro', 'a'),
+      device('iPhone 17 Pro Max', 'b', 'Booted'),
+      device('iPad Air', 'f'),
     ],
     'com.apple.CoreSimulator.SimRuntime.tvOS-26-5': [
       device('iPhone 17 Pro', 'e', 'Booted'),

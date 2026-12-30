@@ -6,12 +6,18 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-30
+
+`settingsPage()` leaves what is in use alone, Glass's words can be read over any accent, a name can be kept out
+of what Siri is taught, and an app's own scripts have the Simulator's helpers.
+
+SIZES
+
 ### Added
 
-- **`library.set`'s names take `untaught: true`** (#5846): matched like any other when somebody asks, and never
-  given to the system. A private feed's titles don't belong in Siri's vocabulary, so an app kept them back and
-  needed a matcher of its own to find them.
-
+- **`library.set`'s names take `untaught: true`** (#5846): matched like any other when somebody asks, and left
+  out of what Siri is taught to hear, where a private feed's titles don't belong. Asked for, it is like any
+  other: what `look` answers is given to Siri and said.
 - `tosijs-native/build` has the Simulator's helpers: `simulatorTarget()`, `simctl`, `cues()`, `silentPush()`,
   and `askLibrary()` (#5847). Each app's check scripts had a copy of its own.
 - `buildIosApp`'s `testStore` sets a debug build's prices, country, and language, for a picture of an app's
@@ -30,14 +36,23 @@ All notable changes to tosijs-native. The format follows
   slider being dragged jumped back as another setting changed. Each row now follows its own setting. A text
   its schema refuses is taken back at once, where it stayed until the field was left and something else
   changed; the names a screen reader says follow the language; and a page made again and again leaves no
-  listeners behind (#5805).
-- **Glass's words can be read whatever an app's accent is**: its muted text fell to 3.75 to 1 with a black accent,
-  and in dark mode a yellow one left even the titles at 2.8. The muted text is as strong as it has to be, and a
-  bright accent's dark backdrop is darker. An app whose words could be read looks as it did (#5805).
+  listeners behind (#5805). It belongs in the document: in a shadow root of your own its rows now follow
+  nothing.
+- **Glass's words on its backdrop can be read whatever an app's accent is** (one written as `#rrggbb`): its
+  muted text fell to 3.75 to 1 with a black accent, and in dark mode a yellow one left even the titles at 2.8.
+  The muted text is as strong as it has to be, and a bright accent's dark backdrop is darker. An app whose words
+  could be read looks as it did (#5805). A filled button's white on a pale accent is still the app's to choose.
+- **A library with no names clears what Siri was taught**, also when it is the first the app gives after it
+  starts. Siri keeps the titles while the app is closed, and an empty first library was taken for no change, so
+  those of an app signed out of and closed stayed. Since 0.10.0.
 - A `tosi-page`'s bar is no landmark for a screen reader: a list beside its page had two banners, with no names.
 - A store upload Xcode couldn't sign for an app that declares `siri` or `car` says what to turn on for its App ID,
   as it did for `cloudFiles`.
-- `tosijs-native upload --unreviewed` is logged once the build has gone, not before it is made.
+- `tosijs-native upload --unreviewed` is logged as the build goes, not before it is made, and names the commit it
+  was built from.
+- **The upload gate sees source in a folder called `reviews` or `checks`**: only those beside the app's config or
+  at the repository's root are taken for reports and checklists. One anywhere (`src/reviews/`) could change after
+  its review and still be sent as reviewed.
 - A signed iOS build leaves none of the provisioning profile in the temporary folder.
 
 ## [0.12.0] - 2026-12-29

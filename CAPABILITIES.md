@@ -392,7 +392,7 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.12.0 (2026-12-29) 108 cases pass on the iOS Simulator, 91 on
+watched it work in a screenshot. At 0.13.0 (2026-12-30) 108 cases pass on the iOS Simulator, 91 on
 the Android emulator, 88 in the Mac's Swift shell and 76 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the

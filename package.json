@@ -1,6 +1,6 @@
 {
   "name": "tosijs-native",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "type": "module",
   "bin": {
     "tosijs-native": "bin/cli.ts"
@@ -213,7 +213,9 @@
       "bin/mac.ts",
       "bin/android-kotlin.ts",
       "shells/tauri/src/lib.rs",
-      "bin/api.ts"
+      "bin/api.ts",
+      "bin/cli.ts",
+      "bin/simulator.ts"
     ],
     "securityGuards": [
       "src/contract-teeth.test.ts",

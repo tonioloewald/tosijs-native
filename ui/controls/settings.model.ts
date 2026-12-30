@@ -193,6 +193,9 @@ assert.equal(text.value, 'Ada', 'a refused text stayed')
 text.value = 'Gra'
 await elsewhere('name', 'Alan')
 assert.equal(text.value, 'Gra')
+// The window left, not the field (WebKit blurs it all the same, with no change event).
+change(text, 'blur')
+assert.equal(text.value, 'Gra', 'half-typed text went with the window')
 text.blur()
 change(text, 'blur')
 assert.equal(text.value, 'Alan')
@@ -201,6 +204,26 @@ toggle.checked = false
 change(toggle)
 await settled()
 assert.equal(native.settings.values().sound, false)
+
+// The app's own changes, which onChange isn't told of: a page made after them has them, on show as
+// when it was made. (One made before them, as the first page here, follows once anything changes.)
+await native.settings.set('value', 35)
+await native.settings.set('sound', true)
+await native.settings.set('name', 'Bo')
+await native.settings.set('display.quality', 'high')
+const again = make()
+const shownIn = (page: HTMLElement) => [
+  (page.querySelector('input[type="range"]') as HTMLInputElement).value,
+  (page.querySelector('input[type="checkbox"]') as HTMLInputElement).checked,
+  (page.querySelector('input[type="text"]') as HTMLInputElement).value,
+  /High/.test(page.textContent!),
+]
+assert.deepEqual(shownIn(again), ['35', true, 'Bo', true])
+document.body.append(again)
+await settled()
+assert.deepEqual(shownIn(again), ['35', true, 'Bo', true], 'old values')
+again.remove()
+await elsewhere('display.quality', 'low')
 
 // Another language: the values and the names a screen reader says.
 setLocale('fi')

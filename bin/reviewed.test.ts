@@ -99,6 +99,11 @@ describe('upload refuses a tree no review covers', () => {
     expect(ships('CHANGELOG.md')).toBe(false)
     expect(ships('support/fi.md')).toBe(true)
     expect(ships('reviews/x.md')).toBe(false)
+    // An app in a folder of its own has its reports and lists there; one further in is source.
+    expect(ships('apps/one/reviews/x.md', 'apps/one/')).toBe(false)
+    expect(ships('apps/one/checks/answers/a.json', 'apps/one/')).toBe(false)
+    expect(ships('src/reviews/prompt.ts')).toBe(true)
+    expect(ships('apps/one/src/checks/rules.ts', 'apps/one/')).toBe(true)
     expect(ships(RECORD_FILE)).toBe(false)
     expect(ships('src/review.test.ts')).toBe(false)
     expect(ships('src/player.test.tjs')).toBe(false)
@@ -167,6 +172,21 @@ describe('upload refuses a tree no review covers', () => {
       'always-on',
       'store',
     ])
+  })
+
+  test('an app in a folder of a repository has its own reviews and checks; source called that ships', () => {
+    const root = app()
+    write(root, 'apps/one/src/reviews/prompt.js', '1\n')
+    write(root, 'apps/one/reviews/1.0.md', '**Verdict: GO.**\n')
+    commit(root)
+    const one = join(root, 'apps/one')
+    recordReview(one, 'pre-minor', 'reviews/1.0.md')
+    write(root, 'apps/one/checks/a.json', '{}\n')
+    expect(reviewProblem(one, 'tester')).toBe(null)
+    write(root, 'apps/one/src/reviews/prompt.js', '2\n')
+    expect(reviewProblem(one, 'tester')).toContain('src/reviews/prompt.js')
+    commit(root)
+    expect(reviewProblem(one, 'tester')).toContain('src/reviews/prompt.js')
   })
 
   test('a folder whose name only ends like reviews still ships', () => {
@@ -257,10 +277,13 @@ describe('upload refuses a tree no review covers', () => {
       dir,
       'tester',
       'a fix the owner is waiting on',
-      'no review covers this tree'
+      'no review covers this tree',
+      new Date(),
+      // What it was built from, though HEAD has moved on since.
+      'abc1234'
     )
     expect(file).toBe(join(dir, UNREVIEWED_LOG))
-    expect(readFileSync(file, 'utf8')).toContain('tester upload at')
+    expect(readFileSync(file, 'utf8')).toContain('tester upload at abc1234')
     expect(readFileSync(file, 'utf8')).toContain(
       'a fix the owner is waiting on'
     )

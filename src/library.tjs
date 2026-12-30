@@ -41,8 +41,10 @@ whichever way it fails, Siri says only that something went wrong. A phone in a p
 started the app just for this: its page is then the whole app with no window (`native.headless` is
 false, `document.visibilityState` is `hidden`), and opening the phone shows that same page.
 
-A name marked `untaught: true` is matched like any other and never leaves the page: for one that
-isn't to be given to the system, such as a private feed's.
+A name marked `untaught: true` is matched like any other and left out of what Siri is taught to
+hear: for one that isn't to be handed over beforehand, such as a private feed's. Asked for, it is
+like any other: what your `look` answers is given to Siri, which says it aloud, so leave the `title`
+out there if it is private.
 
 Matching a spoken name is done here, once, the same on every shell (`matchName`): whole titles
 before parts, ignoring case, accents, punctuation and a leading "the", and the page's own order

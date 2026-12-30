@@ -160,7 +160,8 @@ export interface Library {
   }[]
   /**
    * what can be asked for by name, the likeliest first; one that is `untaught` is matched here and
-   * never given to the system (Siri), such as a private feed's
+   * left out of what Siri is taught, such as a private feed's (asked for, what `look` answers is
+   * still given to Siri, and said)
    */
   names?: { id: string; title: string; untaught?: boolean }[]
 }

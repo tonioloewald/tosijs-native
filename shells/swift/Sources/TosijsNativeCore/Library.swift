@@ -49,13 +49,16 @@ final class Library {
     var siriPermission: ((Bool) async -> String)?
 
     private var seq = 0
+    /// Whether the page has given one since the app started. Siri keeps what it was taught from one start
+    /// to the next, so the first is told even when it is empty: signed out, say, and opened again.
+    private var given = false
     private var waiting: [String: Any]?
     private var open: [Int: (LibraryAnswer) -> Void] = [:]
 
     /// `library.set`. The page's own check is the friendly one; this is the one that counts.
     /// Artwork is fetched by the shell, so it is held to the config's network.
     func set(_ args: [String: Any], entries: [String]) throws {
-        guard let given = args["tabs"] as? [[String: Any]], let names = args["names"] as? [String] else {
+        guard let list = args["tabs"] as? [[String: Any]], let names = args["names"] as? [String] else {
             throw BridgeError(message: "library.set: tabs and names are lists")
         }
         func text(_ from: [String: Any], _ key: String, _ at: String) throws -> String {
@@ -64,7 +67,7 @@ final class Library {
             }
             return value
         }
-        let tabs = try given.prefix(4).map { tab in
+        let tabs = try list.prefix(4).map { tab in
             let id = try text(tab, "id", "a tab")
             guard let items = tab["items"] as? [[String: Any]] else {
                 throw BridgeError(message: "library.set: a tab's items are a list")
@@ -86,7 +89,8 @@ final class Library {
                 })
         }
         self.entries = entries
-        guard tabs != self.tabs || names != self.names else { return }
+        guard !given || tabs != self.tabs || names != self.names else { return }
+        given = true
         self.tabs = tabs
         self.names = Array(names.prefix(1000))
         changed.forEach { $0() }
