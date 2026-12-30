@@ -115,6 +115,7 @@ export async function boot(): Promise<boolean> {
   }>()
   const loud: boolean = settings.sound
   const set: boolean = await native.settings.set('display.size', 4)
+  native.settings.onChange((keys) => void keys[0]!.length, { own: true })
   const unheard: () => void = native.settings.onChange(
     (keys: string[]) => void keys.join()
   )

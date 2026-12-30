@@ -106,9 +106,9 @@ const settled = async () => {
 
 let listeners = 0
 const { onChange } = native.settings
-native.settings.onChange = (listener: () => void) => {
+native.settings.onChange = (listener: () => void, options?: object) => {
   listeners++
-  return onChange(listener)
+  return onChange(listener, options)
 }
 
 const make = () =>
@@ -211,12 +211,18 @@ change(toggle)
 await settled()
 assert.equal(native.settings.values().sound, false)
 
-// The app's own changes, which onChange isn't told of: a page made after them has them, on show as
-// when it was made. (One made before them, as the first page here, follows once anything changes.)
+// The app's own changes (a player's own speed button): the page on show follows them, and one made after
+// has them, on show as when it was made.
 await native.settings.set('value', 35)
 await native.settings.set('sound', true)
 await native.settings.set('name', 'Bo')
 await native.settings.set('display.quality', 'high')
+await settled()
+assert.deepEqual(
+  [slider.value, toggle.checked, text.value, /High/.test(page.textContent!)],
+  ['35', true, 'Bo', true],
+  "the app's own changes don't show"
+)
 const again = make()
 const shownIn = (page: HTMLElement) => [
   (page.querySelector('input[type="range"]') as HTMLInputElement).value,

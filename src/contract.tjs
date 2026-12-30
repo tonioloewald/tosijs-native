@@ -2114,11 +2114,18 @@ export const contractCases = [
         same(await n.settings.set('volume', 30), false, 'set() without the capability')
         return SKIP
       }
+      const heard = []
+      const own = []
+      n.settings.onChange((keys) => heard.push(...keys))
+      const off = n.settings.onChange((keys) => own.push(...keys), { own: true })
       same(await n.settings.set('sound', false), true, 'a toggle')
       same(await n.settings.set('speed', 'fast'), true, 'a choice')
       same(await n.settings.set('volume', 30.5), true, 'a number')
       same(await n.settings.set('name', 'Ada ✓'), true, 'text')
       same(await n.settings.set('display.size', 5), true, 'a setting in a group')
+      same(own, ['sound', 'speed', 'volume', 'name', 'display.size'], "onChange with { own: true }, of the app's own changes")
+      same(heard, [], "onChange without it, of the app's own changes")
+      off()
       const changed = { sound: false, speed: 'fast', volume: 30.5, name: 'Ada ✓', display: { size: 5 } }
       same(JSON.stringify(n.settings.values()), JSON.stringify(changed), `straight after (the shell holds ${JSON.stringify((await bridge.call('settings.values', {})).values)})`)
       // A new API reads them from the shell, not from the first one's memory.

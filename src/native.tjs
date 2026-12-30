@@ -758,6 +758,8 @@ export async function createNative(
   let storedSettings = {}
   let showPending = false
   const settingListeners = new Set()
+  // Those that asked to hear what the app sets itself too: what a page of settings shows.
+  const ownListeners = new Set()
   const showListeners = new Set()
   const warnedSettings = new Set()
   const effectiveSettings = () => {
@@ -798,6 +800,15 @@ export async function createNative(
   // The page's own writes (writeCounter): a read that began before one ended is older than
   // the cache, and is asked again rather than taken.
   const settingsWrites = writeCounter()
+  const tellSettings = (! listeners = new Set(), keys = ['volume']) => {
+    for (const listener of [...listeners]) {
+      try {
+        listener(keys)
+      } catch (e) {
+        logError(e)
+      }
+    }
+  }
   const rereadSettings = () => {
     const before = effectiveSettings()
     const asked = settingsWrites.mark('settings')
@@ -811,13 +822,7 @@ export async function createNative(
         const after = effectiveSettings()
         const keys = fields.map((field) => field.key).filter((key) => before[key] !== after[key])
         if (keys.length == 0) return
-        for (const listener of [...settingListeners]) {
-          try {
-            listener(keys)
-          } catch (e) {
-            logError(e)
-          }
-        }
+        tellSettings(settingListeners, keys)
       },
       (e) => logError(e)
     )
@@ -1838,22 +1843,26 @@ export async function createNative(
         // Kept before the shell has it, so the shell's own news of the change is no news.
         const before = storedSettings
         storedSettings = { ...storedSettings, [key]: value }
+        tellSettings(ownListeners, [key])
         settingsWrites.wrote('settings')
         try {
           await bridge.call('settings.set', { key, value })
         } catch (e) {
           storedSettings = before
+          tellSettings(ownListeners, [key])
           throw e
         } finally {
           settingsWrites.wrote('settings')
         }
         return true
       },
-      onChange: (listener) => {
+      onChange: (listener, { own = false } = {}) => {
         need('settings')
         settingListeners.add(listener)
+        if (own) ownListeners.add(listener)
         return () => {
           settingListeners.delete(listener)
+          ownListeners.delete(listener)
         }
       },
       onShow: (listener) => {

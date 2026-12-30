@@ -9,10 +9,9 @@
 
   Each setting is a row for its kind: a switch; a choice, which opens a page of its choices;
   a slider; a text field; a value, for a readOnly setting. A titled group is a heading over
-  its own rows, with its description under them. Each row is bound to its own setting: a change
-  made elsewhere (the iOS Settings app, another window) shows here, in that row and no other.
-  native.settings.onChange isn't told of what the app sets itself, so a page already made follows that
-  at the next change; one made after has it. It belongs in the document, not in a shadow root of your own, where
+  its own rows, with its description under them. Each row is bound to its own setting: a change,
+  made here, by the app itself or elsewhere (the iOS Settings app, another window), shows in that
+  row and no other. It belongs in the document, not in a shadow root of your own, where
   its rows would follow nothing (tosijs binds what is in the document).
 
   Each group is a block in `page.blocks`, where an app adds its own (its cards, a group of its
@@ -52,12 +51,7 @@ let made = 0
 const nameOf = (key: string) => `$${key.replace('.', '$')}`
 function stateOf(native: Native) {
   const known = states.get(native)
-  if (known) {
-    // What the app has set itself since: onChange isn't told of it, and a page made again showed
-    // what was so when the one before it was made (the 0.13.0 review).
-    known.read()
-    return known
-  }
+  if (known) return known
   const path = `tosijsNativeSettings${made++}`
   const values = () =>
     Object.fromEntries(
@@ -79,7 +73,8 @@ function stateOf(native: Native) {
     },
   }
   states.set(native, state)
-  native.settings.onChange(state.read)
+  // What the app sets itself too, or a page went on saying what was so before it (#6165).
+  native.settings.onChange(state.read, { own: true })
   return state
 }
 

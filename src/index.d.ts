@@ -900,8 +900,14 @@ export interface Native {
      * `key` is the stored key: `'display.size'` in a group. False: no settings here.
      */
     set(key: string, value: boolean | number | string): Promise<boolean>
-    /** Settings changed outside this page (the iOS Settings app, another window): their keys. */
-    onChange(listener: (keys: string[]) => void): () => void
+    /**
+     * Settings changed outside this page (the iOS Settings app, another window): their keys. `own`:
+     * what the app sets itself is heard too, as it is set, for what shows settings.
+     */
+    onChange(
+      listener: (keys: string[]) => void,
+      options?: { own?: boolean }
+    ): () => void
     /** The system asks the app to show its settings (Android's App info gear, the Mac's ⌘,). */
     onShow(listener: () => void): () => void
   }
