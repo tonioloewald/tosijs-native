@@ -6,6 +6,12 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-30
+
+`settingsPage()` shows what the app itself sets.
+
+SIZES
+
 ### Added
 
 - `native.settings.onChange(listener, { own: true })` hears what the app sets itself too (#6165).
@@ -14,6 +20,8 @@ All notable changes to tosijs-native. The format follows
 
 - **`settingsPage()` follows what the app itself sets**, as it is set: a page made once and kept went on
   saying what was so before (a player's own speed button, and its Settings), until something else changed (#6165).
+  A choice's page of choices moves its tick as well.
+- A `native.settings.set()` the shell refuses takes back that setting alone, not whatever was set meanwhile.
 - The large-text rules follow a list whatever its tag.
 
 ## [0.13.0] - 2026-12-30

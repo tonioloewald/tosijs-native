@@ -111,11 +111,19 @@ native.settings.onChange = (listener: () => void, options?: object) => {
   return onChange(listener, options)
 }
 
+const pushed: HTMLElement[] = []
+const stack = {
+  push: (page: HTMLElement) => {
+    pushed.push(page)
+    document.body.append(page)
+  },
+  pop: () => pushed.pop()?.remove(),
+}
 const make = () =>
   settingsPage({
     native,
     schema: schema as any,
-    stack: null as any,
+    stack: stack as any,
     localized: true,
   })
 const page = make()
@@ -236,6 +244,21 @@ await settled()
 assert.deepEqual(shownIn(again), ['35', true, 'Bo', true], 'old values')
 again.remove()
 await elsewhere('display.quality', 'low')
+
+// The page of a choice's choices, open while the setting changes elsewhere: its tick follows.
+const ticked = () =>
+  [...pushed[0].querySelectorAll('.tosi-row')]
+    .filter((each) => each.querySelector('.tosi-row-value svg'))
+    .map((each) => each.querySelector('.tosi-row-title')!.textContent!.trim())
+;(row('Quality').querySelector('button') ?? row('Quality')).click()
+await settled()
+assert.deepEqual(ticked(), ['Low'])
+await native.settings.set('display.quality', 'high')
+await settled()
+assert.deepEqual(ticked(), ['High'], 'the choices kept the old tick')
+await elsewhere('display.quality', 'low')
+assert.deepEqual(ticked(), ['Low'])
+stack.pop()
 
 // Another language: the values and the names a screen reader says.
 setLocale('fi')

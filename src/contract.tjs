@@ -2136,6 +2136,32 @@ export const contractCases = [
     },
   },
   {
+    name: "a setting set in answer to the app's own change is what the shell keeps, and setting what it already is tells nobody",
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      if (!n.can('settings')) return SKIP
+      let told = 0
+      const answers = []
+      const off = n.settings.onChange(
+        () => {
+          told++
+          // Answered always, as something that keeps a setting at one value does.
+          if (told < 10) answers.push(n.settings.set('volume', 20))
+        },
+        { own: true }
+      )
+      await n.settings.set('volume', 30)
+      await Promise.all(answers)
+      same(told, 2, 'times told: of 30, and of 20')
+      same(n.settings.values().volume, 20, 'values()')
+      same((await bridge.call('settings.values', {})).values.volume, 20, 'what the shell holds')
+      off()
+      await n.settings.set('volume', 40)
+      same(told, 2, 'times told once it stopped listening')
+    },
+  },
+  {
     name: 'settings refuse a key that is not one and a value the schema refuses, and so does the shell',
     run: async (harness) => {
       const n = await native(harness)

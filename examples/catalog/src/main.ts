@@ -372,7 +372,7 @@ const measure = () => {
 addEventListener('resize', measure)
 setTimeout(measure, 500)
 
-// The settings as the app reads them, live: a change in the iOS Settings app shows here.
+// The settings as the app reads them, live: a change shows here, in the iOS Settings app or in this one.
 const settingsNow = p({ class: 'muted' })
 const showSettings = () => {
   // Each setting as `key: value`, a group's as `group.key`, so the line wraps on a phone.
@@ -385,7 +385,7 @@ const showSettings = () => {
   settingsNow.textContent = flat(native.settings.values()).join(', ')
 }
 showSettings()
-native.settings.onChange(showSettings)
+native.settings.onChange(showSettings, { own: true })
 
 const about = tosiNavStack({ name: 'about', label: 'About', icon: 'info' })
 about.append(
@@ -436,8 +436,6 @@ const tabs = tosiTabBar(lists, controls, settingsTab, about)
 native.settings.onShow(() => {
   tabs.value = 'settings'
 })
-// The app's own changes (the Settings tab) are not news to onChange: About reads again when shown.
-tabs.addEventListener('change', showSettings)
 document.body.append(tabs)
 await native.ready()
 

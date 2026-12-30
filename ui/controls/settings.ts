@@ -98,8 +98,8 @@ export function settingsPage({
   localized?: boolean
   /**
    * Told of each change made on this page, once it is stored. native.settings.onChange hears
-   * only changes made elsewhere (the iOS Settings app, another window), by design, so an app
-   * that acts on a setting listens to both.
+   * those made elsewhere (the iOS Settings app, another window), and with `{ own: true }` these too,
+   * and whatever else the app sets.
    */
   onSet?: (key: string, value: Value) => void
   /**
@@ -147,18 +147,15 @@ export function settingsPage({
       },
     })
   }
+  // It is the value from here on, and every row is told so at once (stateOf), not when the shell has
+  // answered: a slider may have been picked up again by then.
   const set = async (field: SettingField, value: Value) => {
     try {
-      const stored = native.settings.set(field.key, value)
-      // It is the value from here on: said now, not once the shell has answered, when a slider may
-      // have been picked up again.
-      state.read()
-      await stored
+      await native.settings.set(field.key, value)
       onSet?.(field.key, value)
     } catch (e) {
       console.warn((e as Error).message)
     }
-    state.read()
   }
   // What a field was changed to, stored; then the field says what is kept, which is what it was
   // before where the schema refuses the change (text over its maximum length). Unless it has been
@@ -182,19 +179,24 @@ export function settingsPage({
       { heading: titleOf(field), localized },
       tosiList(
         { inset: true, style: { marginTop: '16px' } },
-        ...settingChoices(field.schema).map((choice) =>
-          row({
+        ...settingChoices(field.schema).map((choice) => {
+          const tick = span()
+          return row({
             localized: localized && !choice.lang,
             title: choice.lang
               ? span({ lang: choice.lang }, choice.title)
               : choice.title,
-            value: choice.value === valueOf(field.key) ? icons.check() : span(),
+            value: says(tick, field, (now) =>
+              tick.replaceChildren(
+                ...(now === choice.value ? [icons.check()] : [])
+              )
+            ),
             onClick: async () => {
               await set(field, choice.value)
               stack.pop()
             },
           })
-        )
+        })
       )
     )
 

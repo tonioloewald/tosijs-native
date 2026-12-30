@@ -760,6 +760,8 @@ export async function createNative(
   const settingListeners = new Set()
   // Those that asked to hear what the app sets itself too: what a page of settings shows.
   const ownListeners = new Set()
+  // The newest set() of each setting: one the shell refused late doesn't undo a later one.
+  const settingSets = new Map()
   const showListeners = new Set()
   const warnedSettings = new Set()
   const effectiveSettings = () => {
@@ -1841,15 +1843,24 @@ export async function createNative(
         }
         if (!has('settings')) return false
         // Kept before the shell has it, so the shell's own news of the change is no news.
-        const before = storedSettings
+        const was = storedSettings[key]
+        const shown = effectiveSettings()[key]
+        const mine = {}
+        settingSets.set(key, mine)
         storedSettings = { ...storedSettings, [key]: value }
-        tellSettings(ownListeners, [key])
         settingsWrites.wrote('settings')
+        const sent = (async () => bridge.call('settings.set', { key, value }))()
+        // Once it is on its way, so what a listener sets in answer reaches the shell after it; and only
+        // of a change, or two that answer each other would never end.
+        if (shown !== value) tellSettings(ownListeners, [key])
         try {
-          await bridge.call('settings.set', { key, value })
+          await sent
         } catch (e) {
-          storedSettings = before
-          tellSettings(ownListeners, [key])
+          // This one alone goes back: another was stored meanwhile, perhaps.
+          if (settingSets.get(key) === mine) {
+            storedSettings = { ...storedSettings, [key]: was }
+            if (shown !== value) tellSettings(ownListeners, [key])
+          }
           throw e
         } finally {
           settingsWrites.wrote('settings')
