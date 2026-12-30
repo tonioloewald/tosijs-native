@@ -81,7 +81,7 @@ export const rowHeight = (subtitle = false, scale = textScale()): number =>
 // with a switch, a field or an icon there, or nothing. (No :has() inside another: CSS drops the
 // whole rule.)
 const worded = (holder: string) =>
-  `:root[data-large-text] tosi-list ${holder}:has(> .tosi-row-value):not(:has(> .tosi-row-value:empty)):not(:has(> .tosi-row-value :is(input, svg, button, select)))`
+  `:root[data-large-text] :host ${holder}:has(> .tosi-row-value):not(:has(> .tosi-row-value:empty)):not(:has(> .tosi-row-value :is(input, svg, button, select)))`
 const WORDED = worded('.tosi-row')
 const WORDED_MAIN = worded('.tosi-row-main')
 const WORDED_ANY = worded(':is(.tosi-row, .tosi-row-main)')
@@ -752,18 +752,18 @@ export class TosiList extends withAttributes({
     },
 
     // The accessibility text sizes: words wrap, the row grows (../text-size.ts).
-    ':root[data-large-text] tosi-list .tosi-row': {
+    ':root[data-large-text] :host .tosi-row': {
       height: 'auto',
       minHeight: 'var(--tosi-row-height)',
       paddingTop: '12px',
       paddingBottom: '12px',
       _tosiIconSize: '32px',
     },
-    ':root[data-large-text] tosi-list .tosi-row.two': {
+    ':root[data-large-text] :host .tosi-row.two': {
       height: 'auto',
       minHeight: 'var(--tosi-row-height-two)',
     },
-    ':root[data-large-text] tosi-list .tosi-row-title, :root[data-large-text] tosi-list .tosi-row-subtitle, :root[data-large-text] tosi-list .tosi-row-value':
+    ':root[data-large-text] :host .tosi-row-title, :root[data-large-text] :host .tosi-row-subtitle, :root[data-large-text] :host .tosi-row-value':
       { whiteSpace: 'normal', overflowWrap: 'break-word' },
     // Words at a row's end go under its title, as iOS puts them: beside it, each had half a line.
     // The chevron keeps the row's end, inside the same inset as the words (a phone held sideways).

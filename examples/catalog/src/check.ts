@@ -686,6 +686,57 @@ export async function checkShell(
       },
     ],
     [
+      "at the largest text a menu's words wrap in full, and stay on the screen",
+      async () => {
+        const root = document.documentElement
+        const before = root.style.getPropertyValue('--tosi-text-scale')
+        const target = document.createElement('button')
+        target.textContent = 'Menu'
+        Object.assign(target.style, {
+          position: 'fixed',
+          left: '8px',
+          top: '8px',
+        })
+        document.body.append(target)
+        try {
+          root.style.setProperty('--tosi-text-scale', '3.12')
+          await Promise.resolve()
+          popMenu({
+            target,
+            // More than one line of it, however wide the window: a letter here is 20px or more.
+            menuItems: [
+              {
+                caption: 'Remove this one '.repeat(
+                  Math.ceil(innerWidth / 300) + 1
+                ),
+                action() {},
+              },
+            ],
+          })
+          await new Promise((done) => setTimeout(done, 100))
+          const words = [
+            ...document.querySelectorAll<HTMLElement>(
+              '.tosi-menu [role="menuitem"] > span'
+            ),
+          ].find((each) => each.textContent!.includes('Remove'))
+          if (words == null) throw new Error('popMenu drew no words')
+          const line = parseFloat(getComputedStyle(words).lineHeight)
+          const box = words.getBoundingClientRect()
+          if (box.height < line * 1.9)
+            throw new Error(`its words are on one line (${box.height}px)`)
+          if (words.scrollWidth > words.clientWidth + 1)
+            throw new Error('its words are cut off')
+          if (box.left < 0 || box.right > innerWidth)
+            throw new Error(`it goes from ${box.left} to ${box.right}px`)
+        } finally {
+          removeLastMenu(0)
+          if (before) root.style.setProperty('--tosi-text-scale', before)
+          else root.style.removeProperty('--tosi-text-scale')
+          target.remove()
+        }
+      },
+    ],
+    [
       "a row's swipe actions are reachable without a swipe: its Actions button offers them as a menu",
       async () => {
         // A bound list, as apps have: its rows are clones of one, sharing its handlers.
