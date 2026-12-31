@@ -4,7 +4,9 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## [Unreleased]
+## [0.15.0] - 2026-12-31
+
+The shell's player says why it paused, and two fixes for Android.
 
 ### Added
 
