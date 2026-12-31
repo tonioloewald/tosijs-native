@@ -460,8 +460,8 @@ export declare const NAMED_CAPABILITY: BridgeMethod[]
 export declare const SHARE_STATUSES: ShareStatus[]
 export type ReviewStatus = 'requested' | 'unavailable'
 export declare const REVIEW_STATUSES: ReviewStatus[]
-/** What `net.text` answers: the text, a failure, or no HTTP client in this shell. */
-export type NetStatus = 'ok' | 'failed' | 'unavailable'
+/** What `net.text` answers: the text, that the page has it already, a failure, or no HTTP client in this shell. */
+export type NetStatus = 'ok' | 'same' | 'failed' | 'unavailable'
 export declare const NET_STATUSES: NetStatus[]
 /** What starting a download answers, and how one ends (`downloads.onEnd`). */
 export type DownloadStatus = 'started' | 'unavailable'
@@ -484,10 +484,19 @@ export type DownloadEvent =
   | ({ status: 'done' } & Download)
   | { name: string; status: 'failed'; reason: string }
   | { name: string; status: 'cancelled' }
+/** `mark` names the text to ask with next time (`have`); null for an answer other than 200. */
 export type NetText =
-  | { status: 'ok'; code: number; type: string; text: string }
+  | {
+      status: 'ok'
+      code: number
+      type: string
+      text: string
+      mark: string | null
+    }
   | { status: 'failed'; reason: string }
   | { status: 'unavailable' }
+/** What was there last time (`have`) is still what is there: no text is sent. */
+export type NetSame = { status: 'same'; mark: string }
 /** Where a scheduled task can run: also in the background, or only while the app is open. */
 export type TaskStatus = 'background' | 'foreground' | 'unavailable'
 export declare const TASK_STATUSES: TaskStatus[]
@@ -697,9 +706,15 @@ export interface Native {
   /**
    * Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS
    * header): an https address the config's `network` allows. At most 25 MB and 30 seconds.
+   * Read again and again (a feed), ask with the `mark` of the last answer as `have`: where
+   * nothing changed the answer is `same`, and no text reaches the page.
    */
   net: {
     text(url: string): Promise<NetText>
+    text(
+      url: string,
+      options: { have?: string | null }
+    ): Promise<NetText | NetSame>
   }
   /**
    * Files the shell fetches straight to disk (the caches folder, which the system may clear
@@ -781,6 +796,8 @@ export interface Native {
       position: number
       /** seconds, null until known */
       duration: number | null
+      /** when it stopped, in ms (Date.now()'s): null while it plays, or never played */
+      pausedAt: number | null
       paused: boolean
     } | null>
   }

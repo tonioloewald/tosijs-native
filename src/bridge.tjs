@@ -73,7 +73,7 @@ is the only place the protocol is written down.
 | `files.remove` | `{ name }` | `{}`; a file that is not there is not an error |
 | `settings.values` | `{}` | `{ values: { key: value }, show }`: what is stored, by stored key (`display.size`), and whether the app was opened to show its settings |
 | `settings.set` | `{ key, value }` | `{}`; `value` is a boolean, a number or a string |
-| `net.text` | `{ url }` | `{ status: 'ok', code, type, text }`, `{ status: 'failed', reason }` or `{ status: 'unavailable' }` |
+| `net.text` | `{ url, have? }` | `{ status: 'ok', code, type, text, mark }`, `{ status: 'same', mark }` (only with `have`), `{ status: 'failed', reason }` or `{ status: 'unavailable' }` |
 | `downloads.start` | `{ url, name, bytes? }` | `{ status: 'started' }` or `{ status: 'unavailable' }`; the end comes as a `downloads` event |
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
@@ -168,6 +168,14 @@ header. It is the `network` capability's, and reads only what the config's `netw
 allows, by `allowedLink`'s rule, checked again by the shell and again on where any redirect
 leads; https only, at most 25 MB, for at most 30 seconds. A shell with no HTTP client of its
 own (Tauri, for now) answers `{ status: 'unavailable' }`.
+
+Text read again and again (a feed, each hour) is asked for with the `mark` its last answer gave,
+as `have`. The shell asks the server for it only if it has changed (`If-None-Match`,
+`If-Modified-Since`), and compares what comes with what the mark says came last: where that is the
+same, the answer is `{ status: 'same', mark }`, with no text, so none of it reaches the page. One app
+reading 27 podcast feeds an hour held 360 MB in its page, 106 MB with nothing read. A mark is the
+shell's own and says nothing to the page; one it can't read is as none, and so is one from another
+shell. An answer other than 200 has none (`null`).
 
 The `permissions.*` methods take the name of a permission, which is also the capability that
 gates them: a shell refuses a `name` the config does not declare, and any name that is not a
@@ -424,8 +432,9 @@ export const SHARE_STATUSES = ['shared', 'cancelled', 'unavailable']
 // What asking for a review can answer. Never whether the prompt was shown, or what the
 // player chose: no store says.
 export const REVIEW_STATUSES = ['requested', 'unavailable']
-// What net.text answers: the text, a failure (the network, the server, too big), or no client.
-export const NET_STATUSES = ['ok', 'failed', 'unavailable']
+// What net.text answers: the text, that it is the same as the page has (asked with `have`), a failure
+// (the network, the server, too big), or no client.
+export const NET_STATUSES = ['ok', 'same', 'failed', 'unavailable']
 
 // What starting a download answers, and how one ends (the downloads event).
 export const DOWNLOAD_STATUSES = ['started', 'unavailable']

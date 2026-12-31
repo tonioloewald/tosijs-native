@@ -920,6 +920,37 @@ test('a bridge that cannot read, or reads the wrong thing, fails', async () => {
   expect(await failures(wrong, name)).toContain(name)
 })
 
+test('a bridge that sends the text again, or says "same" of anything, fails; one that knows its marks passes', async () => {
+  const name =
+    'net.text answers "same", with no text, for what the page has already, and reads it again for a mark it does not know'
+  const text = 'User-agent: *'
+  const reader = (answer: (url: string, have?: string) => object) => ({
+    ...broken((method, args: any) =>
+      method === 'net.text'
+        ? Promise.resolve(answer(args.url, args.have))
+        : undefined
+    ),
+    completes: ['links', 'share', 'prompts', 'reviews', 'internet'],
+  })
+  const ok = (url: string, mark: string | null = 'mark') =>
+    url.includes('no-such-page')
+      ? { status: 'ok', code: 404, type: 'text/html', text: 'none', mark: null }
+      : { status: 'ok', code: 200, type: 'text/plain', text, mark }
+  const same = { status: 'same', mark: 'mark' }
+  const knows = (url: string, have?: string) =>
+    have === 'mark' ? same : ok(url)
+  expect(await failures(reader(knows), name)).toEqual([])
+  for (const wrong of [
+    (url: string) => ok(url),
+    (url: string, have?: string) => (have ? same : ok(url)),
+    (url: string, have?: string) => ({ ...knows(url, have), text }),
+    (url: string, have?: string) => (have === 'mark' ? same : ok(url, null)),
+    (url: string, have?: string) =>
+      have === 'mark' ? same : { ...ok(url), mark: 'mark' },
+  ])
+    expect(await failures(reader(wrong), name)).toContain(name)
+})
+
 test('a bridge that opens no link at all fails', async () => {
   const harness = broken((method) =>
     method === 'links.open' ? Promise.reject(new Error('refused')) : undefined
@@ -1601,6 +1632,7 @@ function fakePlayer(breakage: string) {
   let duration: number | null = null
   let ready = 0
   let error: any = null
+  let pausedAt: number | null = null
   let timer: ReturnType<typeof setInterval> | null = null
   const state = () => ({
     src,
@@ -1614,6 +1646,7 @@ function fakePlayer(breakage: string) {
     rate,
     volume: 1,
     error,
+    ...(breakage === 'no-pause-time' ? {} : { pausedAt }),
     seq,
   })
   const report = (events: string[]) => listener?.({ events, state: state() })
@@ -1676,6 +1709,7 @@ function fakePlayer(breakage: string) {
           // Played after its end: from the start, as an audio element does.
           if (ended) position = 0
           paused = false
+          pausedAt = null
           ended = false
           run()
           setTimeout(() => report(['playing']), 10)
@@ -1683,6 +1717,7 @@ function fakePlayer(breakage: string) {
         case 'playback.pause':
           if (breakage !== 'pause-ignored') {
             paused = true
+            pausedAt = Date.now()
             stop()
           }
           return { status: 'ok' }
@@ -1772,6 +1807,7 @@ test("the shell's audio player: a working one passes, and one that ignores pause
     'frozen',
     'system-ignored',
     'any-source',
+    'no-pause-time',
   ])
     expect([
       breakage,

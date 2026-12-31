@@ -165,6 +165,8 @@ export async function boot(): Promise<boolean> {
   })
   // What the shell's player held when the page started: taken up rather than replaced.
   const held = await native.media.held()
+  const stopped: number | null = held?.pausedAt ?? null
+  void stopped
   await native.library.set({
     tabs: [
       {
@@ -251,6 +253,15 @@ export async function boot(): Promise<boolean> {
   } else if (feed.status === 'failed') {
     const why: string = feed.reason
     void why
+  }
+  // Asked again with its mark: the text only where it has changed.
+  const again = await native.net.text('https://feeds.example.com/show.xml', {
+    have: feed.status === 'ok' ? feed.mark : null,
+  })
+  if (again.status === 'same') {
+    const mark: string = again.mark
+    // @ts-expect-error there is no text with "same"
+    void [mark, again.text]
   }
   if ((await native.permissions.request('location')) === 'granted') {
     const here: Fix | null = await native.location.current()

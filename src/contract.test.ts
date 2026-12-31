@@ -157,9 +157,11 @@ const NOT_ON_THE_WEB = [
   'the system asking the app to show its settings reaches onShow, even before anyone listened',
   // A unit test does not go out to the internet (and a page could not read it anyway).
   'net.text reads text a page may not read itself (its server sends no CORS header)',
+  'net.text answers "same", with no text, for what the page has already, and reads it again for a mark it does not know',
   'net.text refuses a redirect to a host the network does not allow, before reading it',
   // Nor has a page an audio session another app can interrupt (a browser pauses it itself).
   'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume',
+  "the shell's player is made again when the system's media service starts again: the same source, at the same place, and it plays",
   // Nor has a page a player of its own: native.media.audio() is its own audio element there.
   "the shell's audio player plays, seeks, changes speed, pauses and ends as an audio element does, the system's play and pause act on it, and a source the network does not allow is refused",
   // Nor does a page keep files on disk: it keeps them in its own storage.

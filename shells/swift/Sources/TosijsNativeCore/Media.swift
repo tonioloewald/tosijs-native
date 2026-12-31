@@ -208,6 +208,7 @@ final class NowPlaying {
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             if type == .began {
+                MainActor.assumeIsolated { Playback.shared.interrupted() }
                 // Held: the page pauses, saves the place and redraws while still awake in the
                 // background, so it is right the moment the app is back (not half a second on).
                 Task { @MainActor in NowPlaying.shared.emitHeld("media", ["command": "pause"]) }

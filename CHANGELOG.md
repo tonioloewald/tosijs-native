@@ -6,6 +6,37 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-31
+
+`native.net.text` says when a feed has not changed, and the shell's player says when it stopped and survives
+the system's media service.
+
+Sizes (gzip, from the build): SIZES
+
+### Added
+
+- **`native.net.text(url, { have })`**: an answer has a `mark`, and asked again with it the shell answers
+  `{ status: 'same', mark }`, with no text, where nothing changed: the server is asked only for what is newer
+  (`If-None-Match`, `If-Modified-Since`), and what comes is compared with what came last (SHA-256), for the
+  servers that say nothing. Of 27 podcast feeds 23 were the same half an hour later. One app's page, its
+  thirty feeds read each hour, took 488 MB and now takes 144 (iOS Simulator), and iOS ends the largest page
+  first. With no `have`, an answer is what it was, and its `mark`.
+- **`media.held()` says when the player stopped** (`pausedAt`, ms), and so does `playback.state`. A page loaded
+  again finds the player paused further on than anything saved, and has to say when that was: what another
+  device saved since is later. The docs' example saves it.
+
+### Fixed
+
+- **iOS: the player is made again when the system's media service starts again** (it does after a crash), with
+  its source, place, and speed, and plays on if it was playing and nothing else is. Every player made before is
+  dead then: nothing played until the app was started again.
+- **A player that fails keeps its place.** It said 0 with its error, on Apple's platforms and Android, which an
+  app that saves the place on an error took for the listener's.
+- iOS and the Mac: a seek cut short by something other than a newer seek left the player "seeking", telling
+  the page nothing more as it played on.
+- iOS: after another app or a call has had the audio, the app's session is made active again by the next play;
+  it was left to AVPlayer.
+
 ## [0.13.1] - 2026-12-30
 
 `settingsPage()` shows what the app itself sets.

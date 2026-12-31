@@ -51,15 +51,21 @@ memory, most often while the app is behind another, and the shell loads it again
 player plays on through it. The page then starts beside audio already playing, and a player that
 gives `audio` the source it remembers stops what plays and starts that again (from where it last
 saved its place). `native.media.held()` says what the shell's player held when the page started
-(`{ src, position, duration, paused }`, or null): ask it before giving a source, and take up what
-plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
+(`{ src, position, duration, paused, pausedAt }`, or null): ask it before giving a source, and take
+up what plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
 
 ```typescript
 const held = await native.media.held()
 const playing = held && episodes.find((e) => e.url == held.src)
-if (playing) showPlaying(playing, held.position, !held.paused) // no src given: it plays on
-else audio.src = remembered.url
+if (playing) {
+  showPlaying(playing, held.position, !held.paused) // no src given: it plays on
+  if (held.paused) savePlace(playing, held.position, held.pausedAt ?? Date.now())
+} else audio.src = remembered.url
 ```
+
+A paused player's place is saved nowhere: it may have played on for an hour after the last page's last
+save. `pausedAt` is when it stopped (ms, null if it never played), so that a place another device has
+saved since is later than it. Save it before taking in anything another device saved.
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
@@ -374,7 +380,7 @@ export function shellAudio(bridge = null, check = null, clock = null, base = '')
         // shell makes would read as current, a stale one too.
         sent = Math.max(sent, Number(report.seq) || 0)
       }
-      return { src: report.src, position: Number(report.position) || 0, duration, paused: report.paused != false }
+      return { src: report.src, position: Number(report.position) || 0, duration, paused: report.paused != false, pausedAt: typeof report.pausedAt == 'number' ? report.pausedAt : null }
     })
     .catch(() => null)
   Object.defineProperty(audio, 'held', { value: held })
@@ -450,7 +456,7 @@ test 'a page that gave its own source before the shell answered still tells a st
 test 'what the shell held when the page started: taken as the player, and told to the app' {
   const playing = { src: 'tosijs://downloads/a.mp3', seq: 4, position: 61.5, duration: 1800, paused: false, readyState: 4, rate: 1.5 }
   const shell = standIn(playing)
-  expect(await shell.audio.held).toEqual({ src: 'tosijs://downloads/a.mp3', position: 61.5, duration: 1800, paused: false })
+  expect(await shell.audio.held).toEqual({ src: 'tosijs://downloads/a.mp3', position: 61.5, duration: 1800, paused: false, pausedAt: null })
   expect(shell.audio.src).toBe('tosijs://downloads/a.mp3')
   expect(shell.audio.paused).toBe(false)
   expect(shell.audio.playbackRate).toBe(1.5)
@@ -460,6 +466,6 @@ test 'what the shell held when the page started: taken as the player, and told t
   // shell held is still told.
   const early = standIn(playing)
   early.audio.src = 'https://a.invalid/b.mp3'
-  expect(await early.audio.held).toEqual({ src: 'tosijs://downloads/a.mp3', position: 61.5, duration: 1800, paused: false })
+  expect(await early.audio.held).toEqual({ src: 'tosijs://downloads/a.mp3', position: 61.5, duration: 1800, paused: false, pausedAt: null })
   expect(early.audio.src).toBe('https://a.invalid/b.mp3')
 }

@@ -226,16 +226,48 @@ fun allowedHop(from: String, location: String?, entries: List<String>): String? 
     return next.takeIf { it.startsWith("https://") && allowedLink(it, entries) }
 }
 
+// What was read last time, kept by the page and handed back (net.text's `mark` and `have`): a hash of
+// its bytes, and what its server gave to ask by. The page could have written it, so it is held to what
+// a header may be. As TextMark in the Swift shell's Core.swift.
+class TextMark private constructor(val hash: String, val etag: String?, val modified: String?) {
+    val text: String
+        get() = JSONObject().put("hash", hash).also { said ->
+            etag?.let { said.put("etag", it) }
+            modified?.let { said.put("modified", it) }
+        }.toString()
+
+    companion object {
+        fun of(bytes: ByteArray, etag: String?, modified: String?) = TextMark(
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
+            header(etag), header(modified),
+        )
+
+        fun read(text: String): TextMark? {
+            if (text.length > 2000) return null
+            val said = runCatching { JSONObject(text) }.getOrNull() ?: return null
+            val hash = said.opt("hash") as? String ?: return null
+            if (!Regex("[0-9a-f]{64}").matches(hash)) return null
+            return TextMark(hash, header(said.opt("etag") as? String), header(said.opt("modified") as? String))
+        }
+
+        // A header's value as it may be sent back: printable ASCII, and not long: two of them, every
+        // character escaped, fit in the 2000 a mark may be.
+        fun header(value: String?): String? = value?.takeIf { it.isNotEmpty() && it.length <= 400 && it.all { c -> c in ' '..'~' } }
+    }
+}
+
 // Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS header):
 // an https address the config's network allows, and every redirect on the way (allowedHop).
 // At most 25 MB, read in pieces, and 30 s in all. Blocking: call it off the main thread. The
-// answer is net.text's: ok with the text, failed with a reason.
-fun readText(link: String, entries: List<String>): JSONObject {
+// answer is net.text's: ok with the text, failed with a reason, or same: what the page's mark
+// (`have`) says it has.
+fun readText(link: String, entries: List<String>, have: String? = null): JSONObject {
     fun failed(reason: String) = JSONObject().put("status", "failed").put("reason", reason)
     if (!link.startsWith("https://") || !allowedLink(link, entries)) {
         return failed("$link is not an https address the config's network allows")
     }
     val deadline = System.currentTimeMillis() + NET_TEXT_TIMEOUT
+    val had = have?.let(TextMark::read)
     return try {
         var current = link
         var hops = 0
@@ -247,7 +279,14 @@ fun readText(link: String, entries: List<String>): JSONObject {
             connection.readTimeout = NET_TEXT_TIMEOUT
             connection.instanceFollowRedirects = false
             connection.useCaches = false
+            had?.etag?.let { connection.setRequestProperty("If-None-Match", it) }
+            had?.modified?.let { connection.setRequestProperty("If-Modified-Since", it) }
             code = connection.responseCode
+            // Said only to a request that asked, so the page has it.
+            if (code == 304 && had != null) {
+                connection.disconnect()
+                return JSONObject().put("status", "same").put("mark", have)
+            }
             if (code !in 300..399) break
             val location = connection.getHeaderField("Location")
             connection.disconnect()
@@ -267,10 +306,13 @@ fun readText(link: String, entries: List<String>): JSONObject {
                 if (System.currentTimeMillis() > deadline) return failed("it took longer than 30 s")
             }
         }
+        val mark = if (code == 200) TextMark.of(bytes.toByteArray(), connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified")) else null
+        if (mark != null && mark.hash == had?.hash) return JSONObject().put("status", "same").put("mark", mark.text)
         val type = connection.contentType ?: ""
         val charset = Regex("charset=\"?([^;\"]+)", RegexOption.IGNORE_CASE).find(type)?.groupValues?.get(1)?.trim()
             ?.let { runCatching { java.nio.charset.Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
         JSONObject().put("status", "ok").put("code", code).put("type", type).put("text", String(bytes.toByteArray(), charset))
+            .put("mark", mark?.text ?: JSONObject.NULL)
     } catch (e: Exception) {
         failed(e.message ?: e.javaClass.simpleName)
     }
@@ -802,8 +844,9 @@ class Shell(
                     throw BridgeError("net.text: \"$link\" is not an https address the config's network allows")
                 }
                 // Android allows no network on the main thread: read on another, answer on this.
+                val have = args.opt("have") as? String
                 Thread {
-                    val result = readText(link, entries)
+                    val result = readText(link, entries, have)
                     main.post { answer(result) }
                 }.start()
             }

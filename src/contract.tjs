@@ -1429,6 +1429,35 @@ export const contractCases = [
     },
   },
   {
+    name: 'net.text answers "same", with no text, for what the page has already, and reads it again for a mark it does not know',
+    run: async (harness) => {
+      if (!completes(harness, 'internet')) return SKIP
+      const n = await native(harness)
+      const url = 'https://www.iana.org/robots.txt'
+      const first = await n.net.text(url)
+      if (first.status == 'unavailable') return SKIP
+      same(first.status, 'ok', `the first answer (${first.reason ?? ''})`)
+      check(typeof first.mark == 'string' && first.mark != '', `its mark: ${JSON.stringify(first.mark)}`)
+      const again = await n.net.text(url, { have: first.mark })
+      same(again.status, 'same', `asked again with its mark (${again.reason ?? ''})`)
+      same(again.text, undefined, 'text sent with "same"')
+      check(typeof again.mark == 'string' && again.mark != '', `the mark to ask with next: ${JSON.stringify(again.mark)}`)
+      // A hash alone, and the wrong one: what is there is not what the page has.
+      const other = JSON.stringify({ hash: '0'.repeat(64) })
+      // Nor is a mark that says nothing, or one made to say more to the server than a mark may.
+      for (const have of [other, 'no mark of ours', JSON.stringify({ hash: 'x', etag: 'a\r\nX-Injected: 1' })]) {
+        const answer = await n.net.text(url, { have })
+        same(answer.status, 'ok', `asked with ${JSON.stringify(have)} (${answer.reason ?? ''})`)
+        same(answer.text, first.text, 'the text')
+      }
+      const missing = await n.net.text('https://www.iana.org/no-such-page-of-the-contract')
+      same(missing.status, 'ok', `a page that is not there (${missing.reason ?? ''})`)
+      check(missing.code >= 400, `its code: ${missing.code}`)
+      same(missing.mark, null, 'a mark for a page that is not there')
+      await rejects(n.net.text(url, { have: 7 }), /have/, 'a mark that is a number')
+    },
+  },
+  {
     name: 'share refuses nothing to share, a url that is not https, and a file name that is a path',
     run: async (harness) => {
       const n = await native(harness)
@@ -1890,6 +1919,35 @@ export const contractCases = [
     },
   },
   {
+    name: "the shell's player is made again when the system's media service starts again: the same source, at the same place, and it plays",
+    run: async (harness) => {
+      // The service's players are dead from then on: no source, no time, and no play did anything.
+      if (!harness.simulate?.interrupt) return SKIP
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const audio = n.can('backgroundAudio') ? n.media.audio() : null
+      if (audio?.native !== true) return SKIP
+      const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      audio.src = '_types/silence3.wav'
+      await until(() => audio.readyState >= 1 || audio.error != null, 'it never loaded', 1000)
+      audio.currentTime = 1
+      await until(() => !audio.seeking, 'it never sought to 1', 1000)
+      await harness.simulate.interrupt(bridge, 'reset')
+      const state = async () => (await bridge.call('playback.state', {})).state
+      for (let i = 0; i < 100 && !((await state())?.readyState >= 1 && (await state()).seeking === false); i++) await pause(50)
+      const after = await state()
+      same(after?.error, null, 'an error after it')
+      check(after?.paused === true && Math.abs(after.position - 1) < 0.3, `paused at 1 s after it: ${JSON.stringify(after)}`)
+      await audio.play()
+      await until(() => audio.currentTime > 1.3, `playing after it: at ${audio.currentTime}`, 1000)
+      check(audio.currentTime < 3, `where it plays: ${audio.currentTime}`)
+      // While it plays: it plays on.
+      await harness.simulate.interrupt(bridge, 'reset')
+      await until(() => audio.ended, `playing on to its end: at ${audio.currentTime}, paused ${audio.paused}`, 2000)
+      audio.src = ''
+    },
+  },
+  {
     name: "the system's media buttons reach onCommand, with the position for a seek and the seconds for a skip",
     run: async (harness) => {
       if (!harness.simulate?.media) return SKIP
@@ -1940,11 +1998,13 @@ export const contractCases = [
       await until(() => audio.currentTime > 0.3, `its time never moved: ${audio.currentTime}`, 1000)
       await saw('timeupdate', 'no timeupdate as it plays')
       check(heard.includes('playing'), `playing, as it plays: ${JSON.stringify(heard)}`)
+      same((await bridge.call('playback.state', {})).state?.pausedAt, null, 'when it was paused, while it plays')
       audio.pause()
       check(audio.paused, 'paused at once')
       await pause(100)
       const held = (await bridge.call('playback.state', {})).state
       check(held?.paused === true, `the shell's player after pause(): ${JSON.stringify(held)}`)
+      check(Math.abs(Date.now() - held.pausedAt) < 5000, `when it was paused: ${held.pausedAt}, now ${Date.now()}`)
       const stopped = audio.currentTime
       await pause(300)
       check(Math.abs(audio.currentTime - stopped) < 0.1, `its time moved on paused: ${stopped} then ${audio.currentTime}`)

@@ -61,7 +61,15 @@ object Playback {
     private var prepared = false
     /** Asked to play (by the page or the system): it may still be preparing or buffering. */
     var wanted = false
+        private set(value) {
+            if (value) pausedAt = null else if (field) pausedAt = System.currentTimeMillis()
+            field = value
+        }
+    /** When it stopped playing (null while it plays, or where it never has), for a page made again meanwhile. */
+    var pausedAt: Long? = null
         private set
+    /** Where it was when it could last say: a player in error says 0, which the page took for the listener's place. */
+    private var known = 0.0
     private var ended = false
     private var seeking = false
     // A place asked for before the player could take it (it must be prepared first).
@@ -109,6 +117,8 @@ object Playback {
         this.src = src
         remote = source is Source.Remote
         wanted = false
+        pausedAt = null
+        known = 0.0
         ended = false
         seeking = false
         pendingSeek = null
@@ -151,6 +161,7 @@ object Playback {
     fun seek(position: Double) {
         ended = false
         seeking = true
+        known = maxOf(0.0, position)
         val player = player
         if (player == null || !prepared) {
             pendingSeek = position
@@ -178,6 +189,8 @@ object Playback {
         clear()
         src = ""
         wanted = false
+        pausedAt = null
+        known = 0.0
         ended = false
         seeking = false
         pendingSeek = null
@@ -214,13 +227,15 @@ object Playback {
         .put("rate", rate.toDouble())
         .put("volume", volume.toDouble())
         .put("error", failure ?: JSONObject.NULL)
+        .put("pausedAt", pausedAt ?: JSONObject.NULL)
         .put("seq", seq)
 
     fun position(): Double {
         pendingSeek?.let { return it }
-        val player = player ?: return 0.0
-        if (!prepared) return 0.0
-        return maxOf(0.0, player.currentPosition / 1000.0)
+        val player = player
+        if (player == null || !prepared || failure != null) return known
+        if (!seeking) known = maxOf(0.0, player.currentPosition / 1000.0)
+        return known
     }
 
     private fun readyState(): Int = when {

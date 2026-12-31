@@ -24,19 +24,29 @@ final class Playback {
     static let shared = Playback()
     var emit: (String, [String: Any]) -> Void = { _, _ in }
 
-    private let player: AVPlayer = {
-        let player = AVPlayer()
-        player.automaticallyWaitsToMinimizeStalling = true
-        return player
-    }()
+    private var player = AVPlayer()
     private(set) var src = ""
-    private var item: AVPlayerItem?
+    private(set) var item: AVPlayerItem?
+    /// What the item was made of, to make it again (`remake`).
+    private var opened: (url: URL, type: String?)?
     private var rate: Float = 1
     private var volume: Float = 1
     /// Asked to play (by the page or the system): AVPlayer may still be waiting for data.
-    private(set) var wanted = false
+    private(set) var wanted = false {
+        didSet {
+            if wanted { pausedAt = nil } else if oldValue { pausedAt = Date() }
+        }
+    }
+    /// When it stopped playing (nil while it plays, or where it never has). A page made again while it
+    /// played on says from this when the listener got to where it is, among what other devices say.
+    private(set) var pausedAt: Date?
     private var ended = false
     private var seeking = false
+    /// Which seek was asked for last: an earlier one's end says nothing.
+    private var seeks = 0
+    /// Where it was when it could last say. An item that fails has no time, or 0, and the page took that
+    /// for the listener's place.
+    private var known = 0.0
     /// A place asked for before the item could take it (AVPlayerItem refuses a seek until ready).
     private var pendingSeek: Double?
     private var failure: [String: Any]?
@@ -51,6 +61,19 @@ final class Playback {
     private var pauses = PauseWatch()
 
     private init() {
+        wire()
+        #if os(iOS)
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.remake() }
+        }
+        #endif
+    }
+
+    /// The player, listened to: at the start, and each time it is made again.
+    private func wire() {
+        player.automaticallyWaitsToMinimizeStalling = true
         player.volume = volume
         // Four times a second while playing, as an audio element's timeupdate; once a second with
         // the app in the background, where nobody watches the page and every report wakes it.
@@ -76,10 +99,13 @@ final class Playback {
         clearItem()
         self.src = src
         wanted = false
+        pausedAt = nil
         pauses = PauseWatch()
         ended = false
         seeking = false
         pendingSeek = nil
+        known = 0
+        opened = nil
         failure = nil
         duration = nil
         live = false
@@ -121,6 +147,9 @@ final class Playback {
     func seek(_ position: Double) {
         ended = false
         seeking = true
+        seeks += 1
+        let mine = seeks
+        known = max(0, position)
         guard let item, item.status == .readyToPlay else {
             pendingSeek = position
             return
@@ -128,9 +157,12 @@ final class Playback {
         pendingSeek = nil
         let time = CMTime(seconds: max(0, position), preferredTimescale: 600)
         let near = CMTime(seconds: 0.25, preferredTimescale: 600)
-        player.seek(to: time, toleranceBefore: near, toleranceAfter: near) { [weak self] finished in
+        player.seek(to: time, toleranceBefore: near, toleranceAfter: near) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.item === item, finished else { return }
+                // One cut short by a newer seek is that one's to end. One cut short by anything else has
+                // ended too, wherever it got to: left "seeking", the player told the page nothing more
+                // while it played on.
+                guard let self, self.item === item, mine == self.seeks else { return }
                 self.seeking = false
                 self.report(["timeupdate", "seeked"])
                 self.nowPlaying()
@@ -158,9 +190,49 @@ final class Playback {
         ended = false
         seeking = false
         pendingSeek = nil
+        known = 0
+        pausedAt = nil
+        opened = nil
         failure = nil
         duration = nil
         player.pause()
+    }
+
+    /// Another app or a call has the audio session: ours is no longer active, and is made so again by
+    /// the next play.
+    func interrupted() {
+        #if os(iOS)
+        active = false
+        #endif
+    }
+
+    /*
+      The system's media service started again (it does after a crash), and every player made before is
+      dead: a new one, with the same source, ready at the same place. Playing on if it was, unless
+      another app has the audio.
+    */
+    func remake() {
+        let at = position(), playing = wanted
+        interrupted()
+        let was = opened
+        clearItem()
+        if let ticker { player.removeTimeObserver(ticker) }
+        ticker = nil
+        for watcher in watchers { watcher.invalidate() }
+        watchers = []
+        player = AVPlayer()
+        wire()
+        pauses = PauseWatch()
+        guard loaded, let was else { return }
+        failure = nil
+        seek(at)
+        attach(was.url, type: was.type)
+        #if os(iOS)
+        let another = AVAudioSession.sharedInstance().isOtherAudioPlaying
+        #else
+        let another = false
+        #endif
+        if playing, !another { play() } else if playing { pauseFromSystem() }
     }
 
     // MARK: what the system asks (Media.swift): acted on at once, and told to the page
@@ -192,14 +264,17 @@ final class Playback {
             "rate": Double(rate),
             "volume": Double(volume),
             "error": failure.map { $0 as Any } ?? NSNull(),
+            "pausedAt": pausedAt.map { ($0.timeIntervalSince1970 * 1000).rounded() as Any } ?? NSNull(),
             "seq": seq,
         ]
     }
 
     func position() -> Double {
         if let pendingSeek { return pendingSeek }
+        guard failure == nil, let item, item.status == .readyToPlay else { return known }
         let seconds = player.currentTime().seconds
-        return seconds.isFinite ? max(0, seconds) : 0
+        if seconds.isFinite, !seeking { known = max(0, seconds) }
+        return known
     }
 
     private func readyState() -> Int {
@@ -211,6 +286,7 @@ final class Playback {
     // MARK: inside
 
     private func attach(_ url: URL, type: String?) {
+        opened = (url, type)
         var options: [String: Any] = [:]
         // A download's type, from its sidecar: its name may have no extension to go by.
         if let type, type.hasPrefix("audio/") || type.hasPrefix("video/") {
@@ -260,6 +336,10 @@ final class Playback {
             report(["durationchange", "loadedmetadata", "loadeddata", "canplay"] + (item.isPlaybackLikelyToKeepUp ? ["canplaythrough"] : []))
             nowPlaying()
         case .failed:
+            // Its media service has gone: made again as that comes back (`remake`), nothing the page can mend.
+            #if os(iOS)
+            if (item.error as? AVError)?.code == .mediaServicesWereReset { return }
+            #endif
             fail(Playback.code(item.error), item.error?.localizedDescription ?? "The audio could not be played.")
         default:
             break
@@ -325,6 +405,8 @@ final class Playback {
               let item, item.status == .readyToPlay
         else { return }
         wanted = false
+        // When it stopped, not when that was believed.
+        pausedAt = Date().addingTimeInterval(-PauseWatch.holds)
         player.pause()
         report(["pause"])
         nowPlaying()

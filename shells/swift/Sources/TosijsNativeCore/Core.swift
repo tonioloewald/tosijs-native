@@ -11,6 +11,7 @@
 // answers only the main frame of the app's own origin, and why the web view may not leave it.
 
 import AVFoundation
+import CryptoKit
 import Foundation
 import Security
 import StoreKit
@@ -217,17 +218,59 @@ func readCapped<Bytes: AsyncSequence>(_ bytes: Bytes, limit: Int) async throws -
     return data
 }
 
+/// What was read last time, kept by the page and handed back (net.text's `mark` and `have`): a hash of
+/// its bytes, and what its server gave to ask by. The page could have written it, so it is held to what
+/// a header may be.
+struct TextMark {
+    let hash: String
+    let etag: String?
+    let modified: String?
+
+    init(of data: Data, _ http: HTTPURLResponse) {
+        hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        etag = TextMark.header(http.value(forHTTPHeaderField: "ETag"))
+        modified = TextMark.header(http.value(forHTTPHeaderField: "Last-Modified"))
+    }
+
+    init?(text: String) {
+        guard text.utf8.count <= 2000,
+              let said = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+              let hash = said["hash"] as? String, hash.count == 64, hash.allSatisfy(\.isHexDigit)
+        else { return nil }
+        self.hash = hash
+        etag = TextMark.header(said["etag"] as? String)
+        modified = TextMark.header(said["modified"] as? String)
+    }
+
+    var text: String {
+        var said = ["hash": hash]
+        if let etag { said["etag"] = etag }
+        if let modified { said["modified"] = modified }
+        return (try? JSONSerialization.data(withJSONObject: said, options: .sortedKeys)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+
+    /// A header's value as it may be sent back: printable ASCII, and not long: two of them, every
+    /// character escaped, fit in the 2000 a mark may be.
+    static func header(_ value: String?) -> String? {
+        guard let value, !value.isEmpty, value.utf8.count <= 400, value.utf8.allSatisfy({ $0 >= 0x20 && $0 < 0x7f }) else { return nil }
+        return value
+    }
+}
+
 // Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS header):
 // an https address the config's network allows, by allowedLink's rule, and every redirect on
 // the way (Hops). At most 25 MB, read as it arrives, and 30 s in all. The answer is net.text's:
-// ok with the text, failed with a reason.
-func readText(_ link: String, entries: [String]) async -> [String: Any] {
+// ok with the text, failed with a reason, or same: what the page's mark (`have`) says it has.
+func readText(_ link: String, entries: [String], have: String? = nil) async -> [String: Any] {
     guard link.hasPrefix("https://"), let url = allowedLink(link, entries: entries) else {
         return ["status": "failed", "reason": "\(link) is not an https address the config's network allows"]
     }
     do {
         let hops = Hops(entries: entries)
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: netTextTimeout)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: netTextTimeout)
+        let had = have.flatMap(TextMark.init(text:))
+        if let etag = had?.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        if let modified = had?.modified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
         let (bytes, response) = try await textSession.bytes(for: request, delegate: hops)
         if let refused = hops.refused {
             return ["status": "failed", "reason": "it redirected to \(refused), which the network does not allow"]
@@ -235,11 +278,18 @@ func readText(_ link: String, entries: [String]) async -> [String: Any] {
         guard let http = response as? HTTPURLResponse else {
             return ["status": "failed", "reason": "the server sent no HTTP answer"]
         }
+        // Said only to a request that asked, so the page has it.
+        if http.statusCode == 304, had != nil, let have {
+            bytes.task.cancel()
+            return ["status": "same", "mark": have]
+        }
         guard http.expectedContentLength <= Int64(netTextLimit),
               let data = try await readCapped(bytes, limit: netTextLimit)
         else {
             return ["status": "failed", "reason": "it is larger than 25 MB"]
         }
+        let mark = http.statusCode == 200 ? TextMark(of: data, http) : nil
+        if let mark, mark.hash == had?.hash { return ["status": "same", "mark": mark.text] }
         let encoding = http.textEncodingName.flatMap { name -> String.Encoding? in
             let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
             return cf == kCFStringEncodingInvalidId ? nil : String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
@@ -250,6 +300,7 @@ func readText(_ link: String, entries: [String]) async -> [String: Any] {
             "code": http.statusCode,
             "type": http.value(forHTTPHeaderField: "Content-Type") ?? "",
             "text": text,
+            "mark": mark.map { $0.text as Any } ?? NSNull(),
         ]
     } catch {
         return ["status": "failed", "reason": error.localizedDescription]
@@ -875,7 +926,7 @@ final class Shell {
             guard link.hasPrefix("https://"), allowedLink(link, entries: entries) != nil else {
                 throw BridgeError(message: "net.text: \"\(link)\" is not an https address the config's network allows")
             }
-            return await readText(link, entries: entries)
+            return await readText(link, entries: entries, have: args["have"] as? String)
         case "downloads.start":
             let link = try arg("url")
             let name = try arg("name")
@@ -1242,6 +1293,11 @@ final class Shell {
             // Another app takes the audio (began), or gives it back (ended, resuming or not): the
             // notification the system would post, so the shell's own handling is what runs.
             #if os(iOS)
+            // The system's media service has started again: every player made before it is dead.
+            if (args["phase"] as? String) == "reset" {
+                NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance())
+                return [:]
+            }
             let began = (args["phase"] as? String) != "ended"
             var info: [AnyHashable: Any] = [
                 AVAudioSessionInterruptionTypeKey: (began ? AVAudioSession.InterruptionType.began : .ended).rawValue,
