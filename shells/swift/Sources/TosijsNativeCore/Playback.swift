@@ -279,7 +279,9 @@ final class Playback {
         if let pendingSeek { return pendingSeek }
         guard failure == nil, let item, item.status == .readyToPlay else { return known }
         let seconds = player.currentTime().seconds
-        if seconds.isFinite, !seeking { known = max(0, seconds) }
+        // A player whose media service has died may still answer, and say 0. Only a load or a seek is ever
+        // at 0, and each says so itself.
+        if seconds.isFinite, seconds > 0, !seeking { known = seconds }
         return known
     }
 
@@ -315,7 +317,8 @@ final class Playback {
         notes.append(center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] note in
             let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             MainActor.assumeIsolated {
-                guard let self, self.item === item, !Playback.serviceGone(error) else { return }
+                guard let self, self.item === item else { return }
+                if Playback.serviceGone(error) { return self.awaitService(item, error) }
                 self.fail(Playback.code(error), error?.localizedDescription ?? "The audio stopped coming.")
             }
         })
@@ -345,7 +348,7 @@ final class Playback {
             report(["durationchange", "loadedmetadata", "loadeddata", "canplay"] + (item.isPlaybackLikelyToKeepUp ? ["canplaythrough"] : []))
             nowPlaying()
         case .failed:
-            if Playback.serviceGone(item.error) { return }
+            if Playback.serviceGone(item.error) { return awaitService(item, item.error) }
             fail(Playback.code(item.error), item.error?.localizedDescription ?? "The audio could not be played.")
         default:
             break
@@ -428,9 +431,24 @@ final class Playback {
         nowPlaying()
     }
 
-    /// The media service itself has gone, by either way an item says so: it is made again as that comes
-    /// back (`remake`), and nothing the page could do would mend it. AVError.mediaServicesWereReset, which
-    /// macOS has no name for.
+    /// The media service has gone from under this item. iOS says when it is back, and the player is made
+    /// again then (`remake`), which nothing the page did could do. Where nothing says so within a few
+    /// seconds (or ever: a Mac has no such word), it is an error like any other.
+    private func awaitService(_ item: AVPlayerItem, _ error: Error?) {
+        #if os(iOS)
+        let patience: UInt64 = 5_000_000_000
+        #else
+        let patience: UInt64 = 0
+        #endif
+        let message = error?.localizedDescription ?? "The audio could not be played."
+        Task { @MainActor [weak self] in
+            if patience > 0 { try? await Task.sleep(nanoseconds: patience) }
+            guard let self, self.item === item, self.failure == nil else { return }
+            self.fail(2, message)
+        }
+    }
+
+    /// AVError.mediaServicesWereReset, by any way an item says it; macOS has no name for it.
     nonisolated static func serviceGone(_ error: Error?) -> Bool {
         guard let error = error as NSError? else { return false }
         if error.domain == AVFoundationErrorDomain, error.code == -11819 { return true }

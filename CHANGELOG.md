@@ -33,7 +33,10 @@ look 5.9 kb, and ui 0.4 kb; 0.3 kb more than 0.13.1 in index and in shared, and 
 - **The player is made again when the system's media service starts again** (it does after a crash), with its
   source, place, and speed, and plays on if it was playing (on iOS, if nothing else is). Every player made
   before is dead then: on iOS nothing played until the app was started again, and on Android the page heard a
-  network error.
+  network error. `bin/crash-android.ts` kills Android's server and looks; iOS's can only be started again by hand
+  (Settings, Developer, Reset Media Services).
+- Android: a player in error is let go of. A live stream sought by the page answered with an error every two
+  milliseconds.
 - **A player that fails keeps its place.** It said 0 with its error, on Apple's platforms and Android, which an
   app that saves the place on an error took for the listener's.
 - iOS and the Mac: a seek cut short by something other than a newer seek left the player "seeking", telling

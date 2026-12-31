@@ -223,7 +223,9 @@ object Playback {
         failure = null
         buffering = false
         // At its end it only says so: sent there before it had played, MediaPlayer would not start again.
-        if (over) known = at else seek(at)
+        // Nor is a live stream sent anywhere: refused, the player was in error with its server calling it
+        // playing.
+        if (over || live) known = at else seek(at)
         attach(was)
     }
 
@@ -262,7 +264,9 @@ object Playback {
         pendingSeek?.let { return it }
         val player = player
         if (player == null || !prepared || failure != null || ended) return known
-        if (!seeking) known = maxOf(0.0, player.currentPosition / 1000.0)
+        // A player whose server has died still answers, and says 0. Only a load or a seek is ever at 0, and
+        // each says so itself.
+        if (!seeking) player.currentPosition.takeIf { it > 0 }?.let { known = it / 1000.0 }
         return known
     }
 
@@ -402,9 +406,9 @@ object Playback {
     private fun fail(code: Int, message: String) {
         failure = JSONObject().put("code", code).put("message", message)
         wanted = false
-        player?.let { if (prepared && it.isPlaying) it.pause() }
-        stopTicking()
-        holdWifi(false)
+        // Let go of, so that it calls back no more: a player in error refuses a pause with another error,
+        // and a stream's page heard one every two milliseconds.
+        clear()
         report("error")
         nowPlaying()
     }

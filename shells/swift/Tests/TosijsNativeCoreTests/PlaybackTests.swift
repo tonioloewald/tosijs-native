@@ -112,6 +112,20 @@ final class PlaybackTests: XCTestCase {
         player.pause()
     }
 
+    // A Mac never says that its media service is back: an item that lost it is an error, not silence.
+    func testOnAMacAnItemWhoseServiceIsGoneIsAnError() async throws {
+        let player = try await opened()
+        defer { player.unload() }
+        player.seek(4)
+        try await until("still seeking") { player.state()["seeking"] as? Bool == false }
+        let gone = NSError(domain: AVFoundationErrorDomain, code: -11819)
+        NotificationCenter.default.post(
+            name: AVPlayerItem.failedToPlayToEndTimeNotification, object: player.item,
+            userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: gone])
+        try await until("nothing said") { !(player.state()["error"] is NSNull) }
+        XCTAssertEqual(player.position(), 4, accuracy: 0.3)
+    }
+
     func testTheMediaServiceGoneIsKnownEitherWay() {
         let gone = NSError(domain: AVFoundationErrorDomain, code: -11819)
         XCTAssertTrue(Playback.serviceGone(gone))
