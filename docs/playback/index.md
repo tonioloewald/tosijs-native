@@ -50,15 +50,21 @@ memory, most often while the app is behind another, and the shell loads it again
 player plays on through it. The page then starts beside audio already playing, and a player that
 gives `audio` the source it remembers stops what plays and starts that again (from where it last
 saved its place). `native.media.held()` says what the shell's player held when the page started
-(`{ src, position, duration, paused }`, or null): ask it before giving a source, and take up what
-plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
+(`{ src, position, duration, paused, pausedAt }`, or null): ask it before giving a source, and take
+up what plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
 
 ```typescript
 const held = await native.media.held()
 const playing = held && episodes.find((e) => e.url == held.src)
-if (playing) showPlaying(playing, held.position, !held.paused) // no src given: it plays on
-else audio.src = remembered.url
+if (playing) {
+  showPlaying(playing, held.position, !held.paused) // no src given: it plays on
+  if (held.paused) savePlace(playing, held.position, held.pausedAt ?? Date.now())
+} else audio.src = remembered.url
 ```
+
+A paused player's place is saved nowhere: it may have played on for an hour after the last page's last
+save. `pausedAt` is when it stopped (ms, null if it never played), so that a place another device has
+saved since is later than it. Save it before taking in anything another device saved.
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the

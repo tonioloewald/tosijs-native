@@ -1,11 +1,11 @@
 {
-  "version": "0.13.1",
+  "version": "0.14.0",
   "gzip": {
-    "contract.js": 23115,
+    "contract.js": 23886,
     "controls.js": 16912,
-    "index.js": 12869,
+    "index.js": 13191,
     "look.js": 6011,
-    "shared.js": 46926,
+    "shared.js": 47092,
     "ui.js": 363
   }
 }

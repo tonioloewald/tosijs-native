@@ -11,7 +11,8 @@ All notable changes to tosijs-native. The format follows
 `native.net.text` says when a feed has not changed, and the shell's player says when it stopped and survives
 the system's media service.
 
-Sizes (gzip, from the build): SIZES
+Sizes (gzip, from the build): index 12.9 kb, shared 46.0 kb, contract 23.3 kb, controls 16.5 kb,
+look 5.9 kb, and ui 0.4 kb; 0.3 kb more than 0.13.1 in index, 0.2 kb in shared, and 0.7 kb in contract
 
 ### Added
 

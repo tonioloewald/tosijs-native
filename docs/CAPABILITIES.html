@@ -22,7 +22,7 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="doc-system.css?v=783156b9aa55" data-tosi-doc-system />
+  <link rel="stylesheet" href="doc-system.css?v=21beacd4c236" data-tosi-doc-system />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aleo:ital,wght@0,100..900;1,100..900&amp;family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&amp;display=swap" />
   <title>Capabilities: design and status — tosijs-native</title>
   <meta name="description" content="What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." />
@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=1f69704cdad5" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=9f91de3fc9aa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -129,7 +129,7 @@ citizen of its platform:</p>
 </tr>
 <tr>
 <td><code>network</code></td>
-<td>the page may load data from the https addresses the config lists: <code>fetch</code>, a WebSocket, images, media, fonts. Never scripts. And <code>net.text</code> reads text from them in the shell itself, past the page&#39;s CORS rules, for the many servers (podcast feeds) that send no CORS header</td>
+<td>the page may load data from the https addresses the config lists: <code>fetch</code>, a WebSocket, images, media, fonts. Never scripts. And <code>net.text</code> reads text from them in the shell itself, past the page&#39;s CORS rules, for the many servers (podcast feeds) that send no CORS header. Read again and again, ask with the <code>mark</code> of the last answer (<code>have</code>): where nothing changed the shell says <code>same</code>, and no text reaches the page, whose memory WebKit is slow to give back</td>
 </tr>
 <tr>
 <td>purchases (already in the contract)</td>
@@ -294,7 +294,8 @@ the shell&#39;s own storage (<code>native.saves</code>, <code>native.files</code
 iOS may still end the
 page for its memory; the shell loads it again while the player plays on, and
 <code>native.media.held()</code> tells the new page what plays, so it takes that up rather than giving a
-source (which would stop it).</p>
+source (which would stop it). Paused, the place it holds is saved nowhere: the new page saves it, as of
+<code>held().pausedAt</code>, before it takes in what another device saved.</p>
 <p><strong><code>backgroundAudio: &#39;speech&#39;</code></strong> is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app&#39;s directions) and resumes it after, where it plays music on
 quieter (iOS&#39;s spoken-audio session mode; on Android speech content, paused where it would be
@@ -537,8 +538,8 @@ is a question for spike 1, not for this work.</li>
 </ul>
 <h2 id="where-each-stands">Where each stands</h2>
 <p>&quot;Contract&quot; means its cases pass in that shell&#39;s own web view, unattended. &quot;Seen&quot; means I
-watched it work in a screenshot. At 0.13.1 (2026-12-30) 109 cases pass on the iOS Simulator, 92 on
-the Android emulator, 89 in the Mac&#39;s Swift shell and 77 in Tauri&#39;s, and none fail; a case a shell
+watched it work in a screenshot. At 0.14.0 (2026-12-31) 111 cases pass on the iOS Simulator, 93 on
+the Android emulator, 90 in the Mac&#39;s Swift shell and 77 in Tauri&#39;s, and none fail; a case a shell
 can&#39;t be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
@@ -881,6 +882,6 @@ a device and a sandbox account. For Android, a Play Console app and a licence te
   </nav>
 
   </tosi-doc-system>
-  <script src="iife.js?v=783156b9aa55"></script>
+  <script src="iife.js?v=21beacd4c236"></script>
 </body>
 </html>

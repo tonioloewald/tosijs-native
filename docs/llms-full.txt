@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.13.1
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.14.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -55,7 +55,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.13.1): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.14.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -520,7 +520,7 @@ citizen of its platform:
 | `location` | where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
 | `downloads` | files the shell fetches straight to disk (Application Support on Apple, the app's private files on Android, excluded from backup: never emptied by the system when space runs short, as the caches are) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
-| `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header |
+| `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header. Read again and again, ask with the `mark` of the last answer (`have`): where nothing changed the shell says `same`, and no text reaches the page, whose memory WebKit is slow to give back |
 | purchases (already in the contract) | made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn't sold anything through Play yet: "What needs the owner"). Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`, `obfuscatedAccountId`), a proof of each purchase for the app's server to check with the store, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought). `native.manageSubscriptions()`: the store's own page to change or cancel a subscription, Apple's sheet over the app on iOS, Google Play's page on Android, the Apple Account's on the Mac, and `false` where the store doesn't serve it |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
@@ -696,7 +696,8 @@ the shell's own storage (`native.saves`, `native.files`), which the shell writes
 iOS may still end the
 page for its memory; the shell loads it again while the player plays on, and
 `native.media.held()` tells the new page what plays, so it takes that up rather than giving a
-source (which would stop it).
+source (which would stop it). Paused, the place it holds is saved nowhere: the new page saves it, as of
+`held().pausedAt`, before it takes in what another device saved.
 
 **`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on
@@ -879,8 +880,8 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.13.1 (2026-12-30) 109 cases pass on the iOS Simulator, 92 on
-the Android emulator, 89 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
+watched it work in a screenshot. At 0.14.0 (2026-12-31) 111 cases pass on the iOS Simulator, 93 on
+the Android emulator, 90 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
@@ -2025,7 +2026,7 @@ is the only place the protocol is written down.
 | `files.remove` | `{ name }` | `{}`; a file that is not there is not an error |
 | `settings.values` | `{}` | `{ values: { key: value }, show }`: what is stored, by stored key (`display.size`), and whether the app was opened to show its settings |
 | `settings.set` | `{ key, value }` | `{}`; `value` is a boolean, a number or a string |
-| `net.text` | `{ url }` | `{ status: 'ok', code, type, text }`, `{ status: 'failed', reason }` or `{ status: 'unavailable' }` |
+| `net.text` | `{ url, have? }` | `{ status: 'ok', code, type, text, mark }`, `{ status: 'same', mark }` (only with `have`), `{ status: 'failed', reason }` or `{ status: 'unavailable' }` |
 | `downloads.start` | `{ url, name, bytes? }` | `{ status: 'started' }` or `{ status: 'unavailable' }`; the end comes as a `downloads` event |
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
@@ -2120,6 +2121,14 @@ header. It is the `network` capability's, and reads only what the config's `netw
 allows, by `allowedLink`'s rule, checked again by the shell and again on where any redirect
 leads; https only, at most 25 MB, for at most 30 seconds. A shell with no HTTP client of its
 own (Tauri, for now) answers `{ status: 'unavailable' }`.
+
+Text read again and again (a feed, each hour) is asked for with the `mark` its last answer gave,
+as `have`. The shell asks the server for it only if it has changed (`If-None-Match`,
+`If-Modified-Since`), and compares what comes with what the mark says came last: where that is the
+same, the answer is `{ status: 'same', mark }`, with no text, so none of it reaches the page. One app
+reading 27 podcast feeds an hour held 360 MB in its page, 106 MB with nothing read. A mark is the
+shell's own and says nothing to the page; one it can't read is as none, and so is one from another
+shell. An answer other than 200 has none (`null`).
 
 The `permissions.*` methods take the name of a permission, which is also the capability that
 gates them: a shell refuses a `name` the config does not declare, and any name that is not a
@@ -2686,15 +2695,21 @@ memory, most often while the app is behind another, and the shell loads it again
 player plays on through it. The page then starts beside audio already playing, and a player that
 gives `audio` the source it remembers stops what plays and starts that again (from where it last
 saved its place). `native.media.held()` says what the shell's player held when the page started
-(`{ src, position, duration, paused }`, or null): ask it before giving a source, and take up what
-plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
+(`{ src, position, duration, paused, pausedAt }`, or null): ask it before giving a source, and take
+up what plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
 
 ```typescript
 const held = await native.media.held()
 const playing = held && episodes.find((e) => e.url == held.src)
-if (playing) showPlaying(playing, held.position, !held.paused) // no src given: it plays on
-else audio.src = remembered.url
+if (playing) {
+  showPlaying(playing, held.position, !held.paused) // no src given: it plays on
+  if (held.paused) savePlace(playing, held.position, held.pausedAt ?? Date.now())
+} else audio.src = remembered.url
 ```
+
+A paused player's place is saved nowhere: it may have played on for an hour after the last page's last
+save. `pausedAt` is when it stopped (ms, null if it never played), so that a place another device has
+saved since is later than it. Save it before taking in anything another device saved.
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
