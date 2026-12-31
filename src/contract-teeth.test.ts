@@ -1895,13 +1895,19 @@ test("the shell's audio player: a working one passes, and one that ignores pause
 test('a shell that does not say why its player paused, or says it wrong, or plays on aloud when the headphones go, fails', async () => {
   const name =
     "the shell's player says why it paused: the page, a button, another app, the headphones, its end or an error"
-  expect(await failures(withPlayer(), name)).toEqual([])
+  // The case plays its last half second out, and the tenth of its patience the teeth run with is hardly more
+  // than that (0.095 passed, 0.09 failed): GitHub's machine once took longer, and a player that works failed.
+  const toTheEnd = (breakage = '') => ({
+    ...withPlayer(breakage),
+    patience: 0.3,
+  })
+  expect(await failures(toTheEnd(), name)).toEqual([])
+  expect(await failures(toTheEnd('end-is-a-pause'), name)).toEqual([name])
   for (const breakage of [
     'no-reason',
     'button-is-the-page',
     'interruption-unsaid',
     'page-takes-the-blame',
-    'end-is-a-pause',
     'plays-on-aloud',
     'crossing-unanswered',
     'aloud-after-a-call',
