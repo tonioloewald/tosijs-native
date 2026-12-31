@@ -1977,6 +1977,12 @@ export const contractCases = [
         await paused('interruption')
         same(audio.interrupted, true, 'interrupted, while another has the audio')
         check(typeof audio.pausedNote == 'string' && audio.pausedNote != '', `what the system said of it: ${audio.pausedNote}`)
+        // A page's pause that crosses the shell's own is answered with the reason: that page takes the pause for
+        // its own, and has let the shell's report of it go as older than its call.
+        const answered = []
+        bridge.on('playback', (payload) => answered.push(payload.state?.pausedBy))
+        await bridge.call('playback.pause', {})
+        await until(() => answered.includes('interruption'), `its reason, answering a pause already made: heard ${JSON.stringify(answered)}`, 1000)
         // Given back, with the word to resume.
         await harness.simulate.interruptPlayer(bridge, 'ended')
         await until(() => !audio.paused && !audio.interrupted, `playing again once it is given back: ${said()}`, 1000)
@@ -2005,6 +2011,17 @@ export const contractCases = [
         await plays()
         await harness.simulate.route(bridge)
         await paused('route')
+      }
+      // The headphones go during a call: over, it does not play on aloud.
+      if (harness.simulate?.routeInterrupted) {
+        await plays()
+        await harness.simulate.interruptPlayer(bridge, 'began')
+        await paused('interruption')
+        await harness.simulate.routeInterrupted(bridge)
+        await harness.simulate.interruptPlayer(bridge, 'ended')
+        await until(() => !audio.interrupted, `told that it is over: ${said()}`, 1000)
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        check(audio.paused, `paused after a call its headphones went in: ${said()}`)
       }
       // Near its end, so that this isn't waited for: a slow page may first look once it is over.
       audio.currentTime = 2.5

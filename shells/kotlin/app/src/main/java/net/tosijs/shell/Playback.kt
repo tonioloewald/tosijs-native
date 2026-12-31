@@ -67,8 +67,8 @@ object Playback {
         private set(value) {
             if (value && !field) sounded = false
             if (!value && field && sounded) stopped = System.currentTimeMillis()
-            if (value != field) hearHeadphones(value)
             field = value
+            hearHeadphones()
         }
     private val cause = PauseCause()
     // It has really played since it was last asked to: a play that failed, or was refused, heard nothing.
@@ -166,8 +166,10 @@ object Playback {
     }
 
     fun pause() {
-        // Paused in answer to something else: the page takes it for its own until told.
-        if (stop("page") && cause.by != "page") report()
+        stop("page")
+        // Paused in answer to something else, or already, its report crossing this call: the page takes it for
+        // its own until told.
+        if (cause.by != null && cause.by != "page") report()
     }
 
     /** Whether it was playing. */
@@ -270,7 +272,7 @@ object Playback {
     /*
       Android moves the sound to the phone's own speaker and leaves the player playing, in a train or an
       office: pausing is the app's to do, on this notice (#6207). Heard for as long as it is asked to play,
-      loading included: what loads would start aloud.
+      loading included, or will be when a call is over: what loads, or comes back, would start aloud.
     */
     private val headphones = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -278,8 +280,14 @@ object Playback {
         }
     }
 
-    private fun hearHeadphones(on: Boolean) {
+    private var hearing = false
+
+    private fun hearHeadphones() {
+        val on = wanted || resumeOnGain
         val context = context ?: return
+        // Taken off twice, Android throws.
+        if (on == hearing) return
+        hearing = on
         if (on) {
             context.registerReceiver(headphones, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         } else {
@@ -289,6 +297,8 @@ object Playback {
 
     fun headphonesGone() {
         cause.routeGone("ACTION_AUDIO_BECOMING_NOISY", System.currentTimeMillis())
+        // Gone during a call, or a spoken prompt: what was to play on after it would play aloud.
+        resumeOnGain = false
         if (!wanted) return
         pauseFromSystem("route")
         Media.tell("pause")
@@ -541,6 +551,10 @@ object Playback {
     private var focus: AudioFocusRequest? = null
     private var hasFocus = false
     private var resumeOnGain = false
+        set(value) {
+            field = value
+            hearHeadphones()
+        }
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change -> main.post { focusChanged(change) } }
 
     private fun requestFocus(): Boolean {

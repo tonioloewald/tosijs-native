@@ -8,22 +8,29 @@ All notable changes to tosijs-native. The format follows
 
 The shell's player says why it paused, and two fixes for Android.
 
+Sizes (gzip, from the build): index 12.9 kb, shared 46.5 kb, contract 24.4 kb, controls 16.5 kb,
+look 5.9 kb, and ui 0.4 kb; 0.4 kb more than 0.14.0 in shared, and 0.8 kb in contract
+
 ### Added
 
 - **The shell's player says why it paused** (`audio.pausedBy`, and `media.held()`): the page, one of the
   system's buttons, another app or a call, the headphones, its end, an error, or `system`, where nothing said
   why. `audio.interrupted` is true until the audio is heard to be given back, `audio.pausedNote` is what the
-  system said, for a log, and `pausedby` fires when more is known of a pause already told. An app whose
-  listener reports "it pauses by itself" can find out what did (#6200).
+  system said, for a log, and the event `pausedby` fires when more is known of a pause already told. An app
+  whose listener reports "it pauses by itself" can find out what did (#6200). In TypeScript they are required
+  members: an app that builds its own `NativeAudio`, or `held()`'s answer, for a test adds them.
+- **For a shell's author:** the contract requires `pausedBy` of a shell with a player.
 
 ### Fixed
 
-- **Android: the player pauses when the headphones go.** Android moves the sound to the phone's speaker and
-  leaves the pausing to the app; the player played on, aloud (#6207).
-- **Android: a changed config reaches the next build's manifest.** Gradle's configuration cache was never told
-  that the build reads it: a permission taken out of an app's config stayed in its manifest, and one put in was
-  missing, until `native/work/android` was deleted (#6198). **If you have changed an app's capabilities since
-  its work folder was made, look at what your last Android release asks for.**
+- **Android: the shell's player pauses when the headphones go**, and after a call they went in it stays
+  paused. Android moves the sound to the phone's speaker and leaves the pausing to the app; the player played
+  on, aloud (#6207). An app that plays its own `Audio` element gets nothing from this.
+- **Android: a changed config reaches the next build's manifest** (#6198). In 0.5.0 to 0.14.0, an Android build
+  made again with the same version and build number kept the last build's manifest: its permissions, backup,
+  plain HTTP, app links, services, and Play Billing. From 0.6.0, builds signed with your own keystore were not
+  affected. **If you gave out a debug-signed APK after changing the config, check what it asks for.** Building
+  with 0.15.0 is enough: the work folder need not be deleted.
 
 ## [0.14.0] - 2026-12-31
 

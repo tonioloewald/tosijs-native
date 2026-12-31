@@ -281,6 +281,10 @@ const report = release
                     route: () => bridge.call('debug.route', {}),
                   }
                 : {}),
+              // They go during a call. Not on iOS: whether it says to resume then isn't known (#6254).
+              ...(where.shell === 'kotlin'
+                ? { routeInterrupted: () => bridge.call('debug.route', {}) }
+                : {}),
               // The player changes the system's text size (Dynamic Type, Android's font scale).
               ...(where.shell === 'swift' || where.shell === 'kotlin'
                 ? {

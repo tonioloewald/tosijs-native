@@ -15,6 +15,7 @@ import {
   type Fix,
   type LocationStatus,
   type Native,
+  type PausedBy,
   type PurchaseStatus,
   type PricePeriod,
 } from 'tosijs-native'
@@ -208,7 +209,8 @@ export async function boot(): Promise<boolean> {
     const length: number | null = held.duration
     const playing: boolean = !held.paused
     const src: string = held.src
-    void [resumeAt, length, playing, src]
+    const by: PausedBy | null = held.pausedBy
+    void [resumeAt, length, playing, src, by]
   }
   // The app's player, the shell's or an audio element: the same code drives either.
   const audio = native.media.audio()
@@ -223,6 +225,14 @@ export async function boot(): Promise<boolean> {
     })
     await audio.play()
     audio.pause()
+    // Why it stopped, where the shell plays it: an audio element says nothing of it.
+    if ('native' in audio) {
+      const by: PausedBy | null = audio.pausedBy
+      const note: string | null = audio.pausedNote
+      const taken: boolean = audio.interrupted
+      audio.addEventListener('pausedby', () => {})
+      void [by, note, taken]
+    }
     const byShell: boolean = 'native' in audio && audio.native
     const code: number | undefined = audio.error?.code
     void [byShell, code]

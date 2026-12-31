@@ -201,9 +201,10 @@ final class Playback {
     }
 
     func pause() {
-        guard stop("page") else { return }
-        // Paused in answer to something else: the page takes it for its own until told.
-        if cause.by != "page" { report([]) }
+        stop("page")
+        // Paused in answer to something else, or already, its report crossing this call: the page takes it for
+        // its own until told.
+        if let by = cause.by, by != "page" { report([]) }
     }
 
     /// Whether it was playing.

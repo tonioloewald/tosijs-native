@@ -49,6 +49,11 @@ export interface ContractHarness {
     interruptPlayer?(bridge: Bridge, phase: 'began' | 'ended'): Promise<unknown>
     /** the headphones go while the shell's player plays, which stops it */
     route?(bridge: Bridge): Promise<unknown>
+    /**
+     * the headphones go while another app has the audio, which must keep the shell's player from
+     * playing on when it gives it back. Not on iOS yet: what it says then isn't known (#6254)
+     */
+    routeInterrupted?(bridge: Bridge): Promise<unknown>
     /** the system's media service starts again, and every player made before is dead */
     mediaReset?(bridge: Bridge): Promise<unknown>
     /** the system wakes the app for a background run of its task, with that deadline */

@@ -53,7 +53,8 @@ bun run contract:android       # ... inside the Kotlin shell on Android: an emul
                                #   none is attached), never a phone unless ANDROID_SERIAL names
                                #   it (emulatorTarget, #5271); the same for every repo script that
                                #   installs or writes on a device
-bun run test:android           # the Kotlin shell's own tests, no device (attested for a release)
+bun run test:android           # the Kotlin shell's own tests, no device, and that a changed config reaches the
+                               #   manifest (attested for a release)
 bun run android                # build, install and open the Android app
 bun run contract:android:tauri # ... inside the superseded Tauri Android app (it fails two
                                #   of the window checks: SHELLS.md)

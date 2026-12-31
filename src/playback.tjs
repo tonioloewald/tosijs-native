@@ -77,21 +77,24 @@ an app that took the audio, and nor can a page that hears only `pause`. With the
 - `page`: this page's `pause()`.
 - `command`: one of the system's buttons: a headset, the lock screen, a car.
 - `interruption`: another app, or a call, took the audio.
-- `route`: the headphones went: unplugged, or out of reach.
+- `route`: the headphones went: unplugged, or out of reach. (On Android `onCommand` hears a `pause` then, too.)
 - `end` and `error`, as their events say.
 - `system`: it stopped by itself, and the system did not say why.
 
 A pause made just after the headphones went, or while another app has the audio, is told as that, the
 page's own answer to it too. `audio.interrupted` is true from when another takes the audio until it is
 heard to give it back, which the system does not always say, or until the player plays again. The system
-may explain a pause a moment after it happened: `pausedby` fires when what is known of one changes after
-its `pause`. `audio.pausedNote` is what the system said, in its own words, or null: put it in a log, and
-decide nothing by it. An `Audio` element has none of these (`audio.native` is not true).
+may explain a pause a moment after it happened: the event `pausedby` (all in small letters, as an audio
+element's are) fires when what is known of one changes after its `pause`. `audio.pausedNote` is what the
+system said, in its own words, or null: put it in a log, and decide nothing by it. For an error it is the
+code alone: `audio.error`'s message can hold a private feed's address. An `Audio` element has none of
+these (`audio.native` is not true).
 
 ```typescript
 const note = () => log(audio.pausedBy, audio.pausedNote, audio.interrupted)
 audio.addEventListener('pause', note)
 audio.addEventListener('pausedby', note)
+audio.addEventListener('error', note) // an error stops it with no `pause`, as an audio element's does
 ```
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
@@ -178,7 +181,13 @@ test 'a relative address is read against the page, as an audio element reads it'
 }
 
 // What a report says of the pause.
-const whyOf = (report = {}) => ({ pausedBy: report.pausedBy ?? null, pausedNote: report.pausedNote ?? null })
+// An error's note is its code alone. Its message can hold the whole address it failed at, a subscriber's token
+// with it, and a note is for a log (audio.error has the message).
+const errorNote = (code = 0) => `error ${code}`
+const whyOf = (report = {}) => ({
+  pausedBy: report.pausedBy ?? null,
+  pausedNote: report.pausedBy == 'error' ? errorNote(report.error?.code ?? 0) : report.pausedNote ?? null,
+})
 
 /*
   The shell's player, as an audio element. `check(src)` answers why a source is refused, or
@@ -227,7 +236,7 @@ export function shellAudio(bridge = null, check = null, clock = null, base = '')
     return error
   }
   const failWith = (code = 0, message = '') => {
-    state = { ...state, error: { code, message }, readyState: 0, paused: true, ...(state.paused ? {} : { pausedBy: 'error', pausedNote: message }) }
+    state = { ...state, error: { code, message }, readyState: 0, paused: true, ...(state.paused ? {} : { pausedBy: 'error', pausedNote: errorNote(code) }) }
     settlePlays(refusal(playErrorName(code), message))
     fire('error')
   }
@@ -381,7 +390,7 @@ export function shellAudio(bridge = null, check = null, clock = null, base = '')
     for (const name of events) {
       if (name == 'error') {
         const { code, message } = state.error ?? { code: 4, message: 'The audio could not be played.' }
-        state = { ...state, paused: true, ...(state.paused ? {} : { pausedBy: 'error', pausedNote: message }) }
+        state = { ...state, paused: true, ...(state.paused ? {} : { pausedBy: 'error', pausedNote: errorNote(code) }) }
         settlePlays(refusal(playErrorName(code), message))
       }
       if (name == 'playing') settlePlays()
@@ -496,6 +505,12 @@ test 'why it paused: the page, until the shell says what it was answering, and a
   shell.report({ state: { ...at, paused: false }, events: ['play', 'playing'] })
   shell.report({ state: { ...at, paused: true, pausedBy: 'route', pausedNote: 'Headphones gone' }, events: ['pause'] })
   expect(heard).toEqual(['pause route false'])
+  // An error's note is its code: the message has the address, and a subscriber's token with it.
+  const leaky = { code: 4, message: 'It redirected to https://b.invalid/a.mp3?token=secret, which the network does not allow.' }
+  shell.report({ state: { ...at, paused: false }, events: ['play', 'playing'] })
+  shell.report({ state: { ...at, readyState: 0, paused: true, pausedBy: 'error', pausedNote: leaky.message, error: leaky }, events: ['error'] })
+  expect(`${shell.audio.pausedBy}: ${shell.audio.pausedNote}`).toBe('error: error 4')
+  expect(shell.audio.error.message).toBe(leaky.message)
 }
 
 test 'a page that gave its own source before the shell answered still tells a stale report from a current one' {

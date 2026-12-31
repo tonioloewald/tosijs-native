@@ -32,8 +32,8 @@ layout.buildDirectory.set(file(given("buildDir")).resolve("app"))
 
 val web = file(given("web"))
 // Read through Gradle, whose configuration cache then knows that this build depends on it. Read as any
-// file, it was never looked at again: a permission taken out of an app's config stayed in its manifest,
-// and one put in was missing, until the work folder was deleted (#6198).
+// file, it was not looked at again by a build given the same version and build number: what an app's
+// config no longer declared stayed in its manifest, and what it now did was missing (#6198).
 val config: Map<*, *> =
     providers.fileContents(layout.projectDirectory.file(web.resolve("tosijs-native.config.json").path)).asText.orNull
         ?.let { JsonSlurper().parseText(it) as? Map<*, *> } ?: emptyMap<Any, Any>()

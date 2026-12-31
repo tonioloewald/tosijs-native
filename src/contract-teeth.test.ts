@@ -1635,6 +1635,7 @@ function fakePlayer(breakage: string) {
   let pausedAt: number | null = null
   let pausedBy: string | null = null
   let interrupted = false
+  let headphonesGone = false
   let timer: ReturnType<typeof setInterval> | null = null
   const state = () => ({
     src,
@@ -1731,11 +1732,13 @@ function fakePlayer(breakage: string) {
         case 'playback.pause':
           if (breakage !== 'pause-ignored') {
             const answers = interrupted && breakage !== 'page-takes-the-blame'
+            const crossed = paused
             if (!paused) pausedBy = answers ? 'interruption' : 'page'
             paused = true
             pausedAt = Date.now()
             stop()
-            if (answers) report([])
+            if (answers && !(crossed && breakage === 'crossing-unanswered'))
+              report([])
           }
           return { status: 'ok' }
         case 'playback.seek':
@@ -1794,12 +1797,18 @@ function fakePlayer(breakage: string) {
           stop()
           report(['pause'])
         }, 20)
+      } else if (headphonesGone) {
+        headphonesGone = false
+        report([])
       } else {
         paused = false
         pausedBy = null
         run()
         report(['play', 'playing'])
       }
+    },
+    routeInterrupted: () => {
+      headphonesGone = breakage !== 'aloud-after-a-call'
     },
     route: () => {
       if (breakage === 'plays-on-aloud') return
@@ -1859,6 +1868,7 @@ function withPlayer(breakage = '') {
   harness.simulate.interruptPlayer = async (_: unknown, phase: string) =>
     player.interrupt(phase)
   harness.simulate.route = async () => player.route()
+  harness.simulate.routeInterrupted = async () => player.routeInterrupted()
   return harness
 }
 
@@ -1893,6 +1903,8 @@ test('a shell that does not say why its player paused, or says it wrong, or play
     'page-takes-the-blame',
     'end-is-a-pause',
     'plays-on-aloud',
+    'crossing-unanswered',
+    'aloud-after-a-call',
   ])
     expect([breakage, ...(await failures(withPlayer(breakage), name))]).toEqual(
       [breakage, name]

@@ -1,6 +1,7 @@
 /*
   The Kotlin shell's own tests, on this machine with no device: `bun run test:android`. The hello
-  app's config names products, so its build has the purchase rules (src/billing) they test. On
+  app's config names products, so its build has the purchase rules (src/billing) they test. And that a
+  changed config reaches the next build's manifest (#6198). On
   macOS, as every Android build is for now (the icons use its tools): a release attests this
   lane (releaseDoctor.attestedLanes) because GitHub's Linux runner can't run it.
 */
@@ -19,7 +20,7 @@ if (ran === 0) throw new Error('no tests ran')
 console.log(`${ran} passed`)
 
 // A capability taken out of a config is gone from the next build's manifest, and one put back is there,
-// in the same work folder: Gradle once kept what the first build had (#6198).
+// in the same work folder: Gradle once kept what the first build of that version and number had (#6198).
 const app = await helloApp()
 const asks = async (capabilities: Record<string, unknown>) => {
   const changed = { ...app, shell: { ...app.shell, capabilities } }

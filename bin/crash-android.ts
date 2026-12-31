@@ -7,7 +7,8 @@
 
   And that it pauses when the headphones go, by the notice Android sends (which only the system, or root,
   may send, so no contract case can): it moves the sound to the speaker and leaves the pausing to the app
-  (#6207).
+  (#6207). And that a call, a real one on the emulator, pauses it and lets it play on, unless the
+  headphones went meanwhile.
 
     ANDROID_SERIAL=emulator-5554 bun bin/crash-android.ts
 
@@ -30,9 +31,16 @@ if (!serial.startsWith('emulator-')) {
   process.exit(1)
 }
 const s = ['-s', serial]
+const CALLER = '5550100'
 const id = app.androidId
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const finish = (code: number) => {
+  try {
+    // A call left ringing: refused where there is none.
+    adb(...s, 'emu', 'gsm', 'cancel', CALLER)
+  } catch {
+    // There was none.
+  }
   try {
     adb(...s, 'shell', 'run-as', id, 'rm', '-f', 'try')
     adb(...s, 'shell', 'am', 'force-stop', id)
@@ -134,4 +142,39 @@ await until(
   () => at() > was + 2
 )
 console.log('✓ and plays when asked to')
+
+// A call rings, which takes the audio for a while, and is over: it plays on. Then once more, and the
+// headphones go meanwhile: over, it must not play on aloud (0.15.0's review).
+const ring = async (what: string) => {
+  adb(...s, 'emu', 'gsm', 'call', CALLER)
+  await pause(3000)
+  was = at()
+  await pause(3000)
+  if (at() !== was) fail(`${what}: it plays on, from ${was} s to ${at()} s`)
+}
+await ring('a call rings')
+adb(...s, 'emu', 'gsm', 'cancel', CALLER)
+await until('a call over, it does not play on', () => at() > was + 2)
+console.log(`✓ a call at ${was.toFixed(1)} s: it pauses, and plays on after it`)
+await ring('another call rings')
+adb(
+  ...s,
+  'shell',
+  'am',
+  'broadcast',
+  '-a',
+  'android.media.AUDIO_BECOMING_NOISY'
+)
+await pause(1000)
+adb(...s, 'emu', 'gsm', 'cancel', CALLER)
+await pause(6000)
+if (at() !== was)
+  fail(
+    `its headphones gone in a call at ${was} s, it plays on aloud: at ${at()} s`
+  )
+console.log(
+  `✓ its headphones gone in a call at ${was.toFixed(
+    1
+  )} s: over, it stays paused`
+)
 finish(0)
