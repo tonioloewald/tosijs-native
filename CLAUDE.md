@@ -72,7 +72,8 @@ bun bin/media-android.ts       # background audio end to end: the radio example 
                                #   shell's player 90 s after leaving the app (a track through,
                                #   then the next), and the system's pause pauses it
 bun bin/crash-android.ts       # the shell's player outlives Android's media server, killed under it:
-                               #   it plays on, or stays, where it was (an emulator that allows root)
+                               #   it plays on, or stays, where it was; and it pauses when the
+                               #   headphones go (an emulator that allows root)
 bun bin/location-ios.ts        # background location end to end in the Simulator: the trail
                                #   example records a route while in another app
 bun bin/location-android.ts    # the same on the emulator, 90 s after HOME (needs an emulator)

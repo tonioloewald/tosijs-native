@@ -63,6 +63,9 @@ final class Playback {
     private var ticker: Any?
     private var lastTick = Date.distantPast
     private var pauses = PauseWatch()
+    private var cause = PauseCause()
+    /// What AVPlayer said of its rate when it last went to 0.
+    private var rateNote: String?
 
     private init() {
         wire()
@@ -71,14 +74,60 @@ final class Playback {
         center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.remake() }
         }
-        // Another app or a call has the audio session: ours is no longer active, and the next play makes
-        // it so again.
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
-            MainActor.assumeIsolated { self?.active = false }
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt ?? 0
+            let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated { self?.interruption(began: type == .began, reason: reason, resumes: options.contains(.shouldResume)) }
+        }
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            guard note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            else { return }
+            // The kind of output only: a pair of headphones is named after its owner.
+            let before = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+            let kinds = before?.outputs.map(\.portType.rawValue).joined(separator: ", ") ?? ""
+            MainActor.assumeIsolated { self?.routeGone(kinds.isEmpty ? "output gone" : "\(kinds) gone") }
         }
         #endif
+        let reasonKey = AVPlayer.rateDidChangeReasonKey
+        NotificationCenter.default.addObserver(forName: AVPlayer.rateDidChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[reasonKey] as? AVPlayer.RateDidChangeReason)?.rawValue
+            guard let from = note.object as? AVPlayer else { return }
+            let which = ObjectIdentifier(from)
+            MainActor.assumeIsolated {
+                guard let self, which == ObjectIdentifier(self.player), self.player.rate == 0 else { return }
+                self.rateNote = reason?.replacingOccurrences(of: "AVPlayerRateDidChangeReason", with: "")
+            }
+        }
+    }
+
+    #if os(iOS)
+    // Another app or a call has the audio session: ours is no longer active, and the next play makes it so
+    // again. Its end may never be told (iOS promises none).
+    private func interruption(began: Bool, reason: UInt, resumes: Bool) {
+        let changed: Bool
+        if began {
+            active = false
+            // Only that iOS had suspended the app (it says so no more since 16): nobody took anything.
+            if reason == 1 { return }
+            // The headphones went, said as an interruption (17 and later).
+            let route = reason == AVAudioSession.InterruptionReason.routeDisconnected.rawValue
+            changed = route ? cause.routeGone("route disconnected", at: Date()) : cause.interruptionBegan("interrupted (\(reason))", at: Date())
+        } else {
+            changed = cause.interruptionEnded(resumes: resumes)
+        }
+        if changed { retell() }
+    }
+
+    private func routeGone(_ said: String) {
+        if cause.routeGone(said, at: Date()) { retell() }
+    }
+    #endif
+
+    /// The page has been told of the pause, and more is known of it now.
+    private func retell() {
+        if loaded, !wanted { report([]) }
     }
 
     /// The player, listened to: at the start, and each time it is made again.
@@ -110,6 +159,7 @@ final class Playback {
         self.src = src
         wanted = false
         stopped = nil
+        cause.cleared()
         pauses = PauseWatch()
         ended = false
         seeking = false
@@ -142,16 +192,29 @@ final class Playback {
             ended = false
             seek(0)
         }
+        if !wanted { cause.cleared() }
         wanted = true
+        rateNote = nil
         activate()
         player.rate = rate
         nowPlaying()
     }
 
     func pause() {
+        guard stop("page") else { return }
+        // Paused in answer to something else: the page takes it for its own until told.
+        if cause.by != "page" { report([]) }
+    }
+
+    /// Whether it was playing.
+    @discardableResult
+    private func stop(_ who: String, _ said: String? = nil) -> Bool {
+        let was = wanted
         wanted = false
         player.pause()
+        if was { cause.stopped(who, said, at: Date()) }
         nowPlaying()
+        return was
     }
 
     func seek(_ position: Double) {
@@ -202,6 +265,7 @@ final class Playback {
         pendingSeek = nil
         known = 0
         stopped = nil
+        cause.cleared()
         opened = nil
         failure = nil
         duration = nil
@@ -238,7 +302,7 @@ final class Playback {
         #else
         let another = false
         #endif
-        if playing, !another { play() } else if playing { pauseFromSystem() }
+        if playing, !another { play() } else if playing { pauseFromSystem("interruption", "another app plays, as the media service started again") }
     }
 
     // MARK: what the system asks (Media.swift): acted on at once, and told to the page
@@ -249,10 +313,15 @@ final class Playback {
         report(["play"])
     }
 
-    func pauseFromSystem() {
+    func pauseFromSystem(_ who: String = "command", _ said: String? = nil) {
         guard loaded, wanted else { return }
-        pause()
+        stop(who, said)
         report(["pause"])
+    }
+
+    /// For `debug.*`: the player stopped as the system stops it, with nothing here having asked.
+    func cutOff() {
+        player.pause()
     }
 
     // MARK: state
@@ -271,6 +340,9 @@ final class Playback {
             "volume": Double(volume),
             "error": failure.map { $0 as Any } ?? NSNull(),
             "pausedAt": pausedAt.map { ($0.timeIntervalSince1970 * 1000).rounded() as Any } ?? NSNull(),
+            "pausedBy": cause.by ?? NSNull(),
+            "pausedNote": cause.note ?? NSNull(),
+            "interrupted": cause.interrupted,
             "seq": seq,
         ]
     }
@@ -382,6 +454,7 @@ final class Playback {
         case .playing:
             ended = false
             sounded = true
+            cause.heard()
             if wanted {
                 report(["playing"])
             } else {
@@ -389,6 +462,7 @@ final class Playback {
                 // never a paused player the page can't move while the audio plays on.
                 wanted = true
                 sounded = true
+                cause.cleared()
                 report(["play", "playing"])
                 nowPlaying()
             }
@@ -418,6 +492,7 @@ final class Playback {
         wanted = false
         // When it stopped, not when that was believed: hours later, where iOS suspended the app between.
         if sounded { stopped = pauses.since }
+        cause.stopped(rateNote == "AudioSessionInterrupted" ? "interruption" : "system", rateNote, at: pauses.since ?? Date())
         player.pause()
         report(["pause"])
         nowPlaying()
@@ -427,6 +502,7 @@ final class Playback {
         guard self.item === item else { return }
         ended = true
         wanted = false
+        cause.stopped("end", at: Date())
         report(["timeupdate", "pause", "ended"])
         nowPlaying()
     }
@@ -457,6 +533,7 @@ final class Playback {
 
     func fail(_ code: Int, _ message: String) {
         failure = ["code": code, "message": message]
+        if wanted { cause.stopped("error", message, at: Date()) }
         wanted = false
         player.pause()
         report(["error"])

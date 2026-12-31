@@ -6,6 +6,23 @@ All notable changes to tosijs-native. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The shell's player says why it paused** (`audio.pausedBy`, and `media.held()`): the page, one of the
+  system's buttons, another app or a call, the headphones, its end, an error, or `system`, where nothing said
+  why. `audio.interrupted` is true until the audio is heard to be given back, `audio.pausedNote` is what the
+  system said, for a log, and `pausedby` fires when more is known of a pause already told. An app whose
+  listener reports "it pauses by itself" can find out what did (#6200).
+
+### Fixed
+
+- **Android: the player pauses when the headphones go.** Android moves the sound to the phone's speaker and
+  leaves the pausing to the app; the player played on, aloud (#6207).
+- **Android: a changed config reaches the next build's manifest.** Gradle's configuration cache was never told
+  that the build reads it: a permission taken out of an app's config stayed in its manifest, and one put in was
+  missing, until `native/work/android` was deleted (#6198). **If you have changed an app's capabilities since
+  its work folder was made, look at what your last Android release asks for.**
+
 ## [0.14.0] - 2026-12-31
 
 `native.net.text` says when a feed has not changed, and the shell's player says when it stopped and survives

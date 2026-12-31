@@ -17,3 +17,34 @@ for (const file of readdirSync(results).filter((name) => name.endsWith('.xml')))
   )
 if (ran === 0) throw new Error('no tests ran')
 console.log(`${ran} passed`)
+
+// A capability taken out of a config is gone from the next build's manifest, and one put back is there,
+// in the same work folder: Gradle once kept what the first build had (#6198).
+const app = await helloApp()
+const asks = async (capabilities: Record<string, unknown>) => {
+  const changed = { ...app, shell: { ...app.shell, capabilities } }
+  const manifest = readFileSync(
+    await buildKotlinApk(changed, { manifest: true }),
+    'utf8'
+  )
+  return [
+    manifest.includes('android.permission.CAMERA'),
+    manifest.includes('usesCleartextTraffic="true"'),
+  ].join()
+}
+const without: Record<string, unknown> = { ...app.shell.capabilities }
+delete without.camera
+delete without.cleartextMedia
+const both = { ...without, camera: true, cleartextMedia: true }
+for (const [capabilities, expected] of [
+  [both, 'true,true'],
+  [without, 'false,false'],
+  [both, 'true,true'],
+] as const) {
+  const asked = await asks(capabilities)
+  if (asked !== expected)
+    throw new Error(
+      `the manifest does not follow the config: camera and plain HTTP are ${asked}, not ${expected}`
+    )
+}
+console.log('the manifest follows the config, in the same work folder')

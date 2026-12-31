@@ -506,6 +506,19 @@ export declare const TASK_MIN_INTERVAL: number
 export type MediaStatus = 'background' | 'foreground' | 'unavailable'
 export declare const MEDIA_STATUSES: MediaStatus[]
 /** The part of an audio element `native.media.audio()` gives where the shell plays. */
+/**
+ * What stopped the shell's player: the page, one of the system's buttons (a headset, the lock
+ * screen, a car), another app or a call, the headphones going, its end, an error, or `system`: it
+ * stopped by itself and nothing said why.
+ */
+export type PausedBy =
+  | 'page'
+  | 'command'
+  | 'interruption'
+  | 'route'
+  | 'end'
+  | 'error'
+  | 'system'
 export interface NativeAudio {
   /** true: the shell plays it */
   readonly native: true
@@ -518,6 +531,15 @@ export interface NativeAudio {
   /** seconds, NaN until known, Infinity for a live stream */
   readonly duration: number
   readonly paused: boolean
+  /**
+   * what stopped it, null while it plays; the system may say more after the `pause` event, and
+   * `pausedby` fires then
+   */
+  readonly pausedBy: PausedBy | null
+  /** what the system said of it, for a log: nothing to decide by */
+  readonly pausedNote: string | null
+  /** another app or a call took the audio, and has not been heard to give it back */
+  readonly interrupted: boolean
   readonly ended: boolean
   readonly seeking: boolean
   /** 0 nothing, 1 metadata, 2 current data, 3 future data, 4 enough */
@@ -803,6 +825,8 @@ export interface Native {
        * where nothing has played since its source was given: there is nothing new to save.
        */
       pausedAt: number | null
+      /** what stopped it, null while it plays, and where nothing has played since its source was given */
+      pausedBy: PausedBy | null
       paused: boolean
     } | null>
   }

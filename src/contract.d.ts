@@ -42,6 +42,13 @@ export interface ContractHarness {
       phase: 'began' | 'ended',
       resume?: boolean
     ): Promise<unknown>
+    /**
+     * the same, for the shell's own player: another app takes the audio for a while (`began`), which
+     * stops it, or gives it back (`ended`), which the system says to resume at
+     */
+    interruptPlayer?(bridge: Bridge, phase: 'began' | 'ended'): Promise<unknown>
+    /** the headphones go while the shell's player plays, which stops it */
+    route?(bridge: Bridge): Promise<unknown>
     /** the system's media service starts again, and every player made before is dead */
     mediaReset?(bridge: Bridge): Promise<unknown>
     /** the system wakes the app for a background run of its task, with that deadline */

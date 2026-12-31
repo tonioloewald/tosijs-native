@@ -213,6 +213,11 @@ source (which would stop it). Paused, the place it holds is saved nowhere: the n
 `held().pausedAt`, before it takes in what another device saved. A `pausedAt` of null means there is
 nothing new to save: it plays, or has not played since it was given its source.
 
+**Why it paused** is `audio.pausedBy`: the page, a button, another app or a call, the headphones, its end,
+an error, or `system` where nothing said why. The shell judges it from what the system says within three
+seconds of the pause, on either side of it: iOS's interruption and route notices, Android's audio focus and
+`ACTION_AUDIO_BECOMING_NOISY`. A Mac tells an app of neither, so there it is never `interruption` or `route`.
+
 **`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on
 quieter (iOS's spoken-audio session mode; on Android speech content, paused where it would be

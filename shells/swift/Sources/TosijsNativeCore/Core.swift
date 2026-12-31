@@ -1329,9 +1329,21 @@ final class Shell {
             }
             NotificationCenter.default.post(
                 name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), userInfo: info)
+            if began { Playback.shared.cutOff() }
             return [:]
             #else
             throw BridgeError(message: "debug.interrupt: a Mac's audio is not interrupted by another app")
+            #endif
+        case "debug.route":
+            // The headphones go: iOS stops the player, and says so by its notification.
+            #if os(iOS)
+            Playback.shared.cutOff()
+            NotificationCenter.default.post(
+                name: AVAudioSession.routeChangeNotification, object: AVAudioSession.sharedInstance(),
+                userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue])
+            return [:]
+            #else
+            throw BridgeError(message: "debug.route: a Mac's player plays on when its headphones go")
             #endif
         case "debug.mediaReset":
             // The system's media service has started again, and every player made before is dead: the

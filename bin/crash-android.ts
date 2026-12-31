@@ -5,6 +5,10 @@
   was, and play on from there. A player made again while its server lives is no check of this: the
   contract's was, and passed while a real crash sent the listener back to 0 (0.14.0's re-review).
 
+  And that it pauses when the headphones go, by the notice Android sends (which only the system, or root,
+  may send, so no contract case can): it moves the sound to the speaker and leaves the pausing to the app
+  (#6207).
+
     ANDROID_SERIAL=emulator-5554 bun bin/crash-android.ts
 
   An emulator whose image allows `adb root` only (not a Google Play one, and never a phone).
@@ -109,4 +113,25 @@ console.log(
 adb(...s, 'shell', 'cmd', 'media_session', 'dispatch', 'play')
 await until('it does not play again', () => at() > was + 2 && at() < was + 30)
 console.log('✓ and plays on from there')
+
+adb(
+  ...s,
+  'shell',
+  'am',
+  'broadcast',
+  '-a',
+  'android.media.AUDIO_BECOMING_NOISY'
+)
+await pause(2000)
+was = at()
+await pause(4000)
+if (at() !== was)
+  fail(`its headphones gone at ${was} s, it plays on aloud: at ${at()} s`)
+console.log(`✓ its headphones gone at ${was.toFixed(1)} s: it pauses`)
+adb(...s, 'shell', 'cmd', 'media_session', 'dispatch', 'play')
+await until(
+  'it does not play once the headphones are gone',
+  () => at() > was + 2
+)
+console.log('✓ and plays when asked to')
 finish(0)

@@ -1633,6 +1633,8 @@ function fakePlayer(breakage: string) {
   let ready = 0
   let error: any = null
   let pausedAt: number | null = null
+  let pausedBy: string | null = null
+  let interrupted = false
   let timer: ReturnType<typeof setInterval> | null = null
   const state = () => ({
     src,
@@ -1647,6 +1649,9 @@ function fakePlayer(breakage: string) {
     volume: 1,
     error,
     ...(breakage === 'no-pause-time' ? {} : { pausedAt }),
+    ...(breakage === 'no-reason'
+      ? {}
+      : { pausedBy, pausedNote: pausedBy && `said: ${pausedBy}`, interrupted }),
     seq,
   })
   const report = (events: string[]) => {
@@ -1664,6 +1669,7 @@ function fakePlayer(breakage: string) {
       if (position >= (duration ?? 0)) {
         stop()
         paused = true
+        pausedBy = breakage === 'end-is-a-pause' ? 'system' : 'end'
         ended = true
         report(['timeupdate', 'pause', 'ended'])
       } else report(['timeupdate'])
@@ -1689,6 +1695,7 @@ function fakePlayer(breakage: string) {
           src = s
           position = 0
           paused = true
+          pausedBy = null
           ended = false
           error = null
           duration = null
@@ -1701,6 +1708,8 @@ function fakePlayer(breakage: string) {
               report(['durationchange', 'loadedmetadata', 'canplay'])
             } else {
               error = { code: 2, message: 'no such host' }
+              if (!paused) pausedBy = 'error'
+              paused = true
               report(['error'])
             }
           }, 20)
@@ -1712,6 +1721,8 @@ function fakePlayer(breakage: string) {
           if (ended) position = 0
           paused = false
           pausedAt = null
+          pausedBy = null
+          interrupted = false
           ended = false
           if (ready === 0) return { status: 'ok' }
           run()
@@ -1719,9 +1730,12 @@ function fakePlayer(breakage: string) {
           return { status: 'ok' }
         case 'playback.pause':
           if (breakage !== 'pause-ignored') {
+            const answers = interrupted && breakage !== 'page-takes-the-blame'
+            if (!paused) pausedBy = answers ? 'interruption' : 'page'
             paused = true
             pausedAt = Date.now()
             stop()
+            if (answers) report([])
           }
           return { status: 'ok' }
         case 'playback.seek':
@@ -1767,16 +1781,45 @@ function fakePlayer(breakage: string) {
       if (playing && breakage !== 'stops-at-reset') run()
       else paused = true
     },
+    // Another app takes the audio for a while, or gives it back.
+    interrupt: (phase: string) => {
+      interrupted = phase === 'began'
+      if (phase === 'began') {
+        // The system's own pause reaches the page a moment later, after any of the page's.
+        setTimeout(() => {
+          if (paused || !interrupted) return
+          paused = true
+          pausedBy =
+            breakage === 'interruption-unsaid' ? 'system' : 'interruption'
+          stop()
+          report(['pause'])
+        }, 20)
+      } else {
+        paused = false
+        pausedBy = null
+        run()
+        report(['play', 'playing'])
+      }
+    },
+    route: () => {
+      if (breakage === 'plays-on-aloud') return
+      paused = true
+      pausedBy = 'route'
+      stop()
+      report(['pause'])
+    },
     // A headset's play or pause, as the shell acts on it.
     press: (command: string) => {
       if (breakage === 'system-ignored' || src === '') return
       if (command === 'play' && paused) {
         paused = false
+        pausedBy = null
         run()
         report(['play', 'playing'])
       }
       if (command === 'pause' && !paused) {
         paused = true
+        pausedBy = breakage === 'button-is-the-page' ? 'page' : 'command'
         stop()
         report(['pause'])
       }
@@ -1813,6 +1856,9 @@ function withPlayer(breakage = '') {
     return media(bridge, command, position)
   }
   harness.simulate.mediaReset = async () => player.reset()
+  harness.simulate.interruptPlayer = async (_: unknown, phase: string) =>
+    player.interrupt(phase)
+  harness.simulate.route = async () => player.route()
   return harness
 }
 
@@ -1835,6 +1881,23 @@ test("the shell's audio player: a working one passes, and one that ignores pause
       ...(await failures(withPlayer(breakage), PLAYER)),
     ]).toEqual([breakage, PLAYER])
 }, 60_000)
+
+test('a shell that does not say why its player paused, or says it wrong, or plays on aloud when the headphones go, fails', async () => {
+  const name =
+    "the shell's player says why it paused: the page, a button, another app, the headphones, its end or an error"
+  expect(await failures(withPlayer(), name)).toEqual([])
+  for (const breakage of [
+    'no-reason',
+    'button-is-the-page',
+    'interruption-unsaid',
+    'page-takes-the-blame',
+    'end-is-a-pause',
+    'plays-on-aloud',
+  ])
+    expect([breakage, ...(await failures(withPlayer(breakage), name))]).toEqual(
+      [breakage, name]
+    )
+}, 120_000)
 
 test("a shell whose player is dead after the media service starts again, starts over, forgets its end, or doesn't play on fails", async () => {
   const name =

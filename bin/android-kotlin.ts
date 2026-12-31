@@ -40,6 +40,8 @@ export type AndroidOptions = {
   debug?: boolean
   /** run the shell's own tests (src/testBilling) instead of building; answers their report's folder */
   test?: boolean
+  /** make only the debug build's manifest; answers its path */
+  manifest?: boolean
   /** a release build is signed with this; without it, with the debug key */
   keystore?: { file: string; alias: string }
 }
@@ -48,7 +50,12 @@ export type AndroidOptions = {
 // keystore the bundle a store takes (.aab) beside it.
 export async function buildKotlinApk(
   app: App,
-  { debug = false, keystore, test = false }: AndroidOptions = {}
+  {
+    debug = false,
+    keystore,
+    test = false,
+    manifest = false,
+  }: AndroidOptions = {}
 ): Promise<string> {
   const staged = await stage(app)
   const icons = appIcons(app)
@@ -65,6 +72,8 @@ export async function buildKotlinApk(
       '--console=plain',
       ...(test
         ? ['testDebugUnitTest']
+        : manifest
+        ? ['processDebugManifest']
         : debug
         ? ['assembleDebug']
         : ['assembleRelease', 'bundleRelease']),
@@ -94,11 +103,16 @@ export async function buildKotlinApk(
   )
   const built = test
     ? join(work, 'app/test-results/testDebugUnitTest')
+    : manifest
+    ? join(
+        work,
+        'app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml'
+      )
     : join(work, `app/outputs/apk/${kind}/app-${kind}.apk`)
   // Gradle is quiet unless it fails: then everything it said is the error.
   if (r.exitCode !== 0 || !existsSync(built))
     throw new Error(`gradlew failed (${kind})\n${r.stdout}${r.stderr}`)
-  if (test) return built
+  if (test || manifest) return built
   const out = join(app.out, 'android')
   const name = `${fileName(app.name)}-${app.version}${debug ? '-debug' : ''}`
   await mkdir(out, { recursive: true })

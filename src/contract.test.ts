@@ -163,6 +163,7 @@ const NOT_ON_THE_WEB = [
   'an audio interruption (another app, a call) reaches onCommand as a pause, and its end as a play only when the system says to resume',
   "the shell's player is made again when the system's media service starts again: the same source, at the same place, and it plays",
   // Nor has a page a player of its own: native.media.audio() is its own audio element there.
+  "the shell's player says why it paused: the page, a button, another app, the headphones, its end or an error",
   "the shell's audio player plays, seeks, changes speed, pauses and ends as an audio element does, the system's play and pause act on it, and a source the network does not allow is refused",
   // Nor does a page keep files on disk: it keeps them in its own storage.
   'downloads keep a file on disk and serve it to the page a byte range at a time, whole or in part',

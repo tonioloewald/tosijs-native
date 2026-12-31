@@ -7,6 +7,7 @@ package net.tosijs.shell
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import java.io.File
@@ -91,6 +92,20 @@ object Debug {
                 // The player presses one of the system's media buttons: what the system's own
                 // would do (Media.press), play and pause acting on the shell's player too.
                 Media.press(arg("command"), (args.opt("position") as? Number)?.toDouble(), shell.emit)
+                answer(JSONObject())
+            }
+            "debug.interrupt" -> {
+                // Another app takes the audio for a while (began), or gives it back (ended), as Android
+                // tells the shell's player.
+                Playback.focusChanged(
+                    if (arg("phase") == "ended") AudioManager.AUDIOFOCUS_GAIN else AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+                )
+                answer(JSONObject())
+            }
+            "debug.route" -> {
+                // The headphones go: only the system may send the notice itself (bin/crash-android.ts has
+                // it sent).
+                Playback.headphonesGone()
                 answer(JSONObject())
             }
             "debug.mediaReset" -> {

@@ -31,10 +31,13 @@ fun optional(name: String): String? = providers.gradleProperty("tosijs.$name").o
 layout.buildDirectory.set(file(given("buildDir")).resolve("app"))
 
 val web = file(given("web"))
-val configFile = web.resolve("tosijs-native.config.json")
-val declared: Map<*, *> =
-    if (configFile.exists()) (JsonSlurper().parse(configFile) as? Map<*, *>)?.get("capabilities") as? Map<*, *> ?: emptyMap<Any, Any>()
-    else emptyMap<Any, Any>()
+// Read through Gradle, whose configuration cache then knows that this build depends on it. Read as any
+// file, it was never looked at again: a permission taken out of an app's config stayed in its manifest,
+// and one put in was missing, until the work folder was deleted (#6198).
+val config: Map<*, *> =
+    providers.fileContents(layout.projectDirectory.file(web.resolve("tosijs-native.config.json").path)).asText.orNull
+        ?.let { JsonSlurper().parseText(it) as? Map<*, *> } ?: emptyMap<Any, Any>()
+val declared: Map<*, *> = config["capabilities"] as? Map<*, *> ?: emptyMap<Any, Any>()
 val cloudSaves = declared["cloudSaves"] != null
 // The app's own data (the save file, its files and its settings) in the device's own backup, as iOS's
 // backups keep it. cloudSaves alone backs up the save file only.
@@ -45,8 +48,7 @@ val reviews = declared["reviews"] != null
 // Google Play Billing, in an app whose config names products (the bundled config's `products`, ids
 // only): its library and the billing permission it brings are in no other APK (src/billing,
 // src/nobilling; #4980).
-val billing =
-    configFile.exists() && ((JsonSlurper().parse(configFile) as? Map<*, *>)?.get("products") as? List<*>)?.isNotEmpty() == true
+val billing = (config["products"] as? List<*>)?.isNotEmpty() == true
 
 // What the manifest asks for: only what a declared capability needs. `required="false"`
 // keeps the app installable on a device without the hardware, where it answers `unavailable`.

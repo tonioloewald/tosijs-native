@@ -18,7 +18,10 @@
 package net.tosijs.shell
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -64,8 +67,10 @@ object Playback {
         private set(value) {
             if (value && !field) sounded = false
             if (!value && field && sounded) stopped = System.currentTimeMillis()
+            if (value != field) hearHeadphones(value)
             field = value
         }
+    private val cause = PauseCause()
     // It has really played since it was last asked to: a play that failed, or was refused, heard nothing.
     private var sounded = false
     private var stopped: Long? = null
@@ -124,6 +129,7 @@ object Playback {
         remote = source is Source.Remote
         wanted = false
         stopped = null
+        cause.cleared()
         known = 0.0
         opened = null
         ended = false
@@ -153,16 +159,26 @@ object Playback {
             ended = false
             seek(0.0)
         }
+        if (!wanted) cause.cleared()
         wanted = true
         if (prepared) start()
         nowPlaying()
     }
 
     fun pause() {
+        // Paused in answer to something else: the page takes it for its own until told.
+        if (stop("page") && cause.by != "page") report()
+    }
+
+    /** Whether it was playing. */
+    private fun stop(who: String, said: String? = null): Boolean {
+        val was = wanted
         wanted = false
         player?.let { if (prepared && it.isPlaying) it.pause() }
         stopTicking()
+        if (was) cause.stopped(who, said, System.currentTimeMillis())
         nowPlaying()
+        return was
     }
 
     fun seek(position: Double) {
@@ -197,6 +213,7 @@ object Playback {
         src = ""
         wanted = false
         stopped = null
+        cause.cleared()
         known = 0.0
         opened = null
         ended = false
@@ -237,10 +254,44 @@ object Playback {
         report("play")
     }
 
-    fun pauseFromSystem() {
+    fun pauseFromSystem(who: String = "command", said: String? = null) {
         if (!loaded || !wanted) return
-        pause()
+        stop(who, said)
         report("pause")
+    }
+
+    /** The page has been told of the pause, and more is known of it now. */
+    private fun retell() {
+        if (loaded && !wanted) report()
+    }
+
+    // MARK: the headphones went (unplugged, or out of reach)
+
+    /*
+      Android moves the sound to the phone's own speaker and leaves the player playing, in a train or an
+      office: pausing is the app's to do, on this notice (#6207). Heard for as long as it is asked to play,
+      loading included: what loads would start aloud.
+    */
+    private val headphones = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) headphonesGone()
+        }
+    }
+
+    private fun hearHeadphones(on: Boolean) {
+        val context = context ?: return
+        if (on) {
+            context.registerReceiver(headphones, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        } else {
+            context.unregisterReceiver(headphones)
+        }
+    }
+
+    fun headphonesGone() {
+        cause.routeGone("ACTION_AUDIO_BECOMING_NOISY", System.currentTimeMillis())
+        if (!wanted) return
+        pauseFromSystem("route")
+        Media.tell("pause")
     }
 
     // MARK: state
@@ -258,6 +309,9 @@ object Playback {
         .put("volume", volume.toDouble())
         .put("error", failure ?: JSONObject.NULL)
         .put("pausedAt", pausedAt ?: JSONObject.NULL)
+        .put("pausedBy", cause.by ?: JSONObject.NULL)
+        .put("pausedNote", cause.note ?: JSONObject.NULL)
+        .put("interrupted", cause.interrupted)
         .put("seq", seq)
 
     fun position(): Double {
@@ -351,13 +405,13 @@ object Playback {
         val player = player ?: return
         if (!requestFocus()) {
             // Another app holds the audio (a call): not now.
-            wanted = false
-            report("pause")
-            nowPlaying()
+            cause.interruptionBegan("AUDIOFOCUS_REQUEST_FAILED", System.currentTimeMillis())
+            pauseFromSystem("interruption")
             return
         }
         player.start()
         sounded = true
+        cause.heard()
         speed(player)
         holdWifi(true)
         startTicking()
@@ -397,6 +451,7 @@ object Playback {
         known = position()
         ended = true
         wanted = false
+        cause.stopped("end", null, System.currentTimeMillis())
         stopTicking()
         holdWifi(false)
         report("timeupdate", "pause", "ended")
@@ -405,6 +460,7 @@ object Playback {
 
     private fun fail(code: Int, message: String) {
         failure = JSONObject().put("code", code).put("message", message)
+        if (wanted) cause.stopped("error", message, System.currentTimeMillis())
         wanted = false
         // Let go of, so that it calls back no more: a player in error refuses a pause with another error,
         // and a stream's page heard one every two milliseconds.
@@ -525,28 +581,17 @@ object Playback {
       prompt): paused, and played again when it comes back, if it was playing. Asked to duck:
       quieter meanwhile. As the Swift shell passes on an audio session's interruption.
     */
-    private fun focusChanged(change: Int) {
+    fun focusChanged(change: Int) {
         when (change) {
+            // Nothing ever says that this one is over.
             AudioManager.AUDIOFOCUS_LOSS -> {
-                resumeOnGain = false
-                if (wanted) {
-                    pauseFromSystem()
-                    Media.tell("pause")
-                }
+                focusTaken("AUDIOFOCUS_LOSS", false)
                 abandonFocus()
             }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (wanted) {
-                resumeOnGain = true
-                pauseFromSystem()
-                Media.tell("pause")
-            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> focusTaken("AUDIOFOCUS_LOSS_TRANSIENT", true)
             // Speech pauses for a prompt, to play on after it; anything else plays on quieter.
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> if (speech) {
-                if (wanted) {
-                    resumeOnGain = true
-                    pauseFromSystem()
-                    Media.tell("pause")
-                }
+                focusTaken("AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK", true)
             } else {
                 ducked = true
                 applyVolume()
@@ -554,13 +599,24 @@ object Playback {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 ducked = false
                 applyVolume()
-                if (resumeOnGain) {
-                    resumeOnGain = false
+                val resumes = resumeOnGain
+                resumeOnGain = false
+                if (cause.interruptionEnded(resumes)) retell()
+                if (resumes) {
                     playFromSystem()
                     Media.tell("play")
                 }
             }
         }
+    }
+
+    private fun focusTaken(said: String, forAWhile: Boolean) {
+        cause.interruptionBegan(said, System.currentTimeMillis())
+        if (!forAWhile) resumeOnGain = false
+        if (!wanted) return retell()
+        resumeOnGain = forAWhile
+        pauseFromSystem("interruption")
+        Media.tell("pause")
     }
 
     /*

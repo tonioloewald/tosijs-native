@@ -1935,6 +1935,92 @@ export const contractCases = [
     },
   },
   {
+    name: "the shell's player says why it paused: the page, a button, another app, the headphones, its end or an error",
+    run: async (harness) => {
+      const bridge = await harness.make()
+      const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
+      const audio = n.can('backgroundAudio') ? n.media.audio() : null
+      if (audio?.native !== true) return SKIP
+      const told = []
+      for (const name of ['pause', 'pausedby']) audio.addEventListener(name, () => told.push(`${name} ${audio.pausedBy}`))
+      const said = () => `${audio.pausedBy}, ${audio.pausedNote}, interrupted ${audio.interrupted}, heard ${JSON.stringify(told)}`
+      const plays = async () => {
+        audio.currentTime = 0
+        await until(() => !audio.seeking, 'it never sought to its start', 1000)
+        await audio.play()
+        await until(() => audio.currentTime > 0.1, 'it never played', 1000)
+        same(audio.pausedBy, null, 'why it paused, while it plays')
+        told.length = 0
+      }
+      const paused = async (by) => {
+        await until(() => audio.paused && audio.pausedBy == by, `paused by ${by}: ${said()}`, 1000)
+        same((await bridge.call('playback.state', {})).state?.pausedBy, by, "why the shell's player paused")
+      }
+      audio.src = '_types/silence3.wav'
+      await until(() => audio.readyState >= 1 || audio.error != null, 'it never loaded', 1000)
+      same(audio.pausedBy, null, 'why it paused, never having played')
+      await plays()
+      audio.pause()
+      same(audio.pausedBy, 'page', 'why it paused, at once')
+      await paused('page')
+      // A page made now is told so.
+      const again = await (await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })).media.held()
+      same(again?.pausedBy, 'page', 'why it paused, as held() says it')
+      if (harness.simulate?.media) {
+        await plays()
+        await harness.simulate.media(bridge, 'pause')
+        await paused('command')
+      }
+      if (harness.simulate?.interruptPlayer) {
+        await plays()
+        await harness.simulate.interruptPlayer(bridge, 'began')
+        await paused('interruption')
+        same(audio.interrupted, true, 'interrupted, while another has the audio')
+        check(typeof audio.pausedNote == 'string' && audio.pausedNote != '', `what the system said of it: ${audio.pausedNote}`)
+        // Given back, with the word to resume.
+        await harness.simulate.interruptPlayer(bridge, 'ended')
+        await until(() => !audio.paused && !audio.interrupted, `playing again once it is given back: ${said()}`, 1000)
+        same(audio.pausedBy, null, 'why it paused, playing again')
+        audio.pause()
+        await paused('page')
+        // The page may answer it first, with a pause of its own: that is no wish of the listener's.
+        await plays()
+        await harness.simulate.interruptPlayer(bridge, 'began')
+        audio.pause()
+        await paused('interruption')
+        // Given back with no word to resume (iOS says so, to a podcast app after a film): paused still, and
+        // the page is told that it is over.
+        if (harness.simulate.interrupt) {
+          told.length = 0
+          await harness.simulate.interrupt(bridge, 'ended', false)
+          await until(() => told.includes('pausedby interruption'), `told that it is over: ${said()}`, 1000)
+          check(audio.paused && !audio.interrupted, `paused, and over: ${said()}`)
+        } else {
+          await harness.simulate.interruptPlayer(bridge, 'ended')
+          await until(() => !audio.interrupted, `told that it is over: ${said()}`, 1000)
+          audio.pause()
+        }
+      }
+      if (harness.simulate?.route) {
+        await plays()
+        await harness.simulate.route(bridge)
+        await paused('route')
+      }
+      // Near its end, so that this isn't waited for: a slow page may first look once it is over.
+      audio.currentTime = 2.5
+      await until(() => !audio.seeking, 'it never sought to 2.5', 1000)
+      await audio.play()
+      await until(() => audio.ended, `it never ended, at ${audio.currentTime}`, 1000)
+      await paused('end')
+      audio.src = 'https://allowed.invalid/contract.mp3'
+      same(audio.pausedBy, null, 'why it paused, given another source')
+      audio.play().catch(() => undefined)
+      await until(() => audio.error != null, 'a host that cannot exist', 4000)
+      await paused('error')
+      audio.src = ''
+    },
+  },
+  {
     name: "the shell's player is made again when the system's media service starts again: the same source, at the same place, and it plays",
     run: async (harness) => {
       // The service's players are dead from then on: no source, no time, and no play did anything.

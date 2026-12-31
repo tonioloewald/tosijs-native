@@ -272,6 +272,15 @@ const report = release
               ...(where.shell === 'swift' || where.shell === 'kotlin'
                 ? { mediaReset: () => bridge.call('debug.mediaReset', {}) }
                 : {}),
+              // Under the shell's player: another app takes the audio for a while and gives it back, and
+              // the headphones go (a Mac tells an app of neither).
+              ...(where.target === 'ios' || where.shell === 'kotlin'
+                ? {
+                    interruptPlayer: (_: unknown, phase: string) =>
+                      bridge.call('debug.interrupt', { phase, resume: true }),
+                    route: () => bridge.call('debug.route', {}),
+                  }
+                : {}),
               // The player changes the system's text size (Dynamic Type, Android's font scale).
               ...(where.shell === 'swift' || where.shell === 'kotlin'
                 ? {

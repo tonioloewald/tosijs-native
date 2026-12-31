@@ -146,10 +146,17 @@ event is `{ events: [name], state }`: the audio element's events that happened (
 `waiting`, `timeupdate` four times a second while playing, `seeked`, `durationchange`,
 `loadedmetadata`, `canplay`, `ended`, `error`, and `play` or `pause` when the system did it),
 and `state` `{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume,
-error, pausedAt, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
+error, pausedAt, pausedBy, pausedNote, interrupted, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
 network, 3 decoding, 4 the source), `pausedAt` when it stopped playing (ms; `null` while it plays, and
 until it has played since its source was given). `position` is where it was when it could last say: a
-player that failed keeps its place. With a source loaded, the system's play and pause act on
+player that failed keeps its place. `pausedBy` is what stopped it (`null` while it plays, and where it has
+not since its source was given): `page`; `command`, one of the system's buttons; `interruption`, another
+app or a call; `route`, the headphones went; `end`; `error`; or `system`, by itself and nothing said why.
+A pause made just after the headphones went, or while another has the audio, is told as `route` or
+`interruption`, the page's own too. `pausedNote` is what the system said of it, for a log, or `null`; and
+`interrupted` is true from when another takes the audio until it is heard to give it back (which it may
+never be) or the player plays again. The system can explain a pause after it was told: a report with no
+events then carries the new state. With a source loaded, the system's play and pause act on
 the player at once, and still come as `media` events.
 
 `downloads.start` fetches a file (a podcast episode, a video) straight to disk, in a folder of the
