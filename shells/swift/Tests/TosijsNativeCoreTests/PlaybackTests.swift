@@ -15,7 +15,13 @@ final class PlaybackTests: XCTestCase {
         wav += Data(repeating: 128, count: Int(bytes))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("silence-\(UUID().uuidString).wav")
         try wav.write(to: url)
+        made.append(url)
         return url
+    }
+    nonisolated(unsafe) static var made: [URL] = []
+    override class func tearDown() {
+        for url in made { try? FileManager.default.removeItem(at: url) }
+        super.tearDown()
     }
 
     func until(_ what: String, _ ready: @escaping () -> Bool) async throws {
@@ -61,13 +67,57 @@ final class PlaybackTests: XCTestCase {
         defer { player.unload() }
         XCTAssertNil(player.pausedAt)
         player.setVolume(0)
+        // Told to play and paused before a sound: nothing was heard, and nothing is said.
         player.play()
+        player.pause()
+        XCTAssertNil(player.pausedAt)
+        player.play()
+        try await until("no sound") { player.position() > 0.2 }
         XCTAssertNil(player.pausedAt)
         player.pause()
-        XCTAssertEqual(player.pausedAt?.timeIntervalSinceNow ?? -100, 0, accuracy: 1)
+        let stopped = try XCTUnwrap(player.pausedAt)
+        XCTAssertEqual(stopped.timeIntervalSinceNow, 0, accuracy: 1)
+        // Nor does a play that comes to nothing move it.
+        try await Task.sleep(nanoseconds: 50_000_000)
         player.play()
-        XCTAssertNil(player.pausedAt)
+        player.fail(2, "the network went")
+        XCTAssertEqual(player.pausedAt, stopped)
+    }
+
+    func testOneThatFailsKeepsThePlaceItHad() async throws {
+        let player = try await opened()
+        defer { player.unload() }
+        player.seek(4)
+        try await until("still seeking") { player.state()["seeking"] as? Bool == false }
+        XCTAssertEqual(player.position(), 4, accuracy: 0.3)
+        player.fail(2, "the network went")
+        // As a failed item is: with no time of its own, or 0.
+        await player.item?.seek(to: .zero)
+        XCTAssertEqual(player.position(), 4, accuracy: 0.3)
+    }
+
+    func testMadeAgainAtItsEndItPlaysFromTheStart() async throws {
+        let player = try await opened()
+        defer { player.unload() }
+        player.setVolume(0)
+        player.setRate(4)
+        player.seek(9.5)
+        player.play()
+        try await until("it never ended") { player.state()["ended"] as? Bool == true }
+        player.remake()
+        XCTAssertTrue(player.state()["ended"] as? Bool ?? false)
+        try await until("it never loaded again") { player.item?.status == .readyToPlay }
+        player.play()
+        try await until("not from the start: \(player.position())") { player.position() > 0.2 && player.position() < 5 }
         player.pause()
+    }
+
+    func testTheMediaServiceGoneIsKnownEitherWay() {
+        let gone = NSError(domain: AVFoundationErrorDomain, code: -11819)
+        XCTAssertTrue(Playback.serviceGone(gone))
+        XCTAssertTrue(Playback.serviceGone(NSError(domain: NSURLErrorDomain, code: -1, userInfo: [NSUnderlyingErrorKey: gone])))
+        XCTAssertFalse(Playback.serviceGone(NSError(domain: AVFoundationErrorDomain, code: -11800)))
+        XCTAssertFalse(Playback.serviceGone(nil))
     }
 
     func testMadeAgainItHasItsSourceItsPlaceAndItsSpeed() async throws {
@@ -99,6 +149,7 @@ final class PlaybackTests: XCTestCase {
         let player = Playback.shared
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("no-audio-\(UUID().uuidString).wav")
         try Data("this is no audio".utf8).write(to: url)
+        Self.made.append(url)
         defer { player.unload() }
         player.load(src: "no-audio.wav", url: url, type: "audio/wav", landing: nil)
         player.seek(612)

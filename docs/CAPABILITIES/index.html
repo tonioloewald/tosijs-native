@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9f91de3fc9aa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=81784db447b6" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -295,7 +295,8 @@ iOS may still end the
 page for its memory; the shell loads it again while the player plays on, and
 <code>native.media.held()</code> tells the new page what plays, so it takes that up rather than giving a
 source (which would stop it). Paused, the place it holds is saved nowhere: the new page saves it, as of
-<code>held().pausedAt</code>, before it takes in what another device saved.</p>
+<code>held().pausedAt</code>, before it takes in what another device saved. A <code>pausedAt</code> of null means there is
+nothing new to save: it plays, or has not played since it was given its source.</p>
 <p><strong><code>backgroundAudio: &#39;speech&#39;</code></strong> is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app&#39;s directions) and resumes it after, where it plays music on
 quieter (iOS&#39;s spoken-audio session mode; on Android speech content, paused where it would be
@@ -538,8 +539,8 @@ is a question for spike 1, not for this work.</li>
 </ul>
 <h2 id="where-each-stands">Where each stands</h2>
 <p>&quot;Contract&quot; means its cases pass in that shell&#39;s own web view, unattended. &quot;Seen&quot; means I
-watched it work in a screenshot. At 0.14.0 (2026-12-31) 111 cases pass on the iOS Simulator, 93 on
-the Android emulator, 90 in the Mac&#39;s Swift shell and 77 in Tauri&#39;s, and none fail; a case a shell
+watched it work in a screenshot. At 0.14.0 (2026-12-31) 111 cases pass on the iOS Simulator, 94 on
+the Android emulator, 91 in the Mac&#39;s Swift shell and 77 in Tauri&#39;s, and none fail; a case a shell
 can&#39;t be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the

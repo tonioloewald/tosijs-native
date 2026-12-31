@@ -59,13 +59,16 @@ const held = await native.media.held()
 const playing = held && episodes.find((e) => e.url == held.src)
 if (playing) {
   showPlaying(playing, held.position, !held.paused) // no src given: it plays on
-  if (held.paused) savePlace(playing, held.position, held.pausedAt ?? Date.now())
+  if (held.pausedAt != null) savePlace(playing, held.position, held.pausedAt)
 } else audio.src = remembered.url
 ```
 
 A paused player's place is saved nowhere: it may have played on for an hour after the last page's last
-save. `pausedAt` is when it stopped (ms, null if it never played), so that a place another device has
-saved since is later than it. Save it before taking in anything another device saved.
+save. `pausedAt` is when it stopped (ms), so that a place another device has saved since is later than
+it. Save it before taking in anything another device saved. It is `null` while the player plays, whose
+place the page saves as it goes, and where nothing has played since the source was given: then the
+player is where the page put it, which is nothing new. Saved as of now, that place would win over a
+later one from another device.
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the

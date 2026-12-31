@@ -172,10 +172,13 @@ final class Hops: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     // A hop that was plain http:// (cleartextMedia): what came is served to the page as media
     // only, never readable (Downloads.servedHeaders).
     private(set) var plain = false
+    // What net.text asks a server to compare, sent to the address that gave it and to no other.
+    private let mark: TextMark?
 
-    init(entries: [String], cleartext: Bool = false) {
+    init(entries: [String], cleartext: Bool = false, mark: TextMark? = nil) {
         self.entries = entries
         self.cleartext = cleartext
+        self.mark = mark
     }
 
     static func allowed(_ url: URL?, entries: [String], cleartext: Bool = false) -> Bool {
@@ -190,7 +193,9 @@ final class Hops: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     ) async -> URLRequest? {
         if Hops.allowed(request.url, entries: entries, cleartext: cleartext) {
             if request.url?.scheme?.lowercased() == "http" { plain = true }
-            return request
+            var next = request
+            TextMark.ask(&next, mark)
+            return next
         }
         refused = request.url?.absoluteString ?? "nowhere"
         return nil
@@ -219,15 +224,19 @@ func readCapped<Bytes: AsyncSequence>(_ bytes: Bytes, limit: Int) async throws -
 }
 
 /// What was read last time, kept by the page and handed back (net.text's `mark` and `have`): a hash of
-/// its bytes, and what its server gave to ask by. The page could have written it, so it is held to what
-/// a header may be.
-struct TextMark {
+/// its bytes, the address that answered, and what its server gave to ask by. The page could have written
+/// it, so it is held to what a header may be.
+struct TextMark: Sendable {
     let hash: String
+    /// A hash of the address that answered, past any redirect: a feed that has moved is another
+    /// server's, whose "nothing newer" is about another file, and which has no business with this one's tag.
+    let at: String
     let etag: String?
     let modified: String?
 
     init(of data: Data, _ http: HTTPURLResponse) {
-        hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        hash = TextMark.sum(data)
+        at = TextMark.place(http.url)
         etag = TextMark.header(http.value(forHTTPHeaderField: "ETag"))
         modified = TextMark.header(http.value(forHTTPHeaderField: "Last-Modified"))
     }
@@ -238,15 +247,31 @@ struct TextMark {
               let hash = said["hash"] as? String, hash.count == 64, hash.allSatisfy(\.isHexDigit)
         else { return nil }
         self.hash = hash
+        at = said["at"] as? String ?? ""
         etag = TextMark.header(said["etag"] as? String)
         modified = TextMark.header(said["modified"] as? String)
     }
 
     var text: String {
-        var said = ["hash": hash]
+        var said = ["hash": hash, "at": at]
         if let etag { said["etag"] = etag }
         if let modified { said["modified"] = modified }
         return (try? JSONSerialization.data(withJSONObject: said, options: .sortedKeys)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+
+    static func sum(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    static func place(_ url: URL?) -> String { String(sum(Data((url?.absoluteString ?? "").utf8)).prefix(16)) }
+
+    /// Whether a request to this address asks its server to compare.
+    func asks(_ url: URL?) -> Bool { (etag != nil || modified != nil) && at == TextMark.place(url) }
+
+    /// A request, asking to compare with the mark where it is that address's, and with nothing where not
+    /// (a redirect's request comes with the first one's headers).
+    static func ask(_ request: inout URLRequest, _ mark: TextMark?) {
+        guard let mark else { return }
+        let asks = mark.asks(request.url)
+        request.setValue(asks ? mark.etag : nil, forHTTPHeaderField: "If-None-Match")
+        request.setValue(asks ? mark.modified : nil, forHTTPHeaderField: "If-Modified-Since")
     }
 
     /// A header's value as it may be sent back: printable ASCII, and not long: two of them, every
@@ -266,11 +291,10 @@ func readText(_ link: String, entries: [String], have: String? = nil) async -> [
         return ["status": "failed", "reason": "\(link) is not an https address the config's network allows"]
     }
     do {
-        let hops = Hops(entries: entries)
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: netTextTimeout)
         let had = have.flatMap(TextMark.init(text:))
-        if let etag = had?.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
-        if let modified = had?.modified { request.setValue(modified, forHTTPHeaderField: "If-Modified-Since") }
+        let hops = Hops(entries: entries, mark: had)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: netTextTimeout)
+        TextMark.ask(&request, had)
         let (bytes, response) = try await textSession.bytes(for: request, delegate: hops)
         if let refused = hops.refused {
             return ["status": "failed", "reason": "it redirected to \(refused), which the network does not allow"]
@@ -278,9 +302,12 @@ func readText(_ link: String, entries: [String], have: String? = nil) async -> [
         guard let http = response as? HTTPURLResponse else {
             return ["status": "failed", "reason": "the server sent no HTTP answer"]
         }
-        // Said only to a request that asked, so the page has it.
-        if http.statusCode == 304, had != nil, let have {
+        // Believed only from the address that gave the mark, asked to compare with it.
+        if http.statusCode == 304 {
             bytes.task.cancel()
+            guard let have, let had, had.asks(http.url) else {
+                return ["status": "failed", "reason": "the server said nothing has changed, and was not asked"]
+            }
             return ["status": "same", "mark": have]
         }
         guard http.expectedContentLength <= Int64(netTextLimit),
@@ -1293,11 +1320,6 @@ final class Shell {
             // Another app takes the audio (began), or gives it back (ended, resuming or not): the
             // notification the system would post, so the shell's own handling is what runs.
             #if os(iOS)
-            // The system's media service has started again: every player made before it is dead.
-            if (args["phase"] as? String) == "reset" {
-                NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance())
-                return [:]
-            }
             let began = (args["phase"] as? String) != "ended"
             var info: [AnyHashable: Any] = [
                 AVAudioSessionInterruptionTypeKey: (began ? AVAudioSession.InterruptionType.began : .ended).rawValue,
@@ -1311,6 +1333,15 @@ final class Shell {
             #else
             throw BridgeError(message: "debug.interrupt: a Mac's audio is not interrupted by another app")
             #endif
+        case "debug.mediaReset":
+            // The system's media service has started again, and every player made before is dead: the
+            // notification iOS posts, or what it leads to on a Mac, which has none.
+            #if os(iOS)
+            NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance())
+            #else
+            Playback.shared.remake()
+            #endif
+            return [:]
         case "debug.appLink":
             // The system hands the shell a link to the app's site, as the iOS scene and the Mac's
             // app delegate pass one on: `launch` for the one that launched the app.

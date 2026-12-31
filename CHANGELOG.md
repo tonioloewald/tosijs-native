@@ -11,26 +11,29 @@ All notable changes to tosijs-native. The format follows
 `native.net.text` says when a feed has not changed, and the shell's player says when it stopped and survives
 the system's media service.
 
-Sizes (gzip, from the build): index 12.9 kb, shared 46.0 kb, contract 23.3 kb, controls 16.5 kb,
-look 5.9 kb, and ui 0.4 kb; 0.3 kb more than 0.13.1 in index, 0.2 kb in shared, and 0.7 kb in contract
+Sizes (gzip, from the build): index 12.9 kb, shared 46.1 kb, contract 23.7 kb, controls 16.5 kb,
+look 5.9 kb, and ui 0.4 kb; 0.3 kb more than 0.13.1 in index and in shared, and 1.1 kb in contract
 
 ### Added
 
 - **`native.net.text(url, { have })`**: an answer has a `mark`, and asked again with it the shell answers
   `{ status: 'same', mark }`, with no text, where nothing changed: the server is asked only for what is newer
   (`If-None-Match`, `If-Modified-Since`), and what comes is compared with what came last (SHA-256), for the
-  servers that say nothing. Of 27 podcast feeds 23 were the same half an hour later. One app's page, its
-  thirty feeds read each hour, took 488 MB and now takes 144 (iOS Simulator), and iOS ends the largest page
-  first. With no `have`, an answer is what it was, and its `mark`.
+  servers that say nothing. A mark belongs to the address that answered, past any redirect: no other server is
+  sent it, or believed that nothing changed. Of 27 podcast feeds 23 were the same half an hour later. One app's page, its
+  thirty feeds read each hour, took 488 MB and now takes 144 (iOS Simulator, 2026-12-31), and iOS ends the
+  largest page first. With no `have`, an answer is what it was, and its `mark`.
 - **`media.held()` says when the player stopped** (`pausedAt`, ms), and so does `playback.state`. A page loaded
   again finds the player paused further on than anything saved, and has to say when that was: what another
-  device saved since is later. The docs' example saves it.
+  device saved since is later. The docs' example saves it. It is null where nothing has played: there is nothing
+  new to save then.
 
 ### Fixed
 
-- **iOS: the player is made again when the system's media service starts again** (it does after a crash), with
-  its source, place, and speed, and plays on if it was playing and nothing else is. Every player made before is
-  dead then: nothing played until the app was started again.
+- **The player is made again when the system's media service starts again** (it does after a crash), with its
+  source, place, and speed, and plays on if it was playing (on iOS, if nothing else is). Every player made
+  before is dead then: on iOS nothing played until the app was started again, and on Android the page heard a
+  network error.
 - **A player that fails keeps its place.** It said 0 with its error, on Apple's platforms and Android, which an
   app that saves the place on an error took for the listener's.
 - iOS and the Mac: a seek cut short by something other than a newer seek left the player "seeking", telling

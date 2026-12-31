@@ -93,6 +93,11 @@ object Debug {
                 Media.press(arg("command"), (args.opt("position") as? Number)?.toDouble(), shell.emit)
                 answer(JSONObject())
             }
+            "debug.mediaReset" -> {
+                // The system's media server has died, and every player with it.
+                Playback.remake()
+                answer(JSONObject())
+            }
             "debug.store.slow" -> {
                 // Google Play takes this long to answer the next question.
                 shell.billing.slow((args.opt("seconds") as? Number)?.toDouble() ?: throw BridgeError("debug.store.slow: seconds"))

@@ -1622,7 +1622,7 @@ const PLAYER =
   "the shell's audio player plays, seeks, changes speed, pauses and ends as an audio element does, the system's play and pause act on it, and a source the network does not allow is refused"
 
 function fakePlayer(breakage: string) {
-  let listener: ((payload: any) => void) | null = null
+  const listeners = new Set<(payload: any) => void>()
   let src = ''
   let position = 0
   let paused = true
@@ -1649,7 +1649,9 @@ function fakePlayer(breakage: string) {
     ...(breakage === 'no-pause-time' ? {} : { pausedAt }),
     seq,
   })
-  const report = (events: string[]) => listener?.({ events, state: state() })
+  const report = (events: string[]) => {
+    for (const listener of [...listeners]) listener({ events, state: state() })
+  }
   const stop = () => {
     if (timer) clearInterval(timer)
     timer = null
@@ -1673,8 +1675,8 @@ function fakePlayer(breakage: string) {
     s.startsWith('https://www.iana.org/')
   return {
     on: (heard: (payload: any) => void) => {
-      listener = heard
-      return () => (listener = null)
+      listeners.add(heard)
+      return () => listeners.delete(heard)
     },
     call: async (method: string, args: any) => {
       if (typeof args?.seq === 'number') seq = Math.max(seq, args.seq)
@@ -1711,6 +1713,7 @@ function fakePlayer(breakage: string) {
           paused = false
           pausedAt = null
           ended = false
+          if (ready === 0) return { status: 'ok' }
           run()
           setTimeout(() => report(['playing']), 10)
           return { status: 'ok' }
@@ -1746,6 +1749,23 @@ function fakePlayer(breakage: string) {
         default:
           return { status: 'ok' }
       }
+    },
+    // The system's media service has started again: every player made before it is dead.
+    reset: () => {
+      if (src === '') return
+      const playing = !paused
+      stop()
+      if (breakage === 'dead-after-reset') {
+        ready = 0
+        paused = true
+        return
+      }
+      if (breakage === 'starts-over') position = 0
+      if (breakage === 'forgets-its-end') ended = false
+      ready = 4
+      report(['loadedmetadata', 'canplay'])
+      if (playing && breakage !== 'stops-at-reset') run()
+      else paused = true
     },
     // A headset's play or pause, as the shell acts on it.
     press: (command: string) => {
@@ -1792,6 +1812,7 @@ function withPlayer(breakage = '') {
     player.press(command)
     return media(bridge, command, position)
   }
+  harness.simulate.mediaReset = async () => player.reset()
   return harness
 }
 
@@ -1813,6 +1834,21 @@ test("the shell's audio player: a working one passes, and one that ignores pause
       breakage,
       ...(await failures(withPlayer(breakage), PLAYER)),
     ]).toEqual([breakage, PLAYER])
+}, 60_000)
+
+test("a shell whose player is dead after the media service starts again, starts over, forgets its end, or doesn't play on fails", async () => {
+  const name =
+    "the shell's player is made again when the system's media service starts again: the same source, at the same place, and it plays"
+  expect(await failures(withPlayer(), name)).toEqual([])
+  for (const breakage of [
+    'dead-after-reset',
+    'starts-over',
+    'stops-at-reset',
+    'forgets-its-end',
+  ])
+    expect([breakage, ...(await failures(withPlayer(breakage), name))]).toEqual(
+      [breakage, name]
+    )
 }, 60_000)
 
 test('prices: a shell that prices an unsold product, says nothing, gets a period wrong, or prices nothing at a store fails; one that prices right passes', async () => {

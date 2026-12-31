@@ -39,7 +39,9 @@ bun run typecheck              # build dist/, then tsc a TS consumer (types/cons
                                #   against it: the hand-written src/index.d.ts is checked
 bun run make                   # site build (tosijs-ui buildSite) + dist/index.js bundle
 bun run start                  # dev server, https on port 8046; needs tls/ (git-ignored),
-                               #   made by the owner with `bunx tosijs-dev-certs`
+                               #   made by the owner with `bunx tosijs-dev-certs`. On the owner's Mac
+                               #   it opens a tunnel too (pages there need a session);
+                               #   DEV_NO_TUNNEL=1 starts it with none
 bun run format                 # prettier on .ts only (prettier can't parse .tjs; never .md)
 bun run contract:tauri         # the contract suite inside the Tauri shell's own web view
 bun run contract:swift         # ... inside the Swift WKWebView shell's
@@ -55,7 +57,7 @@ bun run test:android           # the Kotlin shell's own tests, no device (attest
 bun run android                # build, install and open the Android app
 bun run contract:android:tauri # ... inside the superseded Tauri Android app (it fails two
                                #   of the window checks: SHELLS.md)
-(cd shells/swift && swift test)  # the cloud save store against a stand-in for iCloud
+bun run test:swift             # the Swift shell's own tests, on the Mac (attested for a release)
 bun run app:swift              # release .app of the hello app in the Swift shell (ad hoc
                                #   signed), into shells/hello/native/mac/
 bun bin/cli.ts build --dir examples/notes   # the `tosijs-native` command, on any app

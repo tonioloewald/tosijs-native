@@ -38,6 +38,7 @@
     "ios": "bun bin/hello-run.ts ios",
     "android": "bun bin/hello-run.ts android",
     "test:android": "bun bin/test-android.ts",
+    "test:swift": "cd shells/swift && swift test",
     "contract:android": "bun bin/contract-android-kotlin.ts",
     "android:tauri": "bun bin/hello-run.ts android-tauri",
     "contract:android:tauri": "bun bin/contract-android.ts",
@@ -126,7 +127,7 @@
     "TJS-FINDINGS.md"
   ],
   "overrides": {
-    "ws": "8.23.4"
+    "ws": "^8.23.4"
   },
   "repository": {
     "type": "git",
@@ -150,7 +151,8 @@
   },
   "releaseDoctor": {
     "attestedLanes": [
-      "test:android"
+      "test:android",
+      "test:swift"
     ],
     "securityEntries": [
       "src/bridge.tjs",

@@ -33,6 +33,17 @@ export interface ContractHarness {
     slowStore?(bridge: Bridge, seconds: number): Promise<void>
     /** the store serves none of the app's products for that long from now, as when unreachable (0: served again at once) */
     unserved?(bridge: Bridge, seconds: number): Promise<void>
+    /**
+     * another app takes the audio (`began`) or gives it back (`ended`, with the system saying to
+     * resume or not), where the system interrupts an app's audio session
+     */
+    interrupt?(
+      bridge: Bridge,
+      phase: 'began' | 'ended',
+      resume?: boolean
+    ): Promise<unknown>
+    /** the system's media service starts again, and every player made before is dead */
+    mediaReset?(bridge: Bridge): Promise<unknown>
     /** the system wakes the app for a background run of its task, with that deadline */
     woken?(bridge: Bridge, deadline: number): Promise<void>
     /**

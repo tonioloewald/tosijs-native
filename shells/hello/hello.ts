@@ -268,6 +268,10 @@ const report = release
                     top: () => bridge.call('debug.top', {}),
                   }
                 : {}),
+              // The system's media service starts again, and every player made before is dead.
+              ...(where.shell === 'swift' || where.shell === 'kotlin'
+                ? { mediaReset: () => bridge.call('debug.mediaReset', {}) }
+                : {}),
               // The player changes the system's text size (Dynamic Type, Android's font scale).
               ...(where.shell === 'swift' || where.shell === 'kotlin'
                 ? {

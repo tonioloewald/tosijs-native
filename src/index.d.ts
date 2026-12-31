@@ -707,7 +707,9 @@ export interface Native {
    * Text read by the shell, past the page's CORS rules (most podcast feeds send no CORS
    * header): an https address the config's `network` allows. At most 25 MB and 30 seconds.
    * Read again and again (a feed), ask with the `mark` of the last answer as `have`: where
-   * nothing changed the answer is `same`, and no text reaches the page.
+   * nothing changed the answer is `same`, and no text reaches the page. Keep a mark only once what
+   * you made of its text is kept, and drop it when that is gone: `same` is all you hear until the
+   * text changes.
    */
   net: {
     text(url: string): Promise<NetText>
@@ -717,8 +719,8 @@ export interface Native {
     ): Promise<NetText | NetSame>
   }
   /**
-   * Files the shell fetches straight to disk (the caches folder, which the system may clear
-   * when space runs short) and serves back at `src`: from an https address `network` allows,
+   * Files the shell fetches straight to disk (a folder of its own, not backed up, which the system
+   * doesn't clear) and serves back at `src`: from an https address `network` allows,
    * under a plain file name, the whole file or `bytes: [first, last]` of it.
    */
   downloads: {
@@ -796,7 +798,10 @@ export interface Native {
       position: number
       /** seconds, null until known */
       duration: number | null
-      /** when it stopped, in ms (Date.now()'s): null while it plays, or never played */
+      /**
+       * when it stopped, in ms (Date.now()'s): save `position` as of then. Null while it plays, and
+       * where nothing has played since its source was given: there is nothing new to save.
+       */
       pausedAt: number | null
       paused: boolean
     } | null>

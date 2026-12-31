@@ -34,12 +34,16 @@ final class Playback {
     /// Asked to play (by the page or the system): AVPlayer may still be waiting for data.
     private(set) var wanted = false {
         didSet {
-            if wanted { pausedAt = nil } else if oldValue { pausedAt = Date() }
+            if wanted, !oldValue { sounded = false }
+            if !wanted, oldValue, sounded { stopped = Date() }
         }
     }
+    /// It has really played since it was last asked to: a play that failed, or was refused, heard nothing.
+    private var sounded = false
+    private var stopped: Date?
     /// When it stopped playing (nil while it plays, or where it never has). A page made again while it
     /// played on says from this when the listener got to where it is, among what other devices say.
-    private(set) var pausedAt: Date?
+    var pausedAt: Date? { wanted ? nil : stopped }
     private var ended = false
     private var seeking = false
     /// Which seek was asked for last: an earlier one's end says nothing.
@@ -63,10 +67,16 @@ final class Playback {
     private init() {
         wire()
         #if os(iOS)
-        NotificationCenter.default.addObserver(
-            forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
-        ) { [weak self] _ in
+        let center = NotificationCenter.default
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.remake() }
+        }
+        // Another app or a call has the audio session: ours is no longer active, and the next play makes
+        // it so again.
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            guard raw == AVAudioSession.InterruptionType.began.rawValue else { return }
+            MainActor.assumeIsolated { self?.active = false }
         }
         #endif
     }
@@ -99,7 +109,7 @@ final class Playback {
         clearItem()
         self.src = src
         wanted = false
-        pausedAt = nil
+        stopped = nil
         pauses = PauseWatch()
         ended = false
         seeking = false
@@ -191,19 +201,11 @@ final class Playback {
         seeking = false
         pendingSeek = nil
         known = 0
-        pausedAt = nil
+        stopped = nil
         opened = nil
         failure = nil
         duration = nil
         player.pause()
-    }
-
-    /// Another app or a call has the audio session: ours is no longer active, and is made so again by
-    /// the next play.
-    func interrupted() {
-        #if os(iOS)
-        active = false
-        #endif
     }
 
     /*
@@ -212,8 +214,10 @@ final class Playback {
       another app has the audio.
     */
     func remake() {
-        let at = position(), playing = wanted
-        interrupted()
+        let at = position(), playing = wanted, over = ended
+        #if os(iOS)
+        active = false
+        #endif
         let was = opened
         clearItem()
         if let ticker { player.removeTimeObserver(ticker) }
@@ -227,6 +231,8 @@ final class Playback {
         failure = nil
         seek(at)
         attach(was.url, type: was.type)
+        // At its end, the next play is from the start.
+        ended = over
         #if os(iOS)
         let another = AVAudioSession.sharedInstance().isOtherAudioPlaying
         #else
@@ -309,7 +315,7 @@ final class Playback {
         notes.append(center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] note in
             let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             MainActor.assumeIsolated {
-                guard let self, self.item === item else { return }
+                guard let self, self.item === item, !Playback.serviceGone(error) else { return }
                 self.fail(Playback.code(error), error?.localizedDescription ?? "The audio stopped coming.")
             }
         })
@@ -332,14 +338,14 @@ final class Playback {
         switch item.status {
         case .readyToPlay:
             durationChanged(item, quietly: true)
+            // Sent to its place, it is still over if it was (`remake`).
+            let over = ended
             if let pendingSeek { seek(pendingSeek) }
+            ended = over
             report(["durationchange", "loadedmetadata", "loadeddata", "canplay"] + (item.isPlaybackLikelyToKeepUp ? ["canplaythrough"] : []))
             nowPlaying()
         case .failed:
-            // Its media service has gone: made again as that comes back (`remake`), nothing the page can mend.
-            #if os(iOS)
-            if (item.error as? AVError)?.code == .mediaServicesWereReset { return }
-            #endif
+            if Playback.serviceGone(item.error) { return }
             fail(Playback.code(item.error), item.error?.localizedDescription ?? "The audio could not be played.")
         default:
             break
@@ -372,12 +378,14 @@ final class Playback {
         switch status {
         case .playing:
             ended = false
+            sounded = true
             if wanted {
                 report(["playing"])
             } else {
                 // Playing while this player had it paused: what it does is what the page is told,
                 // never a paused player the page can't move while the audio plays on.
                 wanted = true
+                sounded = true
                 report(["play", "playing"])
                 nowPlaying()
             }
@@ -405,8 +413,8 @@ final class Playback {
               let item, item.status == .readyToPlay
         else { return }
         wanted = false
-        // When it stopped, not when that was believed.
-        pausedAt = Date().addingTimeInterval(-PauseWatch.holds)
+        // When it stopped, not when that was believed: hours later, where iOS suspended the app between.
+        if sounded { stopped = pauses.since }
         player.pause()
         report(["pause"])
         nowPlaying()
@@ -420,7 +428,16 @@ final class Playback {
         nowPlaying()
     }
 
-    private func fail(_ code: Int, _ message: String) {
+    /// The media service itself has gone, by either way an item says so: it is made again as that comes
+    /// back (`remake`), and nothing the page could do would mend it. AVError.mediaServicesWereReset, which
+    /// macOS has no name for.
+    nonisolated static func serviceGone(_ error: Error?) -> Bool {
+        guard let error = error as NSError? else { return false }
+        if error.domain == AVFoundationErrorDomain, error.code == -11819 { return true }
+        return serviceGone(error.userInfo[NSUnderlyingErrorKey] as? Error)
+    }
+
+    func fail(_ code: Int, _ message: String) {
         failure = ["code": code, "message": message]
         wanted = false
         player.pause()
@@ -522,7 +539,7 @@ struct PlaybackFailure: Error, Sendable {
 /// (measured 2026-12-19), where the system's pause stays.
 struct PauseWatch {
     static let holds: TimeInterval = 0.5
-    private var since: Date?
+    private(set) var since: Date?
 
     /// A status seen; true when it has just become paused (look again in `holds`).
     mutating func saw(paused: Bool, at now: Date) -> Bool {

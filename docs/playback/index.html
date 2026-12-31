@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=9f91de3fc9aa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=81784db447b6" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="playback.tjs">
 <h1 id="playback">Playback</h1>
 <p><code>native.media.audio()</code> is the app&#39;s one audio player: an object shaped like an <code>&lt;audio&gt;</code>
@@ -88,12 +88,15 @@ up what plays. Until a source is given, <code>audio</code> is that player (its <
 <span class="token keyword">const</span> playing <span class="token operator">=</span> held <span class="token operator">&amp;&amp;</span> episodes<span class="token punctuation">.</span><span class="token function">find</span><span class="token punctuation">(</span><span class="token punctuation">(</span>e<span class="token punctuation">)</span> <span class="token operator">=></span> e<span class="token punctuation">.</span>url <span class="token operator">==</span> held<span class="token punctuation">.</span>src<span class="token punctuation">)</span>
 <span class="token keyword">if</span> <span class="token punctuation">(</span>playing<span class="token punctuation">)</span> <span class="token punctuation">{</span>
   <span class="token function">showPlaying</span><span class="token punctuation">(</span>playing<span class="token punctuation">,</span> held<span class="token punctuation">.</span>position<span class="token punctuation">,</span> <span class="token operator">!</span>held<span class="token punctuation">.</span>paused<span class="token punctuation">)</span> <span class="token comment">// no src given: it plays on</span>
-  <span class="token keyword">if</span> <span class="token punctuation">(</span>held<span class="token punctuation">.</span>paused<span class="token punctuation">)</span> <span class="token function">savePlace</span><span class="token punctuation">(</span>playing<span class="token punctuation">,</span> held<span class="token punctuation">.</span>position<span class="token punctuation">,</span> held<span class="token punctuation">.</span>pausedAt <span class="token operator">??</span> Date<span class="token punctuation">.</span><span class="token function">now</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+  <span class="token keyword">if</span> <span class="token punctuation">(</span>held<span class="token punctuation">.</span>pausedAt <span class="token operator">!=</span> <span class="token keyword">null</span><span class="token punctuation">)</span> <span class="token function">savePlace</span><span class="token punctuation">(</span>playing<span class="token punctuation">,</span> held<span class="token punctuation">.</span>position<span class="token punctuation">,</span> held<span class="token punctuation">.</span>pausedAt<span class="token punctuation">)</span>
 <span class="token punctuation">}</span> <span class="token keyword">else</span> audio<span class="token punctuation">.</span>src <span class="token operator">=</span> remembered<span class="token punctuation">.</span>url
 </code></pre>
 <p>A paused player&#39;s place is saved nowhere: it may have played on for an hour after the last page&#39;s last
-save. <code>pausedAt</code> is when it stopped (ms, null if it never played), so that a place another device has
-saved since is later than it. Save it before taking in anything another device saved.</p>
+save. <code>pausedAt</code> is when it stopped (ms), so that a place another device has saved since is later than
+it. Save it before taking in anything another device saved. It is <code>null</code> while the player plays, whose
+place the page saves as it goes, and where nothing has played since the source was given: then the
+player is where the page put it, which is nothing new. Saved as of now, that place would win over a
+later one from another device.</p>
 <p>A hidden page that plays nothing itself may have its timers held back (Android&#39;s WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
 shell&#39;s player reports reaches it at once: keep a player&#39;s account on its events (<code>timeupdate</code>,

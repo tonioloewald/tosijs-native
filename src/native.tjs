@@ -1581,8 +1581,11 @@ export async function createNative(
       // `have`: the mark an earlier answer gave; the answer is then `same`, with no text, where nothing changed.
       text: async (url, options = LegacyDefault({})) => {
         const entries = need('network')
+        const unknown = Object.keys(options ?? {}).filter((key) => key != 'have')
+        if (unknown.length > 0) throw Error(`tosijs-native: net.text: no option ${unknown.join(', ')}; it takes have, the mark an earlier answer gave`)
         const have = options?.have ?? ''
-        if (typeof have != 'string' || have.length > 2000) throw Error(`tosijs-native: net.text: have is the mark an earlier answer gave (got ${typeof have})`)
+        if (typeof have != 'string') throw Error(`tosijs-native: net.text: have is the mark an earlier answer gave (got ${typeof have})`)
+        if (have.length > 2000) throw Error(`tosijs-native: net.text: have is ${have.length} characters, and no mark is over 2000`)
         const href = typeof url == 'string' && url.startsWith('https://') ? allowedLink(entries, withPath(url)) : null
         if (href == null) {
           throw Error(

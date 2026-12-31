@@ -62,12 +62,18 @@ object Playback {
     /** Asked to play (by the page or the system): it may still be preparing or buffering. */
     var wanted = false
         private set(value) {
-            if (value) pausedAt = null else if (field) pausedAt = System.currentTimeMillis()
+            if (value && !field) sounded = false
+            if (!value && field && sounded) stopped = System.currentTimeMillis()
             field = value
         }
+    // It has really played since it was last asked to: a play that failed, or was refused, heard nothing.
+    private var sounded = false
+    private var stopped: Long? = null
     /** When it stopped playing (null while it plays, or where it never has), for a page made again meanwhile. */
-    var pausedAt: Long? = null
-        private set
+    val pausedAt: Long? get() = if (wanted) null else stopped
+    // What it was made of, to make it again (`remake`), and when that was last done.
+    private var opened: Source? = null
+    private var remadeAt = 0L
     /** Where it was when it could last say: a player in error says 0, which the page took for the listener's place. */
     private var known = 0.0
     private var ended = false
@@ -117,8 +123,9 @@ object Playback {
         this.src = src
         remote = source is Source.Remote
         wanted = false
-        pausedAt = null
+        stopped = null
         known = 0.0
+        opened = null
         ended = false
         seeking = false
         pendingSeek = null
@@ -189,14 +196,35 @@ object Playback {
         clear()
         src = ""
         wanted = false
-        pausedAt = null
+        stopped = null
         known = 0.0
+        opened = null
         ended = false
         seeking = false
         pendingSeek = null
         failure = null
         duration = null
         abandonFocus()
+    }
+
+    /**
+     * The system's media server has died (it is started again by itself), and the player made in it with
+     * it: a new one, with the same source, at the same place, playing on if it was. As the Swift shell's
+     * remake.
+     */
+    fun remake() {
+        val was = opened ?: return
+        val at = position()
+        val over = ended
+        seeking = false
+        pendingSeek = null
+        remadeAt = System.currentTimeMillis()
+        clear()
+        failure = null
+        buffering = false
+        // At its end it only says so: sent there before it had played, MediaPlayer would not start again.
+        if (over) known = at else seek(at)
+        attach(was)
     }
 
     // MARK: what the system asks (Media.press): acted on at once, and told to the page
@@ -233,7 +261,7 @@ object Playback {
     fun position(): Double {
         pendingSeek?.let { return it }
         val player = player
-        if (player == null || !prepared || failure != null) return known
+        if (player == null || !prepared || failure != null || ended) return known
         if (!seeking) known = maxOf(0.0, player.currentPosition / 1000.0)
         return known
     }
@@ -248,6 +276,7 @@ object Playback {
 
     private fun attach(source: Source) {
         val context = context ?: return
+        opened = source
         val made = MediaPlayer()
         made.setAudioAttributes(attributes)
         // The CPU stays awake while it plays with the screen off (the manifest asks for the
@@ -258,7 +287,11 @@ object Playback {
         made.setOnPreparedListener { if (player === it) prepared(it) }
         made.setOnCompletionListener { if (player === it) reachedEnd() }
         made.setOnErrorListener { mp, what, extra ->
-            if (player === mp) fail(code(what, extra), "The audio could not be played (MediaPlayer $what, $extra).")
+            if (player === mp) {
+                // Once: a source that kills the server each time is one that can't be played.
+                if (what == MediaPlayer.MEDIA_ERROR_SERVER_DIED && System.currentTimeMillis() - remadeAt > 30_000) remake()
+                else fail(code(what, extra), "The audio could not be played (MediaPlayer $what, $extra).")
+            }
             true
         }
         made.setOnInfoListener { mp, what, _ ->
@@ -320,6 +353,7 @@ object Playback {
             return
         }
         player.start()
+        sounded = true
         speed(player)
         holdWifi(true)
         startTicking()
@@ -356,6 +390,7 @@ object Playback {
     }
 
     private fun reachedEnd() {
+        known = position()
         ended = true
         wanted = false
         stopTicking()

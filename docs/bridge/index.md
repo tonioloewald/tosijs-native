@@ -145,13 +145,14 @@ event is `{ events: [name], state }`: the audio element's events that happened (
 `waiting`, `timeupdate` four times a second while playing, `seeked`, `durationchange`,
 `loadedmetadata`, `canplay`, `ended`, `error`, and `play` or `pause` when the system did it),
 and `state` `{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume,
-error, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
-network, 3 decoding, 4 the source). With a source loaded, the system's play and pause act on
+error, pausedAt, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
+network, 3 decoding, 4 the source), `pausedAt` when it stopped playing (ms; `null` while it plays, and
+until it has played since its source was given). `position` is where it was when it could last say: a
+player that failed keeps its place. With a source loaded, the system's play and pause act on
 the player at once, and still come as `media` events.
 
-`downloads.start` fetches a file (a podcast episode, a video) straight to disk in the app's
-caches folder, where the system may clear it when space runs short (the app fetches it again),
-under a plain file name, from an https address `network` allows, checked again where a redirect
+`downloads.start` fetches a file (a podcast episode, a video) straight to disk, in a folder of the
+app's own that is not backed up and that the system does not clear, under a plain file name, from an https address `network` allows, checked again where a redirect
 lands. `bytes: [first, last]` asks for that range; `total` is then the whole file's size (from
 the Content-Range), and `ranged` true. The page plays or reads it at `src`, an address the shell
 serves with byte ranges (Apple's media stack plays nothing served any other way), in pieces a
@@ -171,10 +172,12 @@ own (Tauri, for now) answers `{ status: 'unavailable' }`.
 Text read again and again (a feed, each hour) is asked for with the `mark` its last answer gave,
 as `have`. The shell asks the server for it only if it has changed (`If-None-Match`,
 `If-Modified-Since`), and compares what comes with what the mark says came last: where that is the
-same, the answer is `{ status: 'same', mark }`, with no text, so none of it reaches the page. One app
-reading 27 podcast feeds an hour held 360 MB in its page, 106 MB with nothing read. A mark is the
-shell's own and says nothing to the page; one it can't read is as none, and so is one from another
-shell. An answer other than 200 has none (`null`).
+same, the answer is `{ status: 'same', mark }`, with no text, so none of it reaches the page. One app's
+page, thirty podcast feeds read each hour, took 488 MB, and 144 MB asking this way (iOS Simulator,
+2026-12-31). A mark is the shell's own and says nothing to the page; one it can't read is as none, and so
+is one from another shell. It belongs to the address that answered, past any redirect: a server is sent
+only its own headers, and only its own word that nothing changed is believed. An answer other than 200 has
+none (`null`).
 
 The `permissions.*` methods take the name of a permission, which is also the capability that
 gates them: a shell refuses a `name` the config does not declare, and any name that is not a

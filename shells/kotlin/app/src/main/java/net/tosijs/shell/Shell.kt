@@ -227,27 +227,34 @@ fun allowedHop(from: String, location: String?, entries: List<String>): String? 
 }
 
 // What was read last time, kept by the page and handed back (net.text's `mark` and `have`): a hash of
-// its bytes, and what its server gave to ask by. The page could have written it, so it is held to what
-// a header may be. As TextMark in the Swift shell's Core.swift.
-class TextMark private constructor(val hash: String, val etag: String?, val modified: String?) {
+// its bytes, one of the address that answered (past any redirect: a feed that has moved is another
+// server's), and what its server gave to ask by. The page could have written it, so it is held to what a
+// header may be. As TextMark in the Swift shell's Core.swift.
+class TextMark internal constructor(val hash: String, val at: String, val etag: String?, val modified: String?) {
+    // Whether a request to this address asks its server to compare.
+    fun asks(link: String): Boolean = (etag != null || modified != null) && at == place(link)
+
     val text: String
-        get() = JSONObject().put("hash", hash).also { said ->
+        get() = JSONObject().put("hash", hash).put("at", at).also { said ->
             etag?.let { said.put("etag", it) }
             modified?.let { said.put("modified", it) }
         }.toString()
 
     companion object {
-        fun of(bytes: ByteArray, etag: String?, modified: String?) = TextMark(
-            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
-            header(etag), header(modified),
-        )
+        private fun sum(bytes: ByteArray) =
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+        fun place(link: String): String = sum(link.toByteArray()).take(16)
+
+        fun of(bytes: ByteArray, link: String, etag: String?, modified: String?) =
+            TextMark(sum(bytes), place(link), header(etag), header(modified))
 
         fun read(text: String): TextMark? {
             if (text.length > 2000) return null
             val said = runCatching { JSONObject(text) }.getOrNull() ?: return null
             val hash = said.opt("hash") as? String ?: return null
             if (!Regex("[0-9a-f]{64}").matches(hash)) return null
-            return TextMark(hash, header(said.opt("etag") as? String), header(said.opt("modified") as? String))
+            return TextMark(hash, said.opt("at") as? String ?: "", header(said.opt("etag") as? String), header(said.opt("modified") as? String))
         }
 
         // A header's value as it may be sent back: printable ASCII, and not long: two of them, every
@@ -279,12 +286,16 @@ fun readText(link: String, entries: List<String>, have: String? = null): JSONObj
             connection.readTimeout = NET_TEXT_TIMEOUT
             connection.instanceFollowRedirects = false
             connection.useCaches = false
-            had?.etag?.let { connection.setRequestProperty("If-None-Match", it) }
-            had?.modified?.let { connection.setRequestProperty("If-Modified-Since", it) }
+            // To the address that gave the mark, and to no other on the way.
+            val asks = had?.asks(current) == true
+            if (asks) {
+                had?.etag?.let { connection.setRequestProperty("If-None-Match", it) }
+                had?.modified?.let { connection.setRequestProperty("If-Modified-Since", it) }
+            }
             code = connection.responseCode
-            // Said only to a request that asked, so the page has it.
-            if (code == 304 && had != null) {
+            if (code == 304) {
                 connection.disconnect()
+                if (!asks) return failed("the server said nothing has changed, and was not asked")
                 return JSONObject().put("status", "same").put("mark", have)
             }
             if (code !in 300..399) break
@@ -306,12 +317,13 @@ fun readText(link: String, entries: List<String>, have: String? = null): JSONObj
                 if (System.currentTimeMillis() > deadline) return failed("it took longer than 30 s")
             }
         }
-        val mark = if (code == 200) TextMark.of(bytes.toByteArray(), connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified")) else null
+        val all = bytes.toByteArray()
+        val mark = if (code == 200) TextMark.of(all, current, connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified")) else null
         if (mark != null && mark.hash == had?.hash) return JSONObject().put("status", "same").put("mark", mark.text)
         val type = connection.contentType ?: ""
         val charset = Regex("charset=\"?([^;\"]+)", RegexOption.IGNORE_CASE).find(type)?.groupValues?.get(1)?.trim()
             ?.let { runCatching { java.nio.charset.Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
-        JSONObject().put("status", "ok").put("code", code).put("type", type).put("text", String(bytes.toByteArray(), charset))
+        JSONObject().put("status", "ok").put("code", code).put("type", type).put("text", String(all, charset))
             .put("mark", mark?.text ?: JSONObject.NULL)
     } catch (e: Exception) {
         failed(e.message ?: e.javaClass.simpleName)

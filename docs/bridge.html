@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=9f91de3fc9aa" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=81784db447b6" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="bridge.tjs">
 <h1 id="the-bridge">The bridge</h1>
 <p>The <strong>bridge</strong> is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
@@ -423,12 +423,13 @@ numbers the page&#39;s calls; the shell echoes the last it took in each report. 
 event is <code>{ events: [name], state }</code>: the audio element&#39;s events that happened (<code>playing</code>,
 <code>waiting</code>, <code>timeupdate</code> four times a second while playing, <code>seeked</code>, <code>durationchange</code>,
 <code>loadedmetadata</code>, <code>canplay</code>, <code>ended</code>, <code>error</code>, and <code>play</code> or <code>pause</code> when the system did it),
-and <code>state</code> <code>{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume, error, seq }</code>, <code>duration</code> <code>null</code> until known, <code>error</code> <code>null</code> or <code>{ code, message }</code> (2 the
-network, 3 decoding, 4 the source). With a source loaded, the system&#39;s play and pause act on
+and <code>state</code> <code>{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume, error, pausedAt, seq }</code>, <code>duration</code> <code>null</code> until known, <code>error</code> <code>null</code> or <code>{ code, message }</code> (2 the
+network, 3 decoding, 4 the source), <code>pausedAt</code> when it stopped playing (ms; <code>null</code> while it plays, and
+until it has played since its source was given). <code>position</code> is where it was when it could last say: a
+player that failed keeps its place. With a source loaded, the system&#39;s play and pause act on
 the player at once, and still come as <code>media</code> events.</p>
-<p><code>downloads.start</code> fetches a file (a podcast episode, a video) straight to disk in the app&#39;s
-caches folder, where the system may clear it when space runs short (the app fetches it again),
-under a plain file name, from an https address <code>network</code> allows, checked again where a redirect
+<p><code>downloads.start</code> fetches a file (a podcast episode, a video) straight to disk, in a folder of the
+app&#39;s own that is not backed up and that the system does not clear, under a plain file name, from an https address <code>network</code> allows, checked again where a redirect
 lands. <code>bytes: [first, last]</code> asks for that range; <code>total</code> is then the whole file&#39;s size (from
 the Content-Range), and <code>ranged</code> true. The page plays or reads it at <code>src</code>, an address the shell
 serves with byte ranges (Apple&#39;s media stack plays nothing served any other way), in pieces a
@@ -446,10 +447,12 @@ own (Tauri, for now) answers <code>{ status: &#39;unavailable&#39; }</code>.</p>
 <p>Text read again and again (a feed, each hour) is asked for with the <code>mark</code> its last answer gave,
 as <code>have</code>. The shell asks the server for it only if it has changed (<code>If-None-Match</code>,
 <code>If-Modified-Since</code>), and compares what comes with what the mark says came last: where that is the
-same, the answer is <code>{ status: &#39;same&#39;, mark }</code>, with no text, so none of it reaches the page. One app
-reading 27 podcast feeds an hour held 360 MB in its page, 106 MB with nothing read. A mark is the
-shell&#39;s own and says nothing to the page; one it can&#39;t read is as none, and so is one from another
-shell. An answer other than 200 has none (<code>null</code>).</p>
+same, the answer is <code>{ status: &#39;same&#39;, mark }</code>, with no text, so none of it reaches the page. One app&#39;s
+page, thirty podcast feeds read each hour, took 488 MB, and 144 MB asking this way (iOS Simulator,
+2026-12-31). A mark is the shell&#39;s own and says nothing to the page; one it can&#39;t read is as none, and so
+is one from another shell. It belongs to the address that answered, past any redirect: a server is sent
+only its own headers, and only its own word that nothing changed is believed. An answer other than 200 has
+none (<code>null</code>).</p>
 <p>The <code>permissions.*</code> methods take the name of a permission, which is also the capability that
 gates them: a shell refuses a <code>name</code> the config does not declare, and any name that is not a
 permission. <code>notifications.schedule</code> with an <code>id</code> already pending replaces that

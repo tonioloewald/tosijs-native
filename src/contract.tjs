@@ -230,6 +230,15 @@ async function until(condition, message, tries = 200) {
   throw Error(message)
 }
 
+// What a native shell's mark holds, for asking with less of it; nothing for a mark that isn't JSON (the web's).
+const marked = (mark = '') => {
+  try {
+    return JSON.parse(mark)
+  } catch (e) {
+    return {}
+  }
+}
+
 export const contractCases = [
   {
     name: 'the bridge answers every protocol method',
@@ -1441,11 +1450,17 @@ export const contractCases = [
       const again = await n.net.text(url, { have: first.mark })
       same(again.status, 'same', `asked again with its mark (${again.reason ?? ''})`)
       same(again.text, undefined, 'text sent with "same"')
+      // With nothing for the server to compare, what comes is compared here.
+      const { hash, at } = marked(first.mark)
+      if (hash != null) same((await n.net.text(url, { have: JSON.stringify({ hash, at }) })).status, 'same', 'asked with a mark its server gave nothing for')
       check(typeof again.mark == 'string' && again.mark != '', `the mark to ask with next: ${JSON.stringify(again.mark)}`)
       // A hash alone, and the wrong one: what is there is not what the page has.
       const other = JSON.stringify({ hash: '0'.repeat(64) })
       // Nor is a mark that says nothing, or one made to say more to the server than a mark may.
-      for (const have of [other, 'no mark of ours', JSON.stringify({ hash: 'x', etag: 'a\r\nX-Injected: 1' })]) {
+      const more = JSON.stringify({ ...marked(first.mark), hash: '0'.repeat(64), etag: 'a\r\nX-Injected: 1', modified: 'b\r\nX-Injected: 1' })
+      // Or one from another address, whatever its server says is new there: it is not even asked.
+      const moved = JSON.stringify({ ...marked(first.mark), hash: '0'.repeat(64), at: '0'.repeat(16) })
+      for (const have of [other, 'no mark of ours', more, moved]) {
         const answer = await n.net.text(url, { have })
         same(answer.status, 'ok', `asked with ${JSON.stringify(have)} (${answer.reason ?? ''})`)
         same(answer.text, first.text, 'the text')
@@ -1455,6 +1470,7 @@ export const contractCases = [
       check(missing.code >= 400, `its code: ${missing.code}`)
       same(missing.mark, null, 'a mark for a page that is not there')
       await rejects(n.net.text(url, { have: 7 }), /have/, 'a mark that is a number')
+      await rejects(n.net.text(url, { hav: first.mark }), /hav/, 'an option it does not have')
     },
   },
   {
@@ -1922,28 +1938,37 @@ export const contractCases = [
     name: "the shell's player is made again when the system's media service starts again: the same source, at the same place, and it plays",
     run: async (harness) => {
       // The service's players are dead from then on: no source, no time, and no play did anything.
-      if (!harness.simulate?.interrupt) return SKIP
+      if (!harness.simulate?.mediaReset) return SKIP
       const bridge = await harness.make()
       const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
       const audio = n.can('backgroundAudio') ? n.media.audio() : null
       if (audio?.native !== true) return SKIP
       const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      // Not waited for: a dead player never answers.
+      const play = () => void audio.play().catch(() => {})
       audio.src = '_types/silence3.wav'
       await until(() => audio.readyState >= 1 || audio.error != null, 'it never loaded', 1000)
       audio.currentTime = 1
       await until(() => !audio.seeking, 'it never sought to 1', 1000)
-      await harness.simulate.interrupt(bridge, 'reset')
+      await harness.simulate.mediaReset(bridge)
       const state = async () => (await bridge.call('playback.state', {})).state
       for (let i = 0; i < 100 && !((await state())?.readyState >= 1 && (await state()).seeking === false); i++) await pause(50)
       const after = await state()
       same(after?.error, null, 'an error after it')
       check(after?.paused === true && Math.abs(after.position - 1) < 0.3, `paused at 1 s after it: ${JSON.stringify(after)}`)
-      await audio.play()
+      play()
       await until(() => audio.currentTime > 1.3, `playing after it: at ${audio.currentTime}`, 1000)
       check(audio.currentTime < 3, `where it plays: ${audio.currentTime}`)
-      // While it plays: it plays on.
-      await harness.simulate.interrupt(bridge, 'reset')
+      // While it plays: it plays on, to its end (near it, so that this isn't waited for).
+      audio.currentTime = 2.3
+      await until(() => !audio.seeking, 'it never sought to 2.3', 1000)
+      await harness.simulate.mediaReset(bridge)
       await until(() => audio.ended, `playing on to its end: at ${audio.currentTime}, paused ${audio.paused}`, 2000)
+      // At its end: the next play is from the start, not over at once.
+      await harness.simulate.mediaReset(bridge)
+      await pause(300)
+      play()
+      await until(() => !audio.paused && audio.currentTime > 0.2 && audio.currentTime < 2, `played again from its start: at ${audio.currentTime}, ended ${audio.ended}`, 1000)
       audio.src = ''
     },
   },
@@ -1991,6 +2016,7 @@ export const contractCases = [
       await until(() => audio.readyState >= 1 || audio.error != null, 'it never loaded', 1000)
       same(audio.error, null, 'an error loading the app\'s own file')
       check(Math.abs(audio.duration - 3) < 0.1, `its length: ${audio.duration}`)
+      same((await bridge.call('playback.state', {})).state?.pausedAt, null, 'when it was paused, never having played')
       audio.playbackRate = 2
       same(audio.playbackRate, 2, 'the speed')
       await audio.play()
@@ -2005,6 +2031,9 @@ export const contractCases = [
       const held = (await bridge.call('playback.state', {})).state
       check(held?.paused === true, `the shell's player after pause(): ${JSON.stringify(held)}`)
       check(Math.abs(Date.now() - held.pausedAt) < 5000, `when it was paused: ${held.pausedAt}, now ${Date.now()}`)
+      // A page made now is told so.
+      const again = await (await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })).media.held()
+      same(again?.pausedAt, held.pausedAt, 'when it was paused, as held() says it')
       const stopped = audio.currentTime
       await pause(300)
       check(Math.abs(audio.currentTime - stopped) < 0.1, `its time moved on paused: ${stopped} then ${audio.currentTime}`)
