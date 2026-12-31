@@ -213,6 +213,12 @@ source (which would stop it). Paused, the place it holds is saved nowhere: the n
 `held().pausedAt`, before it takes in what another device saved. A `pausedAt` of null means there is
 nothing new to save: it plays, or has not played since it was given its source.
 
+**Why it paused** is `audio.pausedBy`: the page, a button, another app or a call, the headphones, its end,
+an error, or `system` where nothing said why. The shell judges it from what the system says: that the
+headphones went, within three seconds of the pause on either side of it, or that another app or a call took
+the audio, until it is heard to give it back or the player is heard again (iOS's interruption and route
+notices, Android's audio focus and `ACTION_AUDIO_BECOMING_NOISY`). A Mac tells an app of neither, so there it is never `interruption` or `route`.
+
 **`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on
 quieter (iOS's spoken-audio session mode; on Android speech content, paused where it would be
@@ -394,8 +400,8 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.14.0 (2026-12-31) 111 cases pass on the iOS Simulator, 94 on
-the Android emulator, 91 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
+watched it work in a screenshot. At 0.15.0 (2026-12-31) 112 cases pass on the iOS Simulator, 95 on
+the Android emulator, 92 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the

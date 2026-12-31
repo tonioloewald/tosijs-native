@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=81784db447b6" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=04f4f4d9b253" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="playback.tjs">
 <h1 id="playback">Playback</h1>
 <p><code>native.media.audio()</code> is the app&#39;s one audio player: an object shaped like an <code>&lt;audio&gt;</code>
@@ -82,7 +82,7 @@ memory, most often while the app is behind another, and the shell loads it again
 player plays on through it. The page then starts beside audio already playing, and a player that
 gives <code>audio</code> the source it remembers stops what plays and starts that again (from where it last
 saved its place). <code>native.media.held()</code> says what the shell&#39;s player held when the page started
-(<code>{ src, position, duration, paused, pausedAt }</code>, or null): ask it before giving a source, and take
+(<code>{ src, position, duration, paused, pausedAt, pausedBy }</code>, or null): ask it before giving a source, and take
 up what plays. Until a source is given, <code>audio</code> is that player (its <code>src</code>, <code>currentTime</code>, <code>paused</code>).</p>
 <pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> held <span class="token operator">=</span> <span class="token keyword">await</span> native<span class="token punctuation">.</span>media<span class="token punctuation">.</span><span class="token function">held</span><span class="token punctuation">(</span><span class="token punctuation">)</span>
 <span class="token keyword">const</span> playing <span class="token operator">=</span> held <span class="token operator">&amp;&amp;</span> episodes<span class="token punctuation">.</span><span class="token function">find</span><span class="token punctuation">(</span><span class="token punctuation">(</span>e<span class="token punctuation">)</span> <span class="token operator">=></span> e<span class="token punctuation">.</span>url <span class="token operator">==</span> held<span class="token punctuation">.</span>src<span class="token punctuation">)</span>
@@ -97,6 +97,30 @@ it. Save it before taking in anything another device saved. It is <code>null</co
 place the page saves as it goes, and where nothing has played since the source was given: then the
 player is where the page put it, which is nothing new. Saved as of now, that place would win over a
 later one from another device.</p>
+<p><strong>Why it paused.</strong> A listener whose episode stops by itself can&#39;t tell an earphone that slipped from
+an app that took the audio, and nor can a page that hears only <code>pause</code>. With the shell&#39;s player,
+<code>audio.pausedBy</code> says what stopped it, null while it plays:</p>
+<ul>
+<li><code>page</code>: this page&#39;s <code>pause()</code>.</li>
+<li><code>command</code>: one of the system&#39;s buttons: a headset, the lock screen, a car.</li>
+<li><code>interruption</code>: another app, or a call, took the audio.</li>
+<li><code>route</code>: the headphones went: unplugged, or out of reach. (On Android <code>onCommand</code> hears a <code>pause</code> then, too.)</li>
+<li><code>end</code> and <code>error</code>, as their events say.</li>
+<li><code>system</code>: it stopped by itself, and the system did not say why.</li>
+</ul>
+<p>A pause made just after the headphones went, or while another app has the audio, is told as that, the
+page&#39;s own answer to it too. <code>audio.interrupted</code> is true from when another takes the audio until it is
+heard to give it back, which the system does not always say, or until the player plays again. The system
+may explain a pause a moment after it happened: the event <code>pausedby</code> (all in small letters, as an audio
+element&#39;s are) fires when what is known of one changes after its <code>pause</code>. <code>audio.pausedNote</code> is what the
+system said, in its own words, or null: put it in a log, and decide nothing by it. For an error it is the
+code alone: <code>audio.error</code>&#39;s message can hold a private feed&#39;s address. An <code>Audio</code> element has none of
+these (<code>audio.native</code> is not true).</p>
+<pre><code class="language-typescript" data-highlighted><span class="token keyword">const</span> <span class="token function-variable function">note</span> <span class="token operator">=</span> <span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">=></span> <span class="token function">log</span><span class="token punctuation">(</span>audio<span class="token punctuation">.</span>pausedBy<span class="token punctuation">,</span> audio<span class="token punctuation">.</span>pausedNote<span class="token punctuation">,</span> audio<span class="token punctuation">.</span>interrupted<span class="token punctuation">)</span>
+audio<span class="token punctuation">.</span><span class="token function">addEventListener</span><span class="token punctuation">(</span><span class="token string">'pause'</span><span class="token punctuation">,</span> note<span class="token punctuation">)</span>
+audio<span class="token punctuation">.</span><span class="token function">addEventListener</span><span class="token punctuation">(</span><span class="token string">'pausedby'</span><span class="token punctuation">,</span> note<span class="token punctuation">)</span>
+audio<span class="token punctuation">.</span><span class="token function">addEventListener</span><span class="token punctuation">(</span><span class="token string">'error'</span><span class="token punctuation">,</span> note<span class="token punctuation">)</span> <span class="token comment">// an error stops it with no `pause`, as an audio element's does</span>
+</code></pre>
 <p>A hidden page that plays nothing itself may have its timers held back (Android&#39;s WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
 shell&#39;s player reports reaches it at once: keep a player&#39;s account on its events (<code>timeupdate</code>,

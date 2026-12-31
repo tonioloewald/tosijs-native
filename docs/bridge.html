@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=81784db447b6" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=04f4f4d9b253" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="bridge.tjs">
 <h1 id="the-bridge">The bridge</h1>
 <p>The <strong>bridge</strong> is the seam every shell implements: the Swift WKWebView shell, the Rust/Tauri
@@ -423,10 +423,17 @@ numbers the page&#39;s calls; the shell echoes the last it took in each report. 
 event is <code>{ events: [name], state }</code>: the audio element&#39;s events that happened (<code>playing</code>,
 <code>waiting</code>, <code>timeupdate</code> four times a second while playing, <code>seeked</code>, <code>durationchange</code>,
 <code>loadedmetadata</code>, <code>canplay</code>, <code>ended</code>, <code>error</code>, and <code>play</code> or <code>pause</code> when the system did it),
-and <code>state</code> <code>{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume, error, pausedAt, seq }</code>, <code>duration</code> <code>null</code> until known, <code>error</code> <code>null</code> or <code>{ code, message }</code> (2 the
+and <code>state</code> <code>{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume, error, pausedAt, pausedBy, pausedNote, interrupted, seq }</code>, <code>duration</code> <code>null</code> until known, <code>error</code> <code>null</code> or <code>{ code, message }</code> (2 the
 network, 3 decoding, 4 the source), <code>pausedAt</code> when it stopped playing (ms; <code>null</code> while it plays, and
 until it has played since its source was given). <code>position</code> is where it was when it could last say: a
-player that failed keeps its place. With a source loaded, the system&#39;s play and pause act on
+player that failed keeps its place. <code>pausedBy</code> is what stopped it (<code>null</code> while it plays, and where it has
+not since its source was given): <code>page</code>; <code>command</code>, one of the system&#39;s buttons; <code>interruption</code>, another
+app or a call; <code>route</code>, the headphones went; <code>end</code>; <code>error</code>; or <code>system</code>, by itself and nothing said why.
+A pause made just after the headphones went, or while another has the audio, is told as <code>route</code> or
+<code>interruption</code>, the page&#39;s own too. <code>pausedNote</code> is what the system said of it, for a log, or <code>null</code>; and
+<code>interrupted</code> is true from when another takes the audio until it is heard to give it back (which it may
+never be) or the player plays again. The system can explain a pause after it was told: a report with no
+events then carries the new state. With a source loaded, the system&#39;s play and pause act on
 the player at once, and still come as <code>media</code> events.</p>
 <p><code>downloads.start</code> fetches a file (a podcast episode, a video) straight to disk, in a folder of the
 app&#39;s own that is not backed up and that the system does not clear, under a plain file name, from an https address <code>network</code> allows, checked again where a redirect

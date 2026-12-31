@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.14.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.15.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -55,7 +55,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.14.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.15.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -700,6 +700,12 @@ source (which would stop it). Paused, the place it holds is saved nowhere: the n
 `held().pausedAt`, before it takes in what another device saved. A `pausedAt` of null means there is
 nothing new to save: it plays, or has not played since it was given its source.
 
+**Why it paused** is `audio.pausedBy`: the page, a button, another app or a call, the headphones, its end,
+an error, or `system` where nothing said why. The shell judges it from what the system says: that the
+headphones went, within three seconds of the pause on either side of it, or that another app or a call took
+the audio, until it is heard to give it back or the player is heard again (iOS's interruption and route
+notices, Android's audio focus and `ACTION_AUDIO_BECOMING_NOISY`). A Mac tells an app of neither, so there it is never `interruption` or `route`.
+
 **`backgroundAudio: 'speech'`** is for a podcast or an audiobook: the system pauses it for a short
 spoken prompt (Siri, a navigation app's directions) and resumes it after, where it plays music on
 quieter (iOS's spoken-audio session mode; on Android speech content, paused where it would be
@@ -881,8 +887,8 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.14.0 (2026-12-31) 111 cases pass on the iOS Simulator, 94 on
-the Android emulator, 91 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
+watched it work in a screenshot. At 0.15.0 (2026-12-31) 112 cases pass on the iOS Simulator, 95 on
+the Android emulator, 92 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
@@ -2100,10 +2106,17 @@ event is `{ events: [name], state }`: the audio element's events that happened (
 `waiting`, `timeupdate` four times a second while playing, `seeked`, `durationchange`,
 `loadedmetadata`, `canplay`, `ended`, `error`, and `play` or `pause` when the system did it),
 and `state` `{ src, position, duration, live, paused, ended, seeking, readyState, rate, volume,
-error, pausedAt, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
+error, pausedAt, pausedBy, pausedNote, interrupted, seq }`, `duration` `null` until known, `error` `null` or `{ code, message }` (2 the
 network, 3 decoding, 4 the source), `pausedAt` when it stopped playing (ms; `null` while it plays, and
 until it has played since its source was given). `position` is where it was when it could last say: a
-player that failed keeps its place. With a source loaded, the system's play and pause act on
+player that failed keeps its place. `pausedBy` is what stopped it (`null` while it plays, and where it has
+not since its source was given): `page`; `command`, one of the system's buttons; `interruption`, another
+app or a call; `route`, the headphones went; `end`; `error`; or `system`, by itself and nothing said why.
+A pause made just after the headphones went, or while another has the audio, is told as `route` or
+`interruption`, the page's own too. `pausedNote` is what the system said of it, for a log, or `null`; and
+`interrupted` is true from when another takes the audio until it is heard to give it back (which it may
+never be) or the player plays again. The system can explain a pause after it was told: a report with no
+events then carries the new state. With a source loaded, the system's play and pause act on
 the player at once, and still come as `media` events.
 
 `downloads.start` fetches a file (a podcast episode, a video) straight to disk, in a folder of the
@@ -2699,7 +2712,7 @@ memory, most often while the app is behind another, and the shell loads it again
 player plays on through it. The page then starts beside audio already playing, and a player that
 gives `audio` the source it remembers stops what plays and starts that again (from where it last
 saved its place). `native.media.held()` says what the shell's player held when the page started
-(`{ src, position, duration, paused, pausedAt }`, or null): ask it before giving a source, and take
+(`{ src, position, duration, paused, pausedAt, pausedBy }`, or null): ask it before giving a source, and take
 up what plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
 
 ```typescript
@@ -2717,6 +2730,33 @@ it. Save it before taking in anything another device saved. It is `null` while t
 place the page saves as it goes, and where nothing has played since the source was given: then the
 player is where the page put it, which is nothing new. Saved as of now, that place would win over a
 later one from another device.
+
+**Why it paused.** A listener whose episode stops by itself can't tell an earphone that slipped from
+an app that took the audio, and nor can a page that hears only `pause`. With the shell's player,
+`audio.pausedBy` says what stopped it, null while it plays:
+
+- `page`: this page's `pause()`.
+- `command`: one of the system's buttons: a headset, the lock screen, a car.
+- `interruption`: another app, or a call, took the audio.
+- `route`: the headphones went: unplugged, or out of reach. (On Android `onCommand` hears a `pause` then, too.)
+- `end` and `error`, as their events say.
+- `system`: it stopped by itself, and the system did not say why.
+
+A pause made just after the headphones went, or while another app has the audio, is told as that, the
+page's own answer to it too. `audio.interrupted` is true from when another takes the audio until it is
+heard to give it back, which the system does not always say, or until the player plays again. The system
+may explain a pause a moment after it happened: the event `pausedby` (all in small letters, as an audio
+element's are) fires when what is known of one changes after its `pause`. `audio.pausedNote` is what the
+system said, in its own words, or null: put it in a log, and decide nothing by it. For an error it is the
+code alone: `audio.error`'s message can hold a private feed's address. An `Audio` element has none of
+these (`audio.native` is not true).
+
+```typescript
+const note = () => log(audio.pausedBy, audio.pausedNote, audio.interrupted)
+audio.addEventListener('pause', note)
+audio.addEventListener('pausedby', note)
+audio.addEventListener('error', note) // an error stops it with no `pause`, as an audio element's does
+```
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the

@@ -50,7 +50,7 @@ memory, most often while the app is behind another, and the shell loads it again
 player plays on through it. The page then starts beside audio already playing, and a player that
 gives `audio` the source it remembers stops what plays and starts that again (from where it last
 saved its place). `native.media.held()` says what the shell's player held when the page started
-(`{ src, position, duration, paused, pausedAt }`, or null): ask it before giving a source, and take
+(`{ src, position, duration, paused, pausedAt, pausedBy }`, or null): ask it before giving a source, and take
 up what plays. Until a source is given, `audio` is that player (its `src`, `currentTime`, `paused`).
 
 ```typescript
@@ -68,6 +68,33 @@ it. Save it before taking in anything another device saved. It is `null` while t
 place the page saves as it goes, and where nothing has played since the source was given: then the
 player is where the page put it, which is nothing new. Saved as of now, that place would win over a
 later one from another device.
+
+**Why it paused.** A listener whose episode stops by itself can't tell an earphone that slipped from
+an app that took the audio, and nor can a page that hears only `pause`. With the shell's player,
+`audio.pausedBy` says what stopped it, null while it plays:
+
+- `page`: this page's `pause()`.
+- `command`: one of the system's buttons: a headset, the lock screen, a car.
+- `interruption`: another app, or a call, took the audio.
+- `route`: the headphones went: unplugged, or out of reach. (On Android `onCommand` hears a `pause` then, too.)
+- `end` and `error`, as their events say.
+- `system`: it stopped by itself, and the system did not say why.
+
+A pause made just after the headphones went, or while another app has the audio, is told as that, the
+page's own answer to it too. `audio.interrupted` is true from when another takes the audio until it is
+heard to give it back, which the system does not always say, or until the player plays again. The system
+may explain a pause a moment after it happened: the event `pausedby` (all in small letters, as an audio
+element's are) fires when what is known of one changes after its `pause`. `audio.pausedNote` is what the
+system said, in its own words, or null: put it in a log, and decide nothing by it. For an error it is the
+code alone: `audio.error`'s message can hold a private feed's address. An `Audio` element has none of
+these (`audio.native` is not true).
+
+```typescript
+const note = () => log(audio.pausedBy, audio.pausedNote, audio.interrupted)
+audio.addEventListener('pause', note)
+audio.addEventListener('pausedby', note)
+audio.addEventListener('error', note) // an error stops it with no `pause`, as an audio element's does
+```
 
 A hidden page that plays nothing itself may have its timers held back (Android's WebView ran a
 one-second interval in a burst every half minute or so behind the activity), while what the
