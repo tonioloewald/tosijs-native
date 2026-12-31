@@ -51,3 +51,28 @@ One short entry per release: what happened, facts only. The quarterly pass reads
 - **Review:** always-on, 6 agents: GO, 5 minors and 2 nits; all but one nit fixed before the tag.
 - **What slipped:** the Android contract's first launch ended with no report, once, on a freshly started
   emulator (#4256), and passed when run again.
+
+## 0.14.0 (2026-12-31)
+
+- **What shipped:** `native.net.text` says when a feed has not changed, `pausedAt` in `media.held()` and
+  `playback.state`, and a player that is made again when the system's media service starts again.
+- **Review:** pre-minor, full depth: GO_WITH_FOLLOWUPS, one major, in the docs' example for `pausedAt` (it could
+  save an older place over a newer one). The re-review of the fixes was a BLOCK: Android's new `remake()` read the
+  place from the player that had just died. Every test and contract had remade a healthy player; killing the real
+  media server showed it at once. `bin/crash-android.ts` does that now.
+- **What slipped:** a config changed between two Android builds of the same version and number did not reach the
+  second one's manifest ([#6198](https://virta.tosijs.net/?6198)), since 0.5.0. The re-review met it by accident.
+
+## 0.15.0 (2026-12-31)
+
+- **What shipped:** the shell's player says why it paused, pauses on Android when the headphones go, and a changed
+  config reaches the next Android build.
+- **Review:** pre-minor, 13 agents: GO_WITH_FOLLOWUPS, no blockers, one verified major, fixed before the tag:
+  headphones that went during a call were not noticed, and the player played on aloud after it. It was new in this
+  release, in the fix for the same fault outside a call: the listener was tied to "is playing" and not to "will
+  play". Three checks fail without the fix, one of them a real call on the emulator.
+- **What slipped:** the first dry run failed on GitHub's machine: a new teeth test ran a case that plays half a
+  second out, with hardly more than half a second of patience. It passed on the Mac and in a Linux container, busy
+  or not; measuring at which patience it starts to fail (between 0.09 and 0.095, run at 0.1) found it.
+- **Not checked by anyone:** a real AirPod, a real call on a phone, and iOS's headphones during a call
+  ([#6254](https://virta.tosijs.net/?6254), [#6256](https://virta.tosijs.net/?6256)).

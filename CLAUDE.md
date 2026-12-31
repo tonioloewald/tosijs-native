@@ -12,6 +12,7 @@ natively on macOS (Swift and Tauri), iOS/iPadOS (Swift), Android (Kotlin) and Li
 This project follows the shared practices in
 [tosijs-coding-practices](../tosijs-coding-practices/README.md). Read its README first and
 honour the assumed stack. Work is tracked on the virta board (project `tosijs-native`).
+Name a card to a person as a link, `[#n](https://virta.tosijs.net/?n)`; commit subjects keep `(#n)`.
 
 ## Written in native TJS (an experiment)
 
