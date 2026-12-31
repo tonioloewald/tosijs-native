@@ -1,20 +1,20 @@
 {
   "version": "0.15.0",
-  "tree": "b4815e947fdcfcf7274533efdaf4385d702f7c34",
-  "commit": "26fa050ed42efe8ffc3d1b11e058f1f63254a81b",
+  "tree": "233e777d0639f7d292fd7857caf9232f1225cae7",
+  "commit": "28aed12774d8427cbdd0fd99e53b27ea58a2aaa0",
   "bun": "1.4.2",
   "lanes": {
     "test:android": {
       "command": "bun bin/test-android.ts",
       "exitCode": 0,
-      "durationMs": 8205,
+      "durationMs": 14278,
       "tail": "39 passed\nthe manifest follows the config, in the same work folder\n$ bun bin/test-android.ts"
     },
     "test:swift": {
       "command": "cd shells/swift && swift test",
       "exitCode": 0,
-      "durationMs": 5147,
-      "tail": "􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.\n$ cd shells/swift && swift test\n[0/1] Planning build\nBuilding for debugging...\n[0/4] Write swift-version--58304C5D6DBC2206.txt\nBuild complete! (0.12s)"
+      "durationMs": 5752,
+      "tail": "􀄵  Target Platform: arm64e-apple-macos14.0\n􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.\n$ cd shells/swift && swift test\nBuilding for debugging...\n[0/4] Write swift-version--58304C5D6DBC2206.txt\nBuild complete! (0.09s)"
     }
   },
   "shipped": {
