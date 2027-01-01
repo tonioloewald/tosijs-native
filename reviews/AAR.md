@@ -76,3 +76,17 @@ One short entry per release: what happened, facts only. The quarterly pass reads
   or not; measuring at which patience it starts to fail (between 0.09 and 0.095, run at 0.1) found it.
 - **Not checked by anyone:** a real AirPod, a real call on a phone, and iOS's headphones during a call
   ([#6254](https://virta.tosijs.net/?6254), [#6256](https://virta.tosijs.net/?6256)).
+
+## 0.16.0 (2027-01-01)
+
+- **What shipped:** the launch screen is the app's icon and name by default; a car's first screen and its empty tabs
+  are no longer blank (#6293, a tester's report the same day).
+- **Review:** pre-minor, full depth, 12 agents: GO_WITH_FOLLOWUPS, no blockers, two verified majors, both fixed before
+  the tag. The first was ours to have seen: the hand-over from Android's splash had been filmed with one app, whose
+  colours hid the jump that the defaults made. The second was a changelog that did not say every app now has a cover.
+- **What slipped:**
+  - Filmed with one app's config and called seamless on the card; the default config was never looked at. A change to
+    a default is looked at with the default.
+  - An iOS contract run took a Simulator another session was using, and failed there (#6295).
+  - The empty tab was found only because the Simulator's app had no library: nobody had looked at a car with nothing in it.
+- **Adoption:** one app moved to `^0.16.0` the same day; manta-recon has a card (#6299).
