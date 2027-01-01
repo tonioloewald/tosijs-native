@@ -25,7 +25,7 @@ import {
 } from './app'
 import { appIcons, verifyAppIcon } from './icons'
 import { macLaunch } from './launch'
-import { assertNoTestStore } from './ios'
+import { appleLanguages, assertNoTestStore } from './ios'
 
 const DIR = join(PKG, 'shells/swift')
 
@@ -70,6 +70,11 @@ export async function buildMacApp(app: App): Promise<string> {
   if (icons.car) await cp(icons.car, `${bundle}/Contents/Resources/Assets.car`)
   // The launch image, for the overlay the shell draws until the page is ready.
   await macLaunch(app, `${bundle}/Contents/Resources`)
+  // (A Mac's file panel never offers the camera, and the Mac's shell has no Siri.)
+  await appleLanguages(app, `${bundle}/Contents/Resources`, [
+    'takePhoto',
+    'siri',
+  ])
 
   // A usage string for exactly the device permissions the config declares, and for a
   // hardened runtime the entitlement that goes with each.
@@ -133,7 +138,12 @@ export async function buildMacApp(app: App): Promise<string> {
   <key>CFBundleIconName</key><string>${icons.name}</string>`
       : ''
   }
-  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundlePackageType</key><string>APPL</string>${
+    app.languages.length > 0
+      ? `
+  <key>CFBundleDevelopmentRegion</key><string>${app.languages[0]}</string>`
+      : ''
+  }
   <key>CFBundleShortVersionString</key><string>${app.version}</string>
   <key>CFBundleVersion</key><string>${app.build}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>

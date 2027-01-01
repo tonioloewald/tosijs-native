@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=428ec9d8547a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=86f72d7e0c93" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="config.tjs">
 <h1 id="config">Config</h1>
 <p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
@@ -93,6 +93,11 @@ permissions the config declares, and its bridge refuses the rest.</p>
 <td><code>camera</code>, <code>microphone</code>, <code>motion</code></td>
 <td>the reason, as the player is shown it</td>
 <td>the web build may use that device permission (<code>getUserMedia</code>, device motion)</td>
+</tr>
+<tr>
+<td><code>takePhoto</code></td>
+<td>the reason, as the player is shown it</td>
+<td>on an iPhone or iPad, a file input for pictures (<code>accept=&quot;image/*&quot;</code>) offers Take Photo and the photo library; the page itself never gets the camera. Without <code>takePhoto</code> or <code>camera</code> it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system&#39;s picker, and where no camera permission is asked for. One that could bring a film as well (no <code>accept</code>, or <code>video/*</code>) still opens Files. <code>camera</code> allows this too: declare one of them</td>
 </tr>
 <tr>
 <td><code>location</code></td>
@@ -189,6 +194,25 @@ permissions the config declares, and its bridge refuses the rest.</p>
 that sentence when it asks (<code>camera: &#39;Scan a code to join a friend&#39;</code>). A build gets the
 usage strings for exactly the permissions declared, and the shell refuses the rest without
 asking the player.</p>
+<h2 id="the-apps-languages">The app&#39;s languages</h2>
+<p><code>languages</code> lists the languages the app is in, its own first. Apple shows it on the App Store&#39;s
+page, and uses it for the system&#39;s own words inside the app (a menu&#39;s Copy, a file input&#39;s Take
+Photo) and for the sentence a permission is asked with. Left out, an app is in English as far as
+Apple knows, whatever its page says.</p>
+<pre><code class="language-typescript" data-highlighted>languages<span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">'fi'</span><span class="token punctuation">,</span> <span class="token string">'sv'</span><span class="token punctuation">,</span> <span class="token string">'en'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+capabilities<span class="token operator">:</span> <span class="token punctuation">{</span>
+  takePhoto<span class="token operator">:</span> <span class="token punctuation">{</span>
+    fi<span class="token operator">:</span> <span class="token string">'Ota kuva tuotteesta.'</span><span class="token punctuation">,</span>
+    sv<span class="token operator">:</span> <span class="token string">'Ta en bild av varan.'</span><span class="token punctuation">,</span>
+    en<span class="token operator">:</span> <span class="token string">'Take a picture of the item.'</span><span class="token punctuation">,</span>
+  <span class="token punctuation">}</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<p>A reason (of <code>camera</code>, <code>takePhoto</code>, <code>microphone</code>, <code>motion</code>, <code>siri</code>, or <code>location</code>) is one
+sentence for everybody, or one for each language, as above: the app&#39;s own language has to be
+among them, and a language with none of its own is shown that one. The codes are the web&#39;s own:
+<code>fi</code>, <code>pt-BR</code>, <code>zh-Hans</code>. The page chooses its language as on the web (<code>navigator.languages</code>),
+and the list changes nothing there. Google Play takes an app&#39;s languages from its store listing.</p>
 <h2 id="location">Location</h2>
 <p>Location is a device permission too, declared by its reason. It goes through the shell, never
 the web view&#39;s own <code>navigator.geolocation</code>, which the system web views cannot gate per
@@ -363,6 +387,9 @@ duplicate ids, a product that grants nothing, and an app id that a store would r
 <p><code>declaredCapabilities(config)</code> is the config&#39;s capabilities with the switched-off ones
 removed: the one reading of &quot;is this declared&quot; that the API, the web fallback and the
 shells&#39; generated config all share.</p>
+<p><code>permissionReasons(config)</code> is what each language is shown when a permission is asked for, by
+capability, where the config gives more than one: <code>{ takePhoto: { fi: &#39;…&#39;, en: &#39;…&#39; } }</code>. A
+build writes them where the platform looks (Apple&#39;s <code>&lt;language&gt;.lproj/InfoPlist.strings</code>).</p>
 <p><code>locationOptions(value)</code> is a <code>location</code> declaration in its long form,
 <code>{ reason, background, approximate }</code>, with the two switches false when left out.</p>
 <h2 id="the-launch-screen-1">The launch screen</h2>

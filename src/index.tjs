@@ -23,6 +23,7 @@ export {
   shellConfig,
   contentSecurityPolicy,
   launchScreen,
+  permissionReasons,
   TARGETS,
   ORIENTATIONS,
   LAUNCH_FITS,

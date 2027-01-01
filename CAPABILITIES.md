@@ -32,11 +32,13 @@ citizen of its platform:
 | `notifications` | a local notification at a time the app chooses |
 | `location` | where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `camera`, `microphone`, `motion` | the web build may use that device permission, and nothing else |
+| `takePhoto` | a file input for pictures (`accept="image/*"`) offers Take Photo and the photo library on an iPhone or iPad. The page never gets the camera itself, and Android, whose file inputs open the system's picker, asks for no permission: an app that wants a picture and not the camera declares this, and Google Play lists no camera for it |
 | `downloads` | files the shell fetches straight to disk (Application Support on Apple, the app's private files on Android, excluded from backup: never emptied by the system when space runs short, as the caches are) from what `network` allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple's web view will not play from the page's own storage (the reason it exists: a podcast player's episodes offline on an iPhone), and files too big for a page to keep |
 | `network` | the page may load data from the https addresses the config lists: `fetch`, a WebSocket, images, media, fonts. Never scripts. And `net.text` reads text from them in the shell itself, past the page's CORS rules, for the many servers (podcast feeds) that send no CORS header. Read again and again, ask with the `mark` of the last answer (`have`): where nothing changed the shell says `same`, and no text reaches the page, whose memory WebKit is slow to give back |
 | purchases (already in the contract) | made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn't sold anything through Play yet: "What needs the owner"). Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`, `obfuscatedAccountId`), a proof of each purchase for the app's server to check with the store, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought). `native.manageSubscriptions()`: the store's own page to change or cancel a subscription, Apple's sheet over the app on iOS, Google Play's page on Android, the Apple Account's on the Mac, and `false` where the store doesn't serve it |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
+| the app's languages (config) | the App Store's page lists them, and Apple's own words inside the app (Copy, Take Photo) and the sentence a permission is asked with follow them; without the list, an app is in English as far as Apple knows. What the page is told (`navigator.languages`) is the device's own list either way (the same in Finnish, Swedish and German, with and without one, in the Simulator) |
 | orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of the app's icon and name, or an image (centred, fitted or filling), on a colour, the same from the system's screen to the page's first frame |
 
 Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
@@ -357,11 +359,12 @@ shell check or a test.
   The shell now refuses every permission request.
 - **Declaring only one of camera and microphone makes the other a crash** on Apple
   platforms: the system terminates an app that asks without a usage string, whatever the
-  shell answers. The page is stopped before it asks.
+  shell answers. The page is stopped before it asks, on `MediaDevices.prototype`: WebKit drops
+  `navigator.mediaDevices` when nothing holds it and makes another, without what was put on it.
 - **A file input could crash an iOS app, and did nothing at all on Android.** On iOS, an input
   that accepts images (or has no `accept`) offers Take Photo, which kills an app with no
-  camera usage string (WebKit bug 236981): every app that does not declare camera. Without
-  camera, the Swift shell now opens such an input for any file, from Files (the hello page
+  camera usage string (WebKit bug 236981): every app that declares neither camera nor `takePhoto`.
+  Without either, the Swift shell now opens such an input for any file, from Files (the hello page
   checks it). Android's WebView opens no chooser unless the app answers `onShowFileChooser`,
   which the Kotlin shell did not: Restore from a file in the first app built on this would have
   done nothing. It now opens the system's document picker (`bin/files-android.ts`).

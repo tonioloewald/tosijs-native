@@ -10,6 +10,7 @@ import {
   shellConfig,
   contentSecurityPolicy,
   launchScreen,
+  permissionReasons,
 } from './index.tjs'
 import { withPath } from './config.tjs'
 import { CONTRACT_CONFIG } from './contract.tjs'
@@ -123,7 +124,7 @@ test('a capability the package does not know, or a wrong value, is named', () =>
     capabilities: { teleport: true, keepAwake: 'yes', openExternal: [] },
   })
   expect(problems).toEqual([
-    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, car, cleartextMedia, cloudFiles, cloudSaves, deviceBackup, downloads, files, keepAwake, library, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, siri, tasks',
+    'capability "teleport" is not one of: appLinks, backgroundAudio, camera, car, cleartextMedia, cloudFiles, cloudSaves, deviceBackup, downloads, files, keepAwake, library, location, microphone, motion, network, notifications, openExternal, reviews, settings, share, siri, takePhoto, tasks',
     'capability "keepAwake" is true or left out',
     'capability "openExternal" is a list of link prefixes, e.g. ["https://example.com/", "mailto:"]',
   ])
@@ -608,6 +609,90 @@ test('a device permission is declared by its reason', () => {
   expect(
     configProblems({ ...base, capabilities: { camera: 'Scan a code.' } })
   ).toEqual([])
+})
+
+test('the app’s languages: its own first, each once, as the web writes them', () => {
+  const problems = (languages: unknown) =>
+    configProblems({ ...base, languages } as any)
+  expect(problems(undefined)).toEqual([])
+  expect(problems(['fi', 'pt-BR', 'zh-Hans', 'sr-Latn-RS', 'es-419'])).toEqual(
+    []
+  )
+  for (const none of [[], 'fi', {}])
+    expect(problems(none)).toEqual([
+      "languages is a list of the app's languages, its own first, e.g. ['fi', 'sv', 'en']",
+    ])
+  expect(problems(['fi', 'Finnish', 'pt_BR', 7, 'fi'])).toEqual([
+    'language "Finnish" is not a code such as fi, pt-BR or zh-Hans',
+    'language "pt_BR" is not a code such as fi, pt-BR or zh-Hans',
+    'language 7 is not a code such as fi, pt-BR or zh-Hans',
+    'language "fi" is listed twice',
+  ])
+})
+
+test('a reason may be given in each of the app’s languages, its own among them', () => {
+  const problems = (capabilities: any, languages?: string[]) =>
+    configProblems({
+      ...base,
+      ...(languages ? { languages } : {}),
+      capabilities,
+    })
+  const reasons = { fi: 'Ota kuva.', en: 'Take a picture.' }
+  expect(problems({ takePhoto: reasons }, ['fi', 'sv', 'en'])).toEqual([])
+  expect(
+    problems({ location: { reason: reasons, background: true } }, ['fi', 'en'])
+  ).toEqual([])
+  expect(problems({ takePhoto: reasons })).toEqual([
+    'capability "takePhoto" has a reason for each language, so the config needs its languages, e.g. languages: ["fi","en"]',
+  ])
+  expect(problems({ microphone: reasons }, ['sv', 'en'])).toEqual([
+    'capability "microphone" has a reason in "fi", which is not one of the config\'s languages: sv, en',
+    'capability "microphone" has no reason in "sv", the app\'s own language, which is shown where a language has none',
+  ])
+  expect(
+    problems({ siri: { fi: ' ' }, library: 'music', backgroundAudio: true }, [
+      'fi',
+    ])
+  ).toEqual(['capability "siri" has an empty reason in "fi"'])
+  expect(problems({ location: { reason: {} } }, ['fi'])).toEqual([
+    "location.reason is declared by its reason, the sentence the player is shown (e.g. location: 'to show the shops near you')",
+  ])
+  // And what goes with a good one is still checked.
+  expect(
+    problems({ location: { reason: reasons, always: true } }, ['fi', 'en'])
+  ).toEqual(['location.always is not one of: reason, background, approximate'])
+})
+
+test('a shell is given the app’s own sentence, and a build each language’s', () => {
+  const config = defineConfig({
+    ...base,
+    languages: ['fi', 'sv', 'en'],
+    capabilities: {
+      takePhoto: { fi: 'Ota kuva.', en: 'Take a picture.' },
+      location: { reason: { fi: 'Reitti.', en: 'The route.' } },
+      microphone: 'To hear you.',
+    },
+  })
+  expect((shellConfig(config) as any).capabilities).toEqual({
+    takePhoto: 'Ota kuva.',
+    location: { reason: 'Reitti.', background: false, approximate: false },
+    microphone: 'To hear you.',
+  })
+  expect(permissionReasons(config)).toEqual({
+    takePhoto: { fi: 'Ota kuva.', en: 'Take a picture.' },
+    location: { fi: 'Reitti.', en: 'The route.' },
+  })
+})
+
+test('takePhoto is part of camera: one of them is declared', () => {
+  expect(
+    configProblems({
+      ...base,
+      capabilities: { camera: 'Scan a code.', takePhoto: 'Take a picture.' },
+    })
+  ).toEqual([
+    'capability "takePhoto" is part of "camera": declare camera alone, or takePhoto alone if the page never uses the camera itself',
+  ])
 })
 
 test('the fields the build reads are optional, and checked when given', () => {

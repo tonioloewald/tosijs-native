@@ -33,14 +33,26 @@ export interface Achievement {
   name: string
 }
 
+/**
+ * The sentence the player is shown when a permission is asked for: one for everybody, or one
+ * for each of the config's `languages`, the app's own (the first) among them.
+ */
+export type Reason = string | { [language: string]: string }
+
 /** What an app may use beyond the basics. Left out, or false, means not declared. */
 export interface Capabilities {
   /** the web build may use the camera; the value is the reason the player is shown */
-  camera?: string | false
+  camera?: Reason | false
+  /**
+   * A file input for pictures offers Take Photo and the photo library on an iPhone or iPad; the
+   * page itself never gets the camera, and Android asks for no permission. Part of `camera`:
+   * declare one of them. The value is the reason the player is shown.
+   */
+  takePhoto?: Reason | false
   /** the web build may use the microphone; the value is the reason the player is shown */
-  microphone?: string | false
+  microphone?: Reason | false
   /** the web build may use device motion; the value is the reason the player is shown */
-  motion?: string | false
+  motion?: Reason | false
   /**
    * `native.location`: where the device is, through the shell. The reason the player is
    * shown, or that with `background` (a route the player starts keeps recording when they
@@ -91,7 +103,7 @@ export interface Capabilities {
   /** `native.library`: what can be played, by name, for Siri and the car. Needs `backgroundAudio`. */
   library?: LibraryKind | false
   /** with `library`: Siri can be asked for something by name; the value is the reason the player is shown */
-  siri?: string | false
+  siri?: Reason | false
   /** with `library`: the car's screen shows it (CarPlay, once Apple grants the app its entitlement) */
   car?: boolean
   /**
@@ -185,7 +197,7 @@ export interface LibraryAsk {
 }
 export interface LocationDeclaration {
   /** the sentence the player is shown when asked */
-  reason: string
+  reason: Reason
   /** a watch the player starts keeps going when they leave the app or lock the screen */
   background?: boolean
   /** never more precise than about a kilometre */
@@ -252,6 +264,11 @@ export interface NativeConfig {
   appStoreId?: string
   /** how a phone or tablet may be held, or each apart (default `any`; a side left out is `any`) */
   orientation?: Orientation | { phone?: Orientation; tablet?: Orientation }
+  /**
+   * the app's languages, its own first, e.g. `['fi', 'sv', 'en']`: the App Store's page lists them,
+   * and Apple's own words inside the app follow them (default: English, as far as Apple knows)
+   */
+  languages?: string[]
   /** the launch screen (default: the app's icon and name) */
   launch?: LaunchScreen
   /** App Store Connect's export-compliance answer (default: none, so it asks for every build) */
@@ -308,6 +325,10 @@ export declare function entitlementsFor(
 ): string[]
 /** The config's capabilities, with the switched-off ones removed. */
 export declare function declaredCapabilities(config: NativeConfig): Capabilities
+/** What each language is shown when a permission is asked for, by capability, where the config gives more than one. */
+export declare function permissionReasons(
+  config: NativeConfig
+): Partial<Record<Capability, { [language: string]: string }>>
 /** The link as the browser would write it if `entries` allow it, else null. */
 export declare function allowedLink(
   entries: string[],

@@ -80,6 +80,10 @@ export type App = {
   icon: { square: string; layered?: string; background: string }
   /** true when the config named no icon and the package's placeholder is used */
   placeholderIcon: boolean
+  /** the app's languages, its own first; none when the config leaves them out */
+  languages: string[]
+  /** what each language is shown for a permission, by capability, where there is more than one */
+  reasons: Record<string, Record<string, string>>
   /** how a phone and a tablet may each be held (the config's one value holds both) */
   orientation: { phone: Orientation; tablet: Orientation }
   /** App Store Connect's export-compliance answer; null when the config leaves it out */
@@ -171,7 +175,8 @@ export async function loadApp(dir = '.'): Promise<App> {
   if (stale) throw new Error(stale)
   const file = CONFIG_FILES.map((name) => join(dir, name)).find(existsSync)
   if (!file) throw new Error(`no ${CONFIG_FILES[0]} in ${dir}`)
-  const { configProblems, shellConfig, launchScreen } = await api()
+  const { configProblems, shellConfig, launchScreen, permissionReasons } =
+    await api()
   const config = (await import(file)).default
   if (config == null || typeof config !== 'object')
     throw new Error(`${file} must export its config as the default export`)
@@ -238,6 +243,8 @@ export async function loadApp(dir = '.'): Promise<App> {
     icon,
     placeholderIcon: !named,
     orientation: orientationOf(config.orientation),
+    languages: config.languages ?? [],
+    reasons: permissionReasons(config),
     usesNonExemptEncryption: config.usesNonExemptEncryption ?? null,
     launch,
     work: join(out, 'work'),

@@ -58,6 +58,7 @@ const COMPONENTS: [string, (capabilities: Record<string, any>) => boolean][] = [
 ]
 const APPLE_NEEDS = {
   camera: ['NSCameraUsageDescription'],
+  takePhoto: ['NSCameraUsageDescription'],
   microphone: ['NSMicrophoneUsageDescription'],
   location: ['NSLocationWhenInUseUsageDescription'],
 }
@@ -70,6 +71,8 @@ const MAC_NEEDS = {
     'NSLocationWhenInUseUsageDescription',
   ],
   files: ['NSDocumentsFolderUsageDescription'],
+  // A Mac's file panel never offers the camera.
+  takePhoto: [],
 }
 // The orientations an iPhone app lists for each config value, and an iPad app.
 const IPHONE_ORIENTATIONS = {
@@ -240,6 +243,29 @@ function inspect(app: App, target: string): Record<string, any> {
     permissions: Object.keys(plist)
       .filter((key) => key.endsWith('UsageDescription'))
       .sort(),
+    // The languages Apple takes the app to be in, its own first, and what each is shown when the
+    // camera is asked for.
+    language: plist.CFBundleDevelopmentRegion ?? null,
+    languages: new Map(
+      [
+        ...new Bun.Glob('*.lproj/InfoPlist.strings').scanSync(
+          join(bundle, target === 'mac' ? 'Resources' : '')
+        ),
+      ].map((file) => [
+        file.replace(/\.lproj\/.*/, ''),
+        JSON.parse(
+          run([
+            'plutil',
+            '-convert',
+            'json',
+            '-o',
+            '-',
+            join(bundle, target === 'mac' ? 'Resources' : '', file),
+          ])
+        ) as Record<string, string>,
+      ])
+    ),
+    cameraReason: plist.NSCameraUsageDescription ?? null,
     filesApp: plist.UIFileSharingEnabled === true,
     // Plain HTTP past App Transport Security (cleartextMedia only).
     cleartext: plist.NSAppTransportSecurity?.NSAllowsArbitraryLoads === true,
@@ -643,6 +669,36 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         made.capabilities.join() === declared.join(),
         `the config inside it declares ${declared.join(', ')}`
       )
+    }
+    if (target !== 'android') {
+      check(
+        [...made.languages.keys()].sort().join() ===
+          [...app.languages].sort().join() &&
+          (app.languages.length === 0 || made.language === app.languages[0]),
+        app.languages.length > 0
+          ? `its languages are ${app.languages.join(', ')} (${[
+              ...made.languages.keys(),
+            ].join(', ')}), its own ${made.language}`
+          : `it names no languages (${[...made.languages.keys()].join()})`
+      )
+      const photo = app.reasons.takePhoto
+      if (photo && target === 'mac')
+        check(
+          [...made.languages.values()].every(
+            (said) => said.NSCameraUsageDescription == null
+          ),
+          'no language has a reason for a photo, which a Mac never asks for'
+        )
+      else if (photo)
+        check(
+          made.cameraReason === photo[app.languages[0]] &&
+            app.languages.every(
+              (language) =>
+                made.languages.get(language)?.NSCameraUsageDescription ===
+                (photo[language] ?? photo[app.languages[0]])
+            ),
+          'each language is shown its own reason for a photo'
+        )
     }
     if (target === 'ios') {
       const settings = declared.includes('settings')

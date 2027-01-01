@@ -20,6 +20,8 @@ const { notesExample: app } = tosi({
     titles: [] as { title: string; current: boolean }[],
     name: '',
     text: '',
+    // The note's photo, a small JPEG as a data URL; '' for none.
+    photo: '',
   },
 })
 const say = (message: string, type: 'success' | 'info' | 'warn' = 'info') =>
@@ -28,6 +30,8 @@ const say = (message: string, type: 'success' | 'info' | 'warn' = 'info') =>
 // A note's name is its file's, less the extension; a file name may not be a path.
 const fileOf = (title: string) =>
   `${title.trim().replace(/[^\p{L}\p{N} _-]/gu, '')}.txt`
+
+const photoOf = (title: string) => fileOf(title).replace(/\.txt$/, '.photo')
 
 const marked = (titles: string[]) =>
   titles.map((title) => ({ title, current: title === app.name.value }))
@@ -45,17 +49,21 @@ const mark = () => {
 async function open(title: string) {
   app.name.value = title
   app.text.value = (await files.readText(`${title}.txt`)) ?? ''
+  app.photo.value = (await files.readText(`${title}.photo`)) ?? ''
   mark()
 }
 function fresh() {
   app.name.value = ''
   app.text.value = ''
+  app.photo.value = ''
   mark()
 }
 async function save() {
   if (fileOf(app.name.value) === '.txt')
     return say('Give the note a name first.', 'warn')
   const saved = await files.writeText(fileOf(app.name.value), app.text.value)
+  if (app.photo.value)
+    await files.writeText(photoOf(app.name.value), app.photo.value)
   if (saved) say('Saved.', 'success')
   else say('Not saved: this device has nowhere to keep notes.', 'warn')
   await list()
@@ -63,9 +71,25 @@ async function save() {
 async function remove() {
   if (fileOf(app.name.value) === '.txt') return
   await files.remove(fileOf(app.name.value))
+  await files.remove(photoOf(app.name.value))
   fresh()
   say('Deleted.')
   await list()
+}
+// A photo taken or chosen, kept small: 480 points wide at most.
+async function addPhoto(event: Event) {
+  const chooser = event.target as HTMLInputElement
+  const [file] = chooser.files ?? []
+  chooser.value = ''
+  if (!file) return
+  const picture = await createImageBitmap(file).catch(() => null)
+  if (!picture) return say('That file is not a picture.', 'warn')
+  const scale = Math.min(1, 480 / picture.width)
+  const sheet = document.createElement('canvas')
+  sheet.width = Math.round(picture.width * scale)
+  sheet.height = Math.round(picture.height * scale)
+  sheet.getContext('2d')!.drawImage(picture, 0, 0, sheet.width, sheet.height)
+  app.photo.value = sheet.toDataURL('image/jpeg', 0.8)
 }
 async function share() {
   if (!native.can('share'))
@@ -88,7 +112,14 @@ const { main } = startApp({
     ),
   ],
 })
-const { p, ul, button, input, textarea, div } = elements
+const { p, ul, button, input, textarea, div, img } = elements
+// Pictures alone, so an iPhone offers Take Photo and the photo library (takePhoto).
+const chooser = input({
+  type: 'file',
+  accept: 'image/*',
+  hidden: true,
+  onChange: addPhoto,
+})
 const unnamed = app.name.tosi.as((name: string) => fileOf(name) === '.txt')
 main.append(
   card(
@@ -135,11 +166,19 @@ main.append(
       bindValue: app.name,
       onInput: mark,
     }),
-    textarea({ placeholder: 'Write something', bindValue: app.text })
+    textarea({ placeholder: 'Write something', bindValue: app.text }),
+    img({
+      alt: 'The photo with this note',
+      style: { maxWidth: '100%' },
+      hidden: app.photo.tosi.as((photo: string) => photo === ''),
+      src: app.photo,
+    }),
+    chooser
   ),
   div(
     { class: 'row' },
     button({ class: 'filled', onClick: save }, icons.save(), 'Save'),
+    button({ onClick: () => chooser.click() }, icons.image(), 'Photo'),
     button({ onClick: share }, icons.share(), 'Share'),
     button(
       { class: 'text danger', disabled: unnamed, onClick: remove },

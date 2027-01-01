@@ -89,6 +89,55 @@ export async function checkShell(
       },
     ],
     [
+      // takePhoto: an iPhone's file input for pictures is left as the page wrote it, so it offers
+      // Take Photo; one that could bring a film opens Files; and the page never gets the camera.
+      'a photo comes from the file input alone, and only an iPhone’s is the shell’s doing',
+      async () => {
+        const { target } = await bridge.call('info', {})
+        if (native.can('takePhoto') !== (target === 'ios'))
+          throw new Error(`can('takePhoto') is ${target !== 'ios'}`)
+        if (target === 'ios') {
+          // No user gesture, so no chooser opens: what the shell does to the input is seen.
+          const opened = (accept: string | null) => {
+            const input = document.createElement('input')
+            input.type = 'file'
+            if (accept != null) input.accept = accept
+            input.setAttribute('capture', 'environment')
+            input.click()
+            return `${input.accept}${
+              input.hasAttribute('capture') ? ' capture' : ''
+            }`
+          }
+          const seen = [
+            'image/*',
+            '.png,application/pdf',
+            null,
+            'video/*,image/*',
+          ].map(opened)
+          const files = 'application/octet-stream'
+          const expected = [
+            'image/* capture',
+            '.png,application/pdf capture',
+            files,
+            files,
+          ]
+          if (seen.join() !== expected.join())
+            throw new Error(`opened with ${seen.join('; ')}`)
+        }
+        // The shell's guard is on the class: on the object it goes when WebKit remakes that.
+        if (Object.keys(navigator.mediaDevices ?? {}).length > 0)
+          throw new Error('the guard is on navigator.mediaDevices itself')
+        const camera = await Promise.resolve()
+          .then(() => navigator.mediaDevices.getUserMedia({ video: true }))
+          .then(
+            () => 'given',
+            () => 'refused'
+          )
+        if (camera !== 'refused')
+          throw new Error('the page was given the camera')
+      },
+    ],
+    [
       'an app with no products owns nothing',
       async () => {
         const { owned } = await bridge.call('products.owned', {})

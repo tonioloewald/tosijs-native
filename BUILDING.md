@@ -140,7 +140,11 @@ the app with only what the config declares:
   the settings schema, one specifier per setting) and the Mac's Settings… menu item. On
   iOS the location code is compiled only with `location`, and the camera and microphone's
   only with one of them: App Store Connect reads the binary, and asks a reason of an app
-  that can request them, even one that never does. Without `camera`, a file input that
+  that can request them, even one that never does. `takePhoto` is the camera's usage string and
+  none of its code. Each of the config's `languages` is a folder, `<language>.lproj`, holding
+  what that language is shown when a permission is asked for, and the first is the app's own
+  (`CFBundleDevelopmentRegion`): App Store Connect takes the languages on the app's page from
+  them. Without `camera` or `takePhoto`, a file input that
   would offer Take Photo (one with no `accept`, or naming images or video) is opened to
   take any file instead, from Files, where images can still be picked: Take Photo kills an
   app with no camera usage string (WebKit bug 236981). With `appLinks`, the Associated

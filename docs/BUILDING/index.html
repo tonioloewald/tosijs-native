@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=428ec9d8547a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=86f72d7e0c93" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -199,7 +199,11 @@ only with <code>settings</code> a Settings bundle (the app&#39;s page in the iOS
 the settings schema, one specifier per setting) and the Mac&#39;s Settings… menu item. On
 iOS the location code is compiled only with <code>location</code>, and the camera and microphone&#39;s
 only with one of them: App Store Connect reads the binary, and asks a reason of an app
-that can request them, even one that never does. Without <code>camera</code>, a file input that
+that can request them, even one that never does. <code>takePhoto</code> is the camera&#39;s usage string and
+none of its code. Each of the config&#39;s <code>languages</code> is a folder, <code>&lt;language&gt;.lproj</code>, holding
+what that language is shown when a permission is asked for, and the first is the app&#39;s own
+(<code>CFBundleDevelopmentRegion</code>): App Store Connect takes the languages on the app&#39;s page from
+them. Without <code>camera</code> or <code>takePhoto</code>, a file input that
 would offer Take Photo (one with no <code>accept</code>, or naming images or video) is opened to
 take any file instead, from Files, where images can still be picked: Take Photo kills an
 app with no camera usage string (WebKit bug 236981). With <code>appLinks</code>, the Associated

@@ -566,6 +566,58 @@ export function prefixProblem(
   )
 }
 
+// What each permission's reason is called in an Apple app.
+const USAGE_KEYS: Record<string, string[]> = {
+  camera: ['NSCameraUsageDescription'],
+  takePhoto: ['NSCameraUsageDescription'],
+  microphone: ['NSMicrophoneUsageDescription'],
+  siri: ['NSSiriUsageDescription'],
+  location: [
+    'NSLocationUsageDescription',
+    'NSLocationWhenInUseUsageDescription',
+  ],
+}
+
+// The config's languages: a folder each, `<language>.lproj`, in the app's resources. They are what
+// the App Store's page and the system (its menus inside the app) take the app's languages from
+// (board #5900). In each, the reasons that are said in more than one language; the Info.plist has
+// the app's own, for a device in none of them. `unasked`: what this platform never asks for.
+export async function appleLanguages(
+  app: Pick<App, 'languages' | 'reasons'>,
+  resources: string,
+  unasked: string[] = []
+) {
+  const [own] = app.languages
+  for (const language of app.languages) {
+    const folder = join(resources, `${language}.lproj`)
+    await mkdir(folder, { recursive: true })
+    const asked = Object.entries(app.reasons).filter(
+      ([capability]) => !unasked.includes(capability)
+    )
+    const said = asked.flatMap(([capability, reasons]) =>
+      (USAGE_KEYS[capability] ?? []).map(
+        (key) =>
+          `\n  <key>${key}</key><string>${xml(
+            reasons[language] ?? reasons[own]
+          )}</string>`
+      )
+    )
+    const strings = join(folder, 'InfoPlist.strings')
+    await writeFile(
+      strings,
+      `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>${said.join('')}
+</dict>
+</plist>
+`
+    )
+    // As Xcode leaves them in an app.
+    run(['plutil', '-convert', 'binary1', strings])
+  }
+}
+
 // Builds the app and returns the .app's path, or for a store build the archive's.
 export async function buildIosApp(
   app: App,
@@ -824,6 +876,9 @@ export async function buildIosApp(
   const usageStrings = (
     [
       ['camera', 'NSCameraUsageDescription'],
+      // The camera's own usage string, and nothing else of the camera's: what Take Photo in a
+      // file input's menu asks with (and what ends an app that has none).
+      ['takePhoto', 'NSCameraUsageDescription'],
       ['microphone', 'NSMicrophoneUsageDescription'],
     ] as const
   )
@@ -867,6 +922,7 @@ export async function buildIosApp(
     ...(location?.background ? ['location'] : []),
   ]
   await iosLaunch(app, bundle)
+  await appleLanguages(app, bundle)
   const plist = `${bundle}/Info.plist`
   await writeFile(
     plist,
@@ -880,7 +936,9 @@ export async function buildIosApp(
   <key>CFBundleDisplayName</key><string>${xml(app.shortName)}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDevelopmentRegion</key><string>${
+    app.languages[0] ?? 'en'
+  }</string>
   <key>CFBundleShortVersionString</key><string>${app.version}</string>
   <key>CFBundleVersion</key><string>${buildNumber}</string>
   <key>CFBundleSupportedPlatforms</key><array><string>${

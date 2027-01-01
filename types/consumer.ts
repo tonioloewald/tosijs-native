@@ -9,6 +9,7 @@ import {
   nativeBridge,
   isSwift,
   launchScreen,
+  permissionReasons,
   settingFields,
   allowedAppLink,
   appSiteAssociation,
@@ -44,6 +45,16 @@ const config = defineConfig({
   orientation: 'landscape',
   launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
 })
+
+// The app's languages, and a reason in each.
+const photos = defineConfig({
+  ...config,
+  languages: ['fi', 'en'],
+  capabilities: { takePhoto: { fi: 'Ota kuva.', en: 'Take a picture.' } },
+})
+const inFinnish: string | undefined =
+  permissionReasons(photos).takePhoto?.['fi']
+console.log(inFinnish)
 
 // Every app has a launch screen: its icon and name, an image, or the colour alone.
 const named: string | null = launchScreen(config).name

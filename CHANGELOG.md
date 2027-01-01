@@ -4,6 +4,36 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## [0.17.0] - 2027-01-01
+
+An app says which languages it is in, and takes a photo without asking for the camera.
+
+Sizes (gzip, from the build): index 12.9 kb, shared 47.8 kb, contract 24.5 kb, controls 16.5 kb,
+look 5.9 kb, and ui 0.4 kb; 0.9 kb more than 0.16.0, all in shared: the config's checks of languages and reasons.
+
+### Added
+
+- **`languages`**: the app's languages, its own first (`['fi', 'sv', 'en']`). The App Store's page lists them,
+  and Apple's own words inside the app (Copy, Take Photo) follow them. An app that doesn't say is in English
+  as far as Apple knows, whatever its page says: add it to any app that isn't in English alone (#5900).
+- **A permission's reason in each language**: `{ fi: '…', en: '…' }` wherever a reason goes (`camera`,
+  `takePhoto`, `microphone`, `motion`, `siri`, `location`). One sentence for everybody still works.
+  `permissionReasons(config)` reads them.
+- **`takePhoto`**: a file input for pictures offers Take Photo and the photo library on an iPhone or iPad, and
+  nothing else of the camera: the page can't have it, and Android asks for no permission. An app that declared
+  `camera` only for its file inputs should declare this instead: Google Play listed a camera permission it
+  never used (#5900). One of the two, not both.
+
+### Changed
+
+- With no camera declared, the console's advice on a file input that opens Files names `takePhoto`.
+
+### Fixed
+
+- **A page could ask for the undeclared one of camera and microphone after all** (Apple), which ends the app:
+  the guard sat on `navigator.mediaDevices`, which WebKit drops and makes again without it. It is on the class
+  now. Only an app that declares one of the two, and whose page asks for the other, could meet it.
+
 ## [0.16.0] - 2027-01-01
 
 An app opens on its own icon and name, and a car's screen is never blank.

@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=428ec9d8547a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=86f72d7e0c93" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -124,6 +124,10 @@ citizen of its platform:</p>
 <td>the web build may use that device permission, and nothing else</td>
 </tr>
 <tr>
+<td><code>takePhoto</code></td>
+<td>a file input for pictures (<code>accept=&quot;image/*&quot;</code>) offers Take Photo and the photo library on an iPhone or iPad. The page never gets the camera itself, and Android, whose file inputs open the system&#39;s picker, asks for no permission: an app that wants a picture and not the camera declares this, and Google Play lists no camera for it</td>
+</tr>
+<tr>
 <td><code>downloads</code></td>
 <td>files the shell fetches straight to disk (Application Support on Apple, the app&#39;s private files on Android, excluded from backup: never emptied by the system when space runs short, as the caches are) from what <code>network</code> allows, whole or a byte range, and serves back to the page at their own address with byte ranges, a few megabytes per answer: audio Apple&#39;s web view will not play from the page&#39;s own storage (the reason it exists: a podcast player&#39;s episodes offline on an iPhone), and files too big for a page to keep</td>
 </tr>
@@ -142,6 +146,10 @@ citizen of its platform:</p>
 <tr>
 <td>closed by default (always on)</td>
 <td>the page cannot reach the network, leave its own origin, or use a device permission unless the config says so</td>
+</tr>
+<tr>
+<td>the app&#39;s languages (config)</td>
+<td>the App Store&#39;s page lists them, and Apple&#39;s own words inside the app (Copy, Take Photo) and the sentence a permission is asked with follow them; without the list, an app is in English as far as Apple knows. What the page is told (<code>navigator.languages</code>) is the device&#39;s own list either way (the same in Finnish, Swedish and German, with and without one, in the Simulator)</td>
 </tr>
 <tr>
 <td>orientation and the launch screen (config)</td>
@@ -502,11 +510,12 @@ origin&#39;s main frame. Checked in every shell by the hello page.</li>
 The shell now refuses every permission request.</li>
 <li><strong>Declaring only one of camera and microphone makes the other a crash</strong> on Apple
 platforms: the system terminates an app that asks without a usage string, whatever the
-shell answers. The page is stopped before it asks.</li>
+shell answers. The page is stopped before it asks, on <code>MediaDevices.prototype</code>: WebKit drops
+<code>navigator.mediaDevices</code> when nothing holds it and makes another, without what was put on it.</li>
 <li><strong>A file input could crash an iOS app, and did nothing at all on Android.</strong> On iOS, an input
 that accepts images (or has no <code>accept</code>) offers Take Photo, which kills an app with no
-camera usage string (WebKit bug 236981): every app that does not declare camera. Without
-camera, the Swift shell now opens such an input for any file, from Files (the hello page
+camera usage string (WebKit bug 236981): every app that declares neither camera nor <code>takePhoto</code>.
+Without either, the Swift shell now opens such an input for any file, from Files (the hello page
 checks it). Android&#39;s WebView opens no chooser unless the app answers <code>onShowFileChooser</code>,
 which the Kotlin shell did not: Restore from a file in the first app built on this would have
 done nothing. It now opens the system&#39;s document picker (<code>bin/files-android.ts</code>).</li>

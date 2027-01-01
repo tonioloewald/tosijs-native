@@ -60,6 +60,7 @@ capabilities: {
 | capability | value | what it allows |
 | --- | --- | --- |
 | `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
+| `takePhoto` | the reason, as the player is shown it | on an iPhone or iPad, a file input for pictures (`accept="image/*"`) offers Take Photo and the photo library; the page itself never gets the camera. Without `takePhoto` or `camera` it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system's picker, and where no camera permission is asked for. One that could bring a film as well (no `accept`, or `video/*`) still opens Files. `camera` allows this too: declare one of them |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `deviceBackup` | `true` | the app's own data (the save file, the `files` folder and the settings) goes into the device's own backup on Android too (Google's automatic backup, in the player's own Google account), as an app's storage already does in iOS's iCloud and computer backups: restored on a new phone, never synced between devices. Downloads are left out: they can be fetched again. tosijs-native sets no size limit of its own (unlike `cloudSaves`), but Google keeps at most 25 MB per app and backs up nothing to the cloud past it (a transfer to a new phone has no limit). End-to-end encrypted with the screen lock on Android 9 and later, where one is set. `native.can` says yes on Android and iOS, not on the Mac, where Time Machine is the user's choice |
@@ -83,6 +84,30 @@ A device permission is declared by giving its reason, because the platform shows
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
 usage strings for exactly the permissions declared, and the shell refuses the rest without
 asking the player.
+
+## The app's languages
+
+`languages` lists the languages the app is in, its own first. Apple shows it on the App Store's
+page, and uses it for the system's own words inside the app (a menu's Copy, a file input's Take
+Photo) and for the sentence a permission is asked with. Left out, an app is in English as far as
+Apple knows, whatever its page says.
+
+```typescript
+languages: ['fi', 'sv', 'en'],
+capabilities: {
+  takePhoto: {
+    fi: 'Ota kuva tuotteesta.',
+    sv: 'Ta en bild av varan.',
+    en: 'Take a picture of the item.',
+  },
+}
+```
+
+A reason (of `camera`, `takePhoto`, `microphone`, `motion`, `siri`, or `location`) is one
+sentence for everybody, or one for each language, as above: the app's own language has to be
+among them, and a language with none of its own is shown that one. The codes are the web's own:
+`fi`, `pt-BR`, `zh-Hans`. The page chooses its language as on the web (`navigator.languages`),
+and the list changes nothing there. Google Play takes an app's languages from its store listing.
 
 ## Location
 
@@ -310,6 +335,7 @@ export const CAPABILITIES = [
   'settings',
   'share',
   'siri',
+  'takePhoto',
   'tasks',
 ]
 
@@ -327,7 +353,10 @@ const FILES_CHOICES = [true, 'private']
 const AUDIO_CHOICES = [true, 'speech']
 
 // Device permissions, whose config value is the reason the player is shown.
-const REASONED = ['camera', 'microphone', 'motion', 'siri']
+const REASONED = ['camera', 'microphone', 'motion', 'siri', 'takePhoto']
+
+// A language as the web and Apple both write it: fi, pt-BR, zh-Hans, sr-Latn-RS.
+const LANGUAGE = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$/
 
 /*#
 ## Cloud saves have one size everywhere
@@ -420,6 +449,7 @@ export function configProblems(config: NativeConfig):! [''] {
   }
   for (const problem of iconProblems(config.icon)) problems.push(problem)
   for (const problem of orientationProblems(config.orientation)) problems.push(problem)
+  for (const problem of languageProblems(config.languages)) problems.push(problem)
   for (const problem of launchProblems(config.launch)) problems.push(problem)
   if (config.usesNonExemptEncryption != null && typeof config.usesNonExemptEncryption != 'boolean') {
     problems.push('usesNonExemptEncryption is true, false, or left out')
@@ -446,13 +476,9 @@ export function configProblems(config: NativeConfig):! [''] {
         problems.push(`capability "library" is what it holds: ${LIBRARY_KINDS.join(', ')}`)
       }
     } else if (REASONED.includes(name)) {
-      if (typeof value != 'string' || value.trim() == '') {
-        problems.push(
-          `capability "${name}" is declared by its reason, the sentence the player is shown (e.g. ${name}: 'Scan a code to join a friend')`
-        )
-      }
+      for (const problem of reasonProblems(value, config.languages, `capability "${name}"`, `${name}: 'Scan a code to join a friend'`)) problems.push(problem)
     } else if (name == 'location') {
-      for (const problem of locationProblems(value)) problems.push(problem)
+      for (const problem of locationProblems(value, config.languages)) problems.push(problem)
     } else if (name == 'openExternal') {
       for (const problem of linkEntryProblems(value, name, true)) problems.push(problem)
     } else if (name == 'network') {
@@ -463,6 +489,7 @@ export function configProblems(config: NativeConfig):! [''] {
       for (const problem of appLinkProblems(value)) problems.push(problem)
     }
   }
+  if (capabilities.takePhoto && capabilities.camera) problems.push('capability "takePhoto" is part of "camera": declare camera alone, or takePhoto alone if the page never uses the camera itself')
   // cloudFiles says where the files folder lives: there is none without files.
   if (capabilities.cloudFiles === true && !FILES_CHOICES.includes(capabilities.files)) problems.push('capability "cloudFiles" needs "files": it puts the files folder in iCloud')
   // What is asked for has to be playable with the app out of sight, and Siri and a car need
@@ -514,7 +541,13 @@ function appLinkProblems(value) {
 }
 
 // The location capability: its reason, or { reason, background, approximate }.
-function locationProblems(value) {
+function locationProblems(value, languages) {
+  const byLanguage = (reason) => reason != null && typeof reason == 'object' && !Array.isArray(reason)
+  // A reason in each language is checked as any other's, whichever way location is written.
+  if (byLanguage(value) && byLanguage(value.reason)) {
+    const problems = reasonProblems(value.reason, languages, 'location.reason', "location: 'to show the shops near you'")
+    return problems.length > 0 ? problems : locationProblems({ ...value, reason: 'given' }, languages)
+  }
   const reasoned = (reason) => typeof reason == 'string' && reason.trim() != ''
   const shape = "capability \"location\" is declared by its reason (location: 'to show the shops near you'), or { reason, background, approximate }"
   if (typeof value == 'string') return reasoned(value) ? [] : [shape]
@@ -528,6 +561,34 @@ function locationProblems(value) {
   for (const key of ['background', 'approximate']) {
     if (value[key] != null && typeof value[key] != 'boolean') problems.push(`location.${key} is true, false or left out`)
   }
+  return problems
+}
+
+// languages: at least one, each once, as the web writes them.
+function languageProblems(languages) {
+  if (languages == null) return []
+  const codes = Array.isArray(languages) ? languages : []
+  const shape = "languages is a list of the app's languages, its own first, e.g. ['fi', 'sv', 'en']"
+  if (codes.length == 0) return [shape]
+  const problems = codes.filter((code) => typeof code != 'string' || !LANGUAGE.test(code)).map((code) => `language ${JSON.stringify(code)} is not a code such as fi, pt-BR or zh-Hans`)
+  for (const code of duplicates(codes.map((code) => String(code)))) problems.push(`language "${code}" is listed twice`)
+  return problems
+}
+
+// A permission's reason: one sentence, or one for each of the app's languages, its own among them.
+function reasonProblems(value, languages, what, example) {
+  const said = (reason) => typeof reason == 'string' && reason.trim() != ''
+  if (said(value)) return []
+  const shape = `${what} is declared by its reason, the sentence the player is shown (e.g. ${example})`
+  if (value == null || typeof value != 'object' || Array.isArray(value) || Object.keys(value).length == 0) return [shape]
+  const codes = Array.isArray(languages) ? languages : []
+  if (codes.length == 0) return [`${what} has a reason for each language, so the config needs its languages, e.g. languages: ${JSON.stringify(Object.keys(value))}`]
+  const problems = []
+  for (const code of Object.keys(value)) {
+    if (!codes.includes(code)) problems.push(`${what} has a reason in "${code}", which is not one of the config's languages: ${codes.join(', ')}`)
+    else if (!said(value[code])) problems.push(`${what} has an empty reason in "${code}"`)
+  }
+  if (value[codes[0]] == null) problems.push(`${what} has no reason in "${codes[0]}", the app's own language, which is shown where a language has none`)
   return problems
 }
 
@@ -644,10 +705,32 @@ export function declaredCapabilities(config: NativeConfig):! {} {
   }
   // Location in one shape, whichever way it was written.
   if (declared.location != null) declared.location = locationOptions(declared.location)
+  // A reason as one sentence, the app's own language's: what each of the others is shown is for
+  // the build alone (permissionReasons).
+  const own = config.languages?.[0]
+  const oneReason = (reason) => (typeof reason == 'string' ? reason : reason?.[own] ?? '')
+  for (const name of REASONED) if (declared[name] != null) declared[name] = oneReason(declared[name])
+  if (declared.location != null) declared.location = { ...declared.location, reason: oneReason(declared.location.reason) }
   // Settings as plain JSON Schema, as a shell is given them, whether written with
   // tosijs-schema's builders or as the schema itself.
   if (declared.settings != null) declared.settings = settingsSchemaOf(declared.settings)
   return declared
+}
+
+/*#
+`permissionReasons(config)` is what each language is shown when a permission is asked for, by
+capability, where the config gives more than one: `{ takePhoto: { fi: '…', en: '…' } }`. A
+build writes them where the platform looks (Apple's `<language>.lproj/InfoPlist.strings`).
+*/
+export function permissionReasons(config: NativeConfig):! {} {
+  const capabilities = config.capabilities ?? {}
+  const reasons = {}
+  for (const name of [...REASONED, 'location']) {
+    const value = capabilities[name]
+    const reason = name == 'location' ? value?.reason : value
+    if (reason != null && typeof reason == 'object') reasons[name] = { ...reason }
+  }
+  return reasons
 }
 
 /*#

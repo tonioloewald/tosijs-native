@@ -59,6 +59,7 @@ capabilities: {
 | capability | value | what it allows |
 | --- | --- | --- |
 | `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
+| `takePhoto` | the reason, as the player is shown it | on an iPhone or iPad, a file input for pictures (`accept="image/*"`) offers Take Photo and the photo library; the page itself never gets the camera. Without `takePhoto` or `camera` it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system's picker, and where no camera permission is asked for. One that could bring a film as well (no `accept`, or `video/*`) still opens Files. `camera` allows this too: declare one of them |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `deviceBackup` | `true` | the app's own data (the save file, the `files` folder and the settings) goes into the device's own backup on Android too (Google's automatic backup, in the player's own Google account), as an app's storage already does in iOS's iCloud and computer backups: restored on a new phone, never synced between devices. Downloads are left out: they can be fetched again. tosijs-native sets no size limit of its own (unlike `cloudSaves`), but Google keeps at most 25 MB per app and backs up nothing to the cloud past it (a transfer to a new phone has no limit). End-to-end encrypted with the screen lock on Android 9 and later, where one is set. `native.can` says yes on Android and iOS, not on the Mac, where Time Machine is the user's choice |
@@ -82,6 +83,30 @@ A device permission is declared by giving its reason, because the platform shows
 that sentence when it asks (`camera: 'Scan a code to join a friend'`). A build gets the
 usage strings for exactly the permissions declared, and the shell refuses the rest without
 asking the player.
+
+## The app's languages
+
+`languages` lists the languages the app is in, its own first. Apple shows it on the App Store's
+page, and uses it for the system's own words inside the app (a menu's Copy, a file input's Take
+Photo) and for the sentence a permission is asked with. Left out, an app is in English as far as
+Apple knows, whatever its page says.
+
+```typescript
+languages: ['fi', 'sv', 'en'],
+capabilities: {
+  takePhoto: {
+    fi: 'Ota kuva tuotteesta.',
+    sv: 'Ta en bild av varan.',
+    en: 'Take a picture of the item.',
+  },
+}
+```
+
+A reason (of `camera`, `takePhoto`, `microphone`, `motion`, `siri`, or `location`) is one
+sentence for everybody, or one for each language, as above: the app's own language has to be
+among them, and a language with none of its own is shown that one. The codes are the web's own:
+`fi`, `pt-BR`, `zh-Hans`. The page chooses its language as on the web (`navigator.languages`),
+and the list changes nothing there. Google Play takes an app's languages from its store listing.
 
 ## Location
 
@@ -253,6 +278,10 @@ duplicate ids, a product that grants nothing, and an app id that a store would r
 `declaredCapabilities(config)` is the config's capabilities with the switched-off ones
 removed: the one reading of "is this declared" that the API, the web fallback and the
 shells' generated config all share.
+
+`permissionReasons(config)` is what each language is shown when a permission is asked for, by
+capability, where the config gives more than one: `{ takePhoto: { fi: '…', en: '…' } }`. A
+build writes them where the platform looks (Apple's `<language>.lproj/InfoPlist.strings`).
 
 `locationOptions(value)` is a `location` declaration in its long form,
 `{ reason, background, approximate }`, with the two switches false when left out.
