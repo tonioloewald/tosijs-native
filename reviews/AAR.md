@@ -90,3 +90,21 @@ One short entry per release: what happened, facts only. The quarterly pass reads
   - An iOS contract run took a Simulator another session was using, and failed there (#6295).
   - The empty tab was found only because the Simulator's app had no library: nobody had looked at a car with nothing in it.
 - **Adoption:** one app moved to `^0.16.0` the same day; manta-recon has a card (#6299).
+
+## 0.17.0 (2027-01-01)
+
+- **What shipped:** an app's `languages`, a permission's reason in each, and `takePhoto`; the iPhone's file inputs
+  and the camera guard, each closed where it had been open since 0.5.0 and 0.6.0.
+- **Review:** always-on, full depth, 9 agents: one major, in code older than the release, that two lenses found
+  apart. A second reader, over the fixes before they were committed, said no to two of them: a clean-looking
+  `accept` that WebKit drops, and `null`, which it takes for yes. The first test had passed both, because its copy
+  of WebKit's rule was simpler than WebKit's. Nobody read the second round of fixes: that reader's own
+  harness, run on the final file, is its evidence.
+- **What slipped:**
+  - The rule listed what was dangerous. Two releases had added to the list; none had asked what WebKit does with
+    what isn't on it. A guard lists what is safe.
+  - The guard on `navigator.mediaDevices` was lost in 6 launches of 15, and every run had been green: a refusal
+    by the system looked like a refusal by the guard. A check names whose answer it wants.
+  - The Mac's file types are not the iPhone's (.rar, .eml, .woff). Found only by asking the Simulator.
+  - `format:check` had been failing on generated files, so nobody read it. It reads only ours now.
+- **Not seen:** the iPhone's own menu for these inputs, which needs a real camera.
