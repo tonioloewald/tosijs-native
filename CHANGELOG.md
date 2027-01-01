@@ -4,6 +4,13 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## 0.17.1 (unreleased)
+
+- **An element's full screen no longer ends an iPhone app** (#6379). WebKit takes the web view out of its window
+  for `element.requestFullscreen()`, and in an app that declares no `library` nothing else held it: the app died at
+  the end of the animation, every time, on every iOS. The shell holds it now. The notes example opens and closes
+  full screen in its check, which fails without this.
+
 ## [0.17.0] - 2027-01-01
 
 An app says which languages it is in, and takes a photo without asking for the camera.

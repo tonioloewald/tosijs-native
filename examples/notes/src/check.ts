@@ -182,6 +182,11 @@ export async function checkShell(
       },
     ],
   ]
+  // On an iPhone alone: a Mac would take the screen from whoever is using it, and nothing stands in for a tap
+  // on Android. Here and not in the hello app only, which declares `library`: its page is held for the car, and
+  // it was the app with no such thing that died (#6379).
+  if ((await bridge.call('info', {})).target === 'ios')
+    cases.push(fullScreen(bridge))
   const report: Outcome[] = []
   for (const [name, run] of cases) {
     try {
@@ -193,3 +198,29 @@ export async function checkShell(
   }
   return report
 }
+
+// WebKit takes the web view out of the window for an element's full screen: with nothing else holding it, the
+// app is gone by the end of the animation, and no report comes.
+const fullScreen = (bridge: Bridge): [string, () => Promise<void>] => [
+  "an element's full screen opens and closes, and the app lives through it",
+  async () => {
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+    // It wants a tap, and what the shell runs in the page counts as one.
+    const opened = new Promise<void>((done, failed) => {
+      addEventListener(
+        'tosijs-native:notes.tap',
+        () => document.body.requestFullscreen().then(done, failed),
+        { once: true }
+      )
+      setTimeout(() => failed(new Error('nothing after 8 s')), 8000)
+    })
+    await bridge.call('debug.emit', { event: 'notes.tap' })
+    await opened
+    await wait(1500)
+    if (document.fullscreenElement !== document.body)
+      throw new Error('it opened, and is not full screen')
+    await document.exitFullscreen()
+    await wait(1500)
+    if (document.fullscreenElement) throw new Error('it did not close')
+  },
+]

@@ -230,6 +230,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private(set) var platform = AppPage.live?.platform ?? PhonePlatform()
     private(set) lazy var bridge = AppPage.live?.bridge ?? Bridge(platform: platform)
     private var controller: UIViewController?
+    // Held here as well as by its window: for an element's full screen WebKit takes the view out of the
+    // window, and with nothing else holding it, it was gone by the end of the animation, and the app
+    // with it (#6379).
+    private var webView: WKWebView?
     private var attached = false
 
     func scene(
@@ -281,6 +285,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let webView = AppPage.live?.view
             ?? makeWebView(bridge: bridge, safeArea: [insets.top, insets.right, insets.bottom, insets.left].map(Double.init))
         if declaresLibrary() { AppPage.live = .init(platform: platform, bridge: bridge, view: webView) }
+        self.webView = webView
         webView.frame = controller.view.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         controller.view.addSubview(webView)

@@ -483,6 +483,47 @@ if (inShell && phase !== 'second') {
       },
     ],
     [
+      "shell: an element's full screen opens and closes, and the app lives through it",
+      async () => {
+        // WebKit takes the web view out of the window for it, and an iPhone app whose window alone
+        // held the view died there (#6379): then no report comes, and the run fails.
+        if (!document.fullscreenEnabled)
+          return 'skipped: this shell has no full screen for an element'
+        if (where.target?.startsWith('mac'))
+          return 'skipped on a Mac: it would take the screen from whoever is using it'
+        const box = document.createElement('div')
+        box.textContent = 'Full screen'
+        document.body.append(box)
+        // It wants a tap. What the shell runs in the page counts as one in WebKit.
+        const asked = new Promise<string>((done) => {
+          const ask = () =>
+            box.requestFullscreen().then(
+              () => done('opened'),
+              (e) => done(String(e?.message ?? e))
+            )
+          addEventListener('tosijs-native:hello.tap', ask, { once: true })
+          setTimeout(() => done('nothing after 8 s'), 8000)
+        })
+        try {
+          await bridge.call('debug.emit', { event: 'hello.tap' })
+          const said = await asked
+          if (/activation|user gesture/i.test(said))
+            return 'skipped: nothing here stands in for the tap it wants'
+          if (said !== 'opened') throw new Error(said)
+          // The end of the animation is where it died.
+          await wait(1500)
+          if (document.fullscreenElement !== box)
+            throw new Error('it opened, and is not full screen')
+          await document.exitFullscreen()
+          await wait(1500)
+          if (document.fullscreenElement)
+            throw new Error('it is still full screen after closing')
+        } finally {
+          box.remove()
+        }
+      },
+    ],
+    [
       "shell: a sound from the app's own files loads",
       async () => {
         // WebKitGTK does not load media from Tauri's scheme yet (#4305). A skip, never a pass.
