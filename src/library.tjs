@@ -9,7 +9,7 @@ for; the shell does the rest. On iPhone only so far: Android Auto isn't built, a
 ```typescript
 await native.library.set({
   tabs: [
-    { id: 'queue', title: 'Up next', icon: 'queue', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
+    { id: 'queue', title: 'Up next', icon: 'queue', empty: 'Nothing up next', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
     { id: 'shows', title: 'Shows', icon: 'shows', items: [{ id: 'show:7', title: 'A Show', artwork }] },
   ],
   // What can be asked for by name, the likeliest first: more than the car's screen lists.
@@ -29,6 +29,10 @@ native.library.onAsk(async ({ id, name, latest, from }) => {
   },
 })
 ```
+
+A tab with no `items` shows its `empty`, in a few words ("Nothing up next"); without one the car's
+screen is blank under the tabs. Until the first `library.set` the car shows the app's name and a
+spinner, so give the library once you have read it, not before.
 
 Give a `look` and Siri names what it plays ("The Santa Suit, by Planet Money") and says when the app
 has no such thing; without one it repeats the words it heard, or the app's own name. It is asked
@@ -199,6 +203,7 @@ export function libraryProblems(! library = { tabs: [], names: [] }, artwork = n
     if (seen.has(tab.id)) problems.push(`tabs[${index}]: "${tab.id}" is another tab's id`)
     seen.add(tab.id)
     if (tab.icon != null && !LIBRARY_ICONS.includes(tab.icon)) problems.push(`tabs[${index}].icon is one of: ${LIBRARY_ICONS.join(', ')}`)
+    if (tab.empty != null && !isText(tab.empty)) problems.push(`tabs[${index}].empty is what to say with no items`)
     if (!Array.isArray(tab.items)) return problems.push(`tabs[${index}].items is a list`)
     tab.items.forEach((item, place) => {
       const at = `tabs[${index}].items[${place}]`
@@ -224,6 +229,8 @@ test 'a library that can’t be shown says what is wrong with it' {
   expect(libraryProblems(null).length).toBe(1)
   expect(libraryProblems({ tabs: 'no' })).toEqual(['tabs is a list'])
   expect(libraryProblems({ tabs: [{ id: 'q', title: 'Up next', icon: 'rocket', items: [] }] }).length).toBe(1)
+  expect(libraryProblems({ tabs: [{ id: 'q', title: 'A', empty: 'Nothing yet', items: [] }] })).toEqual([])
+  expect(libraryProblems({ tabs: [{ id: 'q', title: 'A', empty: ' ', items: [] }] }).length).toBe(1)
   expect(libraryProblems({ tabs: [{ id: 'q', title: '', items: [] }] })).toEqual(['tabs[0] has an id and a title'])
   expect(libraryProblems({ tabs: [{ id: 'q', title: 'A', items: [] }, { id: 'q', title: 'B', items: [] }] }).length).toBe(1)
   expect(libraryProblems({ tabs: [{ id: 'q', title: 'A', items: [{ id: '1', title: 'One', progress: 2 }] }] }).length).toBe(1)
@@ -239,7 +246,7 @@ export function libraryArgs(! library = { tabs: [{ id: 'q', title: 'Up next', it
   const pick = (from, keys) => Object.fromEntries(keys.filter((key) => from[key] != null).map((key) => [key, from[key]]))
   return {
     tabs: (library.tabs ?? []).slice(0, LIBRARY_TABS).map((tab) => ({
-      ...pick(tab, ['id', 'title', 'icon']),
+      ...pick(tab, ['id', 'title', 'icon', 'empty']),
       items: tab.items.slice(0, LIBRARY_ITEMS).map((item) => {
         const row = pick(item, ['id', 'title', 'subtitle', 'artwork', 'playing', 'progress'])
         if (row.artwork != null && checked != null) row.artwork = checked(row.artwork)
@@ -259,4 +266,5 @@ test 'the shell is given only what it can show' {
   expect(Object.keys(args.tabs[0])).toEqual(['id', 'title', 'items'])
   expect(Object.keys(args.tabs[0].items[0])).toEqual(['id', 'title'])
   expect(args.names).toEqual(['A Show'])
+  expect(libraryArgs({ tabs: [{ id: 'q', title: 'A', empty: 'Nothing yet', items: [] }] }).tabs).toEqual([{ id: 'q', title: 'A', empty: 'Nothing yet', items: [] }])
 }

@@ -6,6 +6,11 @@ All notable changes to tosijs-native. The format follows
 
 ## Next (after 0.15.0)
 
+### Added
+
+- **A car's tab says so when it has no rows**: `empty` on a library's tab ("Nothing up next"). It was blank
+  under the tabs, and still is without one (#6293).
+
 ### Changed
 
 - **The launch screen is the app's icon and name, unless the config says otherwise** (#6293). It was the

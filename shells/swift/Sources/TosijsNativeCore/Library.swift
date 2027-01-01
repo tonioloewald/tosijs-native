@@ -21,6 +21,8 @@ struct LibraryTab: Equatable {
     let id: String
     let title: String
     let icon: String?
+    /// What a car says where the rows would be, when there are none.
+    let empty: String?
     let items: [LibraryItem]
 }
 
@@ -74,6 +76,7 @@ final class Library {
             }
             return LibraryTab(
                 id: id, title: try text(tab, "title", "a tab"), icon: tab["icon"] as? String,
+                empty: tab["empty"] as? String,
                 items: try items.prefix(100).map { item in
                     var artwork: URL?
                     if let link = item["artwork"] {

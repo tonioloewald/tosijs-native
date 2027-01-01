@@ -65,6 +65,7 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         // that didn't change is left alone.
         if !tabs.isEmpty, before.map(\.id) == tabs.map(\.id), before.map(\.title) == tabs.map(\.title) {
             for (place, (was, tab)) in zip(before, tabs).enumerated() where was != tab {
+                lists[tab.id]?.emptyViewTitleVariants = tab.empty.map { [$0] } ?? []
                 lists[tab.id]?.updateSections([CPListSection(items: rows(tab, place))])
             }
             return
@@ -72,6 +73,7 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         lists = [:]
         let templates = tabs.prefix(CPTabBarTemplate.maximumTabCount).enumerated().map { place, tab in
             let list = CPListTemplate(title: tab.title, sections: [CPListSection(items: rows(tab, place))])
+            list.emptyViewTitleVariants = tab.empty.map { [$0] } ?? []
             list.tabTitle = tab.title
             list.tabImage = UIImage(systemName: Self.symbol(tab.icon))
             lists[tab.id] = list

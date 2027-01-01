@@ -156,6 +156,8 @@ export interface Library {
     id: string
     title: string
     icon?: LibraryIcon
+    /** what the car says where the rows would be, when there are none; without it, nothing */
+    empty?: string
     items: LibraryItem[]
   }[]
   /**

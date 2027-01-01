@@ -78,7 +78,7 @@ is the only place the protocol is written down.
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
 | `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
-| `library.set` | `{ tabs: [{ id, title, icon?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
+| `library.set` | `{ tabs: [{ id, title, icon?, empty?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
 | `library.asked` | `{}` | `{ ask }`: a `library` event's payload that came before the page listened, once; else `null` |
 | `library.answer` | `{ seq, status, id?, title?, subtitle? }` | `{}`: how an ask ended: `playing`, `notFound` or `failed`; a look, `found` (with what: `id`, `title` and maybe `subtitle`), `notFound`, `failed`, or `unknown` when the page can't say |
 
