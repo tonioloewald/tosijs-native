@@ -111,15 +111,27 @@ export async function checkShell(
           const seen = [
             'image/*',
             '.png,application/pdf',
+            'application/pdf',
             null,
             'video/*,image/*',
+            'video/*',
+            'audio/*',
+            '.opml',
+            'text/plain;charset=utf-8',
+            'image/*;capture=camera',
           ].map(opened)
           const files = 'application/octet-stream'
           const expected = [
             'image/* capture',
             '.png,application/pdf capture',
+            'application/pdf',
+            `image/*,${files}`,
+            `image/*,${files}`,
             files,
             files,
+            files,
+            files,
+            `image/*,${files}`,
           ]
           if (seen.join() !== expected.join())
             throw new Error(`opened with ${seen.join('; ')}`)
@@ -127,14 +139,39 @@ export async function checkShell(
         // The shell's guard is on the class: on the object it goes when WebKit remakes that.
         if (Object.keys(navigator.mediaDevices ?? {}).length > 0)
           throw new Error('the guard is on navigator.mediaDevices itself')
-        const camera = await Promise.resolve()
-          .then(() => navigator.mediaDevices.getUserMedia({ video: true }))
-          .then(
-            () => 'given',
-            () => 'refused'
-          )
-        if (camera !== 'refused')
-          throw new Error('the page was given the camera')
+        // On Apple the guard itself has to answer: what gets past it ends an app that has the
+        // camera's usage string and no microphone's.
+        let reads = 0
+        // No, and then yes: read once, it asks for nothing, which is WebKit's own error.
+        const twice = {
+          get audio() {
+            return reads++ > 0
+          },
+        }
+        for (const wants of [
+          { video: true },
+          { audio: true },
+          { audio: true, video: true },
+          // WebKit takes null for a yes.
+          { audio: null },
+          { video: null },
+          twice,
+        ] as any[]) {
+          const answer = await Promise.resolve()
+            .then(() => navigator.mediaDevices.getUserMedia(wants))
+            .then(
+              () => 'given',
+              (error) => `${error.name}: ${error.message}`
+            )
+          if (answer === 'given')
+            throw new Error('the page was given the camera or microphone')
+          const guarded =
+            wants === twice
+              ? answer.startsWith('TypeError')
+              : answer.includes('not declared in the config')
+          if (target === 'ios' && !guarded)
+            throw new Error(`something else answered: ${answer}`)
+        }
       },
     ],
     [

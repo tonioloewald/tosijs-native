@@ -365,7 +365,11 @@ shell check or a test.
   that accepts images (or has no `accept`) offers Take Photo, which kills an app with no
   camera usage string (WebKit bug 236981): every app that declares neither camera nor `takePhoto`.
   Without either, the Swift shell now opens such an input for any file, from Files (the hello page
-  checks it). Android's WebView opens no chooser unless the app answers `onShowFileChooser`,
+  checks it). The first rule listed what was dangerous, and until 0.17.0 let through what else
+  WebKit takes for a picture or a film: `audio/*`, `*/*`, `.mpg`, any extension it has no MIME type
+  for, such as `.opml`, and anything that isn't a plain MIME type, such as
+  `text/plain;charset=utf-8`. It lists what is safe now, and a test runs it against WebKit's rule
+  (`FileChooserTests.swift`). A few unusual ways of opening an input are still not seen (#6374). Android's WebView opens no chooser unless the app answers `onShowFileChooser`,
   which the Kotlin shell did not: Restore from a file in the first app built on this would have
   done nothing. It now opens the system's document picker (`bin/files-android.ts`).
 - **The capabilities work made the JS half need a browser**, the same day decision 5 was
@@ -405,8 +409,8 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.16.0 (2027-01-01) 112 cases pass on the iOS Simulator, 95 on
-the Android emulator, 92 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
+watched it work in a screenshot. At 0.17.0 (2027-01-01) 113 cases pass on the iOS Simulator, 95 on
+the Android emulator, 93 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the

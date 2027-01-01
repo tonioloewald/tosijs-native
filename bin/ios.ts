@@ -566,7 +566,8 @@ export function prefixProblem(
   )
 }
 
-// What each permission's reason is called in an Apple app.
+// What each permission's reason is called in an Apple app. Every capability with a reason is here:
+// one left out would build with its translations dropped, so the build refuses it.
 const USAGE_KEYS: Record<string, string[]> = {
   camera: ['NSCameraUsageDescription'],
   takePhoto: ['NSCameraUsageDescription'],
@@ -576,6 +577,8 @@ const USAGE_KEYS: Record<string, string[]> = {
     'NSLocationUsageDescription',
     'NSLocationWhenInUseUsageDescription',
   ],
+  // No system asks for it with a sentence: WebKit has its own, and the shell answers that.
+  motion: [],
 }
 
 // The config's languages: a folder each, `<language>.lproj`, in the app's resources. They are what
@@ -594,14 +597,19 @@ export async function appleLanguages(
     const asked = Object.entries(app.reasons).filter(
       ([capability]) => !unasked.includes(capability)
     )
-    const said = asked.flatMap(([capability, reasons]) =>
-      (USAGE_KEYS[capability] ?? []).map(
+    const said = asked.flatMap(([capability, reasons]) => {
+      const keys = USAGE_KEYS[capability]
+      if (!keys)
+        throw new Error(
+          `bin/ios.ts USAGE_KEYS does not say what "${capability}" is asked for with`
+        )
+      return keys.map(
         (key) =>
           `\n  <key>${key}</key><string>${xml(
             reasons[language] ?? reasons[own]
           )}</string>`
       )
-    )
+    })
     const strings = join(folder, 'InfoPlist.strings')
     await writeFile(
       strings,

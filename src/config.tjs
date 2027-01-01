@@ -59,8 +59,8 @@ capabilities: {
 
 | capability | value | what it allows |
 | --- | --- | --- |
-| `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
-| `takePhoto` | the reason, as the player is shown it | on an iPhone or iPad, a file input for pictures (`accept="image/*"`) offers Take Photo and the photo library; the page itself never gets the camera. Without `takePhoto` or `camera` it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system's picker, and where no camera permission is asked for. One that could bring a film as well (no `accept`, or `video/*`) still opens Files. `camera` allows this too: declare one of them |
+| `camera`, `microphone`, `motion` | the reason, as the player is shown it (no system shows `motion`'s today) | the web build may use that device permission (`getUserMedia`, device motion) |
+| `takePhoto` | the reason, as the player is shown it | on an iPhone or iPad, a file input for pictures (`accept="image/*"`) offers Take Photo and the photo library; the page itself never gets the camera. Without `takePhoto` or `camera` it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system's picker, and where no camera permission is asked for. An input that could bring a film as well (no `accept`) offers pictures and Files, and one for films alone opens Files: a film needs `camera` and `microphone` both. `camera` allows this too: declare one of them |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `deviceBackup` | `true` | the app's own data (the save file, the `files` folder and the settings) goes into the device's own backup on Android too (Google's automatic backup, in the player's own Google account), as an app's storage already does in iOS's iCloud and computer backups: restored on a new phone, never synced between devices. Downloads are left out: they can be fetched again. tosijs-native sets no size limit of its own (unlike `cloudSaves`), but Google keeps at most 25 MB per app and backs up nothing to the cloud past it (a transfer to a new phone has no limit). End-to-end encrypted with the screen lock on Android 9 and later, where one is set. `native.can` says yes on Android and iOS, not on the Mac, where Time Machine is the user's choice |
@@ -103,9 +103,10 @@ capabilities: {
 }
 ```
 
-A reason (of `camera`, `takePhoto`, `microphone`, `motion`, `siri`, or `location`) is one
-sentence for everybody, or one for each language, as above: the app's own language has to be
-among them, and a language with none of its own is shown that one. The codes are the web's own:
+A reason (of `camera`, `takePhoto`, `microphone`, `siri`, or `location`) is one sentence for
+everybody, or one for each language, as above; location's goes in its long form,
+`location: { reason: { fi: '…', en: '…' } }`. The app's own language has to be among them, and
+a language with none of its own is shown that one. The codes are the web's own:
 `fi`, `pt-BR`, `zh-Hans`. The page chooses its language as on the web (`navigator.languages`),
 and the list changes nothing there. Google Play takes an app's languages from its store listing.
 
@@ -549,7 +550,7 @@ function locationProblems(value, languages) {
     return problems.length > 0 ? problems : locationProblems({ ...value, reason: 'given' }, languages)
   }
   const reasoned = (reason) => typeof reason == 'string' && reason.trim() != ''
-  const shape = "capability \"location\" is declared by its reason (location: 'to show the shops near you'), or { reason, background, approximate }"
+  const shape = "capability \"location\" is declared by its reason (location: 'to show the shops near you'), or { reason, background, approximate }, where the reason can be one for each language: location: { reason: { en: '…', fi: '…' } }"
   if (typeof value == 'string') return reasoned(value) ? [] : [shape]
   if (value == null || typeof value != 'object' || Array.isArray(value) || !reasoned(value.reason)) return [shape]
   const problems = []

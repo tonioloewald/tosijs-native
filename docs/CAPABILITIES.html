@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=86f72d7e0c93" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=58b204644426" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -516,7 +516,11 @@ shell answers. The page is stopped before it asks, on <code>MediaDevices.prototy
 that accepts images (or has no <code>accept</code>) offers Take Photo, which kills an app with no
 camera usage string (WebKit bug 236981): every app that declares neither camera nor <code>takePhoto</code>.
 Without either, the Swift shell now opens such an input for any file, from Files (the hello page
-checks it). Android&#39;s WebView opens no chooser unless the app answers <code>onShowFileChooser</code>,
+checks it). The first rule listed what was dangerous, and until 0.17.0 let through what else
+WebKit takes for a picture or a film: <code>audio/*</code>, <code>*/*</code>, <code>.mpg</code>, any extension it has no MIME type
+for, such as <code>.opml</code>, and anything that isn&#39;t a plain MIME type, such as
+<code>text/plain;charset=utf-8</code>. It lists what is safe now, and a test runs it against WebKit&#39;s rule
+(<code>FileChooserTests.swift</code>). A few unusual ways of opening an input are still not seen (#6374). Android&#39;s WebView opens no chooser unless the app answers <code>onShowFileChooser</code>,
 which the Kotlin shell did not: Restore from a file in the first app built on this would have
 done nothing. It now opens the system&#39;s document picker (<code>bin/files-android.ts</code>).</li>
 <li><strong>The capabilities work made the JS half need a browser</strong>, the same day decision 5 was
@@ -555,8 +559,8 @@ is a question for spike 1, not for this work.</li>
 </ul>
 <h2 id="where-each-stands">Where each stands</h2>
 <p>&quot;Contract&quot; means its cases pass in that shell&#39;s own web view, unattended. &quot;Seen&quot; means I
-watched it work in a screenshot. At 0.16.0 (2027-01-01) 112 cases pass on the iOS Simulator, 95 on
-the Android emulator, 92 in the Mac&#39;s Swift shell and 77 in Tauri&#39;s, and none fail; a case a shell
+watched it work in a screenshot. At 0.17.0 (2027-01-01) 113 cases pass on the iOS Simulator, 95 on
+the Android emulator, 93 in the Mac&#39;s Swift shell and 77 in Tauri&#39;s, and none fail; a case a shell
 can&#39;t be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the

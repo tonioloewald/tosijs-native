@@ -619,6 +619,19 @@ if (inShell && phase !== 'second') {
         named.click()
         const backup = input('.json,application/json')
         backup.click()
+        // What WebKit takes for a film, for anything, or for a type it doesn't know.
+        const others = [
+          'audio/*',
+          '*/*',
+          '.mpg',
+          '.opml',
+          '.dng',
+          'text/plain;charset=utf-8',
+        ].map((accept) => {
+          const element = input(accept, true)
+          element.click()
+          return [`click() on one with accept="${accept}"`, element] as const
+        })
         const seen = (element: HTMLInputElement) =>
           `accept "${element.getAttribute('accept')}"${
             element.hasAttribute('capture') ? ' with capture' : ''
@@ -627,6 +640,7 @@ if (inShell && phase !== 'second') {
           ['a tapped input with no accept', tapped],
           ['click() on one for photos (image/*, capture)', photo],
           ['click() on one naming image files (.png, .heic)', named],
+          ...others,
         ] as const) {
           if (seen(element) !== 'accept "application/octet-stream"')
             throw new Error(`${what} was opened with ${seen(element)}`)
@@ -635,6 +649,32 @@ if (inShell && phase !== 'second') {
           throw new Error(
             `one for JSON, which offers no camera, was changed: ${seen(backup)}`
           )
+      },
+    ],
+    [
+      "shell: the page's own request for the camera is stopped before the system sees it (it would end an app that declares only the microphone)",
+      async () => {
+        // This app is that one. The guard is the Swift shell's; the others refuse in their own.
+        if (where.shell !== 'swift')
+          return `skipped on ${where.shell}: only Apple's system ends an app for asking`
+        if (!navigator.mediaDevices)
+          return 'skipped: this web view gives the page no media devices'
+        // On the object, and not its class, the guard goes when WebKit makes the object again.
+        if (Object.keys(navigator.mediaDevices).length > 0)
+          throw new Error('the guard is on navigator.mediaDevices itself')
+        // WebKit takes null for a yes.
+        for (const wants of [{ video: true }, { audio: true, video: null }]) {
+          const answer = await navigator.mediaDevices
+            .getUserMedia(wants as MediaStreamConstraints)
+            .then(
+              () => 'the camera was given',
+              (error) => String(error.message)
+            )
+          if (!answer.includes('not declared in the config'))
+            throw new Error(
+              `the guard did not answer ${JSON.stringify(wants)}: ${answer}`
+            )
+        }
       },
     ],
     [

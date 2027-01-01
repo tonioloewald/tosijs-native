@@ -3,9 +3,9 @@
   "gzip": {
     "contract.js": 25064,
     "controls.js": 16912,
-    "index.js": 13210,
+    "index.js": 13209,
     "look.js": 6011,
-    "shared.js": 48897,
+    "shared.js": 48937,
     "ui.js": 363
   }
 }

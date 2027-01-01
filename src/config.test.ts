@@ -628,6 +628,9 @@ test('the app’s languages: its own first, each once, as the web writes them', 
     'language 7 is not a code such as fi, pt-BR or zh-Hans',
     'language "fi" is listed twice',
   ])
+  // Each becomes a folder's name in the app.
+  for (const code of ['../../etc', 'fi/../x', 'fi\n', 'fi\u0000', '__proto__'])
+    expect(problems([code])).toHaveLength(1)
 })
 
 test('a reason may be given in each of the app’s languages, its own among them', () => {
@@ -766,7 +769,7 @@ test('location is its reason, or { reason, background, approximate }, read in th
     []
   )
   const shape =
-    'capability "location" is declared by its reason (location: \'to show the shops near you\'), or { reason, background, approximate }'
+    "capability \"location\" is declared by its reason (location: 'to show the shops near you'), or { reason, background, approximate }, where the reason can be one for each language: location: { reason: { en: '…', fi: '…' } }"
   for (const wrong of [true, '', { background: true }, ['x']])
     expect(declare(wrong)).toEqual([shape])
   expect(declare({ reason: 'r', always: true, approximate: 'yes' })).toEqual([

@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=86f72d7e0c93" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=58b204644426" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -203,10 +203,12 @@ that can request them, even one that never does. <code>takePhoto</code> is the c
 none of its code. Each of the config&#39;s <code>languages</code> is a folder, <code>&lt;language&gt;.lproj</code>, holding
 what that language is shown when a permission is asked for, and the first is the app&#39;s own
 (<code>CFBundleDevelopmentRegion</code>): App Store Connect takes the languages on the app&#39;s page from
-them. Without <code>camera</code> or <code>takePhoto</code>, a file input that
-would offer Take Photo (one with no <code>accept</code>, or naming images or video) is opened to
-take any file instead, from Files, where images can still be picked: Take Photo kills an
-app with no camera usage string (WebKit bug 236981). With <code>appLinks</code>, the Associated
+them. Without <code>camera</code> or <code>takePhoto</code>, a file input is
+opened as it is written only when every kind in its <code>accept</code> is one iOS has no camera for
+(documents, text, sound by its exact type…). Any other (no <code>accept</code>, images, video, <code>audio/*</code>,
+an extension iOS has no type for) is opened to take any file instead, from Files, where images
+can still be picked: Take Photo kills an app with no camera usage string (WebKit bug 236981).
+With one of those and no <code>microphone</code>, pictures are offered and films are not. With <code>appLinks</code>, the Associated
 Domains entitlement (<code>applinks:&lt;domain&gt;</code> for each declared domain) in iOS device, store and
 debug Simulator builds; the site serves <code>appSiteAssociation(config, team)</code> at
 <code>/.well-known/apple-app-site-association</code>. Not on the Mac, where the entitlement needs a

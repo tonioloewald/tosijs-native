@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=86f72d7e0c93" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=58b204644426" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="config.tjs">
 <h1 id="config">Config</h1>
 <p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
@@ -91,13 +91,13 @@ permissions the config declares, and its bridge refuses the rest.</p>
 </thead>
 <tbody><tr>
 <td><code>camera</code>, <code>microphone</code>, <code>motion</code></td>
-<td>the reason, as the player is shown it</td>
+<td>the reason, as the player is shown it (no system shows <code>motion</code>&#39;s today)</td>
 <td>the web build may use that device permission (<code>getUserMedia</code>, device motion)</td>
 </tr>
 <tr>
 <td><code>takePhoto</code></td>
 <td>the reason, as the player is shown it</td>
-<td>on an iPhone or iPad, a file input for pictures (<code>accept=&quot;image/*&quot;</code>) offers Take Photo and the photo library; the page itself never gets the camera. Without <code>takePhoto</code> or <code>camera</code> it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system&#39;s picker, and where no camera permission is asked for. One that could bring a film as well (no <code>accept</code>, or <code>video/*</code>) still opens Files. <code>camera</code> allows this too: declare one of them</td>
+<td>on an iPhone or iPad, a file input for pictures (<code>accept=&quot;image/*&quot;</code>) offers Take Photo and the photo library; the page itself never gets the camera. Without <code>takePhoto</code> or <code>camera</code> it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system&#39;s picker, and where no camera permission is asked for. An input that could bring a film as well (no <code>accept</code>) offers pictures and Files, and one for films alone opens Files: a film needs <code>camera</code> and <code>microphone</code> both. <code>camera</code> allows this too: declare one of them</td>
 </tr>
 <tr>
 <td><code>location</code></td>
@@ -208,9 +208,10 @@ capabilities<span class="token operator">:</span> <span class="token punctuation
   <span class="token punctuation">}</span><span class="token punctuation">,</span>
 <span class="token punctuation">}</span>
 </code></pre>
-<p>A reason (of <code>camera</code>, <code>takePhoto</code>, <code>microphone</code>, <code>motion</code>, <code>siri</code>, or <code>location</code>) is one
-sentence for everybody, or one for each language, as above: the app&#39;s own language has to be
-among them, and a language with none of its own is shown that one. The codes are the web&#39;s own:
+<p>A reason (of <code>camera</code>, <code>takePhoto</code>, <code>microphone</code>, <code>siri</code>, or <code>location</code>) is one sentence for
+everybody, or one for each language, as above; location&#39;s goes in its long form,
+<code>location: { reason: { fi: &#39;…&#39;, en: &#39;…&#39; } }</code>. The app&#39;s own language has to be among them, and
+a language with none of its own is shown that one. The codes are the web&#39;s own:
 <code>fi</code>, <code>pt-BR</code>, <code>zh-Hans</code>. The page chooses its language as on the web (<code>navigator.languages</code>),
 and the list changes nothing there. Google Play takes an app&#39;s languages from its store listing.</p>
 <h2 id="location">Location</h2>

@@ -144,10 +144,12 @@ the app with only what the config declares:
   none of its code. Each of the config's `languages` is a folder, `<language>.lproj`, holding
   what that language is shown when a permission is asked for, and the first is the app's own
   (`CFBundleDevelopmentRegion`): App Store Connect takes the languages on the app's page from
-  them. Without `camera` or `takePhoto`, a file input that
-  would offer Take Photo (one with no `accept`, or naming images or video) is opened to
-  take any file instead, from Files, where images can still be picked: Take Photo kills an
-  app with no camera usage string (WebKit bug 236981). With `appLinks`, the Associated
+  them. Without `camera` or `takePhoto`, a file input is
+  opened as it is written only when every kind in its `accept` is one iOS has no camera for
+  (documents, text, sound by its exact type…). Any other (no `accept`, images, video, `audio/*`,
+  an extension iOS has no type for) is opened to take any file instead, from Files, where images
+  can still be picked: Take Photo kills an app with no camera usage string (WebKit bug 236981).
+  With one of those and no `microphone`, pictures are offered and films are not. With `appLinks`, the Associated
   Domains entitlement (`applinks:<domain>` for each declared domain) in iOS device, store and
   debug Simulator builds; the site serves `appSiteAssociation(config, team)` at
   `/.well-known/apple-app-site-association`. Not on the Mac, where the entitlement needs a

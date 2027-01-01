@@ -1977,16 +1977,6 @@ func webRoot() -> URL {
 }
 
 #if os(iOS)
-// On iOS a file input that accepts images, or anything (no accept), opens a menu with Take
-// Photo, and picking it kills an app with no camera usage string (WebKit bug 236981, open
-// since 2022): every app that declares neither camera nor takePhoto. WebKit's chooser is private, so the
-// shell cannot take Take Photo out of it; instead, as a file input is opened (a tap, a label,
-// the keyboard, click() or showPicker(), on an input in the page or not), one that would offer
-// the camera is made to accept any file (public.data, which WebKit does not count as an
-// image) and loses `capture`. The chooser then goes straight to Files, where images can still
-// be picked. Declaring camera or takePhoto brings back Take Photo and the photo library (board
-// #4807). With takePhoto alone, only for an input of pictures: one that could bring a film as
-// well offers Take Video, which needs the microphone too, and this app declares no microphone for it.
 // A native app's page doesn't zoom. iOS's web view lets a pinch, or a quick second tap (on a
 // skip button pressed twice, say), zoom the page unless its viewport says otherwise, which an app's
 // page rarely does (the owner, 2026-12-08: "It's easy to accidentally zoom it now"). So the
@@ -2043,50 +2033,6 @@ let noPageZoom = """
     })()
     """
 
-func fileChooserScript(takesPhotos: Bool) -> String { """
-    (() => {
-      const ANY_FILE = 'application/octet-stream'
-      // Extensions iOS takes for images or video, either of which brings the camera.
-      const FILMS = ['mov', 'mp4', 'm4v', '3gp', 'avi', 'webm', 'mkv']
-      const SHOWN = \(takesPhotos) ? FILMS : ['jpg', 'jpeg', 'png', 'gif', 'heic', 'heif', 'webp', 'avif',
-        'tif', 'tiff', 'bmp', 'svg', 'ico', ...FILMS]
-      const offersCamera = (accept) => {
-        const kinds = accept.split(',').map((kind) => kind.trim().toLowerCase()).filter(Boolean)
-        return kinds.length === 0 || kinds.some((kind) =>
-          (!\(takesPhotos) && kind.startsWith('image/')) || kind.startsWith('video/') ||
-          SHOWN.includes(kind.startsWith('.') ? kind.slice(1) : kind))
-      }
-      let told = false
-      const tame = (input) => {
-        if (!input || input.localName !== 'input' || input.type !== 'file') return
-        if (!offersCamera(input.getAttribute('accept') || '')) {
-          if (!\(takesPhotos)) input.removeAttribute('capture')
-          return
-        }
-        input.removeAttribute('capture')
-        input.setAttribute('accept', ANY_FILE)
-        if (told) return
-        told = true
-        console.warn(\(takesPhotos)
-          ? 'tosijs-native: this app declares takePhoto, which is for pictures alone, so a file ' +
-            'chooser that could bring a film as well offers Files instead. Give the input ' +
-            'accept="image/*" for Take Photo and the photo library.'
-          : 'tosijs-native: this app declares neither takePhoto nor camera, so a file chooser that ' +
-            'would offer Take Photo (which crashes an app without it) offers Files instead. ' +
-            'Declare takePhoto in the config for Take Photo and the photo library.')
-      }
-      // On the window, capturing: before any listener of the page's.
-      addEventListener('click', (event) => tame(event.composedPath()[0]), true)
-      const proto = HTMLInputElement.prototype
-      const click = proto.click
-      proto.click = function () { tame(this); return click.call(this) }
-      if (proto.showPicker) {
-        const showPicker = proto.showPicker
-        proto.showPicker = function () { tame(this); return showPicker.call(this) }
-      }
-    })()
-    """
-}
 #endif
 
 // The configured web view both apps put in their window: the bridge handler, the scheme,
@@ -2124,12 +2070,18 @@ public func makeWebView(bridge: Bridge, safeArea: [Double]? = nil) -> WKWebView 
               const proto = window.MediaDevices && MediaDevices.prototype
               if (!proto || !proto.getUserMedia) return
               const real = proto.getUserMedia
-              proto.getUserMedia = function (constraints) {
-                const wants = constraints || {}
-                if ((wants.video && !\(capture.camera)) || (wants.audio && !\(capture.microphone))) {
-                  return Promise.reject(new DOMException('tosijs-native: not declared in the config', 'NotAllowedError'))
+              const { apply } = Reflect
+              // As WebKit reads each member: null and any object are constraints, so they ask; anything
+              // else asks when it is true.
+              const asks = (wants) => wants !== undefined && (wants === null || Object(wants) === wants || Boolean(wants))
+              // Each member is read once, and what was read is what is passed on: an object that
+              // answers differently the second time is asked only once.
+              proto.getUserMedia = async function (constraints) {
+                const { video, audio, ...others } = constraints ?? {}
+                if ((asks(video) && !\(capture.camera)) || (asks(audio) && !\(capture.microphone))) {
+                  throw new DOMException('tosijs-native: not declared in the config', 'NotAllowedError')
                 }
-                return real.call(this, constraints)
+                return apply(real, this, [{ ...others, video, audio }])
               }
             })()
             """
@@ -2145,10 +2097,11 @@ public func makeWebView(bridge: Bridge, safeArea: [Double]? = nil) -> WKWebView 
     }
     config.userContentController.addUserScript(
         WKUserScript(source: noPageZoom, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-    if bridge.shell.bundled["camera"] == nil {
+    // Both declared, every file input may offer all it has. Fewer, and some would end the app (FileChooser.swift).
+    if !capture.camera || !capture.microphone {
         config.userContentController.addUserScript(
             WKUserScript(
-                source: fileChooserScript(takesPhotos: bridge.shell.bundled["takePhoto"] != nil),
+                source: fileChooserScript(takesPhotos: capture.camera || bridge.shell.bundled["takePhoto"] != nil),
                 injectionTime: .atDocumentStart, forMainFrameOnly: false))
     }
     #endif

@@ -255,10 +255,12 @@ the app with only what the config declares:
   none of its code. Each of the config's `languages` is a folder, `<language>.lproj`, holding
   what that language is shown when a permission is asked for, and the first is the app's own
   (`CFBundleDevelopmentRegion`): App Store Connect takes the languages on the app's page from
-  them. Without `camera` or `takePhoto`, a file input that
-  would offer Take Photo (one with no `accept`, or naming images or video) is opened to
-  take any file instead, from Files, where images can still be picked: Take Photo kills an
-  app with no camera usage string (WebKit bug 236981). With `appLinks`, the Associated
+  them. Without `camera` or `takePhoto`, a file input is
+  opened as it is written only when every kind in its `accept` is one iOS has no camera for
+  (documents, text, sound by its exact type…). Any other (no `accept`, images, video, `audio/*`,
+  an extension iOS has no type for) is opened to take any file instead, from Files, where images
+  can still be picked: Take Photo kills an app with no camera usage string (WebKit bug 236981).
+  With one of those and no `microphone`, pictures are offered and films are not. With `appLinks`, the Associated
   Domains entitlement (`applinks:<domain>` for each declared domain) in iOS device, store and
   debug Simulator builds; the site serves `appSiteAssociation(config, team)` at
   `/.well-known/apple-app-site-association`. Not on the Mac, where the entitlement needs a
@@ -857,7 +859,11 @@ shell check or a test.
   that accepts images (or has no `accept`) offers Take Photo, which kills an app with no
   camera usage string (WebKit bug 236981): every app that declares neither camera nor `takePhoto`.
   Without either, the Swift shell now opens such an input for any file, from Files (the hello page
-  checks it). Android's WebView opens no chooser unless the app answers `onShowFileChooser`,
+  checks it). The first rule listed what was dangerous, and until 0.17.0 let through what else
+  WebKit takes for a picture or a film: `audio/*`, `*/*`, `.mpg`, any extension it has no MIME type
+  for, such as `.opml`, and anything that isn't a plain MIME type, such as
+  `text/plain;charset=utf-8`. It lists what is safe now, and a test runs it against WebKit's rule
+  (`FileChooserTests.swift`). A few unusual ways of opening an input are still not seen (#6374). Android's WebView opens no chooser unless the app answers `onShowFileChooser`,
   which the Kotlin shell did not: Restore from a file in the first app built on this would have
   done nothing. It now opens the system's document picker (`bin/files-android.ts`).
 - **The capabilities work made the JS half need a browser**, the same day decision 5 was
@@ -897,8 +903,8 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.16.0 (2027-01-01) 112 cases pass on the iOS Simulator, 95 on
-the Android emulator, 92 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
+watched it work in a screenshot. At 0.17.0 (2027-01-01) 113 cases pass on the iOS Simulator, 95 on
+the Android emulator, 93 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
 emulator. The examples are installed on it and on an iPhone 14 Pro and 17 Pro Max, for the
@@ -1650,8 +1656,8 @@ capabilities: {
 
 | capability | value | what it allows |
 | --- | --- | --- |
-| `camera`, `microphone`, `motion` | the reason, as the player is shown it | the web build may use that device permission (`getUserMedia`, device motion) |
-| `takePhoto` | the reason, as the player is shown it | on an iPhone or iPad, a file input for pictures (`accept="image/*"`) offers Take Photo and the photo library; the page itself never gets the camera. Without `takePhoto` or `camera` it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system's picker, and where no camera permission is asked for. One that could bring a film as well (no `accept`, or `video/*`) still opens Files. `camera` allows this too: declare one of them |
+| `camera`, `microphone`, `motion` | the reason, as the player is shown it (no system shows `motion`'s today) | the web build may use that device permission (`getUserMedia`, device motion) |
+| `takePhoto` | the reason, as the player is shown it | on an iPhone or iPad, a file input for pictures (`accept="image/*"`) offers Take Photo and the photo library; the page itself never gets the camera. Without `takePhoto` or `camera` it opens Files, where a picture can still be picked. Needs nothing on Android, whose file inputs open the system's picker, and where no camera permission is asked for. An input that could bring a film as well (no `accept`) offers pictures and Files, and one for films alone opens Files: a film needs `camera` and `microphone` both. `camera` allows this too: declare one of them |
 | `location` | the reason, or `{ reason, background, approximate }` | `native.location`: where the device is, while the app is in use, and with `background` a route the player starts that keeps recording when they leave the app |
 | `cloudSaves` | `true` | saves survive a reinstall and follow the player to their other devices, where the platform has a cloud store |
 | `deviceBackup` | `true` | the app's own data (the save file, the `files` folder and the settings) goes into the device's own backup on Android too (Google's automatic backup, in the player's own Google account), as an app's storage already does in iOS's iCloud and computer backups: restored on a new phone, never synced between devices. Downloads are left out: they can be fetched again. tosijs-native sets no size limit of its own (unlike `cloudSaves`), but Google keeps at most 25 MB per app and backs up nothing to the cloud past it (a transfer to a new phone has no limit). End-to-end encrypted with the screen lock on Android 9 and later, where one is set. `native.can` says yes on Android and iOS, not on the Mac, where Time Machine is the user's choice |
@@ -1694,9 +1700,10 @@ capabilities: {
 }
 ```
 
-A reason (of `camera`, `takePhoto`, `microphone`, `motion`, `siri`, or `location`) is one
-sentence for everybody, or one for each language, as above: the app's own language has to be
-among them, and a language with none of its own is shown that one. The codes are the web's own:
+A reason (of `camera`, `takePhoto`, `microphone`, `siri`, or `location`) is one sentence for
+everybody, or one for each language, as above; location's goes in its long form,
+`location: { reason: { fi: '…', en: '…' } }`. The app's own language has to be among them, and
+a language with none of its own is shown that one. The codes are the web's own:
 `fi`, `pt-BR`, `zh-Hans`. The page chooses its language as on the web (`navigator.languages`),
 and the list changes nothing there. Google Play takes an app's languages from its store listing.
 

@@ -16,8 +16,8 @@ look 5.9 kb, and ui 0.4 kb; 0.9 kb more than 0.16.0, all in shared: the config's
 - **`languages`**: the app's languages, its own first (`['fi', 'sv', 'en']`). The App Store's page lists them,
   and Apple's own words inside the app (Copy, Take Photo) follow them. An app that doesn't say is in English
   as far as Apple knows, whatever its page says: add it to any app that isn't in English alone (#5900).
-- **A permission's reason in each language**: `{ fi: '…', en: '…' }` wherever a reason goes (`camera`,
-  `takePhoto`, `microphone`, `motion`, `siri`, `location`). One sentence for everybody still works.
+- **A permission's reason in each language**: `{ fi: '…', en: '…' }` in place of the sentence (`camera`,
+  `takePhoto`, `microphone`, `siri`, and `location: { reason: { … } }`). One sentence for everybody still works.
   `permissionReasons(config)` reads them.
 - **`takePhoto`**: a file input for pictures offers Take Photo and the photo library on an iPhone or iPad, and
   nothing else of the camera: the page can't have it, and Android asks for no permission. An app that declared
@@ -27,12 +27,21 @@ look 5.9 kb, and ui 0.4 kb; 0.9 kb more than 0.16.0, all in shared: the config's
 ### Changed
 
 - With no camera declared, the console's advice on a file input that opens Files names `takePhoto`.
+- **An app with `camera` and no `microphone` is offered no film by a file input** (iOS): a film needs both. An
+  input with no `accept` offers pictures and Files, and `video/*` opens Files. Declare both for Take Video.
+- A file input naming a kind the shell doesn't know to be safe opens Files with every file to choose from
+  (iOS), in an app without both `camera` and `microphone`: `.opml` and `.gpx`, which offered the camera before, and a
+  few that didn't, such as `.rar`. The usual documents, archives, and sounds keep their filter.
 
 ### Fixed
 
+- **A file input could still offer the camera to an app that doesn't declare it** (iOS), and picking it ends the
+  app: `accept="audio/*"`, `*/*`, `.mpg`, `.opml`, `text/plain;charset=utf-8`, and others that WebKit takes for a
+  picture, a film, or anything at all. Since 0.6.0. An app with a file input for sound or for a backup should update.
 - **A page could ask for the undeclared one of camera and microphone after all** (Apple), which ends the app:
   the guard sat on `navigator.mediaDevices`, which WebKit drops and makes again without it. It is on the class
-  now. Only an app that declares one of the two, and whose page asks for the other, could meet it.
+  now. So did a request with `null` for the other (`{ audio: true, video: null }`), which WebKit takes for
+  yes. Only an app that declares one of the two, and whose page asks for the other, could meet either.
 
 ## [0.16.0] - 2027-01-01
 

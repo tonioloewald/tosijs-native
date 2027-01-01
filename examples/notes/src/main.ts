@@ -46,13 +46,24 @@ async function list() {
 const mark = () => {
   app.titles.value = marked(app.titles.value.map(({ title }) => title))
 }
+// Both files are read before anything changes, so one note's photo is never shown, or saved,
+// under another's name; the last one asked for wins, and a note that can't be read says so.
+let opened = 0
 async function open(title: string) {
+  const turn = ++opened
+  const read = await Promise.all([
+    files.readText(`${title}.txt`),
+    files.readText(`${title}.photo`),
+  ]).catch(() => null)
+  if (turn !== opened) return
+  if (!read) return say(`“${title}” can't be read just now.`, 'warn')
   app.name.value = title
-  app.text.value = (await files.readText(`${title}.txt`)) ?? ''
-  app.photo.value = (await files.readText(`${title}.photo`)) ?? ''
+  app.text.value = read[0] ?? ''
+  app.photo.value = read[1] ?? ''
   mark()
 }
 function fresh() {
+  opened++
   app.name.value = ''
   app.text.value = ''
   app.photo.value = ''
@@ -61,11 +72,14 @@ function fresh() {
 async function save() {
   if (fileOf(app.name.value) === '.txt')
     return say('Give the note a name first.', 'warn')
-  const saved = await files.writeText(fileOf(app.name.value), app.text.value)
-  if (app.photo.value)
-    await files.writeText(photoOf(app.name.value), app.photo.value)
-  if (saved) say('Saved.', 'success')
-  else say('Not saved: this device has nowhere to keep notes.', 'warn')
+  const [name, text, photo] = [app.name, app.text, app.photo].map(
+    (part) => part.value
+  )
+  const saved = await files.writeText(fileOf(name), text)
+  const photoSaved = !photo || (await files.writeText(photoOf(name), photo))
+  if (!saved) say('Not saved: this device has nowhere to keep notes.', 'warn')
+  else if (!photoSaved) say('Saved without its photo: no room for it.', 'warn')
+  else say('Saved.', 'success')
   await list()
 }
 async function remove() {
@@ -82,7 +96,10 @@ async function addPhoto(event: Event) {
   const [file] = chooser.files ?? []
   chooser.value = ''
   if (!file) return
+  const turn = opened
   const picture = await createImageBitmap(file).catch(() => null)
+  // Another note was opened meanwhile: the photo was for the one before.
+  if (turn !== opened) return
   if (!picture) return say('That file is not a picture.', 'warn')
   const scale = Math.min(1, 480 / picture.width)
   const sheet = document.createElement('canvas')
