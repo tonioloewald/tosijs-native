@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=04f4f4d9b253" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=428ec9d8547a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="config.tjs">
 <h1 id="config">Config</h1>
 <p>One file, <code>tosijs-native.config.ts</code>, describes the app to every target. Shells are generated
@@ -285,7 +285,7 @@ Four optional fields say where things are; each has a default.</p>
 <tr>
 <td><code>launch</code></td>
 <td>the launch screen: <code>{ background, image, fit, width }</code></td>
-<td>the system&#39;s plain screen</td>
+<td>the app&#39;s icon and name</td>
 </tr>
 <tr>
 <td><code>usesNonExemptEncryption</code></td>
@@ -300,13 +300,13 @@ if left out). Never give a pre-rounded icon: every system masks it itself.</p>
 <p>What the player sees from tapping the icon to the page&#39;s first frame. The build draws it
 twice, so it looks like one screen: as the system&#39;s own launch screen (a storyboard on iOS,
 the splash screen on Android), and as the shell&#39;s view over the web view, which stays until
-the page calls <code>native.ready()</code>.</p>
+the page calls <code>native.ready()</code>. Say nothing and it is the app&#39;s icon, with its name under it.</p>
 <pre><code class="language-typescript" data-highlighted>launch<span class="token operator">:</span> <span class="token punctuation">{</span>
   background<span class="token operator">:</span> <span class="token string">'#101820'</span><span class="token punctuation">,</span>   <span class="token comment">// the colour (default: the icon's background, then white)</span>
   darkBackground<span class="token operator">:</span> <span class="token string">'#000000'</span><span class="token punctuation">,</span> <span class="token comment">// the colour in dark mode (default: background)</span>
   android<span class="token operator">:</span> <span class="token punctuation">{</span> background<span class="token operator">:</span> <span class="token string">'#fef7ff'</span><span class="token punctuation">,</span> darkBackground<span class="token operator">:</span> <span class="token string">'#141218'</span> <span class="token punctuation">}</span><span class="token punctuation">,</span>
                            <span class="token comment">// Android's own, where its look differs (default: the above)</span>
-  image<span class="token operator">:</span> <span class="token string">'splash.svg'</span><span class="token punctuation">,</span>     <span class="token comment">// an SVG or PNG, optional</span>
+  image<span class="token operator">:</span> <span class="token string">'splash.svg'</span><span class="token punctuation">,</span>     <span class="token comment">// an SVG or PNG in place of the icon and name; false: the colour alone</span>
   fit<span class="token operator">:</span> <span class="token string">'center'</span><span class="token punctuation">,</span>           <span class="token comment">// 'center': `width` points wide, in the middle (default)</span>
                            <span class="token comment">// 'contain': scaled to fit the screen, the colour around it</span>
                            <span class="token comment">// 'cover': scaled to fill the screen, cropped</span>
@@ -322,6 +322,8 @@ enough for the largest tablet (2732 pixels on its long side). Call <code>native.
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system&#39;s own splash, which can only show a colour and an icon,
 so there the image appears a moment after the colour.</p>
+<p>The name is black or white, whichever reads better on the colour. In a car (<code>car</code>), the first screen is
+the name and the system&#39;s spinner until the page gives its library: a car takes no picture there.</p>
 <p><code>usesNonExemptEncryption</code> answers the question App Store Connect otherwise asks of every
 build before it can be tested or reviewed: whether the app uses encryption that is not exempt
 from export rules. An app whose only encryption is the system&#39;s (HTTPS, and the web view&#39;s own
@@ -364,10 +366,11 @@ shells&#39; generated config all share.</p>
 <p><code>locationOptions(value)</code> is a <code>location</code> declaration in its long form,
 <code>{ reason, background, approximate }</code>, with the two switches false when left out.</p>
 <h2 id="the-launch-screen-1">The launch screen</h2>
-<p><code>launchScreen(config)</code> is the config&#39;s <code>launch</code> with its defaults filled in, or <code>null</code> when
-the config has none: <code>background</code> falls back to the icon&#39;s background, then white;
-<code>darkBackground</code> to <code>background</code>; <code>android</code>&#39;s colours to those, each the same way; <code>fit</code> to
-<code>&#39;center&#39;</code> and <code>width</code> to 200 points when there is an image.</p>
+<p><code>launchScreen(config)</code> is the config&#39;s <code>launch</code> with its defaults filled in: <code>background</code> falls
+back to the icon&#39;s background, then white; <code>darkBackground</code> to <code>background</code>; <code>android</code>&#39;s colours
+to those, each the same way; <code>fit</code> to <code>&#39;center&#39;</code> and <code>width</code> to 200 points when there is an image.
+With no image, <code>name</code> is the app&#39;s, drawn under its icon in <code>text</code> (<code>darkText</code> in dark mode): black
+or white, whichever stands out more. <code>name</code> is null with an image, and with <code>image: false</code>.</p>
 <h2 id="links-the-app-may-open">Links the app may open</h2>
 <p><code>allowedLink(entries, url)</code> returns the link when the <code>openExternal</code> entries allow it, and
 <code>null</code> when they do not. A link is allowed when it starts with an entry and means what it

@@ -38,9 +38,14 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     // The app's name and the system's spinner, where the list would be: it was blank (a tester's car,
     // 2027-01-01). A car draws no picture in an empty list, so not the icon.
     private func loading() -> CPListTemplate {
+        let list = named()
+        if #available(iOS 18.4, *) { list.showsSpinnerWhileEmpty = true }
+        return list
+    }
+
+    private func named() -> CPListTemplate {
         let list = CPListTemplate(title: nil, sections: [])
         list.emptyViewTitleVariants = [Self.name]
-        if #available(iOS 18.4, *) { list.showsSpinnerWhileEmpty = true }
         return list
     }
 
@@ -82,7 +87,7 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         // One tab, or none, needs no tab bar.
         let root: CPTemplate = templates.count > 1
             ? CPTabBarTemplate(templates: templates)
-            : templates.first ?? CPListTemplate(title: Self.name, sections: [])
+            : templates.first ?? named()
         car.setRootTemplate(root, animated: false, completion: nil)
     }
 

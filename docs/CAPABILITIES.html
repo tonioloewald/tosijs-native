@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="docs.json?v=04f4f4d9b253" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="docs.json?v=428ec9d8547a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="CAPABILITIES.md">
 <!--{ "pin": "top", "order": 3, "description": "What the contract covers beyond purchases, achievements and saves, how each capability is designed, and where it stands in each shell." }--><h1 id="capabilities-design-and-status">Capabilities: design and status</h1>
 <p><strong>Status (2026-12-14, 0.7.0):</strong> in the contract and passing in every shell, except where the
@@ -145,7 +145,7 @@ citizen of its platform:</p>
 </tr>
 <tr>
 <td>orientation and the launch screen (config)</td>
-<td>how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system&#39;s screen to the page&#39;s first frame</td>
+<td>how a phone or tablet is held; a launch screen of the app&#39;s icon and name, or an image (centred, fitted or filling), on a colour, the same from the system&#39;s screen to the page&#39;s first frame</td>
 </tr>
 </tbody></table>
 <p>Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
@@ -335,15 +335,17 @@ background watch with it records about one point every ten minutes on Android, w
 coarse requests to that. (<a href="https://github.com/tonioloewald/tosijs-native/blob/main/spikes/location-android.md"><code>spikes/location-android.md</code></a>,
 <a href="https://github.com/tonioloewald/tosijs-native/blob/main/spikes/location-apple.md"><code>spikes/location-apple.md</code></a>)</p>
 <h3 id="13-one-launch-screen-drawn-twice">13. One launch screen, drawn twice</h3>
-<p>What the player sees between the icon and the page is the config&#39;s <code>launch</code>: a colour and
-an image, <code>center</code>ed at a width, fitted (<code>contain</code>) or filling (<code>cover</code>). The system&#39;s own
+<p>What the player sees between the icon and the page is the config&#39;s <code>launch</code>: a colour, and on it the
+app&#39;s icon with its name under it, or an image, <code>center</code>ed at a width, fitted (<code>contain</code>) or filling
+(<code>cover</code>), or nothing (<code>image: false</code>). The system&#39;s own
 launch screen shows first and cannot wait for a web page, and a web view paints white until
 its page does (about 1.6 s with a page held back), so each shell also covers the web view
 with the same colour and image until <code>native.ready()</code>, or three seconds after the page
 loaded. On iOS the system&#39;s screen is a storyboard compiled with <code>ibtool</code> (the
 <code>UILaunchScreen</code> dictionary can only centre an image at its own size). On Android 12 and
 later the system&#39;s splash can only show a colour and an icon, masked to a circle, so it
-shows the colour and the image comes with the shell&#39;s view, a moment later. Seen on both:
+shows the colour and the image comes with the shell&#39;s view, a moment later; with no image it
+shows the icon, and the shell&#39;s view adds the name under it, the icon where it was. Seen on both:
 no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
 that builds. <code>orientation</code> is the Info.plist keys and Android&#39;s <code>screenOrientation</code>, one value for both
 or <code>{ phone, tablet }</code> apart (Android takes the phone&#39;s); on an iPad an app whose tablet
@@ -544,7 +546,7 @@ is a question for spike 1, not for this work.</li>
 </ul>
 <h2 id="where-each-stands">Where each stands</h2>
 <p>&quot;Contract&quot; means its cases pass in that shell&#39;s own web view, unattended. &quot;Seen&quot; means I
-watched it work in a screenshot. At 0.15.0 (2026-12-31) 112 cases pass on the iOS Simulator, 95 on
+watched it work in a screenshot. At 0.16.0 (2027-01-01) 112 cases pass on the iOS Simulator, 95 on
 the Android emulator, 92 in the Mac&#39;s Swift shell and 77 in Tauri&#39;s, and none fail; a case a shell
 can&#39;t be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
@@ -643,7 +645,7 @@ and the Mac&#39;s Settings… menu.</li>
 <tr>
 <td><code>library</code>, <code>siri</code>, <code>car</code></td>
 <td>contract (the library accepted; nothing asks)</td>
-<td>contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. <code>bun bin/library-ios.ts</code>: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. On an iPhone, by voice, locked and closed (2026-12-23): a show, an episode, the latest, a show the app doesn&#39;t follow, carrying on, and &quot;what&#39;s playing?&quot;, Siri naming what plays. <strong>Not yet seen:</strong> CarPlay&#39;s own screen</td>
+<td>contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. <code>bun bin/library-ios.ts</code>: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. On an iPhone, by voice, locked and closed (2026-12-23): a show, an episode, the latest, a show the app doesn&#39;t follow, carrying on, and &quot;what&#39;s playing?&quot;, Siri naming what plays. CarPlay&#39;s lists seen in the Simulator (its first screen and an empty tab, 2027-01-01) and working in a tester&#39;s car</td>
 <td>accepts the calls, reports none (Android Auto: #5798)</td>
 <td>accepts the calls, reports none</td>
 <td>contract (a test asks)</td>
@@ -807,7 +809,7 @@ devices: it needs an iCloud container, an entitlement and a profile for each. Op
 dialogs, and bundled assets served at the URLs an app already uses. (#3741)</li>
 <li><strong>Location while the app is closed</strong>: &quot;always&quot; permission, geofences, location in a
 background task run. Each costs a second prompt and a store review of its own.</li>
-<li><strong>A launch screen for dark mode</strong>, and the Tauri shell&#39;s launch screen and orientation.</li>
+<li><strong>The Tauri shell&#39;s launch screen and orientation.</strong></li>
 <li><strong>A <code>category</code> (game or app)</strong>, which would let Android 16 honour a game&#39;s orientation on
 tablets (<code>android:appCategory</code>) and give the Mac App Store build its category.</li>
 <li><strong>Windows</strong>, and the pause hold and share sheet for the Tauri desktop shell.</li>

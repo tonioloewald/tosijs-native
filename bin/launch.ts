@@ -63,10 +63,12 @@ export const rgb = (hex: string) =>
 // the largest iPad's long side in pixels.
 export const LAUNCH_LONG_SIDE = 2752
 
-// Whether dark icons read on this colour (the status bar's, over the launch screen).
-export const light = (hex: string) => {
-  const [r, g, b] = rgb(hex)
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5
+// The colour one step of blue away: another to a machine, the same to an eye.
+export const beside = (hex: string) => {
+  const blue = parseInt(hex.slice(5, 7), 16)
+  return `${hex.slice(0, 5)}${(blue > 0 ? blue - 1 : 1)
+    .toString(16)
+    .padStart(2, '0')}`
 }
 
 // A PNG of one transparent pixel: the launch image of an app that has none, so the shell
@@ -91,6 +93,9 @@ export async function androidLaunch(app: App): Promise<string> {
   // one, as the page does in dark mode.
   const colourOf = (night: boolean) =>
     night ? launch.android.darkBackground : launch.android.background
+  // The status bar's icons are black where the name is.
+  const darkIcons = (night: boolean) =>
+    (night ? launch.android.darkText : launch.android.text) === '#000000'
   // Light by day, dark by night: the WebView tells the page prefers-color-scheme from the app's
   // theme (isLightTheme), not from the system, so a theme that is always light kept every page
   // light with the phone in dark mode (the owner's A17, 2026-12-04). values-night is the dark one.
@@ -109,11 +114,9 @@ export async function androidLaunch(app: App): Promise<string> {
         : 'android:Theme.Material.Light.NoActionBar'
     }">
         <item name="android:windowBackground">@color/launch_background</item>
-        <item name="android:windowLightStatusBar">${light(
-          colourOf(night)
-        )}</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="27">${light(
-          colourOf(night)
+        <item name="android:windowLightStatusBar">${darkIcons(night)}</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">${darkIcons(
+          night
         )}</item>${splash}
     </style>
 </resources>
@@ -122,13 +125,20 @@ export async function androidLaunch(app: App): Promise<string> {
   // stretch and mask the image into its circle, so the shell draws it a moment later instead);
   // without one, the app's icon, as every Android app opens. Named, with its background: left to
   // itself Android drops a background too near the screen's, and draws the rest of the icon a fifth
-  // larger, so in dark mode it jumped as the shell took over (2027-01-01).
-  const splash = `
+  // larger, so it jumped as the shell took over; and a named one is dropped where it is exactly the
+  // screen's, which the defaults make it. One step of blue away, nobody sees it (2027-01-01).
+  const behind = (night: boolean) =>
+    app.icon.background.toLowerCase() === colourOf(night).toLowerCase()
+      ? beside(colourOf(night))
+      : app.icon.background
+  const splash = (night: boolean) => `
         <item name="android:windowSplashScreenBackground">@color/launch_background</item>${
           launch.name
             ? `
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>`
+        <item name="android:windowSplashScreenIconBackgroundColor">${behind(
+          night
+        )}</item>`
             : `
         <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>`
         }`
@@ -137,7 +147,10 @@ export async function androidLaunch(app: App): Promise<string> {
     await mkdir(join(dir, values), { recursive: true })
     await writeFile(join(dir, values, 'launch.xml'), theme('', night))
     await mkdir(join(dir, `${values}-v31`), { recursive: true })
-    await writeFile(join(dir, `${values}-v31/launch.xml`), theme(splash, night))
+    await writeFile(
+      join(dir, `${values}-v31/launch.xml`),
+      theme(splash(night), night)
+    )
   }
   const image = join(dir, 'drawable-nodpi/launch_image.png')
   await mkdir(dirname(image), { recursive: true })
@@ -322,7 +335,7 @@ export async function iosLaunch(app: App, bundle: string): Promise<void> {
         </namedColor>
         <namedColor name="LaunchText">
             <color white="${
-              light(launch.background) ? 0 : 1
+              launch.text === '#000000' ? 0 : 1
             }" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
         </namedColor>
     </resources>

@@ -725,7 +725,10 @@ export interface Native {
    * `--tosi-text-scale`; the web view does not scale text itself.
    */
   textScale(): number
-  /** The first frame is up: hide the splash. */
+  /**
+   * The first frame is up: the launch screen goes. Every app has one over its page until this is
+   * called, or for three seconds after the page loads, so an app that never calls it opens that late.
+   */
   ready(): Promise<void>
   /** Declared in the config, and this install has it. Throws for a name that is no capability. */
   can(capability: Capability): boolean

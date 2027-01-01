@@ -4,7 +4,13 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## Next (after 0.15.0)
+## [0.16.0] - 2027-01-01
+
+An app opens on its own icon and name, and a car's screen is never blank.
+
+Sizes (gzip, from the build): index 12.9 kb, shared 46.9 kb, contract 24.5 kb, controls 16.5 kb,
+look 5.9 kb, and ui 0.4 kb; 0.4 kb more than 0.15.0 in shared. An iOS or Mac app with no launch image carries
+its icon once more for the launch screen: about 20 kb zipped, and up to 180 kb for a detailed one
 
 ### Added
 
@@ -13,18 +19,23 @@ All notable changes to tosijs-native. The format follows
 
 ### Changed
 
-- **The launch screen is the app's icon and name, unless the config says otherwise** (#6293). It was the
-  system's plain white with no `launch`, and a bare colour with colours alone. `launch.image` still puts an
-  SVG or PNG in their place, `center`ed, `contain`ed or `cover`ing; `image: false` is the colour alone, as
-  before. The name is black or white, whichever reads better on the colour, light and dark. On Android 12 and
-  later the system's own splash hands over to it with nothing moving.
+- **The launch screen is the app's icon and name, unless the config says otherwise** (#6293): with no
+  `launch`, and with one that has only colours. On iOS and the Mac those were plain white and the bare colour;
+  Android 12 and later showed the icon, with no name. `launch.image` still puts an SVG or PNG in their place,
+  `center`ed, `contain`ed or `cover`ing, and the new `image: false` is the colour alone, on Android too: an
+  app that had only colours on purpose adds it. The name is black or white, whichever reads better on the
+  colour, light and dark. On Android 12 and later the system's own splash hands over to it with nothing moving.
+- **Every app now has that screen over its page until it calls `native.ready()`**, or for three seconds after
+  the page loads; one with no `launch` had nothing there before. An app that never calls `ready()` opens about
+  three seconds later than it did: call it when the first frame is up.
 - `launchScreen(config)` always answers a screen (it was `null` with no `launch`), with `text`, `darkText`
   and `name`.
 
 ### Fixed
 
 - **A car's first screen was blank until the page gave its library**: now the app's name and the system's
-  spinner (iOS 18.4 and later; the name alone before). A car takes no picture there.
+  spinner (iOS 18.4 and later; the name alone before). A car takes no picture there. A library with no tabs
+  shows the name too.
 
 ## [0.15.0] - 2026-12-31
 

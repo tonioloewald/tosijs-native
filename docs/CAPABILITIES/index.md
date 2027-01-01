@@ -37,7 +37,7 @@ citizen of its platform:
 | purchases (already in the contract) | made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn't sold anything through Play yet: "What needs the owner"). Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`, `obfuscatedAccountId`), a proof of each purchase for the app's server to check with the store, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought). `native.manageSubscriptions()`: the store's own page to change or cancel a subscription, Apple's sheet over the app on iOS, Google Play's page on Android, the Apple Account's on the Mac, and `false` where the store doesn't serve it |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
-| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
+| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of the app's icon and name, or an image (centred, fitted or filling), on a colour, the same from the system's screen to the page's first frame |
 
 Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
 targets, but no decision here shuts them out.
@@ -258,15 +258,17 @@ coarse requests to that. ([`spikes/location-android.md`](https://github.com/toni
 
 ### 13. One launch screen, drawn twice
 
-What the player sees between the icon and the page is the config's `launch`: a colour and
-an image, `center`ed at a width, fitted (`contain`) or filling (`cover`). The system's own
+What the player sees between the icon and the page is the config's `launch`: a colour, and on it the
+app's icon with its name under it, or an image, `center`ed at a width, fitted (`contain`) or filling
+(`cover`), or nothing (`image: false`). The system's own
 launch screen shows first and cannot wait for a web page, and a web view paints white until
 its page does (about 1.6 s with a page held back), so each shell also covers the web view
 with the same colour and image until `native.ready()`, or three seconds after the page
 loaded. On iOS the system's screen is a storyboard compiled with `ibtool` (the
 `UILaunchScreen` dictionary can only centre an image at its own size). On Android 12 and
 later the system's splash can only show a colour and an icon, masked to a circle, so it
-shows the colour and the image comes with the shell's view, a moment later. Seen on both:
+shows the colour and the image comes with the shell's view, a moment later; with no image it
+shows the icon, and the shell's view adds the name under it, the icon where it was. Seen on both:
 no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
 that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`, one value for both
 or `{ phone, tablet }` apart (Android takes the phone's); on an iPad an app whose tablet
@@ -400,7 +402,7 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.15.0 (2026-12-31) 112 cases pass on the iOS Simulator, 95 on
+watched it work in a screenshot. At 0.16.0 (2027-01-01) 112 cases pass on the iOS Simulator, 95 on
 the Android emulator, 92 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
@@ -430,7 +432,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
 | `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell's player (AVPlayer) passes the contract | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell's player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device | contract; a mediaPlayback service and a media notification; the shell's player (MediaPlayer, audio focus, a wake lock) passes the contract on the emulator; end to end on the emulator with it (`bin/media-android.ts`): 90 s after leaving the app the page still heard it, never frozen, a track played through and the next started, and the system's pause paused it and reached the page; the media card seen, and on a Galaxy A17 it pauses and skips the page (the owner, with page audio; the shell's player not yet seen on a phone) | unavailable | contract (`navigator.mediaSession`) |
-| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. On an iPhone, by voice, locked and closed (2026-12-23): a show, an episode, the latest, a show the app doesn't follow, carrying on, and "what's playing?", Siri naming what plays. **Not yet seen:** CarPlay's own screen | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
+| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. On an iPhone, by voice, locked and closed (2026-12-23): a show, an episode, the latest, a show the app doesn't follow, carrying on, and "what's playing?", Siri naming what plays. CarPlay's lists seen in the Simulator (its first screen and an empty tab, 2027-01-01) and working in a tester's car | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
 | Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)`, and the window's insets as `--tosi-safe-*` from the page's first script until WebKit's arrive (about 0.4 s in, the page drew with none and jumped) | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136, from each page's first script (a document-start script) | not applicable | the browser's back; `env()` |
@@ -466,7 +468,7 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
   dialogs, and bundled assets served at the URLs an app already uses. (#3741)
 - **Location while the app is closed**: "always" permission, geofences, location in a
   background task run. Each costs a second prompt and a store review of its own.
-- **A launch screen for dark mode**, and the Tauri shell's launch screen and orientation.
+- **The Tauri shell's launch screen and orientation.**
 - **A `category` (game or app)**, which would let Android 16 honour a game's orientation on
   tablets (`android:appCategory`) and give the Mac App Store build its category.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.

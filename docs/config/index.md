@@ -162,7 +162,7 @@ export default defineConfig({
 | `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
 | `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held; or `{ phone, tablet }`, each of those, to hold them apart | `'any'` |
-| `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
+| `launch` | the launch screen: `{ background, image, fit, width }` | the app's icon and name |
 | `usesNonExemptEncryption` | App Store Connect's export-compliance question: `false` when the app's only encryption is exempt | none: App Store Connect asks for every build |
 
 In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
@@ -174,7 +174,7 @@ if left out). Never give a pre-rounded icon: every system masks it itself.
 What the player sees from tapping the icon to the page's first frame. The build draws it
 twice, so it looks like one screen: as the system's own launch screen (a storyboard on iOS,
 the splash screen on Android), and as the shell's view over the web view, which stays until
-the page calls `native.ready()`.
+the page calls `native.ready()`. Say nothing and it is the app's icon, with its name under it.
 
 ```typescript
 launch: {
@@ -182,7 +182,7 @@ launch: {
   darkBackground: '#000000', // the colour in dark mode (default: background)
   android: { background: '#fef7ff', darkBackground: '#141218' },
                            // Android's own, where its look differs (default: the above)
-  image: 'splash.svg',     // an SVG or PNG, optional
+  image: 'splash.svg',     // an SVG or PNG in place of the icon and name; false: the colour alone
   fit: 'center',           // 'center': `width` points wide, in the middle (default)
                            // 'contain': scaled to fit the screen, the colour around it
                            // 'cover': scaled to fill the screen, cropped
@@ -199,6 +199,9 @@ enough for the largest tablet (2732 pixels on its long side). Call `native.ready
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system's own splash, which can only show a colour and an icon,
 so there the image appears a moment after the colour.
+
+The name is black or white, whichever reads better on the colour. In a car (`car`), the first screen is
+the name and the system's spinner until the page gives its library: a car takes no picture there.
 
 `usesNonExemptEncryption` answers the question App Store Connect otherwise asks of every
 build before it can be tested or reviewed: whether the app uses encryption that is not exempt
@@ -256,10 +259,11 @@ shells' generated config all share.
 
 ## The launch screen
 
-`launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
-the config has none: `background` falls back to the icon's background, then white;
-`darkBackground` to `background`; `android`'s colours to those, each the same way; `fit` to
-`'center'` and `width` to 200 points when there is an image.
+`launchScreen(config)` is the config's `launch` with its defaults filled in: `background` falls
+back to the icon's background, then white; `darkBackground` to `background`; `android`'s colours
+to those, each the same way; `fit` to `'center'` and `width` to 200 points when there is an image.
+With no image, `name` is the app's, drawn under its icon in `text` (`darkText` in dark mode): black
+or white, whichever stands out more. `name` is null with an image, and with `image: false`.
 
 ## Links the app may open
 

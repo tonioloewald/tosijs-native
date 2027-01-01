@@ -8,7 +8,7 @@ for; the shell does the rest. On iPhone only so far: Android Auto isn't built, a
 ```typescript
 await native.library.set({
   tabs: [
-    { id: 'queue', title: 'Up next', icon: 'queue', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
+    { id: 'queue', title: 'Up next', icon: 'queue', empty: 'Nothing up next', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
     { id: 'shows', title: 'Shows', icon: 'shows', items: [{ id: 'show:7', title: 'A Show', artwork }] },
   ],
   // What can be asked for by name, the likeliest first: more than the car's screen lists.
@@ -28,6 +28,12 @@ native.library.onAsk(async ({ id, name, latest, from }) => {
   },
 })
 ```
+
+A tab with no `items` shows its `empty`, in a few words ("Nothing up next"); without one the car's
+screen is blank under the tabs. Until the first `library.set` the car shows the app's name and a
+spinner (iOS 18.4 and later), so give the library once you have read it, not before. With nothing
+to list, signed out say, give one tab whose `empty` says what to do ("Sign in on your iPhone"): with
+no tabs at all the car shows the app's name.
 
 Give a `look` and Siri names what it plays ("The Santa Suit, by Planet Money") and says when the app
 has no such thing; without one it repeats the words it heard, or the app's own name. It is asked

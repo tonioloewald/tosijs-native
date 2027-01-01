@@ -11,7 +11,7 @@ GitHub and npm drop the unknown tag and show the static icon inside it. -->
 <p align="center"><tosi-lottie src="/tosi-platform-to-native.json" role="img" aria-label="The tosijs-native owl takes off from a web page in a browser, lands on a chip and stands up, and the view pans back to the clouds it started in" style="width: 160px; height: 160px;"><img alt="The tosijs-native icon: an owl on a chip" src="https://raw.githubusercontent.com/tonioloewald/tosijs-native/main/static/favicon.svg" width="160" height="160" style="max-width: 100%; height: auto;"></tosi-lottie></p>
 
 Build iOS, iPadOS, macOS and Android apps from one web app, one package and one config. The
-aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.15.0
+aim is the App Store, Google Play, Steam and direct download ([PLAN.md](PLAN.md)); what 0.16.0
 builds, and what it does not yet, is under Status below. The docs are at
 [native.tosijs.net](https://native.tosijs.net/).
 
@@ -22,8 +22,8 @@ builds, and what it does not yet, is under Status below. The docs are at
 - **Native features.** Purchases, notifications, location, background audio and the rest,
   through one API that behaves the same in every shell and falls back to the browser on the web.
 - **Lightweight.** No browser engine is bundled: each app uses the platform's own web view.
-  Zipped (an `.ipa` and an `.apk` are zip files), the examples are 0.52 to 0.58 MB on iOS and
-  macOS, and 0.26 to 0.29 MB on Android (measured 2026-12-30; the radio
+  Zipped (an `.ipa` and an `.apk` are zip files), the examples are about 0.6 MB or less on iOS
+  and macOS, and 0.26 to 0.3 MB on Android (measured 2027-01-01; the radio
   example's own tracks make its Android build 1.1 MB, and an app that sells carries Google Play's
   billing library, about 0.18 MB more). Beyond that, most of an app's size is its own, and
   on Apple platforms mostly its icon: Apple's icon is drawn at every size it asks for, so a
@@ -55,7 +55,7 @@ controls (page and top bar, navigation stack, tab bar, list rows) in each platfo
   <em>A podcast player built with tosijs-native: one web app, in Liquid Glass on an iPhone and an iPad and in Material on Android, following the system's light and dark and the way the device is held. Its controls are the package's own (tosijs-native/controls), which examples/catalog shows one by one.</em>
 </p>
 
-Status (0.15.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
+Status (0.16.0): `tosijs-native build` makes iOS and iPadOS apps (the Simulator, or a phone
 with your development profile), Mac apps (ad hoc signed, so they run on your own Mac), and
 Android apps (debug-signed, or with your keystore, which adds the `.aab` Google Play takes).
 For the App Store, `tosijs-native upload` sends an iOS store build to App Store Connect for
@@ -292,9 +292,10 @@ an iPad, an app whose tablet orientation is locked runs full screen, without mul
 orientations); Android 16 ignores the setting on screens 600 dp and wider for apps that are not
 games.
 
-`launch` is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
+`launch` (say nothing, and it is the app's icon and name) is drawn twice, so it looks like one
+screen (CAPABILITIES.md, decision 13): as the
 system's launch screen (an iOS storyboard compiled with `ibtool`; Android's theme, which
-from Android 12 can show only the colour), and as the shell's own view over the web view
+from Android 12 can show only the colour and the icon), and as the shell's own view over the web view
 until the page calls `native.ready()`, or three seconds after it loaded. The image, SVG or
 PNG, is drawn at each size the platforms need by `bin/raster.swift` (AppKit), so building
 an app with a launch image needs a Mac, as the iOS and Mac builds do anyway.
@@ -480,7 +481,7 @@ release waits for them there (Publishing overview), and `upload` says so.
 - Uploading to the Mac App Store, and a universal (Intel and Apple silicon) Mac app.
 - `--debug` for anything but this package's own checks, and a way to load the page from a
   dev server while it is being written.
-- A launch screen for dark mode, and an app `category` (Android 16 honours a game's
+- An app `category` (Android 16 honours a game's
   orientation on tablets by it; the Mac App Store needs one).
 
 Source: /BUILDING/
@@ -524,7 +525,7 @@ citizen of its platform:
 | purchases (already in the contract) | made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn't sold anything through Play yet: "What needs the owner"). Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`, `obfuscatedAccountId`), a proof of each purchase for the app's server to check with the store, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought). `native.manageSubscriptions()`: the store's own page to change or cancel a subscription, Apple's sheet over the app on iOS, Google Play's page on Android, the Apple Account's on the Mac, and `false` where the store doesn't serve it |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
-| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
+| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of the app's icon and name, or an image (centred, fitted or filling), on a colour, the same from the system's screen to the page's first frame |
 
 Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
 targets, but no decision here shuts them out.
@@ -745,15 +746,17 @@ coarse requests to that. ([`spikes/location-android.md`](https://github.com/toni
 
 ### 13. One launch screen, drawn twice
 
-What the player sees between the icon and the page is the config's `launch`: a colour and
-an image, `center`ed at a width, fitted (`contain`) or filling (`cover`). The system's own
+What the player sees between the icon and the page is the config's `launch`: a colour, and on it the
+app's icon with its name under it, or an image, `center`ed at a width, fitted (`contain`) or filling
+(`cover`), or nothing (`image: false`). The system's own
 launch screen shows first and cannot wait for a web page, and a web view paints white until
 its page does (about 1.6 s with a page held back), so each shell also covers the web view
 with the same colour and image until `native.ready()`, or three seconds after the page
 loaded. On iOS the system's screen is a storyboard compiled with `ibtool` (the
 `UILaunchScreen` dictionary can only centre an image at its own size). On Android 12 and
 later the system's splash can only show a colour and an icon, masked to a circle, so it
-shows the colour and the image comes with the shell's view, a moment later. Seen on both:
+shows the colour and the image comes with the shell's view, a moment later; with no image it
+shows the icon, and the shell's view adds the name under it, the icon where it was. Seen on both:
 no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
 that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`, one value for both
 or `{ phone, tablet }` apart (Android takes the phone's); on an iPad an app whose tablet
@@ -887,7 +890,7 @@ shell check or a test.
 ## Where each stands
 
 "Contract" means its cases pass in that shell's own web view, unattended. "Seen" means I
-watched it work in a screenshot. At 0.15.0 (2026-12-31) 112 cases pass on the iOS Simulator, 95 on
+watched it work in a screenshot. At 0.16.0 (2027-01-01) 112 cases pass on the iOS Simulator, 95 on
 the Android emulator, 92 in the Mac's Swift shell and 77 in Tauri's, and none fail; a case a shell
 can't be asked is skipped, and says why. Real devices so far (2026-12-03): the Kotlin shell passes
 the contract on a Samsung Galaxy A17, 62 passed and 7 skipped, the same cases as on the
@@ -917,7 +920,7 @@ On 2026-12-04 (checklist mx84vpzp), the owner also checked:
 | `share` | contract; the picker not seen | contract; the sheet seen | contract; the sheet seen | unavailable | contract (`navigator.share`) |
 | `reviews` | contract; only a Mac App Store install has it (none here), so `unavailable` | contract; the prompt seen | contract; needs the Play Store, which the emulator lacks, so `unavailable`; the card not seen | unavailable | unavailable |
 | `backgroundAudio` | contract; Now Playing and the media keys (MPRemoteCommandCenter), seen on this Mac by the owner (2026-12-04); page audio plays on hidden (the spike); the shell's player (AVPlayer) passes the contract | contract; the audio background mode, Now Playing and the lock screen's commands; on an iPhone (the owner, 2026-12-03) the lock screen shows it and its buttons reach the page; the shell's player (AVPlayer) passes the contract in the Simulator; a headset resuming it after a pause, and a locked phone starting the next track, not yet seen on a device | contract; a mediaPlayback service and a media notification; the shell's player (MediaPlayer, audio focus, a wake lock) passes the contract on the emulator; end to end on the emulator with it (`bin/media-android.ts`): 90 s after leaving the app the page still heard it, never frozen, a track played through and the next started, and the system's pause paused it and reached the page; the media card seen, and on a Galaxy A17 it pauses and skips the page (the owner, with page audio; the shell's player not yet seen on a phone) | unavailable | contract (`navigator.mediaSession`) |
-| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. On an iPhone, by voice, locked and closed (2026-12-23): a show, an episode, the latest, a show the app doesn't follow, carrying on, and "what's playing?", Siri naming what plays. **Not yet seen:** CarPlay's own screen | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
+| `library`, `siri`, `car` | contract (the library accepted; nothing asks) | contract: an ask reaches the page once, listening yet or not, and its answer goes back; Siri and CarPlay compiled in and reported. `bun bin/library-ios.ts`: asked with the app closed, playing 0.6 s later with no window, and the phone opens on the same page. On an iPhone, by voice, locked and closed (2026-12-23): a show, an episode, the latest, a show the app doesn't follow, carrying on, and "what's playing?", Siri naming what plays. CarPlay's lists seen in the Simulator (its first screen and an empty tab, 2027-01-01) and working in a tester's car | accepts the calls, reports none (Android Auto: #5798) | accepts the calls, reports none | contract (a test asks) |
 | `tasks` | contract; `NSBackgroundActivityScheduler` while the app runs | contract; a refresh task; end to end in the Simulator by a silent push (the Simulator cannot run refresh tasks): headless after a cold background launch, and the suspended app's own page (`bin/tasks-ios.ts`) | contract; a JobScheduler job; end to end on the emulator: a forced job ran the page headless with the app's process killed (`bin/tasks-android.ts`); on a Galaxy A17 the system runs it by itself (the owner, 2026-12-04) | contract; catch-up and the timer while open | contract; catch-up and the timer while open |
 | `location` | not in the unbundled debug binary (no usage string), so `unavailable` there; CoreLocation, compiled | contract, through CoreLocation (the run allows location and places the Simulator); end to end: 28 fixes recorded while in another app, in order, each once, and a fix kept on disk reaching the next launch (`bin/location-ios.ts`) | contract, through the platform LocationManager; end to end on the emulator: 44 fixes over the 90 s after HOME, never frozen, and a kept fix reaching the next launch (`bin/location-android.ts`) | unavailable | contract (`navigator.geolocation`, only while the page is open) |
 | Back, safe area | no system Back; the window's own insets | no system Back (a page's edge swipe, in the examples' controls); `env(safe-area-inset-*)`, and the window's insets as `--tosi-safe-*` from the page's first script until WebKit's arrive (about 0.4 s in, the page drew with none and jumped) | Back goes back in the page's history before it leaves the app, the callback registered only while there is history (a tapped push then Back, by hand on the emulator; the examples check Back is left to the system with no history); the system bars' insets as `--tosi-safe-*`, since WebView gives `env()` only the cutout before 136, from each page's first script (a document-start script) | not applicable | the browser's back; `env()` |
@@ -953,7 +956,7 @@ measured against, and is superseded: it fails two of the window checks (`SHELLS.
   dialogs, and bundled assets served at the URLs an app already uses. (#3741)
 - **Location while the app is closed**: "always" permission, geofences, location in a
   background task run. Each costs a second prompt and a store review of its own.
-- **A launch screen for dark mode**, and the Tauri shell's launch screen and orientation.
+- **The Tauri shell's launch screen and orientation.**
 - **A `category` (game or app)**, which would let Android 16 honour a game's orientation on
   tablets (`android:appCategory`) and give the Mac App Store build its category.
 - **Windows**, and the pause hold and share sheet for the Tauri desktop shell.
@@ -1744,7 +1747,7 @@ export default defineConfig({
 | `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
 | `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held; or `{ phone, tablet }`, each of those, to hold them apart | `'any'` |
-| `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
+| `launch` | the launch screen: `{ background, image, fit, width }` | the app's icon and name |
 | `usesNonExemptEncryption` | App Store Connect's export-compliance question: `false` when the app's only encryption is exempt | none: App Store Connect asks for every build |
 
 In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
@@ -1756,7 +1759,7 @@ if left out). Never give a pre-rounded icon: every system masks it itself.
 What the player sees from tapping the icon to the page's first frame. The build draws it
 twice, so it looks like one screen: as the system's own launch screen (a storyboard on iOS,
 the splash screen on Android), and as the shell's view over the web view, which stays until
-the page calls `native.ready()`.
+the page calls `native.ready()`. Say nothing and it is the app's icon, with its name under it.
 
 ```typescript
 launch: {
@@ -1764,7 +1767,7 @@ launch: {
   darkBackground: '#000000', // the colour in dark mode (default: background)
   android: { background: '#fef7ff', darkBackground: '#141218' },
                            // Android's own, where its look differs (default: the above)
-  image: 'splash.svg',     // an SVG or PNG, optional
+  image: 'splash.svg',     // an SVG or PNG in place of the icon and name; false: the colour alone
   fit: 'center',           // 'center': `width` points wide, in the middle (default)
                            // 'contain': scaled to fit the screen, the colour around it
                            // 'cover': scaled to fill the screen, cropped
@@ -1781,6 +1784,9 @@ enough for the largest tablet (2732 pixels on its long side). Call `native.ready
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system's own splash, which can only show a colour and an icon,
 so there the image appears a moment after the colour.
+
+The name is black or white, whichever reads better on the colour. In a car (`car`), the first screen is
+the name and the system's spinner until the page gives its library: a car takes no picture there.
 
 `usesNonExemptEncryption` answers the question App Store Connect otherwise asks of every
 build before it can be tested or reviewed: whether the app uses encryption that is not exempt
@@ -1838,10 +1844,11 @@ shells' generated config all share.
 
 ## The launch screen
 
-`launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
-the config has none: `background` falls back to the icon's background, then white;
-`darkBackground` to `background`; `android`'s colours to those, each the same way; `fit` to
-`'center'` and `width` to 200 points when there is an image.
+`launchScreen(config)` is the config's `launch` with its defaults filled in: `background` falls
+back to the icon's background, then white; `darkBackground` to `background`; `android`'s colours
+to those, each the same way; `fit` to `'center'` and `width` to 200 points when there is an image.
+With no image, `name` is the app's, drawn under its icon in `text` (`darkText` in dark mode): black
+or white, whichever stands out more. `name` is null with an image, and with `image: false`.
 
 ## Links the app may open
 
@@ -2038,7 +2045,7 @@ is the only place the protocol is written down.
 | `downloads.list` | `{}` | `{ files: [{ name, size, total, ranged, type, src }] }` |
 | `downloads.remove` | `{ name }` | `{}` |
 | `appLinks.initial` | `{}` | `{ url }`: the link that launched the app, once; `null` after that, and after a normal launch |
-| `library.set` | `{ tabs: [{ id, title, icon?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
+| `library.set` | `{ tabs: [{ id, title, icon?, empty?, items: [{ id, title, subtitle?, artwork?, playing?, progress? }] }], names: [title] }` | `{}`: the whole library, each time: what the car's screen shows, and the titles Siri is taught to hear |
 | `library.asked` | `{}` | `{ ask }`: a `library` event's payload that came before the page listened, once; else `null` |
 | `library.answer` | `{ seq, status, id?, title?, subtitle? }` | `{}`: how an ask ended: `playing`, `notFound` or `failed`; a look, `found` (with what: `id`, `title` and maybe `subtitle`), `notFound`, `failed`, or `unknown` when the page can't say |
 
@@ -2557,7 +2564,7 @@ for; the shell does the rest. On iPhone only so far: Android Auto isn't built, a
 ```typescript
 await native.library.set({
   tabs: [
-    { id: 'queue', title: 'Up next', icon: 'queue', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
+    { id: 'queue', title: 'Up next', icon: 'queue', empty: 'Nothing up next', items: [{ id: 'ep:42', title: 'Episode 42', subtitle: 'A Show' }] },
     { id: 'shows', title: 'Shows', icon: 'shows', items: [{ id: 'show:7', title: 'A Show', artwork }] },
   ],
   // What can be asked for by name, the likeliest first: more than the car's screen lists.
@@ -2577,6 +2584,12 @@ native.library.onAsk(async ({ id, name, latest, from }) => {
   },
 })
 ```
+
+A tab with no `items` shows its `empty`, in a few words ("Nothing up next"); without one the car's
+screen is blank under the tabs. Until the first `library.set` the car shows the app's name and a
+spinner (iOS 18.4 and later), so give the library once you have read it, not before. With nothing
+to list, signed out say, give one tab whose `empty` says what to do ("Sign in on your iPhone"): with
+no tabs at all the car shows the app's name.
 
 Give a `look` and Siri names what it plays ("The Santa Suit, by Planet Money") and says when the app
 has no such thing; without one it repeats the words it heard, or the app's own name. It is asked

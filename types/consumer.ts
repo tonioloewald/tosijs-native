@@ -8,6 +8,7 @@ import {
   memoryStorage,
   nativeBridge,
   isSwift,
+  launchScreen,
   settingFields,
   allowedAppLink,
   appSiteAssociation,
@@ -43,6 +44,13 @@ const config = defineConfig({
   orientation: 'landscape',
   launch: { background: '#101820', image: 'splash.svg', fit: 'cover' },
 })
+
+// Every app has a launch screen: its icon and name, an image, or the colour alone.
+const named: string | null = launchScreen(config).name
+const bare = defineConfig({ ...config, launch: { image: false } })
+// @ts-expect-error: a picture's path, or false
+const wrong = defineConfig({ ...config, launch: { image: true } })
+void [named, bare, wrong]
 
 // A phone held upright and a tablet that turns (a till on an iPad), or only the tablet said.
 defineConfig({ ...config, orientation: { phone: 'portrait', tablet: 'any' } })
@@ -174,6 +182,7 @@ export async function boot(): Promise<boolean> {
         id: 'queue',
         title: 'Up next',
         icon: 'queue',
+        empty: 'Nothing up next',
         items: [{ id: '1', title: 'One', subtitle: 'A Show', progress: 0.5 }],
       },
     ],
@@ -185,6 +194,10 @@ export async function boot(): Promise<boolean> {
   await native.library.set({
     // @ts-expect-error: it is or it isn't
     names: [{ id: 'mine', title: 'Members Only', untaught: 'yes' }],
+  })
+  await native.library.set({
+    // @ts-expect-error: what an empty tab says is text
+    tabs: [{ id: 'a', title: 'A', empty: 7, items: [] }],
   })
   await native.library.set({
     // @ts-expect-error: an icon no shell can draw

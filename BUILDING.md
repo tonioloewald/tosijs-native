@@ -370,5 +370,5 @@ release waits for them there (Publishing overview), and `upload` says so.
 - Uploading to the Mac App Store, and a universal (Intel and Apple silicon) Mac app.
 - `--debug` for anything but this package's own checks, and a way to load the page from a
   dev server while it is being written.
-- A launch screen for dark mode, and an app `category` (Android 16 honours a game's
+- An app `category` (Android 16 honours a game's
   orientation on tablets by it; the Mac App Store needs one).

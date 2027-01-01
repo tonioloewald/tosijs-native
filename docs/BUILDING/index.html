@@ -36,7 +36,7 @@
 <script>globalThis.__TJS_LOCAL_BASE="/tjs/"</script>
 </head>
 <body>
-  <tosi-doc-system docs="../docs.json?v=04f4f4d9b253" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
+  <tosi-doc-system docs="../docs.json?v=428ec9d8547a" config="{&quot;projectName&quot;:&quot;tosijs-native&quot;,&quot;projectLinks&quot;:{&quot;tosijs&quot;:&quot;https://tosijs.net&quot;},&quot;logo&quot;:&quot;/favicon.svg&quot;,&quot;ebooks&quot;:[]}">
   <article class="doc-content" data-doc="BUILDING.md">
 <!--{ "pin": "top", "order": 2, "description": "tosijs-native build makes an app's iOS, macOS and Android apps from its config and web build, and never edits either." }--><h1 id="building-an-app">Building an app</h1>
 <p><code>tosijs-native build</code> makes an app&#39;s native shells from its config. The app is a folder
@@ -237,9 +237,10 @@ an iPad, an app whose tablet orientation is locked runs full screen, without mul
 (<code>UIRequiresFullScreen</code>: App Store Connect refuses an iPad app that multitasks in fewer than four
 orientations); Android 16 ignores the setting on screens 600 dp and wider for apps that are not
 games.</p>
-<p><code>launch</code> is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
+<p><code>launch</code> (say nothing, and it is the app&#39;s icon and name) is drawn twice, so it looks like one
+screen (CAPABILITIES.md, decision 13): as the
 system&#39;s launch screen (an iOS storyboard compiled with <code>ibtool</code>; Android&#39;s theme, which
-from Android 12 can show only the colour), and as the shell&#39;s own view over the web view
+from Android 12 can show only the colour and the icon), and as the shell&#39;s own view over the web view
 until the page calls <code>native.ready()</code>, or three seconds after it loaded. The image, SVG or
 PNG, is drawn at each size the platforms need by <code>bin/raster.swift</code> (AppKit), so building
 an app with a launch image needs a Mac, as the iOS and Mac builds do anyway.</p>
@@ -402,7 +403,7 @@ as <code>mac-direct</code> today. PLAN.md, spike 4.</li>
 <li>Uploading to the Mac App Store, and a universal (Intel and Apple silicon) Mac app.</li>
 <li><code>--debug</code> for anything but this package&#39;s own checks, and a way to load the page from a
 dev server while it is being written.</li>
-<li>A launch screen for dark mode, and an app <code>category</code> (Android 16 honours a game&#39;s
+<li>An app <code>category</code> (Android 16 honours a game&#39;s
 orientation on tablets by it; the Mac App Store needs one).</li>
 </ul>
 
