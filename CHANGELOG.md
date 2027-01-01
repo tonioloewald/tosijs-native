@@ -4,6 +4,23 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## Next (after 0.15.0)
+
+### Changed
+
+- **The launch screen is the app's icon and name, unless the config says otherwise** (#6293). It was the
+  system's plain white with no `launch`, and a bare colour with colours alone. `launch.image` still puts an
+  SVG or PNG in their place, `center`ed, `contain`ed or `cover`ing; `image: false` is the colour alone, as
+  before. The name is black or white, whichever reads better on the colour, light and dark. On Android 12 and
+  later the system's own splash hands over to it with nothing moving.
+- `launchScreen(config)` always answers a screen (it was `null` with no `launch`), with `text`, `darkText`
+  and `name`.
+
+### Fixed
+
+- **A car's first screen was blank until the page gave its library**: now the app's name and the system's
+  spinner (iOS 18.4 and later; the name alone before). A car takes no picture there.
+
 ## [0.15.0] - 2026-12-31
 
 The shell's player says why it paused, and two fixes for Android.

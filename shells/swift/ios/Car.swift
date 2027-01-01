@@ -15,6 +15,7 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     private var car: CPInterfaceController?
     private var lists: [String: CPListTemplate] = [:]
     private var drawn: [LibraryTab]?
+    private var waiting = false
     private var listening = false
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect car: CPInterfaceController) {
@@ -31,10 +32,31 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         self.car = nil
         lists = [:]
         drawn = nil
+        waiting = false
+    }
+
+    // The app's name and the system's spinner, where the list would be: it was blank (a tester's car,
+    // 2027-01-01). A car draws no picture in an empty list, so not the icon.
+    private func loading() -> CPListTemplate {
+        let list = CPListTemplate(title: nil, sections: [])
+        list.emptyViewTitleVariants = [Self.name]
+        if #available(iOS 18.4, *) { list.showsSpinnerWhileEmpty = true }
+        return list
+    }
+
+    private static var name: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ""
     }
 
     private func draw() {
         guard let car else { return }
+        // The page hasn't given its library yet: it is starting, perhaps with the phone locked.
+        if !Library.shared.given {
+            if !waiting { car.setRootTemplate(loading(), animated: false, completion: nil) }
+            waiting = true
+            return
+        }
+        waiting = false
         let tabs = Library.shared.tabs
         guard tabs != drawn else { return }
         let before = drawn ?? []
@@ -55,10 +77,10 @@ final class CarSceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
             lists[tab.id] = list
             return list
         }
-        // One tab, or a page that has given none yet, needs no tab bar.
+        // One tab, or none, needs no tab bar.
         let root: CPTemplate = templates.count > 1
             ? CPTabBarTemplate(templates: templates)
-            : templates.first ?? CPListTemplate(title: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, sections: [])
+            : templates.first ?? CPListTemplate(title: Self.name, sections: [])
         car.setRootTemplate(root, animated: false, completion: nil)
     }
 

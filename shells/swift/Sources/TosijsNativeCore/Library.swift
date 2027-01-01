@@ -51,7 +51,7 @@ final class Library {
     private var seq = 0
     /// Whether the page has given one since the app started. Siri keeps what it was taught from one start
     /// to the next, so the first is told even when it is empty: signed out, say, and opened again.
-    private var given = false
+    private(set) var given = false
     private var waiting: [String: Any]?
     private var open: [Int: (LibraryAnswer) -> Void] = [:]
 

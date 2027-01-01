@@ -47,6 +47,12 @@ const CONFIG_FILES = [
   'tosijs-native.config.tjs',
 ]
 
+type LaunchColours = {
+  background: string
+  darkBackground: string
+  text: string
+  darkText: string
+}
 export type App = {
   /** the folder holding the config */
   dir: string
@@ -78,15 +84,14 @@ export type App = {
   orientation: { phone: Orientation; tablet: Orientation }
   /** App Store Connect's export-compliance answer; null when the config leaves it out */
   usesNonExemptEncryption: boolean | null
-  /** the launch screen, its image absolute; null for the system's plain one */
-  launch: {
-    background: string
-    darkBackground: string
-    android: { background: string; darkBackground: string }
+  /** the launch screen, its image absolute; `name`: drawn under the icon, where there is no image */
+  launch: LaunchColours & {
+    android: LaunchColours
     image: string | null
     fit: 'center' | 'contain' | 'cover' | null
     width: number | null
-  } | null
+    name: string | null
+  }
   work: string
   out: string
 }
@@ -211,11 +216,11 @@ export async function loadApp(dir = '.'): Promise<App> {
     if (path && !existsSync(path))
       throw new Error(`${file}: no icon at ${path}`)
   const launched = launchScreen(config)
-  const launch = launched && {
+  const launch = {
     ...launched,
     image: launched.image ? resolve(dir, launched.image) : null,
   }
-  if (launch?.image && !existsSync(launch.image))
+  if (launch.image && !existsSync(launch.image))
     throw new Error(`${file}: no launch image at ${launch.image}`)
 
   return {

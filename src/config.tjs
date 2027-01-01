@@ -163,7 +163,7 @@ export default defineConfig({
 | `icon` | a full-bleed square image (SVG, or a PNG of 1024 pixels or more), or `{ square, layered, background }` | a placeholder |
 | `appStoreId` | the app's number in the App Store (`'1234567890'`), once App Store Connect has given it one | none: on Apple platforms `reviews.open()` has nowhere to go |
 | `orientation` | `'portrait'`, `'landscape'` or `'any'`: how a phone or tablet may be held; or `{ phone, tablet }`, each of those, to hold them apart | `'any'` |
-| `launch` | the launch screen: `{ background, image, fit, width }` | the system's plain screen |
+| `launch` | the launch screen: `{ background, image, fit, width }` | the app's icon and name |
 | `usesNonExemptEncryption` | App Store Connect's export-compliance question: `false` when the app's only encryption is exempt | none: App Store Connect asks for every build |
 
 In `icon`, `layered` is an Icon Composer bundle (`.icon`) for Apple's layered icons, and
@@ -175,7 +175,7 @@ if left out). Never give a pre-rounded icon: every system masks it itself.
 What the player sees from tapping the icon to the page's first frame. The build draws it
 twice, so it looks like one screen: as the system's own launch screen (a storyboard on iOS,
 the splash screen on Android), and as the shell's view over the web view, which stays until
-the page calls `native.ready()`.
+the page calls `native.ready()`. Say nothing and it is the app's icon, with its name under it.
 
 ```typescript
 launch: {
@@ -183,7 +183,7 @@ launch: {
   darkBackground: '#000000', // the colour in dark mode (default: background)
   android: { background: '#fef7ff', darkBackground: '#141218' },
                            // Android's own, where its look differs (default: the above)
-  image: 'splash.svg',     // an SVG or PNG, optional
+  image: 'splash.svg',     // an SVG or PNG in place of the icon and name; false: the colour alone
   fit: 'center',           // 'center': `width` points wide, in the middle (default)
                            // 'contain': scaled to fit the screen, the colour around it
                            // 'cover': scaled to fill the screen, cropped
@@ -200,6 +200,9 @@ enough for the largest tablet (2732 pixels on its long side). Call `native.ready
 the first frame is drawn: until then the launch screen covers the page. Android 12 and
 later always open with the system's own splash, which can only show a colour and an icon,
 so there the image appears a moment after the colour.
+
+The name is black or white, whichever reads better on the colour. In a car (`car`), the first screen is
+the name and the system's spinner until the page gives its library: a car takes no picture there.
 
 `usesNonExemptEncryption` answers the question App Store Connect otherwise asks of every
 build before it can be tested or reviewed: whether the app uses encryption that is not exempt
@@ -560,13 +563,13 @@ function launchProblems(launch) {
       colours(launch.android, 'launch.android')
     }
   }
-  if (launch.image != null && (typeof launch.image != 'string' || !/\.(svg|png)$/i.test(launch.image))) {
-    problems.push('launch.image is the path of an SVG or PNG')
+  if (launch.image != null && launch.image !== false && (typeof launch.image != 'string' || !/\.(svg|png)$/i.test(launch.image))) {
+    problems.push('launch.image is the path of an SVG or PNG, or false for the colour alone')
   }
   if (launch.fit != null && !LAUNCH_FITS.includes(launch.fit)) {
     problems.push(`launch.fit ${JSON.stringify(launch.fit)} is one of: ${LAUNCH_FITS.join(', ')}`)
   }
-  if ((launch.fit != null || launch.width != null) && launch.image == null) {
+  if ((launch.fit != null || launch.width != null) && (launch.image ?? false) === false) {
     problems.push('launch.fit and launch.width say how to draw launch.image, which is missing')
   }
   if (launch.width != null) {
@@ -663,14 +666,14 @@ export function locationOptions(value):! {} {
 /*#
 ## The launch screen
 
-`launchScreen(config)` is the config's `launch` with its defaults filled in, or `null` when
-the config has none: `background` falls back to the icon's background, then white;
-`darkBackground` to `background`; `android`'s colours to those, each the same way; `fit` to
-`'center'` and `width` to 200 points when there is an image.
+`launchScreen(config)` is the config's `launch` with its defaults filled in: `background` falls
+back to the icon's background, then white; `darkBackground` to `background`; `android`'s colours
+to those, each the same way; `fit` to `'center'` and `width` to 200 points when there is an image.
+With no image, `name` is the app's, drawn under its icon in `text` (`darkText` in dark mode): black
+or white, whichever stands out more. `name` is null with an image, and with `image: false`.
 */
-export function launchScreen(config: NativeConfig):! {} | null {
-  const launch = config.launch
-  if (launch == null) return null
+export function launchScreen(config: NativeConfig):! {} {
+  const launch = config.launch ?? {}
   const iconBackground = typeof config.icon == 'object' ? config.icon?.background : null
   const background = (launch.background ?? iconBackground ?? '#ffffff').toLowerCase()
   const darkBackground = (launch.darkBackground ?? background).toLowerCase()
@@ -679,9 +682,25 @@ export function launchScreen(config: NativeConfig):! {} | null {
     background: androidBackground,
     darkBackground: (launch.android?.darkBackground ?? (launch.android?.background != null ? androidBackground : darkBackground)).toLowerCase(),
   }
-  if (launch.image == null) return { background, darkBackground, android, image: null, fit: null, width: null }
+  const written = (colours) => ({ ...colours, text: readsOn(colours.background), darkText: readsOn(colours.darkBackground) })
+  const all = { ...written({ background, darkBackground }), android: written(android) }
+  if (typeof launch.image != 'string') return { ...all, image: null, fit: null, width: null, name: launch.image === false ? null : config.name }
   const fit = launch.fit ?? 'center'
-  return { background, darkBackground, android, image: launch.image, fit, width: fit == 'center' ? launch.width ?? 200 : null }
+  return { ...all, image: launch.image, fit, width: fit == 'center' ? launch.width ?? 200 : null, name: null }
+}
+
+// Black or white, whichever stands out more on a colour (WCAG's contrast: they are equal at 0.179).
+function readsOn(colour = '#ffffff'): '#000000' {
+  const [r, g, b] = [1, 3, 5]
+    .map((at) => parseInt(colour.slice(at, at + 2), 16) / 255)
+    .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff'
+}
+
+test 'the name stands out on the launch colour' {
+  expect(readsOn('#ccc8da')).toBe('#000000')
+  expect(readsOn('#231c4f')).toBe('#ffffff')
+  expect(readsOn('#264653')).toBe('#ffffff')
 }
 
 /*#
@@ -965,7 +984,7 @@ export function shellConfig(config: NativeConfig):! {} {
 
 function launchOf(config) {
   const launch = launchScreen(config)
-  return launch == null ? null : { ...launch, image: launch.image != null }
+  return { ...launch, image: launch.image != null }
 }
 
 /*#

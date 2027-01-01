@@ -795,13 +795,13 @@ export async function buildIosApp(
       })
     )
   }
-  // And the launch screen's colour, light and dark, which its storyboard names.
+  // And the launch screen's colours, light and dark, which its storyboard names.
   const colours = await launchColours(app, tmp)
   run([
     'xcrun',
     'actool',
     catalog,
-    ...(colours ? [colours] : []),
+    colours,
     '--compile',
     bundle,
     '--output-partial-info-plist',
@@ -866,8 +866,7 @@ export async function buildIosApp(
     ...(declares(app, 'backgroundAudio') ? ['audio'] : []),
     ...(location?.background ? ['location'] : []),
   ]
-  // The launch screen the config draws, or the system's plain one.
-  const launchScreen = await iosLaunch(app, bundle)
+  await iosLaunch(app, bundle)
   const plist = `${bundle}/Info.plist`
   await writeFile(
     plist,
@@ -892,11 +891,7 @@ export async function buildIosApp(
   <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-  ${
-    launchScreen
-      ? '<key>UILaunchStoryboardName</key><string>LaunchScreen</string>'
-      : '<key>UILaunchScreen</key><dict/>'
-  }
+  <key>UILaunchStoryboardName</key><string>LaunchScreen</string>
   ${orientationPlist(
     app.orientation
   )}${usageStrings}${locationKeys}${cleartextKeys}${

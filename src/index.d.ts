@@ -223,8 +223,8 @@ export interface LaunchScreen {
   darkBackground?: string
   /** Android's own colours, where its look differs (default: the two above) */
   android?: { background?: string; darkBackground?: string }
-  /** an SVG or a PNG */
-  image?: string
+  /** an SVG or a PNG, in place of the app's icon and name; `false`: the colour alone */
+  image?: string | false
   /** `center` (default): `width` points wide; `contain`: fits the screen; `cover`: fills it, cropped */
   fit?: LaunchFit
   /** points, for `center` (default 200) */
@@ -250,7 +250,7 @@ export interface NativeConfig {
   appStoreId?: string
   /** how a phone or tablet may be held, or each apart (default `any`; a side left out is `any`) */
   orientation?: Orientation | { phone?: Orientation; tablet?: Orientation }
-  /** the launch screen (default: the system's plain one) */
+  /** the launch screen (default: the app's icon and name) */
   launch?: LaunchScreen
   /** App Store Connect's export-compliance answer (default: none, so it asks for every build) */
   usesNonExemptEncryption?: boolean
@@ -259,15 +259,22 @@ export interface NativeConfig {
 export declare const TARGETS: Target[]
 export declare const ORIENTATIONS: Orientation[]
 export declare const LAUNCH_FITS: LaunchFit[]
-/** The config's `launch` with its defaults filled in, or null when it has none. */
-export declare function launchScreen(config: NativeConfig): {
+/** The launch screen's colours, and the name's on each: black or white. */
+export interface LaunchColours {
   background: string
   darkBackground: string
-  android: { background: string; darkBackground: string }
+  text: string
+  darkText: string
+}
+/** The config's `launch` with its defaults filled in. */
+export declare function launchScreen(config: NativeConfig): LaunchColours & {
+  android: LaunchColours
   image: string | null
   fit: LaunchFit | null
   width: number | null
-} | null
+  /** the app's, drawn under its icon; null with an image, or with `image: false` */
+  name: string | null
+}
 export declare const CAPABILITIES: Capability[]
 export declare const PERMISSIONS: Permission[]
 /** What `saves` holds when `cloudSaves` is declared: the smallest cloud store's limits. */
@@ -345,14 +352,13 @@ export declare function shellConfig(config: NativeConfig): {
   /** the Content-Security-Policy the shell serves with every page */
   csp: string
   /** what the shell draws over the web view until `ready()`; the image is in the bundle */
-  launch: {
-    background: string
-    darkBackground: string
-    android: { background: string; darkBackground: string }
+  launch: LaunchColours & {
+    android: LaunchColours
     image: boolean
     fit: LaunchFit | null
     width: number | null
-  } | null
+    name: string | null
+  }
 }
 /** The policy a shell serves with every page: the app's files, and `network` for data. */
 export declare function contentSecurityPolicy(

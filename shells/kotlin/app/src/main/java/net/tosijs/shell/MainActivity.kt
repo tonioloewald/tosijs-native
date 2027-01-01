@@ -17,6 +17,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,26 +25,28 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
 import android.webkit.GeolocationPermissions
 import android.webkit.MimeTypeMap
-import android.webkit.ValueCallback
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.core.content.FileProvider
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
@@ -57,6 +60,9 @@ import org.json.JSONObject
 private const val SHARE_REQUEST = 1
 private const val PERMISSION_REQUEST = 2
 private const val FILE_REQUEST = 3
+
+// The launch screen's icon, in dp: as wide as the system's splash draws an adaptive icon.
+private const val LAUNCH_ICON = 160
 
 // What the system's document picker should show for a file input's accept: its media types, or
 // nothing (every file) unless all it names are images, audio or video. Android's types for
@@ -111,6 +117,9 @@ class MainActivity : Activity(), Platform {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The system's splash goes at once: launchView has drawn the same under it, and its own way out fades
+        // the icon away first.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // Files shared in an earlier run have been read by now.
         if (savedInstanceState == null) File(cacheDir, "share").deleteRecursively()
         WebView.setWebContentsDebuggingEnabled(Debug.INSPECTABLE)
@@ -243,7 +252,7 @@ class MainActivity : Activity(), Platform {
     // The launch screen as the config draws it (`launch` in the bundled config): its colour,
     // and its image at its width in the middle, scaled to fit, or scaled to fill. The theme
     // showed the colour already, so this only adds the image (bin/launch.ts). Null when the
-    // config has no launch screen.
+    // config can't be read.
     private fun launchView(): View? {
         val launch = try {
             JSONObject(assets.open("tosijs-native.config.json").bufferedReader().use { it.readText() }).optJSONObject("launch")
@@ -278,6 +287,35 @@ class MainActivity : Activity(), Platform {
                     image.adjustViewBounds = true
                     view.addView(image, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 }
+            }
+        }
+        // With no image, the app's icon and its name. The system's splash (Android 12 and later) has the
+        // icon already, this size and in the middle: here it stays where it was, and gains its name.
+        val name = launch.optString("name").takeIf { it.isNotEmpty() && !launch.isNull("name") }
+        if (name != null) {
+            fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
+            val icon = ImageView(this).apply {
+                setImageDrawable(packageManager.getApplicationIcon(applicationInfo))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            view.addView(icon, FrameLayout.LayoutParams(dp(LAUNCH_ICON), dp(LAUNCH_ICON), Gravity.CENTER))
+            val label = TextView(this).apply {
+                text = name
+                textSize = 22f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(getColor(R.color.launch_text))
+                gravity = Gravity.CENTER_HORIZONTAL
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(32), 0, dp(32), 0)
+            }
+            // Its top, from the middle: half the icon, and a gap.
+            view.addView(
+                label,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP)
+            )
+            view.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+                label.translationY = (bottom - top) / 2f + dp(LAUNCH_ICON / 2 + 20)
             }
         }
         return view

@@ -23,8 +23,9 @@ final class Splash {
     private var cover: NSView?
     #endif
 
-    // `launch` is the bundled config's: { background, darkBackground, image, fit, width }, or
-    // nil for none. The colour follows the system into dark mode (darkBackground), as the
+    // `launch` is the bundled config's: { background, darkBackground, image, fit, width }, or with no
+    // image { name, text, darkText }: the app's icon (the same LaunchImage) and its name under it, as
+    // the storyboard draws them (LAUNCH_ICON in bin/launch.ts). The colour follows the system into dark mode (darkBackground), as the
     // launch storyboard's named colour does.
     func show(over webView: WKWebView, _ launch: [String: Any]?) {
         guard let launch, cover == nil else { return }
@@ -33,6 +34,9 @@ final class Splash {
         let fit = launch["fit"] as? String ?? "center"
         let width = launch["width"] as? Double ?? 200
         let withImage = launch["image"] as? Bool ?? false
+        let name = launch["name"] as? String
+        let text = colour(launch["text"] as? String ?? "#000000")
+        let darkText = colour(launch["darkText"] as? String ?? "#000000")
         #if os(iOS)
         let view = UIView(frame: webView.bounds)
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -64,6 +68,32 @@ final class Splash {
                 ])
             }
         }
+        if let name {
+            let label = UILabel()
+            label.text = name
+            label.font = .systemFont(ofSize: 22, weight: .semibold)
+            label.textColor = UIColor { traits in
+                let rgb = traits.userInterfaceStyle == .dark ? darkText : text
+                return UIColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+            }
+            label.textAlignment = .center
+            label.numberOfLines = 2
+            let icon = UIImageView(image: UIImage(named: "LaunchImage"))
+            for part in [icon, label] {
+                part.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(part)
+            }
+            NSLayoutConstraint.activate([
+                icon.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                icon.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                icon.widthAnchor.constraint(equalToConstant: 120),
+                icon.heightAnchor.constraint(equalToConstant: 120),
+                label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 20),
+                label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 32),
+                view.trailingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 32),
+            ])
+        }
         webView.addSubview(view)
         #else
         let view = NSView(frame: webView.bounds)
@@ -91,6 +121,31 @@ final class Splash {
                 layer.masksToBounds = true
             }
             view.layer?.addSublayer(layer)
+        }
+        if let name {
+            let label = NSTextField(wrappingLabelWithString: name)
+            label.font = .systemFont(ofSize: 22, weight: .semibold)
+            let rgb = darkMode ? darkText : text
+            label.textColor = NSColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1)
+            label.alignment = .center
+            label.isSelectable = false
+            label.maximumNumberOfLines = 2
+            let icon = NSImageView()
+            icon.image = NSImage(named: "LaunchImage")
+            for part in [icon, label] {
+                part.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(part)
+            }
+            NSLayoutConstraint.activate([
+                icon.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                icon.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                icon.widthAnchor.constraint(equalToConstant: 120),
+                icon.heightAnchor.constraint(equalToConstant: 120),
+                label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                label.topAnchor.constraint(equalTo: icon.bottomAnchor, constant: 20),
+                label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 32),
+                view.trailingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 32),
+            ])
         }
         webView.addSubview(view)
         #endif

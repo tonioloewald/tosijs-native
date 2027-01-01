@@ -37,7 +37,7 @@ citizen of its platform:
 | purchases (already in the contract) | made real: StoreKit 2 in the Swift shell, Google Play Billing in the Kotlin one (which hasn't sold anything through Play yet: "What needs the owner"). Subscriptions (owned while active), a purchase for the app's own account (`appAccountToken`, `obfuscatedAccountId`), a proof of each purchase for the app's server to check with the store, and entitlements an account holds (`entitlements.grant`), so a purchase on one platform is owned on the others (#4724). `native.prices()`: each product's price in the store's own words and a subscription's period, for the app to show before it sells (App Review asks a subscription's price and period in the app before it is bought). `native.manageSubscriptions()`: the store's own page to change or cancel a subscription, Apple's sheet over the app on iOS, Google Play's page on Android, the Apple Account's on the Mac, and `false` where the store doesn't serve it |
 | lifecycle (always on) | `pause` and `resume` that are true after a sleep, and time to finish saving before the app is stopped |
 | closed by default (always on) | the page cannot reach the network, leave its own origin, or use a device permission unless the config says so |
-| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of a colour and an image (centred, fitted or filling), the same from the system's screen to the page's first frame |
+| orientation and the launch screen (config) | how a phone or tablet is held; a launch screen of the app's icon and name, or an image (centred, fitted or filling), on a colour, the same from the system's screen to the page's first frame |
 
 Mac, iOS and Android come first. Windows and Linux follow. tvOS and the XR platforms are not
 targets, but no decision here shuts them out.
@@ -258,15 +258,17 @@ coarse requests to that. ([`spikes/location-android.md`](https://github.com/toni
 
 ### 13. One launch screen, drawn twice
 
-What the player sees between the icon and the page is the config's `launch`: a colour and
-an image, `center`ed at a width, fitted (`contain`) or filling (`cover`). The system's own
+What the player sees between the icon and the page is the config's `launch`: a colour, and on it the
+app's icon with its name under it, or an image, `center`ed at a width, fitted (`contain`) or filling
+(`cover`), or nothing (`image: false`). The system's own
 launch screen shows first and cannot wait for a web page, and a web view paints white until
 its page does (about 1.6 s with a page held back), so each shell also covers the web view
 with the same colour and image until `native.ready()`, or three seconds after the page
 loaded. On iOS the system's screen is a storyboard compiled with `ibtool` (the
 `UILaunchScreen` dictionary can only centre an image at its own size). On Android 12 and
 later the system's splash can only show a colour and an icon, masked to a circle, so it
-shows the colour and the image comes with the shell's view, a moment later. Seen on both:
+shows the colour and the image comes with the shell's view, a moment later; with no image it
+shows the icon, and the shell's view adds the name under it, the icon where it was. Seen on both:
 no white or black frame. An SVG is drawn at the sizes each needs, with AppKit, on the Mac
 that builds. `orientation` is the Info.plist keys and Android's `screenOrientation`, one value for both
 or `{ phone, tablet }` apart (Android takes the phone's); on an iPad an app whose tablet

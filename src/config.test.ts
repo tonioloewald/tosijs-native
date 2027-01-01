@@ -493,7 +493,23 @@ test('the shell gets the declared capabilities and nothing it does not need', ()
     },
     appStoreId: null,
     csp: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: tosijs://downloads https://downloads.tosijs.invalid https://allowed.invalid/ https://www.iana.org/; media-src 'self' data: blob: tosijs://downloads https://downloads.tosijs.invalid https://allowed.invalid/ https://www.iana.org/; font-src 'self' data: https://allowed.invalid/ https://www.iana.org/; worker-src 'self' blob:; connect-src 'self' tosijs://downloads https://downloads.tosijs.invalid https://allowed.invalid/ https://www.iana.org/; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'",
-    launch: null,
+    // Say nothing, and it is the app's icon and name.
+    launch: {
+      background: '#ffffff',
+      darkBackground: '#ffffff',
+      text: '#000000',
+      darkText: '#000000',
+      android: {
+        background: '#ffffff',
+        darkBackground: '#ffffff',
+        text: '#000000',
+        darkText: '#000000',
+      },
+      image: false,
+      fit: null,
+      width: null,
+      name: CONTRACT_CONFIG.name,
+    },
   })
 })
 
@@ -740,7 +756,7 @@ test('orientation and the launch screen are checked, and the launch screen gets 
     'launch.darkBackground "black" must be a colour written "#rrggbb"',
     'launch.android.tint is not one of: background, darkBackground',
     'launch.android.background "white" must be a colour written "#rrggbb"',
-    'launch.image is the path of an SVG or PNG',
+    'launch.image is the path of an SVG or PNG, or false for the colour alone',
     'launch.fit "stretch" is one of: center, contain, cover',
   ])
   expect(launch({ fit: 'cover' })).toEqual([
@@ -752,7 +768,33 @@ test('orientation and the launch screen are checked, and the launch screen gets 
   expect(launch({ image: 'a.png', width: 4000 })).toEqual([
     "launch.width 4000 is the image's width in points, 16 to 1024",
   ])
-  expect(launchScreen(base)).toBe(null)
+  expect(launch({ image: false })).toEqual([])
+  expect(launch({ image: false, width: 100 })).toEqual([
+    'launch.fit and launch.width say how to draw launch.image, which is missing',
+  ])
+  expect(launch({ image: true })).toEqual([
+    'launch.image is the path of an SVG or PNG, or false for the colour alone',
+  ])
+  const all = (background: string, text: string) => ({
+    background,
+    darkBackground: background,
+    text,
+    darkText: text,
+  })
+  // Said nothing of: the app's icon, and its name in what reads on the colour.
+  expect(launchScreen(base)).toEqual({
+    ...all('#ffffff', '#000000'),
+    android: all('#ffffff', '#000000'),
+    image: null,
+    fit: null,
+    width: null,
+    name: base.name,
+  })
+  // The colour alone.
+  expect(
+    launchScreen({ ...base, launch: { image: false } } as any)
+  ).toMatchObject({ image: null, name: null })
+  // An image, in place of the two.
   expect(
     launchScreen({
       ...base,
@@ -760,49 +802,41 @@ test('orientation and the launch screen are checked, and the launch screen gets 
       launch: { image: 'logo.svg' },
     } as any)
   ).toEqual({
-    background: '#264653',
-    darkBackground: '#264653',
-    android: { background: '#264653', darkBackground: '#264653' },
+    ...all('#264653', '#ffffff'),
+    android: all('#264653', '#ffffff'),
     image: 'logo.svg',
     fit: 'center',
     width: 200,
+    name: null,
   })
   expect(
     launchScreen({ ...base, launch: { image: 'a.png', fit: 'cover' } } as any)
-  ).toEqual({
-    background: '#ffffff',
-    darkBackground: '#ffffff',
-    android: { background: '#ffffff', darkBackground: '#ffffff' },
-    image: 'a.png',
-    fit: 'cover',
-    width: null,
-  })
+  ).toMatchObject({ image: 'a.png', fit: 'cover', width: null, name: null })
   expect(
     shellConfig({
       ...base,
       launch: { background: '#000000', image: 'a.svg' },
     } as any).launch
   ).toEqual({
-    background: '#000000',
-    darkBackground: '#000000',
-    android: { background: '#000000', darkBackground: '#000000' },
+    ...all('#000000', '#ffffff'),
+    android: all('#000000', '#ffffff'),
     image: true,
     fit: 'center',
     width: 200,
+    name: null,
   })
-  // In dark mode, its own colour.
+  // In dark mode, its own colour, and the name's.
   expect(
     launchScreen({
       ...base,
       launch: { background: '#F3F0FA', darkBackground: '#16131F' },
     } as any)
-  ).toEqual({
+  ).toMatchObject({
     background: '#f3f0fa',
     darkBackground: '#16131f',
-    android: { background: '#f3f0fa', darkBackground: '#16131f' },
-    image: null,
-    fit: null,
-    width: null,
+    text: '#000000',
+    darkText: '#ffffff',
+    name: base.name,
   })
   // Android's own, where its look differs; its dark one defaults to its own light one.
   expect(
@@ -814,7 +848,7 @@ test('orientation and the launch screen are checked, and the launch screen gets 
         android: { background: '#FEF7FF' },
       },
     } as any).android
-  ).toEqual({ background: '#fef7ff', darkBackground: '#fef7ff' })
+  ).toMatchObject({ background: '#fef7ff', darkBackground: '#fef7ff' })
   expect(
     launchScreen({
       ...base,
@@ -823,7 +857,11 @@ test('orientation and the launch screen are checked, and the launch screen gets 
         android: { background: '#fef7ff', darkBackground: '#141218' },
       },
     } as any).android
-  ).toEqual({ background: '#fef7ff', darkBackground: '#141218' })
+  ).toMatchObject({
+    background: '#fef7ff',
+    darkBackground: '#141218',
+    darkText: '#ffffff',
+  })
 })
 
 test('cleartextMedia opens plain HTTP to media alone, and only when declared', () => {

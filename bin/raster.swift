@@ -3,7 +3,9 @@
 //
 //   swift bin/raster.swift <image> <out.png>:width:<pixels> <out.png>:long:<pixels> …
 //
-// `width` sets the width; `long` sets the longer side. The aspect is always kept, and the
+// `width` sets the width; `long` sets the longer side; `icon` is a width too, its corners rounded as an
+// app's icon is drawn.
+// The aspect is always kept, and the
 // image's own size (an SVG's width and height or viewBox) is printed as `size <w> <h>`.
 import AppKit
 
@@ -19,7 +21,7 @@ print("size \(image.size.width) \(image.size.height)")
 for spec in args.dropFirst(2) {
     let parts = spec.split(separator: ":").map(String.init)
     guard parts.count == 3, let pixels = Double(parts[2]), pixels >= 1 else {
-        FileHandle.standardError.write("raster: \(spec) is not <out.png>:width|long:<pixels>\n".data(using: .utf8)!)
+        FileHandle.standardError.write("raster: \(spec) is not <out.png>:width|long|icon:<pixels>\n".data(using: .utf8)!)
         exit(1)
     }
     let width = parts[1] == "long" && aspect > 1 ? pixels / aspect : pixels
@@ -32,7 +34,11 @@ for spec in args.dropFirst(2) {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSGraphicsContext.current?.imageInterpolation = .high
-    image.draw(in: NSRect(x: 0, y: 0, width: w, height: h))
+    let all = NSRect(x: 0, y: 0, width: w, height: h)
+    if parts[1] == "icon" {
+        NSBezierPath(roundedRect: all, xRadius: width * 0.225, yRadius: width * 0.225).addClip()
+    }
+    image.draw(in: all)
     NSGraphicsContext.restoreGraphicsState()
     guard let png = rep.representation(using: .png, properties: [:]) else { exit(1) }
     do {

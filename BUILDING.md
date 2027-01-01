@@ -181,9 +181,10 @@ an iPad, an app whose tablet orientation is locked runs full screen, without mul
 orientations); Android 16 ignores the setting on screens 600 dp and wider for apps that are not
 games.
 
-`launch` is drawn twice, so it looks like one screen (CAPABILITIES.md, decision 13): as the
+`launch` (say nothing, and it is the app's icon and name) is drawn twice, so it looks like one
+screen (CAPABILITIES.md, decision 13): as the
 system's launch screen (an iOS storyboard compiled with `ibtool`; Android's theme, which
-from Android 12 can show only the colour), and as the shell's own view over the web view
+from Android 12 can show only the colour and the icon), and as the shell's own view over the web view
 until the page calls `native.ready()`, or three seconds after it loaded. The image, SVG or
 PNG, is drawn at each size the platforms need by `bin/raster.swift` (AppKit), so building
 an app with a launch image needs a Mac, as the iOS and Mac builds do anyway.

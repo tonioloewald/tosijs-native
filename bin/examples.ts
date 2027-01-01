@@ -16,7 +16,7 @@
     (`--store`): an archive App Store Connect would take, as far as can be told without an
     account.
 */
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { PKG, api, fileName, loadApp, run, type App, buildExample } from './app'
@@ -282,6 +282,22 @@ function inspect(app: App, target: string): Record<string, any> {
     launchImage: existsSync(
       join(bundle, target === 'mac' ? 'Resources' : '', 'LaunchImage@2x.png')
     ),
+    // The launch storyboard's text: the app's name is drawn in it where the config has no image.
+    launchText:
+      target === 'mac'
+        ? ''
+        : [
+            ...new Bun.Glob('*.nib').scanSync(
+              join(bundle, 'LaunchScreen.storyboardc')
+            ),
+          ]
+            .map((nib) =>
+              readFileSync(
+                join(bundle, 'LaunchScreen.storyboardc', nib),
+                'utf8'
+              )
+            )
+            .join(),
     configId: config.appId,
     capabilities: Object.keys(config.capabilities).sort(),
     // The app's page in the Settings app: how many settings it shows (groups aside).
@@ -587,34 +603,39 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         made.orientation === held,
         `it is held ${app.orientation.phone} (screenOrientation ${made.orientation})`
       )
-      const colour = (app.launch?.android.background ?? '#ffffff').slice(1)
+      const colour = app.launch.android.background.slice(1)
       check(
         made.launchColour === colour,
         `it opens on #${colour} (#${made.launchColour})`
       )
-      const night = (app.launch?.android.darkBackground ?? '#ffffff').slice(1)
+      const night = app.launch.android.darkBackground.slice(1)
       check(
         made.launchColourNight === night,
         `in dark mode it opens on #${night} (#${made.launchColourNight})`
       )
     } else {
       check(
-        made.launchImage === Boolean(app.launch?.image),
-        `the launch image is ${app.launch?.image ? 'in' : 'not in'} it`
+        made.launchImage === Boolean(app.launch.image ?? app.launch.name),
+        `the launch screen's picture is ${
+          app.launch.image
+            ? "the config's"
+            : app.launch.name
+            ? "the app's icon"
+            : 'not in it'
+        }`
       )
       if (target === 'ios') {
         // Light, then dark (darkBackground): the storyboard's colour follows dark mode.
-        const colours = app.launch
-          ? [app.launch.background, app.launch.darkBackground].map((c) =>
-              c.slice(1)
-            )
-          : []
+        const colours = [app.launch.background, app.launch.darkBackground].map(
+          (c) => c.slice(1)
+        )
         check(
           made.launchColours.join() === colours.join(),
-          `its launch screen is ${
-            colours.map((c) => `#${c}`).join(', then in dark mode ') ||
-            "the system's plain one"
-          } (${made.launchColours.join(', ') || 'none'})`
+          `its launch screen is ${colours
+            .map((c) => `#${c}`)
+            .join(', then in dark mode ')} (${
+            made.launchColours.join(', ') || 'none'
+          })`
         )
       }
       check(made.configId === app.id, "the config inside it is this app's")
@@ -657,11 +678,14 @@ for (const example of readdirSync(join(PKG, 'examples')).sort()) {
         `its location is ${location?.approximate ? 'approximate' : 'precise'}`
       )
       check(
-        (made.launchStoryboard === 'LaunchScreen') === Boolean(app.launch),
-        `its launch screen is ${
-          app.launch ? "the config's storyboard" : "the system's plain one"
-        }`
+        made.launchStoryboard === 'LaunchScreen',
+        "its launch screen is the config's storyboard"
       )
+      if (app.launch.name)
+        check(
+          made.launchText.includes(app.launch.name),
+          `its name is on its launch screen: ${app.launch.name}`
+        )
       const ipadHeld = IPAD_ORIENTATIONS[app.orientation.tablet]
       check(
         made.ipadOrientations.join() === ipadHeld.join() &&
