@@ -4,6 +4,15 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## 0.17.2 (unreleased)
+
+### Fixed
+
+- **A page iOS has let go takes its store with it** (#6403). WebKit kept the bridge of a finished background run, or
+  of a closed scene, and with it a store still listening to iCloud with the saves as they were then: in an app with
+  `tasks` and `cloudSaves` it could write old achievements and records over newer ones. And with `tasks` and no
+  `library`, a run could go to a bridge with no page, and fail after 12 seconds.
+
 ## [0.17.1] - 2027-01-02
 
 An element's full screen no longer ends an iPhone app, and what is typed no longer looks like a hint.

@@ -1599,7 +1599,7 @@ final class Guard: NSObject, WKNavigationDelegate, WKUIDelegate {
 }
 
 @MainActor
-public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
+public final class Bridge: NSObject {
     let shell = Shell(root: webRoot())
     let guardian = Guard()
     let splash = Splash()
@@ -1754,8 +1754,9 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    public func userContentController(
-        _ controller: WKUserContentController, didReceive message: WKScriptMessage,
+    // A call from the page, by way of its Ear.
+    fileprivate func received(
+        _ message: WKScriptMessage,
         replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
     ) {
         // Only the app's own page, in the main frame of this web view. Any frame inside it
@@ -1779,6 +1780,27 @@ public final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 replyHandler(nil, error.localizedDescription)
             }
         }
+    }
+}
+
+// What WebKit holds for the page's calls: the bridge, weakly. WebKit keeps its handler for as long as the
+// view's content controller lives, which is longer than the page does, so a bridge given to it directly
+// outlived its page, and its store with it: a task's finished run, still listening to iCloud, could write
+// its old saves over newer ones (#6403). Whoever shows the page owns the bridge.
+@MainActor
+final class Ear: NSObject, WKScriptMessageHandlerWithReply {
+    weak var bridge: Bridge?
+
+    init(_ bridge: Bridge) {
+        self.bridge = bridge
+    }
+
+    func userContentController(
+        _ controller: WKUserContentController, didReceive message: WKScriptMessage,
+        replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
+    ) {
+        guard let bridge else { return replyHandler(nil, "this page has been let go") }
+        bridge.received(message, replyHandler: replyHandler)
     }
 }
 
@@ -2042,7 +2064,7 @@ let noPageZoom = """
 /// WebKit has them (`safeAreaScript`); nil where there are none to give (the Mac, a headless page).
 public func makeWebView(bridge: Bridge, safeArea: [Double]? = nil) -> WKWebView {
     let config = WKWebViewConfiguration()
-    config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "tosijsNative")
+    config.userContentController.addScriptMessageHandler(Ear(bridge), contentWorld: .page, name: "tosijsNative")
     config.setURLSchemeHandler(Files(root: webRoot()), forURLScheme: appOrigin.scheme)
     // Without this the page has no Fullscreen API at all, and a game wants one.
     config.preferences.isElementFullscreenEnabled = true
