@@ -1,30 +1,30 @@
 {
-  "version": "0.17.1",
-  "tree": "08be50b28e1e4a6bbee8bcf96b2eede556b07f79",
-  "commit": "32a40acbccd819ad5b47ade11eaabf3ba48b9f64",
+  "version": "0.17.2",
+  "tree": "9ff72045320e03c01e5f3e04ce0b686d36630c19",
+  "commit": "caee824b877ec08e0b3ffb3780842f859b1cdf76",
   "bun": "1.4.2",
   "lanes": {
     "test:android": {
       "command": "bun bin/test-android.ts",
       "exitCode": 0,
-      "durationMs": 8129,
+      "durationMs": 8547,
       "tail": "39 passed\nthe manifest follows the config, in the same work folder\n$ bun bin/test-android.ts"
     },
     "test:swift": {
       "command": "cd shells/swift && swift test",
       "exitCode": 0,
-      "durationMs": 5450,
-      "tail": "􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.\n$ cd shells/swift && swift test\n[0/1] Planning build\nBuilding for debugging...\n[0/4] Write swift-version--58304C5D6DBC2206.txt\nBuild complete! (0.10s)"
+      "durationMs": 6028,
+      "tail": "􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.\n$ cd shells/swift && swift test\n[0/1] Planning build\nBuilding for debugging...\n[0/4] Write swift-version--58304C5D6DBC2206.txt\nBuild complete! (0.13s)"
     }
   },
   "shipped": {
     "BUILDING.md": "02f0eb6b833db5af06c4063c1c5e36e5c75dbc4e9c4551775bb552a40d815d81",
     "CAPABILITIES.md": "4fcc2fafc73ff71d05fd69ce545037218ae3fa466019b6efe1e29317d2cba17e",
-    "CHANGELOG.md": "50eb599b286e3040840bd210cc1117e29e79be9664c6386c9aebd17620cdd8da",
+    "CHANGELOG.md": "e51238c9fe191300ef2958d86413c47c623f5e11619c98e0581c7633cfc5eaa5",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "LICENSE-CONTENT": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
     "PLAN.md": "dc4e8bed0271ff15ce3ab4ba4963e18c71a4df4fd3f75028eed5c45737b5a8ad",
-    "README.md": "ee6471f7571e4eb67ba9179b7798216a91a1d166c2ac90cf5d485e45f4b4c99c",
+    "README.md": "e32d861470990ea3ffea4b012a0d9d100e426ef220591f872cba25fabc31bcde",
     "SHELLS.md": "104fcc423874e92fc49829e1c48675fff6c7b1c62c758ddca286a9b3bed8f14a",
     "TJS-FINDINGS.md": "f8d6f9370f2eddb18aa46157d7aa16adf779aaef1e4aad7a97ba9f26b1cec3e5",
     "bin/android-kotlin.ts": "708708c3675bcc58f52d7d0d12268d30946770aee017bee0861d1c65f6c70993",
@@ -42,12 +42,12 @@
     "bin/settings-bundle.ts": "57185d3f5131f3e86a14b6b7e6526ba29c82a5346ae3da6ea44eb703759bd592",
     "bin/simulator.ts": "7c26d194243ae82f965c5be60c742dcf86640940e8ff626a56f19c49831ed194",
     "dist/contract.d.ts": "bd8eb2df978ba126e4a769fd3ce68acf1481b2a1edd37ed8816810179467f908",
-    "dist/contract.js": "815830111275a94e809d8a9be97a414f81a60efa338ff776f9055aa3b9899f73",
+    "dist/contract.js": "d814ee50829e1cac3355433192fd3f66c5b8de51349ed578612f81691cb30134",
     "dist/controls.js": "a93afcb9b5d2b88d0875f6bf68fbaa53a918eaaae9ecba12824f9b4482a2c2d7",
     "dist/index.d.ts": "fdfdedb3abd5d15dd3b8cad745df7e54409558be573a9aec226653ecb57d3da8",
-    "dist/index.js": "9539603ffbca68ccc4a50dd8895ad1137d992dc35bd2c8166018617d9004170f",
-    "dist/look.js": "4d1326f8ee805f457122e08e18ba42b433f61ea5c988c462f50a2a3eef8e254a",
-    "dist/shared-exqqdc5g.js": "8396d76124825a8eb80d5a1beda9f78246239fb3f95606fa7de5be292a2cf8ea",
+    "dist/index.js": "597c08a207ec31632a8946abfe19106b4745fe126f7fac0dcd6a41625b404865",
+    "dist/look.js": "0648eb2ebbcf0dedf391785195248031970798dbccc5818f4f2c39b79f672408",
+    "dist/shared-d2tb2skc.js": "a59167af344b94752113f2fe7be14d1de35116da309d6b2a11a65ab5de8c7de7",
     "dist/ui-n4n9tygn.js": "853f63b4e19b5bb53e07e03b36c716d221c7885cf928e70da3fbd98a06f38636",
     "dist/ui/controls.d.ts": "5e31da5193f2b6d129c0b3e06747f7545e11da32562ea597ca541ec66c2f1e27",
     "dist/ui/controls/anchor.d.ts": "733e80efbf9faeea529d1c1d0bf2b2a05d35f9ee5025525bd7d3e61c8cab170e",
@@ -61,8 +61,8 @@
     "dist/ui/controls/tab-bar.d.ts": "10086c1bfb83bcd14664f03135ff38f0d48a6fe05988281c828e11455fb79219",
     "dist/ui/look.d.ts": "680eaa314a59c098ab6f143ef1ac030d908ffa1dc3998ad13a0f9d6b1452180e",
     "dist/ui/text-size.d.ts": "c7b58c1fc4bfcafb8407edb55f97dca894864e68842aa323fca54a1d8affe2aa",
-    "dist/ui/tones.d.ts": "98104106a07dc8095000e3fd6847c6771cf0130f90fa61bf2770a3f9b29bdbc4",
-    "package.json": "549fb2a25e93c000cefdca9fd94c5a425277bce46a7b0a27e7cee9964fc2a757",
+    "dist/ui/tones.d.ts": "5f7bf95c4628fd6d9888bfc6ba7cd892ac238ab4243dd9e66e3f882571018af0",
+    "package.json": "bbf6dc418846b3c2dbd611b3198332111bdcabfd0cc90b265b9caa1f3271be9f",
     "shells/icon/AppIcon.icon/Assets/background.svg": "eaf065fc142500f518275bef8efb6897bc95489294a5fa2ec1c240c68a4c5eca",
     "shells/icon/AppIcon.icon/Assets/chip.svg": "1af72f08b67bcecd138f1f9ac48895ec1ad87e5ecf9f291ede3277cfb84427ee",
     "shells/icon/AppIcon.icon/Assets/owl.svg": "b84e1b94ac9eb7528ecc058c3f2491be416ce8a4493f4d631cc44e3ccf056279",
@@ -106,10 +106,10 @@
     "shells/kotlin/gradlew": "a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59",
     "shells/kotlin/settings.gradle.kts": "5ea0047277912c88229f4164e63a1cf60d74265049e5749480d73a5dde8e9ff3",
     "shells/swift/Package.swift": "b8e889a4f8e0c7ada97b2505ab7484fe81c3df96468fa6f9af5d0dd71e44417f",
-    "shells/swift/Sources/TosijsNativeCore/Core.swift": "7d6f16386767fc93785386d858cc9994d6fd4417f2d9a935900357eba024a97d",
+    "shells/swift/Sources/TosijsNativeCore/Core.swift": "8304c5e6e731573a9edec9a3ab43a04a3f66df55a01496b325e8a97422713a34",
     "shells/swift/Sources/TosijsNativeCore/Downloads.swift": "3b43c3a3cf83677c1eeba873651ecf4618a2d1da62b8fe83c2e9f8fe8998ea05",
     "shells/swift/Sources/TosijsNativeCore/FileChooser.swift": "3486a18769e347ccd0e32f884d683e866825f82f03781ec8e19724a4bb0ea910",
-    "shells/swift/Sources/TosijsNativeCore/Files.swift": "1c2f36abd0a6b08ecd8db50b4fdf6b4e9140fced31d1dc66b20ff4ab708427ae",
+    "shells/swift/Sources/TosijsNativeCore/Files.swift": "16f2d679d4806dd9649ca3d43655444f31b3326a161b209624decd7b70880c1e",
     "shells/swift/Sources/TosijsNativeCore/Library.swift": "421edd3a03329295f4417cd631adf3096d012a39045cc2c1ce3b08452ddb22ce",
     "shells/swift/Sources/TosijsNativeCore/Location.swift": "3f8fbdfab476f3f7cdbd4fd1681b008fac8e41b8fc3c2727187b75d9d3ffb6ec",
     "shells/swift/Sources/TosijsNativeCore/Media.swift": "f7fbd2cedbed363f5d9416d1d1a5695522a32067373179f9437542fedf3578a9",
@@ -129,6 +129,7 @@
     "shells/swift/Tests/TosijsNativeCoreTests/DownloadsTests.swift": "79ee740ebd4d10a04991df1d947138e48ff4e463d7f5a7adc9bf10ccc9b3a108",
     "shells/swift/Tests/TosijsNativeCoreTests/FakeCloud.swift": "052bb2dbb21164380b661ea0e8d066534dfdcd0eede270388281a8d282f04ed7",
     "shells/swift/Tests/TosijsNativeCoreTests/FileChooserTests.swift": "e04532e8105a109eb93d78b8e1e6e5b40d752adb59d78290886da8215cbf63ee",
+    "shells/swift/Tests/TosijsNativeCoreTests/LetGoTests.swift": "17264d6e76ff5d5e4f068874476cb8f2fc8ebb0b9c2a8784be84ac72846e02dc",
     "shells/swift/Tests/TosijsNativeCoreTests/LibraryTests.swift": "1588c31fdb4cb82840058ea9fddd03b5664aa85ffe2e659f5690df78119afde7",
     "shells/swift/Tests/TosijsNativeCoreTests/NetTests.swift": "1bce33b988a00b1fc7bea6e9e07270f339b0e2e4a2d7a27e07881d48d7bc1912",
     "shells/swift/Tests/TosijsNativeCoreTests/NowPlayingTests.swift": "e787e205692a4df7f22e0c2f4b886ab0fc1cb154d2366d910b5ea2b4825cff70",
@@ -141,6 +142,6 @@
     "shells/swift/Tests/TosijsNativeCoreTests/TextMarkTests.swift": "209178891e987ab306d1fb6534d31b646ed0b74ecd3aab174e96cf9612a8ac5c",
     "shells/swift/ios/Car.swift": "9c69e92702e78d12e463354d31cbb8c9d7361d6d1d96eb6ccc05fb7b31fb0b3f",
     "shells/swift/ios/Siri.swift": "3391c131292d6672359ddc2df693f921f3d0261aef639564c14e41812c33b65d",
-    "shells/swift/ios/main.swift": "bfb2eced54e60412dddd50f90c434e88f9abdb55532b2db66b7a45a84effdf69"
+    "shells/swift/ios/main.swift": "4598d0b30f3aaab9f09ebb354dd86156528c7393c0f834c3b8fc572e3113b6f1"
   }
 }
