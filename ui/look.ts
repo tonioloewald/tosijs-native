@@ -551,7 +551,9 @@ const RULES: TosiStyleSheet = {
   // page. By :where, so the rule is no more specific than it looks, and an app's own still wins.
   'input:where(:not([type="checkbox"], [type="radio"])), textarea': {
     font: 'inherit',
-    color: 'inherit',
+    // The page's own text, not what is around it: a label in the softer colour gave it to what was typed,
+    // which in the dark was then the placeholder's exactly (the owner, 2 January 2027).
+    color: 'var(--app-text)',
     width: '100%',
     boxSizing: 'border-box',
     padding: '12px 14px',
@@ -560,6 +562,11 @@ const RULES: TosiStyleSheet = {
     background: 'var(--app-field-bg)',
     boxShadow: 'var(--app-field-border)',
     borderRadius: 'var(--app-field-radius)',
+  },
+  // A hint, softer than what is typed in every look, and still 4.5:1 on the field.
+  'input::placeholder, textarea::placeholder': {
+    color: 'color-mix(in srgb, var(--app-text) 66%, transparent)',
+    opacity: 1,
   },
   'input:focus, textarea:focus': { boxShadow: 'var(--app-field-focus)' },
   // iOS draws a date or time input as its own control, which ignores box-sizing (so the padding
