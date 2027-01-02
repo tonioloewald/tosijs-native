@@ -126,3 +126,22 @@ One short entry per release: what happened, facts only. The quarterly pass reads
     nearly as dark as what is typed. Measured on real pages, it showed at once.
 - **Found on the way:** a page iOS has let go kept its store, which could write old saves over new ones (#6403, older
   than this release). Fixed for 0.17.2.
+
+## 0.17.2 (2027-01-02)
+
+- **What shipped:** a placeholder is pale and slanted, as the owner chose from five drawn side by side; a page iOS has
+  let go takes its store with it (#6403); a background run asks for the next one (#6405).
+- **Review:** always-on, fast depth, 9 agents: no blocker, one verified major, found by three lenses: `tasks.cancel()`
+  from a background run did nothing, which this release's own fix had made matter. Fixed before the tag with a step
+  that fails without it, and most of the minors with it. Those fixes had no second reader until after the tag.
+- **What slipped:**
+  - 0.17.1's hint passed every measurement (4.5:1, and far from the text's colour) and failed the owner's eye at
+    once. What a person must tell apart at a glance is shown to them before it is released, several ways at once.
+  - A check asked the browser for a placeholder's computed style. WebKit answers with the field's own, so it failed
+    where the page was right. It reads the rule now.
+  - `tasks-ios` left its example switched off when a run of it failed, and the example's own check failed on that in
+    the full run. It cleans up however it ends.
+  - The release doctor warned that a refusal had no Breaking marker after the attestation was made, so it was made
+    twice. Run the doctor before attesting as well as after.
+- **Found on the way:** a run that has ended could still write old saves while a call of its page waited (#6432).
+  Fixed on main, for the next version.
