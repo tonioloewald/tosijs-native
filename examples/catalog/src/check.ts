@@ -1055,15 +1055,27 @@ export async function checkShell(
             throw new Error(`a placeholder is ${color(hint)} too`)
           // The rule as the engine took it: an older WebKit answers for a placeholder's style with the
           // field's own, and draws it right.
-          const slanted = [...document.styleSheets]
-            .flatMap((sheet) => [...sheet.cssRules])
-            .some(
-              (rule) =>
-                rule instanceof CSSStyleRule &&
-                rule.selectorText.includes('::placeholder') &&
-                rule.style.fontStyle === 'italic'
-            )
+          const rules = [...document.styleSheets].flatMap((sheet) => [
+            ...sheet.cssRules,
+          ])
+          const slanted = rules.some(
+            (rule) =>
+              rule instanceof CSSStyleRule &&
+              rule.selectorText.includes('::placeholder') &&
+              rule.style.fontStyle === 'italic'
+          )
           if (!slanted) throw new Error('a placeholder is not slanted')
+          // For whoever asks for more contrast (an iPhone's Increase Contrast, seen to reach the page).
+          const clearer = rules.some(
+            (rule) =>
+              rule instanceof CSSMediaRule &&
+              rule.conditionText.includes('prefers-contrast: more') &&
+              rule.cssText.includes('--app-hint: var(--app-hint-clear)')
+          )
+          if (!clearer)
+            throw new Error(
+              'a placeholder is as pale when contrast is asked for'
+            )
         } finally {
           holder.remove()
         }

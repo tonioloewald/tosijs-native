@@ -50,7 +50,8 @@ const KNOWN: Record<string, string> = {
     'a kept picture',
   'swift/Sources/TosijsNativeCore/SaveStore.swift: Data(contentsOf: x2':
     'the saves, and their shadow',
-  'swift/ios/main.swift: Data(contentsOf:': 'a file',
+  'swift/ios/main.swift: Data(contentsOf: x2':
+    'files of its own in the temporary folder, in a debug build only',
   'swift/Sources/TosijsNativeCore/Core.swift: textSession.bytes':
     'net.text: Hops, 25 MB, 30 s',
   'swift/Sources/TosijsNativeCore/Downloads.swift: URLSession.shared.download':

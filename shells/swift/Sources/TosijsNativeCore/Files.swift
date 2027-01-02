@@ -195,8 +195,8 @@ final class AppFolder {
     // A folder nobody holds stops watching: its source holds itself, and a file descriptor with it.
     deinit { source?.cancel() }
 
-    // Stops watching. A folder that is replaced must be closed first: its watcher outlives
-    // the last reference to it otherwise, and would go on reporting against an old picture.
+    // Stops watching now: a folder that is replaced is closed first, so it can't report against an old
+    // picture before its last holder lets go of it.
     func close() {
         source?.cancel()
         source = nil

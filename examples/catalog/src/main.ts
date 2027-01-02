@@ -302,8 +302,18 @@ controls.append(
       ),
       card(
         'Fields (the system pickers)',
-        input({ placeholder: 'Text' }),
-        select(option('One'), option('Two'), option('Three')),
+        label(
+          { class: 'muted' },
+          'Text',
+          input({
+            placeholder: 'A placeholder is a bonus: the label says what',
+          })
+        ),
+        label(
+          { class: 'muted' },
+          'Choice',
+          select(option('One'), option('Two'), option('Three'))
+        ),
         // (WebKit draws an empty date field blank, with no placeholder: it starts at today.)
         label(
           { class: 'muted' },

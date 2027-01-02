@@ -129,7 +129,7 @@ const { main } = startApp({
     ),
   ],
 })
-const { p, ul, button, input, textarea, div, img } = elements
+const { p, ul, button, input, textarea, label, div, img } = elements
 // Pictures alone, so an iPhone offers Take Photo and the photo library (takePhoto).
 const chooser = input({
   type: 'file',
@@ -177,13 +177,16 @@ main.append(
   ),
   card(
     null,
-    input({
-      placeholder: 'Name',
-      autocomplete: 'off',
-      bindValue: app.name,
-      onInput: mark,
-    }),
-    textarea({ placeholder: 'Write something', bindValue: app.text }),
+    label(
+      { class: 'muted' },
+      'Name',
+      input({ autocomplete: 'off', bindValue: app.name, onInput: mark })
+    ),
+    label(
+      { class: 'muted' },
+      'Note',
+      textarea({ placeholder: 'Write something', bindValue: app.text })
+    ),
     img({
       alt: 'The photo with this note',
       style: { maxWidth: '100%' },

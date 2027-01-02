@@ -1075,7 +1075,7 @@ final class Shell {
         case "location.fixes":
             return ["fixes": Location.shared.take()]
         case "tasks.schedule":
-            guard let every = args["every"] as? Double, every >= 15 * 60 * 1000 else {
+            guard let every = args["every"] as? Double, every.isFinite, every >= 15 * 60 * 1000 else {
                 throw BridgeError(message: "tasks.schedule: every is at least 15 minutes, in ms")
             }
             data.tasks = TaskRecord(every: every, lastRun: data.tasks?.lastRun)

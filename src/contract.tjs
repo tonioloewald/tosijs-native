@@ -1526,6 +1526,7 @@ export const contractCases = [
       const n = await createNative(CONTRACT_CONFIG, bridge, { heartbeat: 0 })
       await rejects(n.tasks.schedule({ every: 60 * 1000 }), /15 minutes/, 'a one-minute task')
       await rejects(n.tasks.schedule({}), /15 minutes/, 'a task with no interval')
+      await rejects(n.tasks.schedule({ every: Infinity }), /15 minutes/, 'a task that is never due')
       const { status } = await n.tasks.schedule({ every: TASK_MIN_INTERVAL })
       check(TASK_STATUSES.includes(status), `unknown status "${status}"`)
       check((status == 'unavailable') != n.can('tasks'), `status "${status}" with can('tasks') ${n.can('tasks')}`)

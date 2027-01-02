@@ -86,14 +86,10 @@ final class PhonePlatform: Platform {
     }
 
     func scheduleTask(every: TimeInterval, network: Bool) -> String {
-        Tasks.every = every
-        return Tasks.submit() ? "background" : "foreground"
+        Tasks.schedule(every: every)
     }
 
-    func cancelTask() {
-        Tasks.every = nil
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Tasks.identifier)
-    }
+    func cancelTask() { Tasks.cancel() }
 }
 
 // The app's task in the background: one refresh task, which iOS runs when it chooses, or
@@ -119,16 +115,34 @@ enum Tasks {
         }
     }
 
+    // What the page asks for, in a window or in a run without one.
+    static func schedule(every interval: TimeInterval) -> String {
+        every = interval
+        return submit(by: "page") ? "background" : "foreground"
+    }
+
+    static func cancel() {
+        every = nil
+        note("cancel")
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+    }
+
+    // The Simulator refuses every request, so a debug build leaves what was asked for, in turn, for
+    // bin/tasks-ios.ts to read.
+    private static func note(_ by: String) {
+        #if DEBUG
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("task-asked.json")
+        var asked = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+        asked.append(["by": by, "every": every ?? NSNull(), "headless": headless != nil])
+        try? JSONSerialization.data(withJSONObject: asked).write(to: file)
+        #endif
+    }
+
     // Asks for the next run. False where none will come: the player switched background
     // refresh off, or this is the Simulator, which cannot run them.
     @discardableResult
-    static func submit() -> Bool {
-        #if DEBUG
-        // The Simulator refuses every request: that one was made is left for bin/tasks-ios.ts to read.
-        let asked = FileManager.default.temporaryDirectory.appendingPathComponent("task-asked.json")
-        let said: [String: Any] = ["every": every ?? NSNull(), "headless": headless != nil]
-        try? JSONSerialization.data(withJSONObject: said).write(to: asked)
-        #endif
+    static func submit(by: String = "shell") -> Bool {
+        note(by)
         guard UIApplication.shared.backgroundRefreshStatus == .available else { return false }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = Date().addingTimeInterval(every ?? 15 * 60)
@@ -222,16 +236,16 @@ final class HeadlessPlatform: Platform {
     func share(title: String?, items: [Any]) async -> String { "unavailable" }
     func holdAwake() -> (@MainActor () -> Void)? { nil }
     func purchase(_ product: Product, options: Set<Product.PurchaseOption>) async throws -> Product.PurchaseResult {
-        try await product.purchase(options: options)
+        // Nobody is there to say yes: the store's sheet has no window, and a run may not buy (as on Android).
+        throw BridgeError(message: "a page with no window cannot buy")
     }
     func manageSubscriptions() async throws -> Bool { false }
     var reviewable: Bool { false }
     func requestReview() -> Bool { false }
     func scheduleTask(every: TimeInterval, network: Bool) -> String {
-        Tasks.every = every
-        return Tasks.submit() ? "background" : "foreground"
+        Tasks.schedule(every: every)
     }
-    func cancelTask() {}
+    func cancelTask() { Tasks.cancel() }
 }
 
 @objc(SceneDelegate)

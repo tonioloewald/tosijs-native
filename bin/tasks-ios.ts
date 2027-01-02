@@ -83,12 +83,41 @@ if (!(recorded >= background.at - 5000))
   fail(`the shell did not record the run (lastRun ${recorded})`)
 console.log('✓ the shell recorded the run')
 // A run that launched the app must ask for the next one, or there is none until the player opens the app (#6405).
-const asked = await Bun.file(askedFile)
-  .json()
-  .catch(() => null)
-if (asked?.headless !== true || !(asked.every >= 15 * 60))
-  fail(`that run did not ask for the next one: ${JSON.stringify(asked)}`)
-console.log(`✓ and it asked for the next, in ${asked.every / 60} minutes`)
+type Asked = { by: string; every: number | null; headless: boolean }[]
+const asks = (): Promise<Asked> =>
+  Bun.file(askedFile)
+    .json()
+    .catch(() => [])
+const asked = await asks()
+for (const by of ['shell', 'page'])
+  if (!asked.some((a) => a.by === by && a.headless && a.every! >= 15 * 60))
+    fail(
+      `the ${by} did not ask for the next run in that one: ${JSON.stringify(
+        asked
+      )}`
+    )
+console.log('✓ and it asked for the next, by the shell and by its page')
+
+// Switched off by the player, and the system has a run left: its page takes back what the shell asked for.
+Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])
+await pause(500)
+const kept = JSON.parse(run(['cat', saveFile]))
+kept.saves.checking = 'off'
+await Bun.write(saveFile, JSON.stringify(kept))
+run(['rm', '-f', askedFile])
+silentPush(udid, app.id)
+for (let i = 0; i < 60 && (await asks()).at(-1)?.by !== 'cancel'; i++)
+  await pause(250)
+const last = (await asks()).at(-1)
+if (last?.by !== 'cancel' || last.every !== null || !last.headless)
+  fail(`a cancelled task is still asked for: ${JSON.stringify(await asks())}`)
+console.log('✓ cancelled from a run with no window, nothing is asked for')
+await pause(1000)
+Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])
+const again = JSON.parse(run(['cat', saveFile]))
+if (again.tasks?.every != null) fail('the save file still has its interval')
+delete again.saves.checking
+await Bun.write(saveFile, JSON.stringify(again))
 
 // Warm: the app was opened and is suspended in the background, its page alive. The run goes
 // to that page. (The Simulator never suspends a web view's page, so this shows the path

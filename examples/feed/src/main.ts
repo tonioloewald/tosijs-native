@@ -28,6 +28,7 @@ const { feedExample: app } = tosi({
   feedExample: {
     schedule: '',
     notifications: 'Tell me when it changes',
+    checking: native.saves.storage().getItem('checking') !== 'off',
     runs: [] as { at: number; when: string; what: string }[],
   },
 })
@@ -80,10 +81,24 @@ const { main } = startApp({
   target: native.target,
   accent: config.icon.background,
 })
-const { p, ul, button } = elements
+const { p, ul, button, label, input } = elements
 main.append(
   card(
     null,
+    label(
+      input({
+        type: 'checkbox',
+        bindValue: app.checking,
+        onChange: async () => {
+          native.saves
+            .storage()
+            .setItem('checking', app.checking.value ? 'on' : 'off')
+          await native.saves.flush()
+          await look()
+        },
+      }),
+      ' Check on its own'
+    ),
     p({ class: 'muted' }, app.schedule),
     button(
       {
@@ -117,16 +132,25 @@ main.append(
   )
 )
 
-const { status } = await native.tasks.schedule({
-  every: 15 * 60 * 1000,
-  network: true,
-})
-app.schedule.value =
-  status === 'background'
-    ? 'Checks every 15 minutes, also while the app is closed, when the system allows.'
-    : status === 'foreground'
-    ? 'Checks every 15 minutes while the app is open, and when it is opened.'
-    : 'This device cannot check on its own.'
+// As the player chose: switched off, nothing is asked for any more, by a run with no window either.
+async function look() {
+  if (!app.checking.value) {
+    await native.tasks.cancel()
+    app.schedule.value = 'Not checking.'
+    return
+  }
+  const { status } = await native.tasks.schedule({
+    every: 15 * 60 * 1000,
+    network: true,
+  })
+  app.schedule.value =
+    status === 'background'
+      ? 'Checks every 15 minutes, also while the app is closed, when the system allows.'
+      : status === 'foreground'
+      ? 'Checks every 15 minutes while the app is open, and when it is opened.'
+      : 'This device cannot check on its own.'
+}
+await look()
 show()
 native.saves.onChange(show)
 await native.ready()

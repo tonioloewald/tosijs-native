@@ -11,8 +11,8 @@ Placeholders that cannot be taken for what is typed, and two faults in how an iP
 ### Changed
 
 - **A placeholder is pale and slanted** (`tosijs-native/look`), as pale as in Apple's own apps: at 0.17.1's strength an
-  example such as "example.fi" still passed for something typed. Where the system is asked for more contrast it is
-  strong enough to read (4.5:1), and slanted still. What someone needs to know belongs beside a field, not in its
+  example such as "example.fi" still passed for something typed. With an iPhone's or a Mac's Increase
+  Contrast on it is strong enough to read (4.5:1), and slanted still. What someone needs to know belongs beside a field, not in its
   placeholder. `--app-hint` is the pale one and `--app-hint-clear` the other; an app's own rule wins over both.
 
 ### Fixed
@@ -24,6 +24,9 @@ Placeholders that cannot be taken for what is typed, and two faults in how an iP
 - **A background run that launched an iPhone app asks for the next one** (#6405). It never did: the system started
   the app for its `tasks` once, and not again until the player opened it. Now the shell asks for the next run itself,
   by the interval in the save file, and what such a run's page asks of the system reaches it.
+- `tasks.cancel()` from such a run takes back what was asked for, and a page with no window cannot start a purchase
+  (Android's refused one already).
+- `tasks.schedule({ every: Infinity })` is refused: on Apple's systems every save after it failed.
 - A folder of `files` that is no longer used stops being watched (each page that used it kept a file descriptor).
 
 ## [0.17.1] - 2027-01-02
