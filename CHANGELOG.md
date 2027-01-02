@@ -7,6 +7,8 @@ All notable changes to tosijs-native. The format follows
 ## [0.17.2] - 2027-01-02
 
 Placeholders that cannot be taken for what is typed, and two faults in how an iPhone app runs in the background.
+One call that was accepted is now refused, marked **Breaking** below. It is a patch all the same: on an iPhone or a
+Mac that call stopped every later save, so no app that works there can depend on it.
 
 ### Changed
 
@@ -26,7 +28,8 @@ Placeholders that cannot be taken for what is typed, and two faults in how an iP
   by the interval in the save file, and what such a run's page asks of the system reaches it.
 - `tasks.cancel()` from such a run takes back what was asked for, and a page with no window cannot start a purchase
   (Android's refused one already).
-- `tasks.schedule({ every: Infinity })` is refused: on Apple's systems every save after it failed.
+- **Breaking: `tasks.schedule({ every: Infinity })` is refused**, in every shell. On Apple's systems every save after
+  it failed. To stop a task, call `tasks.cancel()`.
 - A folder of `files` that is no longer used stops being watched (each page that used it kept a file descriptor).
 
 ## [0.17.1] - 2027-01-02
