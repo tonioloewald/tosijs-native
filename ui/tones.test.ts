@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { contrast, glassTones, mix } from './tones'
+import { contrast, FIELD, glassTones, mix } from './tones'
 
 const steps = [0, 51, 102, 153, 204, 255]
 const accents = steps.flatMap((r) =>
@@ -17,12 +17,20 @@ const over = (color: string, under: string) =>
 test("Glass's muted words can be read on its backdrop, whatever the accent", () => {
   const unread: string[] = []
   for (const accent of accents) {
-    const { light, dark, mutedLight, mutedDark } = glassTones(accent)
-    // A little under 4.5: the colours are rounded to whole steps.
-    if (contrast(over(mutedLight, light), light) < 4.45)
+    const { light, dark, mutedLight, mutedDark, hintLight, hintDark } =
+      glassTones(accent)
+    if (contrast(over(mutedLight, light), light) < 4.5)
       unread.push(`${accent} light`)
-    if (contrast(over(mutedDark, dark), dark) < 4.45)
+    if (contrast(over(mutedDark, dark), dark) < 4.5)
       unread.push(`${accent} dark`)
+    const field = {
+      light: mix('#ffffff', light, FIELD.light),
+      dark: mix('#000000', dark, FIELD.dark),
+    }
+    if (contrast(over(hintLight, field.light), field.light) < 4.5)
+      unread.push(`${accent} light, a placeholder`)
+    if (contrast(over(hintDark, field.dark), field.dark) < 4.5)
+      unread.push(`${accent} dark, a placeholder`)
     if (contrast('#f5f5f7', dark) < 7)
       unread.push(`${accent} dark, the text itself`)
   }
@@ -32,7 +40,7 @@ test("Glass's muted words can be read on its backdrop, whatever the accent", () 
 
 test('an accent whose words could be read keeps the tones it had', () => {
   for (const accent of ['#46357a', '#003580', '#5b3df5'])
-    expect(glassTones(accent)).toEqual({
+    expect(glassTones(accent)).toMatchObject({
       light: mix(accent, '#ffffff', 0.45),
       dark: mix(accent, '#000000', 0.7),
       share: 0.7,

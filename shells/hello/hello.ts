@@ -510,6 +510,9 @@ if (inShell && phase !== 'second') {
           // WebKit's words for it, and Chromium's.
           if (/activation|user gesture|permissions check/i.test(said))
             return 'skipped: nothing here stands in for the tap it wants'
+          // The contract's display on Linux is Xvfb with no window manager, and nobody answers.
+          if (where.target === 'linux' && said.startsWith('nothing after'))
+            return 'skipped on Linux: nothing answered in 8 s, as on a display with no window manager'
           if (said !== 'opened') throw new Error(said)
           // The end of the animation is where it died.
           await wait(1500)

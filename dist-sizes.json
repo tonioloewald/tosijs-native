@@ -2,9 +2,9 @@
   "version": "0.17.1",
   "gzip": {
     "contract.js": 25064,
-    "controls.js": 16912,
+    "controls.js": 16910,
     "index.js": 13209,
-    "look.js": 6045,
+    "look.js": 6210,
     "shared.js": 48937,
     "ui.js": 363
   }

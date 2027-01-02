@@ -40,12 +40,24 @@ export const contrast = (a: string, b: string): number => {
 const READABLE = 4.5
 const CLEAR = 7
 
+/** How faint a field's placeholder is where it can still be read: less than what is typed by enough to tell. */
+export const HINT = 0.66
+
+/** How much of white (in the light) and black (in the dark) Glass draws a field with, over what is under it. */
+export const FIELD = { light: 0.45, dark: 0.3 }
+
+/** A #rrggbb colour with its transparency written in, as #rrggbbaa. */
+export const faint = (color: string, alpha: number): string =>
+  `${color}${hexOf(alpha * 255)}`
+
 /** `text` as faint as `alpha` over `under`, or as little fainter than it as can still be read. */
 export function muted(text: string, under: string, alpha: number): string {
   let kept = alpha
-  while (kept < 1 && contrast(mix(text, under, kept), under) < READABLE)
+  // As faint as it will be written, in whole steps of 255.
+  const written = () => Math.round(kept * 255) / 255
+  while (kept < 1 && contrast(mix(text, under, written()), under) < READABLE)
     kept = Math.min(1, kept + 0.01)
-  return `${text}${hexOf(kept * 255)}`
+  return faint(text, kept)
 }
 
 /**
@@ -64,6 +76,8 @@ export function glassTones(accent: string) {
       share: 0.7,
       mutedLight: `${text.light}cc`,
       mutedDark: `${text.dark}a6`,
+      hintLight: faint(text.light, 0.72),
+      hintDark: faint(text.dark, HINT),
     }
   let share = 0.7
   while (contrast(text.dark, mix(accent, '#000000', share)) < CLEAR)
@@ -75,5 +89,7 @@ export function glassTones(accent: string) {
     share,
     mutedLight: muted(text.light, light, 0xcc / 255),
     mutedDark: muted(text.dark, dark, 0xa6 / 255),
+    hintLight: muted(text.light, mix('#ffffff', light, FIELD.light), HINT),
+    hintDark: muted(text.dark, mix('#000000', dark, FIELD.dark), HINT),
   }
 }

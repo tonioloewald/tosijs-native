@@ -16,7 +16,10 @@ An element's full screen no longer ends an iPhone app, and what is typed no long
   full screen in its check, which fails without this.
 - **What is typed in a field is the page's text colour** (`tosijs-native/look`), not that of what is around it: a
   label in the softer colour gave it to the field too, which in the dark made what was typed and the placeholder the
-  same grey. Placeholders are softer than either in every look, and readable (4.5:1 or more).
+  same grey. A dropdown's choice and a setting's text (`settingsPage`) are the same. So a field or a
+  dropdown on a coloured surface no longer takes that surface's text colour: give it one of its own there.
+- **A placeholder is softer than what is typed in every look**, and can be read in a field on the page's own
+  backdrop whatever the accent (`--app-hint`, worked out for each accent). An app's own `::placeholder` rule wins over it.
 
 ## [0.17.0] - 2027-01-01
 

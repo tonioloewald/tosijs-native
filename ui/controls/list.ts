@@ -878,7 +878,8 @@ export class TosiList extends withAttributes({
       boxShadow: 'none',
       background: 'transparent',
       font: 'inherit',
-      color: 'var(--tosi-text-muted, #666)',
+      // What is typed, as in any field: in the softer colour it was its own placeholder's grey in the dark.
+      color: 'var(--tosi-text, inherit)',
       textAlign: 'end',
     },
 

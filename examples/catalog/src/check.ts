@@ -1018,6 +1018,47 @@ export async function checkShell(
       },
     ],
     [
+      // The owner, 2 January 2027: a field took the softer colour of the label around it, which in the
+      // dark was its placeholder's own grey. A setting's row had its own rule for it (the 0.17.1 review).
+      'what is typed in a field, a setting of text, or a dropdown is the colour of the text, and a placeholder is not',
+      async () => {
+        const holder = document.createElement('div')
+        holder.className = 'muted'
+        holder.inert = true
+        Object.assign(holder.style, { position: 'fixed', left: '-2000px' })
+        const plain = document.createElement('span')
+        plain.style.color = 'var(--app-text)'
+        const hint = document.createElement('span')
+        hint.style.color = 'var(--app-hint)'
+        const typed = ['input', 'textarea', 'select'].map((tag) =>
+          document.createElement(tag)
+        )
+        const setting = document.createElement('input')
+        setting.className = 'tosi-row-field'
+        holder.append(
+          plain,
+          hint,
+          ...typed,
+          tosiList(row({ title: 'Nickname', value: setting }))
+        )
+        document.body.append(holder)
+        try {
+          const color = (el: Element) => getComputedStyle(el).color
+          const wrong = [...typed, setting]
+            .filter((el) => color(el) !== color(plain))
+            .map(
+              (el) => `${el.className || el.tagName.toLowerCase()} ${color(el)}`
+            )
+          if (wrong.length > 0)
+            throw new Error(`not ${color(plain)}: ${wrong.join(', ')}`)
+          if (color(hint) === color(plain))
+            throw new Error(`a placeholder is ${color(hint)} too`)
+        } finally {
+          holder.remove()
+        }
+      },
+    ],
+    [
       'an app with no products owns nothing',
       async () => {
         const { owned } = await bridge.call('products.owned', {})
