@@ -507,7 +507,8 @@ if (inShell && phase !== 'second') {
         try {
           await bridge.call('debug.emit', { event: 'hello.tap' })
           const said = await asked
-          if (/activation|user gesture/i.test(said))
+          // WebKit's words for it, and Chromium's.
+          if (/activation|user gesture|permissions check/i.test(said))
             return 'skipped: nothing here stands in for the tap it wants'
           if (said !== 'opened') throw new Error(said)
           // The end of the animation is where it died.
