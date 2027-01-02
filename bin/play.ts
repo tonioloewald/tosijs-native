@@ -209,12 +209,44 @@ export class PlayEdit {
     return new PlayEdit(token, app, id)
   }
 
+  /**
+   * How long to wait before asking again, in milliseconds, when Google is down or gives no answer (a 503
+   * as the release was put on its track threw away a whole build and upload, #6476).
+   */
+  static waits = [2000, 8000, 30000]
+
+  // Asked again only where a second ask changes nothing more than the first: not the bundle (Play
+  // refuses a version code it took before the answer was lost) nor the commit.
   async call<T>(
     method: string,
     path: string,
     what: string,
     body?: unknown,
-    base = API
+    base = API,
+    repeatable = true
+  ): Promise<T> {
+    for (const wait of repeatable ? PlayEdit.waits : []) {
+      try {
+        return await this.ask<T>(method, path, what, body, base)
+      } catch (error) {
+        // No status: no answer at all.
+        const status = (error as { status?: number }).status ?? 503
+        if (status < 500 && status !== 429) throw error
+        console.warn(
+          `${(error as Error).message} Trying again in ${wait / 1000} s…`
+        )
+        await new Promise((done) => setTimeout(done, wait))
+      }
+    }
+    return this.ask<T>(method, path, what, body, base)
+  }
+
+  private async ask<T>(
+    method: string,
+    path: string,
+    what: string,
+    body: unknown,
+    base: string
   ): Promise<T> {
     const raw = body instanceof Uint8Array
     const response = await fetch(`${base}/${this.app}${path}`, {
@@ -264,7 +296,8 @@ export class PlayEdit {
       `/edits/${this.id}/bundles?uploadType=media`,
       'uploading the bundle',
       bundle,
-      UPLOAD
+      UPLOAD,
+      false
     )
   }
 
@@ -283,7 +316,10 @@ export class PlayEdit {
       `/edits/${this.id}:commit${
         notForReview ? '?changesNotSentForReview=true' : ''
       }`,
-      'committing the edit'
+      'committing the edit',
+      undefined,
+      API,
+      false
     )
   }
 

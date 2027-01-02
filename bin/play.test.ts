@@ -10,7 +10,13 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describeTrack, playAssertion, readPlayKey, releaseNotes } from './play'
+import {
+  describeTrack,
+  PlayEdit,
+  playAssertion,
+  readPlayKey,
+  releaseNotes,
+} from './play'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -152,4 +158,58 @@ test('a track’s releases, one line each, by the Play Console’s names', () =>
       ],
     })
   ).toEqual(['Production: 1.0.1, version code 3, inProgress to 20%'])
+})
+
+test('Google Play down for a moment is asked again, where asking twice is safe', async () => {
+  const was = { fetch: globalThis.fetch, waits: PlayEdit.waits }
+  const asked: string[] = []
+  // What each call is answered with, in turn; then 200.
+  let answers: (number | 'nothing')[] = []
+  PlayEdit.waits = [1, 1, 1]
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url)
+    if (pathname == '/token')
+      return Response.json({ access_token: 'not-a-real-token' })
+    asked.push(`${init.method} ${pathname.replace(/.*\/net\.example/, '')}`)
+    const answer = answers.shift() ?? 200
+    if (answer == 'nothing') throw new TypeError('fetch failed')
+    return Response.json(
+      answer == 200 ? { id: 'e1' } : { error: { message: 'unavailable' } },
+      { status: answer }
+    )
+  }) as unknown as typeof fetch
+  try {
+    answers = [503]
+    const edit = await PlayEdit.open(
+      readPlayKey(keyFile(account)),
+      'net.example'
+    )
+    expect(asked.splice(0)).toEqual(['POST /edits', 'POST /edits'])
+    // The release on its track: a 503, no answer, then taken.
+    answers = [503, 'nothing']
+    await edit.setTrack('internal', { status: 'completed' })
+    expect(asked.splice(0)).toEqual(
+      Array(3).fill('PUT /edits/e1/tracks/internal')
+    )
+    // Down for good: four asks in all, and what it said.
+    answers = [503, 503, 500, 503]
+    await expect(edit.tracks()).rejects.toThrow(/answered 503, "unavailable"/)
+    expect(asked.splice(0)).toHaveLength(4)
+    // Refused is refused at once.
+    answers = [403]
+    await expect(edit.tracks()).rejects.toThrow(/answered 403/)
+    expect(asked.splice(0)).toHaveLength(1)
+    // The bundle and the commit are asked once: the first ask may have been taken.
+    answers = [503]
+    await expect(edit.uploadBundle(new Uint8Array(1))).rejects.toThrow(/503/)
+    answers = [503]
+    await expect(edit.commit()).rejects.toThrow(/503/)
+    expect(asked.splice(0)).toEqual([
+      'POST /edits/e1/bundles',
+      'POST /edits/e1:commit',
+    ])
+  } finally {
+    globalThis.fetch = was.fetch
+    PlayEdit.waits = was.waits
+  }
 })

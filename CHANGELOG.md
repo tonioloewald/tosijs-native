@@ -15,6 +15,9 @@ All notable changes to tosijs-native. The format follows
 - **An app that asked for its task in an earlier launch keeps its background runs** (#6448). On an iPhone, a run that
   reached a page already open asked for the next one only if that page had called `tasks.schedule()` itself, so an app
   that calls it once had no more runs until it was opened anew. The interval comes from the save file now.
+- **`tosijs-native upload --target android` asks Google Play again when it is down** (#6476), up to three times over 40
+  seconds: a 503 as the release went on its track ended the command, and the build and upload had to run again. The
+  bundle itself and the commit are still sent once, as a second could be refused for the first.
 
 ## [0.17.2] - 2027-01-02
 
