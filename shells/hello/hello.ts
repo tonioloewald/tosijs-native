@@ -558,57 +558,67 @@ if (inShell && phase !== 'second') {
           return 'skipped on Android: a loop stalls after its first round (#4304)'
         if (where.shell === 'tauri' && where.target === 'linux')
           return 'skipped on Linux: WebKitGTK does not load media from the app (#4305)'
-        // The file is silence, so it is not muted: a muted element is a different path in
-        // some players.
-        const sound = new Audio('_types/silence.wav')
-        sound.loop = true
-        const seen: string[] = []
-        for (const event of [
-          'ended',
-          'seeking',
-          'seeked',
-          'error',
-          'stalled',
-          'waiting',
-          'playing',
-          'pause',
-        ])
-          sound.addEventListener(event, () => seen.push(event))
-        // A refused play() rejects; a play() that waits for something that never comes would
-        // hang the whole run, so it gets three seconds.
-        const started = await Promise.race([
-          sound.play().then(
-            () => 'playing',
-            (e: Error) => `refused: ${e.name} ${e.message}`
-          ),
-          wait(3000).then(() => 'play() had not settled after 3 s'),
-        ])
-        if (started !== 'playing') throw new Error(started as string)
-        // Half a second long, so it comes round twice in a second or so; up to 6 s is allowed, and
-        // it stops as soon as it has (under load, three shells' runs at once, the Mac's player
-        // took longer over the seek back to the start: once in 2.5 s, seen twice). Timed by the
-        // shell, not by the page's timers: on the Mac, WebKit suspends a hidden page (this run's
-        // window may be behind others, or the display asleep) once it stops talking to the
-        // shell, and silent audio does not keep it awake; a call to the shell does.
-        let rounds = 0
-        let last = 0
-        const until = Date.now() + 6000
-        while (Date.now() < until && rounds < 2) {
-          await bridge.call('info', {})
-          if (sound.currentTime < last) rounds++
-          last = sound.currentTime
+        const loops = async (): Promise<string | null> => {
+          // The file is silence, so it is not muted: a muted element is a different path in
+          // some players.
+          const sound = new Audio('_types/silence.wav')
+          sound.loop = true
+          const seen: string[] = []
+          for (const event of [
+            'ended',
+            'seeking',
+            'seeked',
+            'error',
+            'stalled',
+            'waiting',
+            'playing',
+            'pause',
+          ])
+            sound.addEventListener(event, () => seen.push(event))
+          // A refused play() rejects; a play() that waits for something that never comes would
+          // hang the whole run, so it gets three seconds.
+          const started = await Promise.race([
+            sound.play().then(
+              () => 'playing',
+              (e: Error) => `refused: ${e.name} ${e.message}`
+            ),
+            wait(3000).then(() => 'play() had not settled after 3 s'),
+          ])
+          if (started !== 'playing') return started as string
+          // Half a second long, so it comes round twice in a second or so; up to 6 s is allowed, and
+          // it stops as soon as it has (under load, three shells' runs at once, the Mac's player
+          // took longer over the seek back to the start: once in 2.5 s, seen twice). Timed by the
+          // shell, not by the page's timers: on the Mac, WebKit suspends a hidden page (this run's
+          // window may be behind others, or the display asleep) once it stops talking to the
+          // shell, and silent audio does not keep it awake; a call to the shell does.
+          let rounds = 0
+          let last = 0
+          const until = Date.now() + 6000
+          while (Date.now() < until && rounds < 2) {
+            await bridge.call('info', {})
+            if (sound.currentTime < last) rounds++
+            last = sound.currentTime
+          }
+          // As it was, before it is stopped here: paused was always true in this until 0.13.1 (#4731).
+          const was = `currentTime ${sound.currentTime}, paused ${
+            sound.paused
+          }, readyState ${sound.readyState}, page ${
+            document.visibilityState
+          }, seekable ${
+            sound.seekable.length ? sound.seekable.end(0) : 'none'
+          }, events ${seen.join(' ') || 'none'}`
+          sound.pause()
+          return rounds < 2
+            ? `it came round ${rounds} times in 6 s (${was})`
+            : null
         }
-        // As it was, before it is stopped here: paused was always true in this until 0.13.1 (#4731).
-        const was = `currentTime ${sound.currentTime}, paused ${
-          sound.paused
-        }, readyState ${sound.readyState}, page ${
-          document.visibilityState
-        }, seekable ${
-          sound.seekable.length ? sound.seekable.end(0) : 'none'
-        }, events ${seen.join(' ') || 'none'}`
-        sound.pause()
-        if (rounds < 2)
-          throw new Error(`it came round ${rounds} times in 6 s (${was})`)
+        // Twice, with a player of its own each time: on a busy Mac the system's player now and then stands
+        // still after its seek back to the start (7 runs in 44, the page hidden or not: #5898), which is no
+        // fault of the shell's. A shell that lets nothing loop fails both.
+        const first = await loops()
+        if (first == null) return
+        const second = await loops()
+        if (second != null) throw new Error(`twice: ${first}; then ${second}`)
       },
     ],
     [
