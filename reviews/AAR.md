@@ -108,3 +108,21 @@ One short entry per release: what happened, facts only. The quarterly pass reads
   - The Mac's file types are not the iPhone's (.rar, .eml, .woff). Found only by asking the Simulator.
   - `format:check` had been failing on generated files, so nobody read it. It reads only ours now.
 - **Not seen:** the iPhone's own menu for these inputs, which needs a real camera.
+
+## 0.17.1 (2027-01-02)
+
+- **What shipped:** an element's full screen no longer ends an iPhone app (#6379), and what is typed in a field no
+  longer looks like its hint (the owner, on a device checklist).
+- **Review:** always-on, fast depth, 9 agents: no blocker, one verified major, which was the release's own headline
+  not fixed in one of its own controls (a setting's text field), and one check red on Android. Both fixed before the
+  tag, with most of its unverified minors. Those last fixes had every test and contract, and no second reader until
+  after the tag.
+- **What slipped:**
+  - A colour was fixed where the owner saw it, and not looked for in the other places that set it. A grep for the
+    variable would have found the settings field before the review did.
+  - The new full-screen check was written on an iPhone and failed on Android and Linux, each for its own reason. A
+    shell check runs on every shell before it is committed.
+  - The first fix for the hint worked it out against the page's backdrop and not the field it sits in, which made it
+    nearly as dark as what is typed. Measured on real pages, it showed at once.
+- **Found on the way:** a page iOS has let go kept its store, which could write old saves over new ones (#6403, older
+  than this release). Fixed for 0.17.2.
