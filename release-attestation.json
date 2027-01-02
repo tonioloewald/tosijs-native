@@ -1,30 +1,30 @@
 {
-  "version": "0.17.0",
-  "tree": "a6660c5bfb83287d428f76f0a720272a44e0a9f4",
-  "commit": "6657d8cb231819eb5775eb97ddf1bc371889ff2d",
+  "version": "0.17.1",
+  "tree": "08be50b28e1e4a6bbee8bcf96b2eede556b07f79",
+  "commit": "32a40acbccd819ad5b47ade11eaabf3ba48b9f64",
   "bun": "1.4.2",
   "lanes": {
     "test:android": {
       "command": "bun bin/test-android.ts",
       "exitCode": 0,
-      "durationMs": 7711,
+      "durationMs": 8129,
       "tail": "39 passed\nthe manifest follows the config, in the same work folder\n$ bun bin/test-android.ts"
     },
     "test:swift": {
       "command": "cd shells/swift && swift test",
       "exitCode": 0,
-      "durationMs": 5062,
+      "durationMs": 5450,
       "tail": "􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.\n$ cd shells/swift && swift test\n[0/1] Planning build\nBuilding for debugging...\n[0/4] Write swift-version--58304C5D6DBC2206.txt\nBuild complete! (0.10s)"
     }
   },
   "shipped": {
     "BUILDING.md": "02f0eb6b833db5af06c4063c1c5e36e5c75dbc4e9c4551775bb552a40d815d81",
     "CAPABILITIES.md": "4fcc2fafc73ff71d05fd69ce545037218ae3fa466019b6efe1e29317d2cba17e",
-    "CHANGELOG.md": "08d28b1cdfade91152b7e2737a6c586c766b55cb39d44f9db1f44ae4853d13d3",
+    "CHANGELOG.md": "50eb599b286e3040840bd210cc1117e29e79be9664c6386c9aebd17620cdd8da",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "LICENSE-CONTENT": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
     "PLAN.md": "dc4e8bed0271ff15ce3ab4ba4963e18c71a4df4fd3f75028eed5c45737b5a8ad",
-    "README.md": "70661352c3415b87ee2595d3667ff10095f5cf80ff83398ccd7756ae97cbd48d",
+    "README.md": "ee6471f7571e4eb67ba9179b7798216a91a1d166c2ac90cf5d485e45f4b4c99c",
     "SHELLS.md": "104fcc423874e92fc49829e1c48675fff6c7b1c62c758ddca286a9b3bed8f14a",
     "TJS-FINDINGS.md": "f8d6f9370f2eddb18aa46157d7aa16adf779aaef1e4aad7a97ba9f26b1cec3e5",
     "bin/android-kotlin.ts": "708708c3675bcc58f52d7d0d12268d30946770aee017bee0861d1c65f6c70993",
@@ -43,10 +43,10 @@
     "bin/simulator.ts": "7c26d194243ae82f965c5be60c742dcf86640940e8ff626a56f19c49831ed194",
     "dist/contract.d.ts": "bd8eb2df978ba126e4a769fd3ce68acf1481b2a1edd37ed8816810179467f908",
     "dist/contract.js": "815830111275a94e809d8a9be97a414f81a60efa338ff776f9055aa3b9899f73",
-    "dist/controls.js": "faf6549e84b13bcd382eace67233d20c0cc022b3d1578abd5e42a14357963b36",
+    "dist/controls.js": "a93afcb9b5d2b88d0875f6bf68fbaa53a918eaaae9ecba12824f9b4482a2c2d7",
     "dist/index.d.ts": "fdfdedb3abd5d15dd3b8cad745df7e54409558be573a9aec226653ecb57d3da8",
     "dist/index.js": "9539603ffbca68ccc4a50dd8895ad1137d992dc35bd2c8166018617d9004170f",
-    "dist/look.js": "93d53d276b9851bcf2b057b0ed1b612d98c6c5b1c5b6159dcf30d76941d4e636",
+    "dist/look.js": "4d1326f8ee805f457122e08e18ba42b433f61ea5c988c462f50a2a3eef8e254a",
     "dist/shared-exqqdc5g.js": "8396d76124825a8eb80d5a1beda9f78246239fb3f95606fa7de5be292a2cf8ea",
     "dist/ui-n4n9tygn.js": "853f63b4e19b5bb53e07e03b36c716d221c7885cf928e70da3fbd98a06f38636",
     "dist/ui/controls.d.ts": "5e31da5193f2b6d129c0b3e06747f7545e11da32562ea597ca541ec66c2f1e27",
@@ -61,8 +61,8 @@
     "dist/ui/controls/tab-bar.d.ts": "10086c1bfb83bcd14664f03135ff38f0d48a6fe05988281c828e11455fb79219",
     "dist/ui/look.d.ts": "680eaa314a59c098ab6f143ef1ac030d908ffa1dc3998ad13a0f9d6b1452180e",
     "dist/ui/text-size.d.ts": "c7b58c1fc4bfcafb8407edb55f97dca894864e68842aa323fca54a1d8affe2aa",
-    "dist/ui/tones.d.ts": "b2cb02778dd4bca87fb5ba8d9b784864ff6d843c99ca9666a4d67ca25c929723",
-    "package.json": "9858e5daacf1d89496dd3429c72a72a5e484e7d6e91ba35aa2ba294f31a65654",
+    "dist/ui/tones.d.ts": "98104106a07dc8095000e3fd6847c6771cf0130f90fa61bf2770a3f9b29bdbc4",
+    "package.json": "549fb2a25e93c000cefdca9fd94c5a425277bce46a7b0a27e7cee9964fc2a757",
     "shells/icon/AppIcon.icon/Assets/background.svg": "eaf065fc142500f518275bef8efb6897bc95489294a5fa2ec1c240c68a4c5eca",
     "shells/icon/AppIcon.icon/Assets/chip.svg": "1af72f08b67bcecd138f1f9ac48895ec1ad87e5ecf9f291ede3277cfb84427ee",
     "shells/icon/AppIcon.icon/Assets/owl.svg": "b84e1b94ac9eb7528ecc058c3f2491be416ce8a4493f4d631cc44e3ccf056279",
@@ -141,6 +141,6 @@
     "shells/swift/Tests/TosijsNativeCoreTests/TextMarkTests.swift": "209178891e987ab306d1fb6534d31b646ed0b74ecd3aab174e96cf9612a8ac5c",
     "shells/swift/ios/Car.swift": "9c69e92702e78d12e463354d31cbb8c9d7361d6d1d96eb6ccc05fb7b31fb0b3f",
     "shells/swift/ios/Siri.swift": "3391c131292d6672359ddc2df693f921f3d0261aef639564c14e41812c33b65d",
-    "shells/swift/ios/main.swift": "fde504692398c054767c838335ccda22455845845e7dcb4973befd497b8a5e8b"
+    "shells/swift/ios/main.swift": "bfb2eced54e60412dddd50f90c434e88f9abdb55532b2db66b7a45a84effdf69"
   }
 }
