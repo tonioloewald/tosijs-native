@@ -1,26 +1,26 @@
 {
   "version": "0.17.2",
-  "tree": "9ff72045320e03c01e5f3e04ce0b686d36630c19",
-  "commit": "caee824b877ec08e0b3ffb3780842f859b1cdf76",
+  "tree": "ae6670eaa1e328f7c605c92f1dbc489f45e276fe",
+  "commit": "e8db013b76a8076263fd3ae8e7d0eb7df15a86cc",
   "bun": "1.4.2",
   "lanes": {
     "test:android": {
       "command": "bun bin/test-android.ts",
       "exitCode": 0,
-      "durationMs": 8547,
+      "durationMs": 8469,
       "tail": "39 passed\nthe manifest follows the config, in the same work folder\n$ bun bin/test-android.ts"
     },
     "test:swift": {
       "command": "cd shells/swift && swift test",
       "exitCode": 0,
-      "durationMs": 6028,
-      "tail": "􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.\n$ cd shells/swift && swift test\n[0/1] Planning build\nBuilding for debugging...\n[0/4] Write swift-version--58304C5D6DBC2206.txt\nBuild complete! (0.13s)"
+      "durationMs": 5364,
+      "tail": "􀄵  Target Platform: arm64e-apple-macos14.0\n􁁛  Test run with 0 tests in 0 suites passed after 0.001 seconds.\n$ cd shells/swift && swift test\nBuilding for debugging...\n[0/4] Write swift-version--58304C5D6DBC2206.txt\nBuild complete! (0.08s)"
     }
   },
   "shipped": {
     "BUILDING.md": "02f0eb6b833db5af06c4063c1c5e36e5c75dbc4e9c4551775bb552a40d815d81",
     "CAPABILITIES.md": "4fcc2fafc73ff71d05fd69ce545037218ae3fa466019b6efe1e29317d2cba17e",
-    "CHANGELOG.md": "e51238c9fe191300ef2958d86413c47c623f5e11619c98e0581c7633cfc5eaa5",
+    "CHANGELOG.md": "df4177ab9a7f88fc4b076d18040dfd21aaf4ee5787061d651aa3b69dbee80343",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "LICENSE-CONTENT": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
     "PLAN.md": "dc4e8bed0271ff15ce3ab4ba4963e18c71a4df4fd3f75028eed5c45737b5a8ad",
