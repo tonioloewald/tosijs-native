@@ -60,6 +60,9 @@ console.log('✓ opened: the page scheduled its task and ran it as catch-up')
 
 Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])
 await pause(1000)
+// What a debug build leaves when it asks the system for the next run (the Simulator refuses them all).
+const askedFile = join(data, 'tmp/task-asked.json')
+run(['rm', '-f', askedFile])
 silentPush(udid, app.id)
 let background = null
 for (let i = 0; i < 80 && !background; i++) {
@@ -79,6 +82,13 @@ const recorded = JSON.parse(run(['cat', saveFile])).tasks?.lastRun
 if (!(recorded >= background.at - 5000))
   fail(`the shell did not record the run (lastRun ${recorded})`)
 console.log('✓ the shell recorded the run')
+// A run that launched the app must ask for the next one, or there is none until the player opens the app (#6405).
+const asked = await Bun.file(askedFile)
+  .json()
+  .catch(() => null)
+if (asked?.headless !== true || !(asked.every >= 15 * 60))
+  fail(`that run did not ask for the next one: ${JSON.stringify(asked)}`)
+console.log(`✓ and it asked for the next, in ${asked.every / 60} minutes`)
 
 // Warm: the app was opened and is suspended in the background, its page alive. The run goes
 // to that page. (The Simulator never suspends a web view's page, so this shows the path

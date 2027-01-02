@@ -12,6 +12,10 @@ All notable changes to tosijs-native. The format follows
   of a closed scene, and with it a store still listening to iCloud with the saves as they were then: in an app with
   `tasks` and `cloudSaves` it could write old achievements and records over newer ones. And with `tasks` and no
   `library`, a run could go to a bridge with no page, and fail after 12 seconds.
+- **A background run that launched an iPhone app asks for the next one** (#6405). It never did: the system started
+  the app for its `tasks` once, and not again until the player opened it. Now the shell asks for the next run itself,
+  by the interval in the save file, and what such a run's page asks of the system reaches it.
+- A folder of `files` that is no longer used stops being watched (each page that used it kept a file descriptor).
 
 ## [0.17.1] - 2027-01-02
 

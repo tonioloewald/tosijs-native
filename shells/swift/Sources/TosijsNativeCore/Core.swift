@@ -1604,11 +1604,15 @@ public final class Bridge: NSObject {
     let guardian = Guard()
     let splash = Splash()
     weak var webView: WKWebView?
+    // Held here, as the shell holds it weakly: a run's page was given one nobody kept, so what it asked of
+    // the system went nowhere (the next run, above all).
+    private let platform: Platform
     private var holds = 0
     // The page has loaded once: a link that comes before then is the one that launched the app.
     private var pageLoaded = false
 
     public init(platform: Platform, headless: Bool = false) {
+        self.platform = platform
         super.init()
         shell.platform = platform
         shell.headless = headless
@@ -1675,6 +1679,10 @@ public final class Bridge: NSObject {
         guard let every = shell.data.tasks?.every, let last = shell.data.tasks?.lastRun else { return false }
         return Date().timeIntervalSince1970 * 1000 - last < every / 2
     }
+
+    /// How often the page asked for its task, in seconds, from the save file: a process the system has just
+    /// launched for a run knows it before its page has loaded.
+    public var taskInterval: TimeInterval? { shell.data.tasks?.every.map { $0 / 1000 } }
 
     // The run was cut off (its time ran out, or the player opened the app).
     public func abandonRun() {

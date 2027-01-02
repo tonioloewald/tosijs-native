@@ -123,6 +123,12 @@ enum Tasks {
     // refresh off, or this is the Simulator, which cannot run them.
     @discardableResult
     static func submit() -> Bool {
+        #if DEBUG
+        // The Simulator refuses every request: that one was made is left for bin/tasks-ios.ts to read.
+        let asked = FileManager.default.temporaryDirectory.appendingPathComponent("task-asked.json")
+        let said: [String: Any] = ["every": every ?? NSNull(), "headless": headless != nil]
+        try? JSONSerialization.data(withJSONObject: said).write(to: asked)
+        #endif
         guard UIApplication.shared.backgroundRefreshStatus == .available else { return false }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = Date().addingTimeInterval(every ?? 15 * 60)
@@ -167,6 +173,11 @@ enum Tasks {
             let bridge = Bridge(platform: HeadlessPlatform(), headless: true)
             let view = makeWebView(bridge: bridge)
             headless = (bridge, view)
+            // The system launched the app for this run: the next is asked for now, whatever its page does.
+            if every == nil, let interval = bridge.taskInterval {
+                every = interval
+                submit()
+            }
             // The page has no handler yet: the run waits in `tasks.due` until it asks.
             bridge.wake(deadline: deadline) { ok in finish(ok) }
         }

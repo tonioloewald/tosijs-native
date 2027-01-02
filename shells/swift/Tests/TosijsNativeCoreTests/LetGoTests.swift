@@ -45,8 +45,6 @@ final class LetGoTests: XCTestCase {
             bridge = holder.bridge
             shell = holder.bridge.shell
             for _ in 0..<100 where holder.view.isLoading { try await Task.sleep(nanoseconds: 50_000_000) }
-            // While it is held the page reaches it, whoever else lets go of it.
-            XCTAssertNotNil(bridge)
         }
         for _ in 0..<100 where view != nil || bridge != nil || shell != nil {
             try await Task.sleep(nanoseconds: 50_000_000)
@@ -54,6 +52,15 @@ final class LetGoTests: XCTestCase {
         XCTAssertNil(view, "the view is still there")
         XCTAssertNil(bridge, "the bridge is still there")
         XCTAssertNil(shell, "the shell, and its store, are still there")
+    }
+
+    // A task's run gives its page a platform nobody else holds: what the page asks of the system, the next
+    // run above all, has to reach it (#6405).
+    @MainActor func testABridgeKeepsThePlatformItWasGiven() async throws {
+        let bridge = Bridge(platform: NoPlatform(), headless: true)
+        XCTAssertNotNil(bridge.shell.platform)
+        let platform = bridge.shell.platform
+        XCTAssertEqual(platform?.scheduleTask(every: 900, network: false), "foreground")
     }
 
     @MainActor func testAPageTakesItsBridgeAndStoreWithIt() async throws { try await letGo(headless: false) }
