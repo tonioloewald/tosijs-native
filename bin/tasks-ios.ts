@@ -38,6 +38,12 @@ const saveFile = join(
   'tosijs-native.json'
 )
 run(['rm', '-f', saveFile])
+// However this ends, the example starts afresh next time: a run that failed half way left its checking
+// switched off, and the example's own check then found no task (2 January 2027).
+process.on('exit', () => {
+  Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])
+  Bun.spawnSync(['rm', '-f', saveFile])
+})
 // The page's newest recorded run.
 const lastRun = () => {
   try {
