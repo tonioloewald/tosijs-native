@@ -686,7 +686,17 @@ final class Shell {
         if durability != reported { savesChanged([]) }
     }
 
+    // A background run that has ended. One of its calls may still be waiting (a download that never answers),
+    // and holds all this until it returns: by then the file is another page's (#6432).
+    private var over = false
+    func end() {
+        over = true
+        stopListening()
+    }
+    func stopListening() { store?.stopListening() }
+
     func persist() throws {
+        guard !over else { throw BridgeError(message: "this page has been let go") }
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         // .atomic writes then renames, so a crash mid-write cannot leave a truncated save.
@@ -1689,6 +1699,13 @@ public final class Bridge: NSObject {
         shell.due = nil
         shell.whenDone = nil
     }
+
+    /// The run is over, and its page with it: nothing it still has waiting may write the saves.
+    public func endPage() { shell.end() }
+
+    /// The window is gone. What its page is still saving is saved (the player may have just closed the app);
+    /// what another device saves is left for the next page.
+    public func windowGone() { shell.stopListening() }
 
     func deliverTask(_ deadline: Double) {
         guard let webView else { return }

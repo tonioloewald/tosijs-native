@@ -63,6 +63,13 @@ final class LetGoTests: XCTestCase {
         XCTAssertEqual(platform?.scheduleTask(every: 900, network: false), "foreground")
     }
 
+    // With a call still waiting, the bridge outlives its page until that returns: it may not write (#6432).
+    @MainActor func testARunThatIsOverCannotWriteTheSaves() async throws {
+        let bridge = Bridge(platform: NoPlatform(), headless: true)
+        bridge.endPage()
+        XCTAssertThrowsError(try bridge.shell.persist())
+    }
+
     @MainActor func testAPageTakesItsBridgeAndStoreWithIt() async throws { try await letGo(headless: false) }
     @MainActor func testATasksPageTakesItsBridgeAndStoreWithIt() async throws { try await letGo(headless: true) }
 }

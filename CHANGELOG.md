@@ -4,6 +4,15 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
+## [Unreleased]
+
+### Fixed
+
+- **A background run that has ended cannot write the saves** (#6432, what was left of #6403). On an iPhone, a call of
+  its page that had not returned, such as a download that never answers, kept its store for as long as it waited, and a
+  save arriving from another device then was merged into the saves as they were, over newer ones. A closed window's
+  page stops taking other devices' saves too, and still saves its own.
+
 ## [0.17.2] - 2027-01-02
 
 Placeholders that cannot be taken for what is typed, and two faults in how an iPhone app runs in the background.

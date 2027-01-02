@@ -140,6 +140,7 @@ public final class SaveStore {
     private var shadow: Shadow
     // Values the cloud refused since the last reconcile(): not offered again until then.
     private var refused: [String: String] = [:]
+    private var over = false
 
     public init(
         local: LocalSaves, shadow shadowURL: URL, cloud: (any CloudKeyValueStore)?,
@@ -158,6 +159,13 @@ public final class SaveStore {
             if reason != .quotaViolation { self?.merge(retry: false) }
         }
         reconcile()
+    }
+
+    /// Its page is over: what another device saves is the next page's to take. This store's picture of
+    /// the saves is from before, and a merge into it would write them all back (#6432).
+    public func stopListening() {
+        cloud?.onChange = nil
+        over = true
     }
 
     /// What survives: `reinstall` only when every save is in a signed-in account's cloud.
@@ -203,7 +211,7 @@ public final class SaveStore {
 
     @discardableResult
     private func merge(retry: Bool) -> [String] {
-        guard let cloud else { return [] }
+        guard let cloud, !over else { return [] }
         // synchronize() is for launch and resume (Apple: "call this method sparingly"); a
         // notification means the store has already been brought up to date.
         if retry || !cloudWorks { cloudWorks = cloud.synchronize() }

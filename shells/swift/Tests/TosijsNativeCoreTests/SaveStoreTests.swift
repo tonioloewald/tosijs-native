@@ -44,6 +44,21 @@ final class SaveStoreTests: XCTestCase {
         XCTAssertEqual(next.saves, ["slot-2": "zwei \u{20AC}"])
     }
 
+    // A finished run's page, kept a while by a call that has not returned (#6432): what another device saves
+    // then is not merged into its old picture of the saves, which would write over the open page's.
+    func testAStoreWhosePageIsOverLeavesTheFileAlone() throws {
+        let cloud = FakeCloud()
+        let old = launch(cloud)
+        try old.set("achievements", "one")
+        let heard = try XCTUnwrap(cloud.onChange)
+        try launch(nil).set("achievements", "one, two")
+        old.stopListening()
+        cloud.deliver(["other": "from elsewhere"], time: 2_000)
+        heard(.server, ["other"])  // one that was on its way already
+        old.reconcile()
+        XCTAssertEqual(onDisk(), ["achievements": "one, two"])
+    }
+
     func testSetAndRemoveAreMirroredToTheCloud() throws {
         let cloud = FakeCloud()
         let store = launch(cloud)

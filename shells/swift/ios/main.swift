@@ -173,6 +173,7 @@ enum Tasks {
             cutOff = nil
             if let page = headless {
                 page.bridge.abandonRun()
+                page.bridge.endPage()
                 page.view.stopLoading()
                 headless = nil
             } else {
@@ -321,6 +322,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) { bridge.pause() }
+    func sceneDidDisconnect(_ scene: UIScene) {
+        // A page that Siri or a car may need stays, with no window.
+        guard attached, AppPage.live?.bridge !== bridge else { return }
+        bridge.windowGone()
+    }
     func sceneWillEnterForeground(_ scene: UIScene) {
         attach()
         bridge.resume()
