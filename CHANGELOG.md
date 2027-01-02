@@ -4,7 +4,16 @@ All notable changes to tosijs-native. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/) (before 1.0, a minor version may change the API).
 
-## 0.17.2 (unreleased)
+## [0.17.2] - 2027-01-02
+
+Placeholders that cannot be taken for what is typed, and two faults in how an iPhone app runs in the background.
+
+### Changed
+
+- **A placeholder is pale and slanted** (`tosijs-native/look`), as pale as in Apple's own apps: at 0.17.1's strength an
+  example such as "example.fi" still passed for something typed. Where the system is asked for more contrast it is
+  strong enough to read (4.5:1), and slanted still. What someone needs to know belongs beside a field, not in its
+  placeholder. `--app-hint` is the pale one and `--app-hint-clear` the other; an app's own rule wins over both.
 
 ### Fixed
 

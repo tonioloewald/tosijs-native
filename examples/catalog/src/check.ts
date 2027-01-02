@@ -1020,7 +1020,7 @@ export async function checkShell(
     [
       // The owner, 2 January 2027: a field took the softer colour of the label around it, which in the
       // dark was its placeholder's own grey. A setting's row had its own rule for it (the 0.17.1 review).
-      'what is typed in a field, a setting of text, or a dropdown is the colour of the text, and a placeholder is not',
+      'what is typed in a field, a setting of text, or a dropdown is the colour of the text, and a placeholder is pale and slanted',
       async () => {
         const holder = document.createElement('div')
         holder.className = 'muted'
@@ -1053,6 +1053,8 @@ export async function checkShell(
             throw new Error(`not ${color(plain)}: ${wrong.join(', ')}`)
           if (color(hint) === color(plain))
             throw new Error(`a placeholder is ${color(hint)} too`)
+          const slant = getComputedStyle(typed[0], '::placeholder').fontStyle
+          if (slant !== 'italic') throw new Error(`a placeholder is ${slant}`)
         } finally {
           holder.remove()
         }

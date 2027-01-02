@@ -40,8 +40,14 @@ export const contrast = (a: string, b: string): number => {
 const READABLE = 4.5
 const CLEAR = 7
 
-/** How faint a field's placeholder is where it can still be read: less than what is typed by enough to tell. */
-export const HINT = 0.66
+/**
+ * How strong a field's placeholder is: as pale as in Apple's own apps, and slanted (look.ts), so an
+ * empty field is told from a filled one at a glance (the owner, 2 January 2027: at two thirds, which
+ * reads well, "example.fi" passed for something typed).
+ */
+export const HINT = 0.32
+/** And for whoever asks the system for more contrast: this, or what can be read (4.5:1). */
+export const HINT_CLEAR = 0.66
 
 /** How much of white (in the light) and black (in the dark) Glass draws a field with, over what is under it. */
 export const FIELD = { light: 0.45, dark: 0.3 }
@@ -77,7 +83,7 @@ export function glassTones(accent: string) {
       mutedLight: `${text.light}cc`,
       mutedDark: `${text.dark}a6`,
       hintLight: faint(text.light, 0.72),
-      hintDark: faint(text.dark, HINT),
+      hintDark: faint(text.dark, HINT_CLEAR),
     }
   let share = 0.7
   while (contrast(text.dark, mix(accent, '#000000', share)) < CLEAR)
@@ -89,7 +95,11 @@ export function glassTones(accent: string) {
     share,
     mutedLight: muted(text.light, light, 0xcc / 255),
     mutedDark: muted(text.dark, dark, 0xa6 / 255),
-    hintLight: muted(text.light, mix('#ffffff', light, FIELD.light), HINT),
-    hintDark: muted(text.dark, mix('#000000', dark, FIELD.dark), HINT),
+    hintLight: muted(
+      text.light,
+      mix('#ffffff', light, FIELD.light),
+      HINT_CLEAR
+    ),
+    hintDark: muted(text.dark, mix('#000000', dark, FIELD.dark), HINT_CLEAR),
   }
 }

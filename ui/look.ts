@@ -25,7 +25,7 @@ import { TosiNotification } from 'tosijs-ui/notifications'
 import { applyThemePreset, type ThemeData } from 'tosijs-ui/theme-data'
 import { glassTheme, materialTheme } from 'tosijs-ui/theme-presets'
 import { followTextSize } from './text-size'
-import { faint, FIELD, glassTones, HINT, mix, muted } from './tones'
+import { faint, FIELD, glassTones, HINT, HINT_CLEAR, mix, muted } from './tones'
 
 export type Look = 'material' | 'glass' | 'plain'
 
@@ -60,7 +60,8 @@ function material(accent: string): { light: Vars; dark: Vars } {
       'bar-filter': 'none',
       text: '#1d1b20',
       muted: '#49454f',
-      hint: muted('#1d1b20', '#fef7ff', HINT),
+      hint: faint('#1d1b20', HINT),
+      'hint-clear': muted('#1d1b20', '#fef7ff', HINT_CLEAR),
       accent,
       'on-accent': '#ffffff',
       danger: '#b3261e',
@@ -105,7 +106,8 @@ function material(accent: string): { light: Vars; dark: Vars } {
       'bar-bg': '#141218',
       text: '#e6e0e9',
       muted: '#cac4d0',
-      hint: muted('#e6e0e9', '#141218', HINT),
+      hint: faint('#e6e0e9', HINT),
+      'hint-clear': muted('#e6e0e9', '#141218', HINT_CLEAR),
       accent: lighter(accent),
       'on-accent': `color-mix(in srgb, ${accent} 70%, black)`,
       danger: '#f2b8b5',
@@ -140,7 +142,8 @@ function glass(accent: string): { light: Vars; dark: Vars } {
       text: '#1d1d1f',
       // 4.5 to 1 on the backdrop too, whose top is the accent's own tint (WCAG AA: tones.ts).
       muted: tones.mutedLight,
-      hint: tones.hintLight,
+      hint: faint('#1d1d1f', HINT),
+      'hint-clear': tones.hintLight,
       accent,
       'on-accent': '#ffffff',
       danger: '#d70015',
@@ -188,7 +191,8 @@ function glass(accent: string): { light: Vars; dark: Vars } {
       'row-pressed': '#ffffff1f',
       text: '#f5f5f7',
       muted: tones.mutedDark,
-      hint: tones.hintDark,
+      hint: faint('#f5f5f7', HINT),
+      'hint-clear': tones.hintDark,
       accent: lighter(accent),
       'on-accent': '#000000',
       danger: '#ff6961',
@@ -223,7 +227,8 @@ function plain(accent: string): { light: Vars; dark: Vars } {
       'bar-filter': 'none',
       text: '#1a1a1a',
       muted: '#5c5c5c',
-      hint: muted('#1a1a1a', '#f6f6f6', HINT),
+      hint: faint('#1a1a1a', HINT),
+      'hint-clear': muted('#1a1a1a', '#f6f6f6', HINT_CLEAR),
       accent,
       'on-accent': '#ffffff',
       danger: '#b00020',
@@ -270,7 +275,8 @@ function plain(accent: string): { light: Vars; dark: Vars } {
       'bar-bg': '#121212',
       text: '#ececec',
       muted: '#a8a8a8',
-      hint: muted('#ececec', '#121212', HINT),
+      hint: faint('#ececec', HINT),
+      'hint-clear': muted('#ececec', '#121212', HINT_CLEAR),
       accent: lighter(accent),
       'on-accent': '#000000',
       danger: '#ff8a80',
@@ -569,10 +575,12 @@ const RULES: TosiStyleSheet = {
     boxShadow: 'var(--app-field-border)',
     borderRadius: 'var(--app-field-radius)',
   },
-  // A hint: softer than what is typed in every look, and read in a field straight on the page's backdrop too
-  // (tones.ts). By :where, so an app's own placeholder rule still wins.
+  // A hint: pale and slanted, so an empty field is never taken for a filled one; where the system is asked
+  // for more contrast, strong enough to read on any field (tones.ts). By :where, so an app's own
+  // placeholder rule still wins.
   ':where(input, textarea)::placeholder': {
     color: 'var(--app-hint)',
+    fontStyle: 'italic',
     opacity: 1,
   },
   'input:focus, textarea:focus': { boxShadow: 'var(--app-field-focus)' },
@@ -755,6 +763,9 @@ export function applyLook(target: string, accent: string): Look {
     ':root': appProperties(light),
     '@media (prefers-color-scheme: dark)': {
       ':root': appProperties({ ...light, ...dark }),
+    },
+    '@media (prefers-contrast: more)': {
+      ':root': { '--app-hint': 'var(--app-hint-clear)' },
     },
     ...RULES,
   })
