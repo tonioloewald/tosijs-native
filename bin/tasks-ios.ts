@@ -123,7 +123,18 @@ Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])
 const again = JSON.parse(run(['cat', saveFile]))
 if (again.tasks?.every != null) fail('the save file still has its interval')
 delete again.saves.checking
+again.tasks = { ...again.tasks, every: 15 * 60 * 1000 }
 await Bun.write(saveFile, JSON.stringify(again))
+
+// From here the app is one that asked for its task in an earlier launch and does not ask again: the installed
+// copy's page calls something harmless instead (#6448). The next run must be asked for all the same.
+const installed = simctl('get_app_container', udid, app.id, 'app').trim()
+const script = run(['find', installed, '-name', 'main.js']).trim()
+const page = await Bun.file(script).text()
+if (page.split('.tasks.schedule(').length !== 2)
+  fail('the example no longer calls tasks.schedule once')
+await Bun.write(script, page.replace('.tasks.schedule(', '.tasks.info('))
+run(['rm', '-f', askedFile])
 
 // Warm: the app was opened and is suspended in the background, its page alive. The run goes
 // to that page. (The Simulator never suspends a web view's page, so this shows the path
@@ -145,5 +156,11 @@ if (!warm) fail(`no run while suspended (last: ${JSON.stringify(lastRun())})`)
 if (warm.headless !== false)
   fail(`the suspended app's own page did not run it: ${JSON.stringify(warm)}`)
 console.log("✓ suspended in the background: the app's own page ran the task")
+const next = await asks()
+if (!next.some((a) => a.by === 'shell' && !a.headless && a.every === 15 * 60))
+  fail(`a page that did not ask again has no next run: ${JSON.stringify(next)}`)
+if (next.some((a) => a.by === 'page'))
+  fail('the page asked, so this shows nothing')
+console.log('✓ and asked for the next, by the interval in the save file')
 Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, 'com.apple.Preferences'])
 Bun.spawnSync(['xcrun', 'simctl', 'terminate', udid, app.id])

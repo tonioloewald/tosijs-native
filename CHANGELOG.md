@@ -12,6 +12,9 @@ All notable changes to tosijs-native. The format follows
   its page that had not returned, such as a download that never answers, kept its store for as long as it waited, and a
   save arriving from another device then was merged into the saves as they were, over newer ones. A closed window's
   page stops taking other devices' saves too, and still saves its own.
+- **An app that asked for its task in an earlier launch keeps its background runs** (#6448). On an iPhone, a run that
+  reached a page already open asked for the next one only if that page had called `tasks.schedule()` itself, so an app
+  that calls it once had no more runs until it was opened anew. The interval comes from the save file now.
 
 ## [0.17.2] - 2027-01-02
 

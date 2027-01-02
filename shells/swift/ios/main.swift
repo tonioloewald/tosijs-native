@@ -154,8 +154,15 @@ enum Tasks {
         }
     }
 
-    static func run(_ task: BGTask) {
+    // The next run, asked for as one begins, whatever its page does. The interval is what a page asked for in
+    // this launch or, where none has yet, in an earlier one: the save file's (#6405, #6448).
+    static func askForNext(_ bridge: Bridge?) {
+        if every == nil { every = bridge?.taskInterval }
         if every != nil { submit() }
+    }
+
+    static func run(_ task: BGTask) {
+        askForNext(live)
         // At most about once per interval: a run the page did itself counts.
         if let live, live.taskRanRecently { return task.setTaskCompleted(success: true) }
         start(seconds: live == nil ? 20 : 12) { ok in task.setTaskCompleted(success: ok) }
@@ -188,11 +195,8 @@ enum Tasks {
             let bridge = Bridge(platform: HeadlessPlatform(), headless: true)
             let view = makeWebView(bridge: bridge)
             headless = (bridge, view)
-            // The system launched the app for this run: the next is asked for now, whatever its page does.
-            if every == nil, let interval = bridge.taskInterval {
-                every = interval
-                submit()
-            }
+            // The system launched the app for this run: only now is there a save file to read.
+            if every == nil { askForNext(bridge) }
             // The page has no handler yet: the run waits in `tasks.due` until it asks.
             bridge.wake(deadline: deadline) { ok in finish(ok) }
         }
@@ -401,6 +405,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     private func debugRun(_ completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
         if declaresLibrary(), let ask = Self.asked { return debugAsk(ask, completionHandler) }
         guard declaresTasks() else { return completionHandler(.noData) }
+        Tasks.askForNext(Tasks.live)
         Tasks.start(seconds: Tasks.live == nil ? 20 : 12) { ok in completionHandler(ok ? .newData : .failed) }
     }
     #endif
